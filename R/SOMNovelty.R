@@ -5,8 +5,8 @@
 #     training people are?", with a fixed per-person threshold;
 #   * cohort: does the projected cohort sit farther from the map, or on
 #     different parts of it, than training did?
-#   * group: do unusual people concentrate on one part of the map and resemble
-#     each other more than training's own unusual people do?
+#   * group: do unusual people concentrate in Holm-significant map
+#     neighbourhoods with enough members?
 # Membership probability is deliberately not used here: a low probability means
 # "between known clusters", which is a different question from "outside them".
 
@@ -74,23 +74,6 @@
 .SOMMeanPairwiseDistance <- function(x) {
   if (nrow(x) < 2L) return(NA_real_)
   mean(stats::dist(x))
-}
-
-# Is a group of unusual people more alike than the same number of training
-# people who were unusual in the same sense? Permutation p-value, one-sided
-# for a tighter group.
-.SOMGroupCoherence <- function(group_z, pool_z, permutations = 999L, seed = 1L) {
-  observed <- .SOMMeanPairwiseDistance(group_z)
-  size <- nrow(group_z)
-  if (is.na(observed) || is.null(pool_z) || nrow(pool_z) < 2L) {
-    return(list(Spread = observed, ReferenceSpread = NA_real_, P = NA_real_))
-  }
-  replace <- nrow(pool_z) < size
-  reference <- .WithClusterSeed(seed, vapply(seq_len(permutations), function(i) {
-    .SOMMeanPairwiseDistance(pool_z[sample.int(nrow(pool_z), size, replace = replace), , drop = FALSE])
-  }, numeric(1)))
-  list(Spread = observed, ReferenceSpread = stats::median(reference),
-    P = (1 + sum(reference <= observed)) / (permutations + 1))
 }
 
 .WithClusterSeed <- function(seed, expr) {
@@ -161,11 +144,10 @@
       if (is.null(ks)) NA_real_ else ks$p.value, excess_p, occupancy$p, prevalence$p))
 }
 
-# Group level: neighbourhoods of the map where unusual projected people pile up
-# beyond that neighbourhood's own training rate, merged into groups, each
-# checked for internal similarity against training's unusual people.
+# Group level: Holm-significant neighbourhoods merged by centre adjacency;
+# spread is descriptive and does not veto candidate groups.
 .SOMNoveltyGroups <- function(df_Individual, zmat, complete_rows, object, min_n,
-    df_Training, chance_rate, training_z = NULL, permutations = 999L, seed = 1L) {
+    df_Training, chance_rate) {
   if (length(min_n) != 1L || !is.finite(min_n) || min_n < 1 || min_n != as.integer(min_n)) {
     stop("novel_group_min_n must be a positive integer.")
   }
@@ -190,19 +172,7 @@
       P = if (observed > 0) stats::pbinom(observed - 1L, sum(inside), probability, lower.tail = FALSE) else 1)
   }))
   tests$HolmP <- stats::p.adjust(tests$P, "holm")
-  sets <- neighbourhoods[tests$HolmP < .05]
-  merged <- list()
-  while (length(sets)) {
-    group <- sets[[1]]
-    sets <- sets[-1]
-    repeat {
-      overlaps <- vapply(sets, function(x) length(intersect(x, group)) > 0, logical(1))
-      if (!any(overlaps)) break
-      group <- unique(c(group, unlist(sets[overlaps])))
-      sets <- sets[!overlaps]
-    }
-    merged[[length(merged) + 1L]] <- sort(group)
-  }
+  merged <- .SOMMergeNeighbourhoods(which(tests$HolmP < .05), neighbourhoods, adjacent)
   node_clusters <- object$ProbFit$node$Cluster
   cluster_profiles <- object$ModelInfo_SOM$ProjectionReference$cluster_profiles
   if (is.null(cluster_profiles)) {
@@ -212,28 +182,19 @@
       colSums(codes[idx, , drop = FALSE] * counts[idx]) / sum(counts[idx])
     })
   }
-  pool_z <- NULL
-  if (!is.null(training_z)) {
-    training_complete <- which(!is.na(df_Training$SOM_Node))
-    if (nrow(training_z) == length(training_complete)) {
-      pool_z <- training_z[training_unusual[training_complete] %in% TRUE, , drop = FALSE]
-    }
-  }
   groups <- dplyr::bind_rows(lapply(seq_along(merged), function(i) {
     selected <- unusual & nodes %in% merged[[i]]
     member_z <- zmat[selected, , drop = FALSE]
     profile <- colMeans(member_z)
     distances <- vapply(cluster_profiles, function(x) sum((x - profile)^2), numeric(1))
     nearest <- which.min(distances)
-    coherence <- .SOMGroupCoherence(member_z, pool_z, permutations, seed + i)
-    candidate <- sum(selected) >= min_n && !is.na(coherence$P) && coherence$P < .05
+    candidate <- sum(selected) >= min_n
     tibble::tibble(Group = i, Nodes = list(merged[[i]]), N = sum(selected),
       Members = list(df_Individual$.row_id[complete_rows][selected]),
       ShareOfUnusual = sum(selected) / sum(unusual),
       Clusters = list(sort(unique(node_clusters[merged[[i]]]))),
       NearestCluster = as.integer(names(cluster_profiles)[nearest]),
-      Spread = coherence$Spread, ReferenceSpread = coherence$ReferenceSpread,
-      CoherenceP = coherence$P,
+      Spread = .SOMMeanPairwiseDistance(member_z),
       MeanZ = list(profile), TrainingClusterMeanZ = list(cluster_profiles[[nearest]]),
       DifferenceZ = list(profile - cluster_profiles[[nearest]]), Candidate = candidate,
       Label = paste0(if (candidate) "candidate new phenotype" else "unusual-profile cluster on the map",
@@ -241,7 +202,7 @@
   }))
   if (!length(merged)) groups <- tibble::tibble(Group = integer(), Nodes = list(), N = integer(),
     Members = list(), ShareOfUnusual = numeric(), Clusters = list(), NearestCluster = integer(),
-    Spread = numeric(), ReferenceSpread = numeric(), CoherenceP = numeric(),
+    Spread = numeric(),
     MeanZ = list(), TrainingClusterMeanZ = list(), DifferenceZ = list(),
     Candidate = logical(), Label = character())
   candidate <- nrow(groups) > 0 && any(groups$Candidate)
@@ -316,4 +277,30 @@
       p99 = stats::quantile(.data$SOM_Distance, .99), .groups = "drop")
   list(distance = distance, mean = mean(distance), sd = stats::sd(distance),
     summary = summary, by_cluster = by_cluster)
+}
+
+#' Merge significant neighbourhoods by adjacent centre nodes
+#' @param centres Significant neighbourhood centre node indices.
+#' @param neighbourhoods Node-index lists, indexed by centre node.
+#' @param adjacent Logical centre-node adjacency matrix.
+#' @return A list of sorted neighbourhood-node unions, one per connected
+#'   component of significant centres. Shared outer nodes alone never merge groups.
+#' @noRd
+.SOMMergeNeighbourhoods <- function(centres, neighbourhoods, adjacent) {
+  merged <- list()
+  remaining <- sort(unique(centres))
+  while (length(remaining)) {
+    component <- remaining[1L]
+    remaining <- remaining[-1L]
+    repeat {
+      touching <- if (length(remaining)) {
+        colSums(adjacent[component, remaining, drop = FALSE]) > 0L
+      } else logical()
+      if (!any(touching)) break
+      component <- c(component, remaining[touching])
+      remaining <- remaining[!touching]
+    }
+    merged[[length(merged) + 1L]] <- sort(unique(unlist(neighbourhoods[component])))
+  }
+  merged
 }

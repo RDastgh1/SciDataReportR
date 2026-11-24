@@ -18,8 +18,8 @@ ProjectCluster(object, data, ...)
   clear_membership_threshold = 0.7,
   distance_reference = c("crossfit", "loo", "training"),
   group_screen_alpha = 0.05,
-  novel_group_min_n = 3L,
-  novelty_permutations = 999L,
+  novel_group_min_n = 10L,
+  novelty_permutations = lifecycle::deprecated(),
   seed_novelty = 1L,
   new_df = lifecycle::deprecated(),
   ...
@@ -64,12 +64,12 @@ Variable drift includes mean and median squared-residual ratios.}
 detected even when no member is an individual outlier.}
 
 \item{novel_group_min_n}{Minimum unusual people in a group for it to be a
-candidate new phenotype (default 3).}
+candidate new phenotype (default 10).}
 
-\item{novelty_permutations}{Random reference groups drawn to judge whether
-a group's members resemble each other (default 999).}
+\item{novelty_permutations}{Removed. Group spread is descriptive and no
+longer tested; passing this argument errors.}
 
-\item{seed_novelty}{Seed for the permutation and Monte Carlo tests; the
+\item{seed_novelty}{Seed for the Monte Carlo tests; the
 caller's random-number stream is left unchanged.}
 
 \item{new_df}{Deprecated alias for data, accepted by every method.}
@@ -179,16 +179,19 @@ and its neighbours, a one-sided binomial test compares the number of
 unusual projected people with that neighbourhood's own training rate
 (shrunk toward chance with ten pseudo-people, so no neighbourhood has
 an expected rate of zero);
-Holm-significant neighbourhoods are merged into groups. A group's
-\code{Spread} (mean pairwise distance between members) is compared with
-same-size random sets of training's unusual people (\code{CoherenceP}). A
-group is a \code{Candidate} new phenotype when it has at least
-\code{novel_group_min_n} members and \code{CoherenceP < 0.05}.}
+neighbourhoods significant at Holm-adjusted P < 0.05 are merged only
+through adjacent significant centre nodes. A group is a \code{Candidate}
+when it has at least \code{novel_group_min_n} unusual members (default 10).
+\code{Spread} is descriptive mean pairwise distance; no coherence veto is used.}
 }
 \code{NoveltyGroups} contains \code{groups} (Group, Nodes, N, Members row IDs,
-ShareOfUnusual, Clusters, NearestCluster, Spread, ReferenceSpread,
-CoherenceP, MeanZ, TrainingClusterMeanZ, DifferenceZ, Candidate, Label),
-\code{neighbourhood_tests}, \code{overall_excess} and a one-line \code{verdict}.
+ShareOfUnusual, Clusters, NearestCluster, Spread, MeanZ,
+TrainingClusterMeanZ, DifferenceZ, Candidate, Label), \code{neighbourhood_tests},
+\code{overall_excess}, a one-line \code{verdict}, and \code{screen_sensitivity}.
+\code{screen_sensitivity} reports \code{group_screen_alpha}, \code{CandidateN}, \code{MemberN}
+(unique people), and \code{Members} at 0.01, 0.05 and 0.10, skipping levels below
+\code{novelty_alpha}, with no refits. Removed \code{novelty_permutations} errors;
+\code{CoherenceP} and \code{ReferenceSpread} are no longer returned.
 
 Per-person \code{FitClass} has levels Good fit, Uncertain membership (membership
 probability below \code{clear_membership_threshold}: between known clusters),

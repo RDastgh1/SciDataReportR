@@ -4,7 +4,7 @@ test_that("ProjectCluster reference documents the SOM projection contract", {
   text <- paste(readLines(path, warn = FALSE), collapse = "\n")
   fields <- c(
     "SOM + Mclust novelty", "NoveltyP", "NoveltyQ", "novelty_alpha",
-    "cohort_shift", "CoherenceP", "ProbFit$individual",
+    "cohort_shift", "screen_sensitivity", "ProbFit$individual",
     "ProjectionFit$individual", "ProjectionFit$summary",
     "ProjectionFit$by_cluster", "ProjectionFit$out_of_support",
     "node_occupancy_js_divergence", "Jensen--Shannon",

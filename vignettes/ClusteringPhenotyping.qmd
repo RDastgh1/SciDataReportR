@@ -787,12 +787,20 @@ participants fit the frozen training SOM? It asks three separate questions.
   on the map nodes and clusters in the training proportions. The
   `novelty_p_hist` plot is flat when the cohort resembles training.
 * **Is there a new phenotype?** One unusual participant is an outlier; a new
-  phenotype is a group of unusual participants who resemble each other.
+  phenotype is a sufficiently large group of unusual participants concentrated
+  in significant map neighbourhoods.
   `NoveltyGroups` looks for map neighbourhoods holding more participants with
   `NoveltyP <= group_screen_alpha` than that neighbourhood held in training,
-  then checks that the group's members are more alike than the same number of
-  training's own unusual participants. Groups passing both checks with at least
-  `novel_group_min_n` members are candidate new phenotypes.
+  with Holm correction across neighbourhoods. Significant neighbourhoods merge
+  only through adjacent significant centre nodes; sharing an outer node is
+  insufficient. Groups with at least `novel_group_min_n = 10L` unusual members
+  are candidates. `Spread` is descriptive, so a dispersed group is not vetoed
+  for being broader than training's unusual people. `CoherenceP`,
+  `ReferenceSpread`, and `novelty_permutations` are removed (passing the last
+  errors). `screen_sensitivity` reports candidate counts and unique candidate
+  members at screens 0.01, 0.05 and 0.10 without refits, skipping levels below
+  `novelty_alpha`. These are sensitivity summaries, not extra fitted models.
+
 
 `FitClass` combines these with membership: Good fit, Uncertain membership
 (membership probability below `clear_membership_threshold`, meaning between

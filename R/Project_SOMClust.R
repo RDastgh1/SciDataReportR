@@ -269,9 +269,9 @@
 #'   (default 0.05): people with \code{NoveltyP <= group_screen_alpha} are
 #'   \code{Flag_Unusual}. Pooling weakly unusual people is how a group can be
 #'   detected even when no member is an individual outlier.
-#' @param novelty_permutations Random reference groups drawn to judge whether
-#'   a group's members resemble each other (default 999).
-#' @param seed_novelty Seed for the permutation and Monte Carlo tests; the
+#' @param novelty_permutations Removed. Group spread is descriptive and no
+#'   longer tested; passing this argument errors.
+#' @param seed_novelty Seed for the Monte Carlo tests; the
 #'   caller's random-number stream is left unchanged.
 #' @param clear_membership_threshold Membership probability below which a
 #'   person who is not an outlier is \code{Uncertain membership} (default
@@ -327,11 +327,14 @@ ProjectCluster.Pipeline_SOM_MClust <- function(
     clear_membership_threshold = 0.70,
     distance_reference = c("crossfit", "loo", "training"),
     group_screen_alpha = 0.05,
-    novel_group_min_n = 3L,
-    novelty_permutations = 999L,
+    novel_group_min_n = 10L,
+    novelty_permutations = lifecycle::deprecated(),
     seed_novelty = 1L,
     new_df = lifecycle::deprecated(), ...
 ) {
+  if (!missing(novelty_permutations)) {
+    stop("novelty_permutations was removed; group Spread is descriptive and no coherence test is used.", call. = FALSE)
+  }
   if (!missing(novelty_fdr)) {
     stop("novelty_fdr was removed; use novelty_alpha for per-person outliers.", call. = FALSE)
   }
@@ -686,11 +689,30 @@ ProjectCluster.Pipeline_SOM_MClust <- function(
   individual_tbl$Flag_BeyondTraining <- ifelse(is.finite(individual_tbl$SOM_Distance),
     individual_tbl$SOM_Distance > max(train_dist), NA)
 
-  # Group level: unusual people concentrated on the map and alike.
-  training_z <- tryCatch(as.matrix(object$ModelInfo_SOM$som_model$data[[1]]), error = function(e) NULL)
-  novelty <- .SOMNoveltyGroups(individual_tbl, zmat_new, complete_rows, object, novel_group_min_n,
-    training_individual, chance_rate, training_z = training_z,
-    permutations = novelty_permutations, seed = seed_novelty)
+  # Search the existing map at several unusual-profile thresholds, without refits.
+  novelty <- .SOMNoveltyGroups(individual_tbl, zmat_new, complete_rows, object,
+    novel_group_min_n, training_individual, chance_rate)
+  sensitivity_levels <- c(.01, .05, .10)
+  sensitivity_levels <- sensitivity_levels[sensitivity_levels >= novelty_alpha]
+  novelty$screen_sensitivity <- dplyr::bind_rows(
+    tibble::tibble(group_screen_alpha = numeric(), CandidateN = integer(),
+      MemberN = integer(), Members = list()),
+    lapply(sensitivity_levels, function(alpha) {
+    screened <- novelty
+    if (alpha != group_screen_alpha) {
+      df_Individual <- individual_tbl
+      df_Individual$Flag_Unusual <- df_Individual$NoveltyP <= alpha
+      df_Training <- training_individual
+      df_Training$Flag_Unusual <- .SOMTrainingConformalP(df_Training$SOM_Distance) <= alpha
+      screened <- .SOMNoveltyGroups(df_Individual, zmat_new, complete_rows,
+        object, novel_group_min_n, df_Training, .SOMChanceRate(alpha, length(train_dist)))
+    }
+    candidates <- screened$groups[screened$groups$Candidate, , drop = FALSE]
+    members <- sort(unique(individual_tbl$.row_id[
+      individual_tbl$.row_id %in% unlist(candidates$Members)]))
+    tibble::tibble(group_screen_alpha = alpha, CandidateN = nrow(candidates),
+      MemberN = length(members), Members = list(members))
+  }))
   message(novelty$verdict)
   candidate_members <- unlist(novelty$groups$Members[novelty$groups$Candidate])
   individual_tbl$Flag_NewGroupMember <- ifelse(is.na(individual_tbl$SOM_Distance), NA,
@@ -1071,7 +1093,7 @@ ProjectCluster.Pipeline_SOM_MClust <- function(
 
   out$Specification <- list(projection = list(distance_reference = distance_reference,
     novelty_alpha = novelty_alpha, group_screen_alpha = group_screen_alpha,
-    chance_unusual_rate = chance_rate, novelty_permutations = novelty_permutations,
+    chance_unusual_rate = chance_rate,
     seed_novelty = seed_novelty,
     clear_membership_threshold = clear_membership_threshold,
     novel_group_min_n = novel_group_min_n,

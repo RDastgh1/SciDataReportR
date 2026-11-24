@@ -16,7 +16,7 @@
 #'   LOO and training use training residuals, explicitly stated in policy.
 #'   Variable drift includes mean and median squared-residual ratios.
 #' @param novel_group_min_n Minimum unusual people in a group for it to be a
-#'   candidate new phenotype (default 3).
+#'   candidate new phenotype (default 10).
 #' @param ... Method-specific projection options. SOM + Mclust accepts its
 #'   frozen-distance and posterior-probability threshold overrides.
 #' @return A method-specific projection result with the common `ProjectionFit`
@@ -55,16 +55,19 @@
 #'     unusual projected people with that neighbourhood's own training rate
 #'     (shrunk toward chance with ten pseudo-people, so no neighbourhood has
 #'     an expected rate of zero);
-#'     Holm-significant neighbourhoods are merged into groups. A group's
-#'     `Spread` (mean pairwise distance between members) is compared with
-#'     same-size random sets of training's unusual people (`CoherenceP`). A
-#'     group is a `Candidate` new phenotype when it has at least
-#'     `novel_group_min_n` members and `CoherenceP < 0.05`.}
+#'     neighbourhoods significant at Holm-adjusted P < 0.05 are merged only
+#'     through adjacent significant centre nodes. A group is a `Candidate`
+#'     when it has at least `novel_group_min_n` unusual members (default 10).
+#'     `Spread` is descriptive mean pairwise distance; no coherence veto is used.}
 #' }
 #' `NoveltyGroups` contains `groups` (Group, Nodes, N, Members row IDs,
-#' ShareOfUnusual, Clusters, NearestCluster, Spread, ReferenceSpread,
-#' CoherenceP, MeanZ, TrainingClusterMeanZ, DifferenceZ, Candidate, Label),
-#' `neighbourhood_tests`, `overall_excess` and a one-line `verdict`.
+#' ShareOfUnusual, Clusters, NearestCluster, Spread, MeanZ,
+#' TrainingClusterMeanZ, DifferenceZ, Candidate, Label), `neighbourhood_tests`,
+#' `overall_excess`, a one-line `verdict`, and `screen_sensitivity`.
+#' `screen_sensitivity` reports `group_screen_alpha`, `CandidateN`, `MemberN`
+#' (unique people), and `Members` at 0.01, 0.05 and 0.10, skipping levels below
+#' `novelty_alpha`, with no refits. Removed `novelty_permutations` errors;
+#' `CoherenceP` and `ReferenceSpread` are no longer returned.
 #'
 #' Per-person `FitClass` has levels Good fit, Uncertain membership (membership
 #' probability below `clear_membership_threshold`: between known clusters),

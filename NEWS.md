@@ -25,13 +25,13 @@
   people than chance, or uses map nodes and clusters in different proportions
   (Monte Carlo chi-square). New `novelty_p_hist` and `unusual_by_cluster`
   plots.
-* `NoveltyGroups` now searches on people with `NoveltyP <= group_screen_alpha`
-  and calls a group a candidate new phenotype only when its members are also
-  more alike than same-size sets of training's unusual people (`Spread`,
-  `ReferenceSpread`, `CoherenceP`). Neighbourhood rates are always shrunk
-  toward chance, so a neighbourhood without unusual training people no longer
-  makes two unusual projected people significant. Permutation and Monte Carlo
-  tests use `seed_novelty` and leave the caller's random stream unchanged.
+* SOM candidate groups now require Holm-significant neighbourhoods and at
+  least `novel_group_min_n = 10L` unusual members. Only adjacent significant
+  centre nodes connect neighbourhoods; shared outer nodes alone cannot merge
+  groups. `Spread` remains descriptive; the coherence veto, `CoherenceP` and
+  `ReferenceSpread` are removed, and `novelty_permutations` errors.
+  `NoveltyGroups$screen_sensitivity` adds candidate counts and unique members
+  at screens 0.01, 0.05 and 0.10 (levels below `novelty_alpha` are skipped).
 
 ## Improvements
 

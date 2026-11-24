@@ -16,17 +16,6 @@ test_that("fit classes give group membership and outliers precedence over member
   expect_identical(levels(.SOMFitClass(TRUE, FALSE)), .SOMHardFitClassLevels)
 })
 
-test_that("novelty permutations leave the caller's random stream unchanged", {
-  group_z <- matrix(c(0, 1, 0, 1, 0, 1), 3)
-  pool_z <- matrix(seq_len(20) / 7, 10)
-  set.seed(42)
-  expected <- stats::runif(3)
-  set.seed(42)
-  coherence <- .SOMGroupCoherence(group_z, pool_z, permutations = 19)
-  expect_identical(stats::runif(3), expected)
-  expect_true(coherence$P > 0 && coherence$P <= 1)
-})
-
 test_that("training people carry novelty columns on the projection scale", {
   model <- ProjectionTestModel()
   df_Individual <- model$ProbFit$individual
@@ -114,4 +103,51 @@ test_that("an extreme person's outlier flag is independent of cohort size", {
   expect_error(CreateClusterModel_SOM_MClust(EmbeddedTestData(), novelty_fdr = .1), "use novelty_alpha")
   expect_error(CreateClusterModel_SOM_MClust(EmbeddedTestData(), novelty_alpha = .1),
     "novelty_alpha must be <= group_screen_alpha")
+})
+
+
+test_that("neighbourhood merging requires adjacent significant centres", {
+  model <- ProjectionTestModel()
+  adjacent <- .SOMGridAdjacency(model$ModelInfo_SOM$som_grid$pts)
+  neighbourhoods <- lapply(seq_len(nrow(adjacent)), function(i) which(adjacent[i, ]))
+  pairs <- which(!adjacent & upper.tri(adjacent), arr.ind = TRUE)
+  shared <- vapply(seq_len(nrow(pairs)), function(i)
+    length(intersect(neighbourhoods[[pairs[i, 1]]], neighbourhoods[[pairs[i, 2]]])) > 0L,
+    logical(1))
+  separated <- pairs[which(shared)[1], ]
+  expect_length(.SOMMergeNeighbourhoods(separated, neighbourhoods, adjacent), 2L)
+  touching <- which(adjacent & upper.tri(adjacent), arr.ind = TRUE)[1, ]
+  expect_length(.SOMMergeNeighbourhoods(touching, neighbourhoods, adjacent), 1L)
+})
+
+test_that("broad planted groups are candidates and screening sensitivity needs no refits", {
+  model <- ProjectionTestModel()
+  df_Projection <- EmbeddedTestData("Projection")
+  df_Planted <- df_Projection[1:40, , drop = FALSE]
+  planted <- scale(as.matrix(df_Planted))
+  training_sd <- vapply(EmbeddedTestData(), stats::sd, numeric(1))
+  planted <- sweep(planted, 2, 3 * training_sd, "*")
+  planted <- sweep(planted, 2, colMeans(EmbeddedTestData()) + 20 * training_sd, "+")
+  df_Planted[] <- as.data.frame(planted)
+  df_Mixed <- rbind(df_Projection, df_Planted)
+  df_Mixed$.row_id <- paste0("person_", seq_len(nrow(df_Mixed)))
+  result <- suppressMessages(suppressWarnings(ProjectCluster(model, df_Mixed)))
+  groups <- result$NoveltyGroups$groups
+  expect_true(any(groups$Candidate))
+  training_unusual <- model$ProbFit$individual$Flag_Unusual
+  pool <- as.matrix(model$ZScoreObject$ZScores)[training_unusual, , drop = FALSE]
+  expect_gt(max(groups$Spread[groups$Candidate]), .SOMMeanPairwiseDistance(pool))
+  expect_false(any(c("CoherenceP", "ReferenceSpread") %in% names(groups)))
+  sensitivity <- result$NoveltyGroups$screen_sensitivity
+  expect_equal(sensitivity$group_screen_alpha, c(.01, .05, .10))
+  current <- sensitivity$group_screen_alpha == .05
+  expect_equal(sensitivity$CandidateN[current], sum(groups$Candidate))
+  expect_equal(sensitivity$MemberN[current], length(unique(unlist(groups$Members[groups$Candidate]))))
+  expect_setequal(sensitivity$Members[[which(current)]], unlist(groups$Members[groups$Candidate]))
+  strict <- suppressMessages(suppressWarnings(ProjectCluster(model, df_Projection,
+    novelty_alpha = .02)))
+  expect_equal(strict$NoveltyGroups$screen_sensitivity$group_screen_alpha, c(.05, .10))
+  expect_error(ProjectCluster(model, df_Projection, novelty_permutations = 19L),
+    "novelty_permutations was removed")
+  expect_identical(formals(ProjectCluster.Pipeline_SOM_MClust)$novel_group_min_n, 10L)
 })
