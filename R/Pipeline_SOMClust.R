@@ -208,6 +208,9 @@
 #' @param group_screen_alpha Per-person unusual-profile screen (default 0.05).
 #'   Must be at least `novelty_alpha`, so every outlier is unusual.
 #' @param novelty_fdr Removed. Use `novelty_alpha` for per-person outliers.
+#' @param far_distance_quantile,high_dist_quantile,low_prob_threshold Removed
+#'   distance/probability novelty thresholds. Passing any of these errors with
+#'   guidance to `novelty_alpha` and `clear_membership_threshold`.
 #' @param clear_membership_threshold Numeric posterior probability threshold used to
 #'   flag uncertain phenotype membership. Default is \code{0.70}.
 #' @param stability_type `subsample` (default), `seed`, or both. Seed refits
@@ -427,8 +430,12 @@
 #'     \item \code{ProbFit$individual$SOM_Distance_CrossFit}: held-out Euclidean
 #'       distances from independent fold maps. Incomplete rows remain NA.
 #'       \code{SOM_Distance_Training} retains in-sample distances.
-#'       ProjectionReference$crossfit stores fold membership, distances,
-#'       per-person residuals, per-variable summaries and no_shift_benchmark
+#'       ProjectionReference$selected_reference identifies the training default.
+#'       ProjectionReference$crossfit contains folds and seed (calibration
+#'       controls), distances (.row_id, fold, SOM_Distance_CrossFit), residuals
+#'       (.row_id and Resid_* columns), variable_contribution (including
+#'       median_sq_residual, the median squared residual per variable),
+#'       and no_shift_benchmark
 #'       (Fold, N, ReferenceN, DistanceShift, DistanceDistribution): descriptive
 #'       fold-versus-remainder effects, not independent experiments.
 #'     \item \code{ProbFit$individual$SOM_Distance_LOO}: distance after removing
@@ -442,6 +449,9 @@
 #'       (Good fit, Uncertain membership, Outlier).
 #'       ProjectionReference$cluster_profiles stores mean training z-score
 #'       vectors by assigned cluster for group profile comparisons.
+#'     \item \code{ProbFit$individual$prob_assigned}: probability of the reported
+#'       numbered Cluster, using its SoftProb_* under soft assignment.
+#'       \code{node_prob_assigned} separately retains the node's posterior.
 #'     \item \code{ProbFit$boundary_summary}: BoundaryReason, N and Share
 #'       among complete participants. \code{ProbFit$boundary_threshold_grid}
 #'       gives margin, entropy and BoundaryPct for 15 threshold combinations.
@@ -653,7 +663,14 @@ CreateClusterModel_SOM_MClust <- function(data,
     lpa_drop_zero_sd = lifecycle::deprecated(),
     lpa_zero_sd_tol = lifecycle::deprecated(),
     lpa_min_node_n = lifecycle::deprecated(),
-    min_nodes_per_cluster = lifecycle::deprecated()) {
+    min_nodes_per_cluster = lifecycle::deprecated(),
+    far_distance_quantile = lifecycle::deprecated(),
+    high_dist_quantile = lifecycle::deprecated(),
+    low_prob_threshold = lifecycle::deprecated()) {
+  .SOMRetiredThresholds(c(
+    if (!missing(far_distance_quantile)) "far_distance_quantile",
+    if (!missing(high_dist_quantile)) "high_dist_quantile",
+    if (!missing(low_prob_threshold)) "low_prob_threshold"))
   if (!missing(novelty_fdr)) {
     stop("novelty_fdr was removed; use novelty_alpha for per-person outliers.", call. = FALSE)
   }
@@ -2787,6 +2804,7 @@ CreateClusterModel_SOM_MClust <- function(data,
     }
   }
   individual_tbl$Cluster <- if (assignment == "soft") individual_tbl$Cluster_Soft else individual_tbl$Cluster_Hard
+  individual_tbl <- .SOMReportedProbability(individual_tbl, assignment)
   individual_tbl$Flag_NodeDisagreement <- individual_tbl$Cluster != individual_tbl$NodeCluster
 
   individual_tbl <- individual_tbl %>%

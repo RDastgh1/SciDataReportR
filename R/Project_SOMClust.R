@@ -6,6 +6,27 @@
     "prob_assigned", "uncertainty")), dplyr::matches("^prob_[0-9]+$"))
 }
 
+#' Probability of the reported SOM cluster
+#' @param individual Row-aligned assignment table with reported `Cluster`.
+#' @param assignment Frozen assignment policy, `soft` or `hard`.
+#' @return The table with `node_prob_assigned` retaining the node's posterior
+#'   for its own cluster, and `prob_assigned` describing the reported cluster
+#'   using its `SoftProb_*` under soft assignment. Hard assignments retain the
+#'   node posterior; workflows without probabilities retain NA.
+#' @noRd
+.SOMReportedProbability <- function(individual, assignment) {
+  individual$node_prob_assigned <- individual$prob_assigned
+  if (assignment == "soft") {
+    columns <- grep("^SoftProb_", names(individual), value = TRUE)
+    if (length(columns)) {
+      index <- match(paste0("SoftProb_", individual$Cluster), columns)
+      probability <- as.matrix(individual[, columns, drop = FALSE])
+      individual$prob_assigned <- probability[cbind(seq_len(nrow(individual)), index)]
+    } else individual$prob_assigned <- NA_real_
+  }
+  individual
+}
+
 .SOMSoftProjection <- function(zmat, som_codes, node_df, n_nodes = 3L,
     margin_threshold = 0.20, entropy_threshold = 0.60,
     soft_kernel = c("inverse", "gaussian"), soft_bandwidth = NULL) {
@@ -332,6 +353,14 @@ ProjectCluster.Pipeline_SOM_MClust <- function(
     seed_novelty = 1L,
     new_df = lifecycle::deprecated(), ...
 ) {
+  had_seed <- exists(".Random.seed", envir = globalenv(), inherits = FALSE)
+  if (had_seed) old_seed <- get(".Random.seed", envir = globalenv(), inherits = FALSE)
+  on.exit({
+    if (had_seed) assign(".Random.seed", old_seed, envir = globalenv())
+    else if (exists(".Random.seed", envir = globalenv(), inherits = FALSE)) {
+      rm(".Random.seed", envir = globalenv())
+    }
+  }, add = TRUE)
   if (!missing(novelty_permutations)) {
     stop("novelty_permutations was removed; group Spread is descriptive and no coherence test is used.", call. = FALSE)
   }
@@ -342,11 +371,14 @@ ProjectCluster.Pipeline_SOM_MClust <- function(
     lifecycle::deprecate_warn("21.18.0", "ProjectCluster(new_df)", "ProjectCluster(data)")
     data <- new_df
   }
-  retired <- intersect(names(list(...)), c("far_distance_quantile", "high_dist_quantile", "low_prob_threshold"))
-  if (length(retired)) {
-    stop(paste(retired, collapse = ", "), " was removed: novelty is now a conformal p-value with ",
-      "a per-person threshold. Use novelty_alpha (and clear_membership_threshold for membership).",
-      call. = FALSE)
+  dots <- list(...)
+  retired <- intersect(names(dots), c("far_distance_quantile", "high_dist_quantile", "low_prob_threshold"))
+  .SOMRetiredThresholds(retired)
+  if (length(dots)) {
+    unknown <- names(dots)
+    if (is.null(unknown)) unknown <- rep("<unnamed>", length(dots))
+    unknown[!nzchar(unknown)] <- "<unnamed>"
+    stop("Unknown SOM projection argument(s): ", paste(unknown, collapse = ", "), call. = FALSE)
   }
 
   if (!requireNamespace("kohonen", quietly = TRUE)) {
@@ -658,6 +690,7 @@ ProjectCluster.Pipeline_SOM_MClust <- function(
   if (projection_assignment == "soft" && !is.null(soft_projection)) {
     individual_tbl$MembershipProbability[complete_rows] <- apply(soft_projection$probability, 1, max)
   }
+  individual_tbl <- .SOMReportedProbability(individual_tbl, projection_assignment)
   individual_tbl$Flag_NodeDisagreement <- individual_tbl$Cluster != individual_tbl$NodeCluster
 
   individual_tbl <- individual_tbl %>%
@@ -1029,7 +1062,7 @@ ProjectCluster.Pipeline_SOM_MClust <- function(
     ".row_id", object$id_var, "SOM_Node", "model_number", "classes_number",
     grep("^prob_", names(individual_tbl), value = TRUE),
     "Cluster", "NodeCluster", "Flag_NodeDisagreement",
-    "max_prob", "prob_assigned", "uncertainty", "Cluster_Hard", "Cluster_Soft",
+    "max_prob", "prob_assigned", "node_prob_assigned", "uncertainty", "Cluster_Hard", "Cluster_Soft",
     "SoftEntropy", "SoftMargin", "Flag_BoundaryParticipant", "BoundaryReason",
     grep("^SoftProb_", names(individual_tbl), value = TRUE)
   ))
@@ -1074,7 +1107,7 @@ ProjectCluster.Pipeline_SOM_MClust <- function(
     projection_som$data[[1]] <- zmat_new
     projection_som$unit.classif <- mapping$unit.classif
     projection_som$distances <- mapping$distances
-    projected_data <- new_df_scidr[complete_rows, vars_used, drop = FALSE]
+    projected_data <- as.data.frame(new_df_scidr[complete_rows, vars_used, drop = FALSE])
     superclass <- node_df$Cluster
     ProjectionFit$plots$Circular <- aweSOM::aweSOMplot(
       projection_som, type = "Circular", data = projected_data,

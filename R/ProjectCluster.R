@@ -18,7 +18,8 @@
 #' @param novel_group_min_n Minimum unusual people in a group for it to be a
 #'   candidate new phenotype (default 10).
 #' @param ... Method-specific projection options. SOM + Mclust accepts its
-#'   frozen-distance and posterior-probability threshold overrides.
+#'   documented novelty and membership controls. Unknown arguments error;
+#'   supported deprecated aliases retain their warnings or migration errors.
 #' @return A method-specific projection result with the common `ProjectionFit`
 #'   contract and `ProbFit` assignment table.
 #'
@@ -76,7 +77,10 @@
 #' `screen_sensitivity` reports `group_screen_alpha`, `CandidateN`, `MemberN`
 #' (unique people), and `Members` at 0.01, 0.05 and 0.10, skipping levels below
 #' `novelty_alpha`, with no refits. Removed `novelty_permutations` errors;
-#' `CoherenceP` and `ReferenceSpread` are no longer returned.
+#' `CoherenceP` and `ReferenceSpread` are no longer returned. If no finite
+#' training cluster profile exists (for example an unlabelled SOM density map),
+#' nearest-cluster and profile-difference metadata are NA; this does not veto
+#' a candidate or stop screening.
 #'
 #' Per-person `FitClass` has levels Good fit, Uncertain membership (membership
 #' probability below `clear_membership_threshold`: between known clusters),
@@ -88,7 +92,9 @@
 #' probability and use Good fit, Outlier and Member of candidate new group.
 #'
 #' `ProbFit$individual` is full length and contains the assigned `Cluster`,
-#' `SOM_Node`, node-derived `prob_*`, `prob_assigned`, `max_prob`,
+#' `SOM_Node`, node-derived `prob_*`, `max_prob`, `node_prob_assigned`,
+#' and `prob_assigned` (the probability of the reported numbered `Cluster`,
+#' using its `SoftProb_*` for soft assignments),
 #' `uncertainty`, the hard/soft assignment columns (`Cluster_Hard`,
 #' `Cluster_Soft`, `SoftProb_*`, `SoftEntropy`, `SoftMargin`,
 #' `Flag_BoundaryParticipant`, `BoundaryReason`) and the novelty columns.
@@ -107,7 +113,17 @@
 #' beyond the observed training range; these produce a warning but complete
 #' cases are still mapped.
 #'
+#' `ProjectionFit$variable_drift` includes `proj_median_sq_residual` and
+#' `train_median_sq_residual` (per-variable median squared residuals) and
+#' `median_sq_residual_ratio` (projected divided by reference median).
+#' `ProjectionFit$policy$residual_reference` identifies the residual source,
+#' and `policy$no_shift_benchmark` states whether matched fold effects exist.
+#'
 #' `ProjectionFit$policy` records the novelty and probability settings.
+#' `by_cluster$mean_probability` and probability plots describe the reported
+#' Cluster; node probabilities remain separately available. Circular and Line
+#' widgets accept tibbles as well as data frames. Projection widget creation
+#' preserves the caller's random stream, including an initially absent seed.
 #' `ProjectionFit$plots` contains projected-distance, QQ, novelty p-value
 #' histogram (flat when the cohort resembles training), unusual share by
 #' cluster, frozen-grid and fit-class views. `ProbFit$plots$individual_ProbAssignedDensity`

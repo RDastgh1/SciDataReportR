@@ -76,6 +76,12 @@
   mean(stats::dist(x))
 }
 
+#' Evaluate with a local random stream
+#' @param seed Local integer seed.
+#' @param expr Expression to evaluate.
+#' @return The expression's value, restoring the caller's RNG state even when
+#'   the expression fails or creates a previously absent random seed.
+#' @noRd
 .WithClusterSeed <- function(seed, expr) {
   if (exists(".Random.seed", envir = globalenv(), inherits = FALSE)) {
     old <- get(".Random.seed", envir = globalenv(), inherits = FALSE)
@@ -208,7 +214,7 @@
   merged <- .SOMMergeNeighbourhoods(which(tests$HolmP < .05), neighbourhoods, adjacent)
   node_clusters <- object$ProbFit$node$Cluster
   cluster_profiles <- object$ModelInfo_SOM$ProjectionReference$cluster_profiles
-  if (is.null(cluster_profiles)) {
+  if (is.null(cluster_profiles) || !length(cluster_profiles)) {
     counts <- tabulate(df_Training$SOM_Node, nrow(codes))
     cluster_profiles <- lapply(split(seq_len(nrow(codes)), node_clusters), function(idx) {
       if (sum(counts[idx]) == 0) return(colMeans(codes[idx, , drop = FALSE]))
@@ -220,16 +226,20 @@
     member_z <- zmat[selected, , drop = FALSE]
     profile <- colMeans(member_z)
     distances <- vapply(cluster_profiles, function(x) sum((x - profile)^2), numeric(1))
-    nearest <- which.min(distances)
+    nearest <- if (any(is.finite(distances))) {
+      which.min(replace(distances, !is.finite(distances), Inf))
+    } else NA_integer_
+    reference_profile <- if (!is.na(nearest)) cluster_profiles[[nearest]] else
+      stats::setNames(rep(NA_real_, length(profile)), names(profile))
     candidate <- sum(selected) >= min_n
     tibble::tibble(Group = i, Nodes = list(merged[[i]]), N = sum(selected),
       Members = list(df_Individual$.row_id[complete_rows][selected]),
       ShareOfUnusual = sum(selected) / sum(unusual),
       Clusters = list(sort(unique(node_clusters[merged[[i]]]))),
-      NearestCluster = as.integer(names(cluster_profiles)[nearest]),
+      NearestCluster = if (is.na(nearest)) NA_integer_ else as.integer(names(cluster_profiles)[nearest]),
       Spread = .SOMMeanPairwiseDistance(member_z),
-      MeanZ = list(profile), TrainingClusterMeanZ = list(cluster_profiles[[nearest]]),
-      DifferenceZ = list(profile - cluster_profiles[[nearest]]), Candidate = candidate,
+      MeanZ = list(profile), TrainingClusterMeanZ = list(reference_profile),
+      DifferenceZ = list(profile - reference_profile), Candidate = candidate,
       Label = paste0(if (candidate) "candidate new phenotype" else "unusual-profile cluster on the map",
         " (n=", sum(selected), ")"))
   }))
@@ -357,4 +367,17 @@
       DistanceShift = unname(rank$statistic) / (length(held_out) * length(reference)),
       DistanceDistribution = unname(ks$statistic))
   }))
+}
+
+#' Reject retired SOM novelty thresholds consistently at fit and projection
+#' @param arguments Names of explicitly supplied retired arguments.
+#' @return NULL for no retired arguments; otherwise errors with migration guidance.
+#' @noRd
+.SOMRetiredThresholds <- function(arguments) {
+  if (length(arguments)) {
+    stop(paste(arguments, collapse = ", "), " was removed: novelty is now a conformal p-value with ",
+      "a per-person threshold. Use novelty_alpha (and clear_membership_threshold for membership).",
+      call. = FALSE)
+  }
+  invisible(NULL)
 }

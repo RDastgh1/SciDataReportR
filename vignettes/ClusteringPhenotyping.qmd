@@ -763,6 +763,15 @@ are Mclust posteriors for SOM nodes; participant-level `SoftProb_*`,
 Use `ProbFit$individual` for these values and for `Cluster`, `Cluster_Hard`,
 and `Cluster_Soft`.
 
+Participant `prob_assigned` is the probability of the reported numbered
+`Cluster`: its `SoftProb_*` under soft assignment, or the node posterior under
+hard assignment. `node_prob_assigned` separately preserves the node's
+probability for its own cluster. Probability plots and projected
+`mean_probability` use the reported assignment. Circular and Line accept
+numeric tibbles, and projection widget creation preserves the caller's random
+stream. Unknown SOM projection arguments error. Retired novelty thresholds
+point to `novelty_alpha` and `clear_membership_threshold` at fit and projection.
+
 `ProjectionFit` answers the transportability question: how well do these new
 participants fit the frozen training SOM? It asks three separate questions.
 

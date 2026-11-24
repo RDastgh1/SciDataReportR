@@ -83,7 +83,10 @@ CreateClusterModel_SOM_MClust(
   lpa_drop_zero_sd = lifecycle::deprecated(),
   lpa_zero_sd_tol = lifecycle::deprecated(),
   lpa_min_node_n = lifecycle::deprecated(),
-  min_nodes_per_cluster = lifecycle::deprecated()
+  min_nodes_per_cluster = lifecycle::deprecated(),
+  far_distance_quantile = lifecycle::deprecated(),
+  high_dist_quantile = lifecycle::deprecated(),
+  low_prob_threshold = lifecycle::deprecated()
 )
 
 Pipeline_SOM_MClust(...)
@@ -392,6 +395,10 @@ refits so each resample fits only the shortlisted candidates.}
 
 \item{min_nodes_per_cluster}{Deprecated alias for \code{candidate_min_nodes_per_cluster}.}
 
+\item{far_distance_quantile, high_dist_quantile, low_prob_threshold}{Removed
+distance/probability novelty thresholds. Passing any of these errors with
+guidance to \code{novelty_alpha} and \code{clear_membership_threshold}.}
+
 \item{...}{Arguments passed to \code{\link[=CreateClusterModel_SOM_MClust]{CreateClusterModel_SOM_MClust()}}.}
 }
 \value{
@@ -405,8 +412,12 @@ diagnostic columns appended
 \item \code{ProbFit$individual$SOM_Distance_CrossFit}: held-out Euclidean
 distances from independent fold maps. Incomplete rows remain NA.
 \code{SOM_Distance_Training} retains in-sample distances.
-ProjectionReference$crossfit stores fold membership, distances,
-per-person residuals, per-variable summaries and no_shift_benchmark
+ProjectionReference$selected_reference identifies the training default.
+ProjectionReference$crossfit contains folds and seed (calibration
+controls), distances (.row_id, fold, SOM_Distance_CrossFit), residuals
+(.row_id and Resid_* columns), variable_contribution (including
+median_sq_residual, the median squared residual per variable),
+and no_shift_benchmark
 (Fold, N, ReferenceN, DistanceShift, DistanceDistribution): descriptive
 fold-versus-remainder effects, not independent experiments.
 \item \code{ProbFit$individual$SOM_Distance_LOO}: distance after removing
@@ -420,6 +431,9 @@ holds each training person's \code{NoveltyP}, \code{Flag_Unusual},
 (Good fit, Uncertain membership, Outlier).
 ProjectionReference$cluster_profiles stores mean training z-score
 vectors by assigned cluster for group profile comparisons.
+\item \code{ProbFit$individual$prob_assigned}: probability of the reported
+numbered Cluster, using its SoftProb_* under soft assignment.
+\code{node_prob_assigned} separately retains the node's posterior.
 \item \code{ProbFit$boundary_summary}: BoundaryReason, N and Share
 among complete participants. \code{ProbFit$boundary_threshold_grid}
 gives margin, entropy and BoundaryPct for 15 threshold combinations.

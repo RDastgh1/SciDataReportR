@@ -4,12 +4,14 @@
 
 * SOM models now calibrate the returned map's distance reference with five
   independent fold maps (`crossfit_folds`, `seed_crossfit`). Default training
-  distances, novelty scores, distance summaries, percentiles, z-scores,
+  distances, novelty scores, distance plots/summaries, percentiles, z-scores,
   cluster cutoffs and projection drift use this reference. In-sample distances
   remain in `SOM_Distance_Training`; `SOM_Distance_CrossFit` and
   `ProjectionReference$crossfit` expose calibration distances, folds and
-  residuals. Legacy models message a fallback to LOO. Variable drift uses
-  cross-fitted residuals by default and adds a median squared-residual ratio;
+  residuals; `ProjectionReference$selected_reference` identifies the default.
+  Legacy models message a fallback to LOO. Variable drift uses
+  cross-fitted residuals by default and adds a median squared-residual ratio
+  and training/projected median squared-residual summaries;
   other references explicitly report their training-residual fallback.
 
 * SOM outliers now use `NoveltyP <= novelty_alpha` (default 0.01), independent
@@ -22,7 +24,7 @@
   rank-based calibration (about 1%, subject to sample size and ties).
 * `ProjectionFit$cohort_shift` now uses two-sample contingency tests for
   node occupancy and cluster prevalence, retaining Monte Carlo p-values.
-  It adds `EffectSize`, `EffectName`, `NoShiftLow` and `NoShiftHigh`:
+  Leading columns `EffectSize`, `EffectName`, `NoShiftLow` and `NoShiftHigh` report
   probability of superiority, KS D, excess unusual share and node/cluster
   Jensen--Shannon divergence, plus descriptive fold-effect ranges for the
   cross-fitted distance rows. `ProjectionReference$crossfit$no_shift_benchmark`
@@ -37,6 +39,19 @@
   `ReferenceSpread` are removed, and `novelty_permutations` errors.
   `NoveltyGroups$screen_sensitivity` adds candidate counts and unique members
   at screens 0.01, 0.05 and 0.10 (levels below `novelty_alpha` are skipped).
+
+* SOM participant `prob_assigned`, projected `mean_probability` and probability
+  plots now describe the reported numbered `Cluster`, using its `SoftProb_*`
+  under soft assignment. New `node_prob_assigned` preserves the node posterior
+  separately in training and projected individual tables. Node probabilities,
+  cluster assignments, soft probabilities and map prototypes are unchanged.
+  Circular and Line widgets now display numeric tibble inputs correctly.
+  All projection widgets preserve the caller's random stream. Retired fit-time
+  distance/probability thresholds give the same migration guidance as
+  projection. Unknown SOM projection arguments now error; documented controls
+  and supported deprecated aliases retain their behavior. Group screens on
+  unlabelled SOM density maps return NA for unavailable nearest-cluster
+  profile metadata instead of aborting.
 
 ## Improvements
 

@@ -200,7 +200,10 @@ TrainingClusterMeanZ, DifferenceZ, Candidate, Label), \code{neighbourhood_tests}
 \code{screen_sensitivity} reports \code{group_screen_alpha}, \code{CandidateN}, \code{MemberN}
 (unique people), and \code{Members} at 0.01, 0.05 and 0.10, skipping levels below
 \code{novelty_alpha}, with no refits. Removed \code{novelty_permutations} errors;
-\code{CoherenceP} and \code{ReferenceSpread} are no longer returned.
+\code{CoherenceP} and \code{ReferenceSpread} are no longer returned. If no finite
+training cluster profile exists (for example an unlabelled SOM density map),
+nearest-cluster and profile-difference metadata are NA; this does not veto
+a candidate or stop screening.
 
 Per-person \code{FitClass} has levels Good fit, Uncertain membership (membership
 probability below \code{clear_membership_threshold}: between known clusters),
@@ -212,7 +215,9 @@ SOM pipelines (K-means, hierarchical, HDBSCAN) have no membership
 probability and use Good fit, Outlier and Member of candidate new group.
 
 \code{ProbFit$individual} is full length and contains the assigned \code{Cluster},
-\code{SOM_Node}, node-derived \verb{prob_*}, \code{prob_assigned}, \code{max_prob},
+\code{SOM_Node}, node-derived \verb{prob_*}, \code{max_prob}, \code{node_prob_assigned},
+and \code{prob_assigned} (the probability of the reported numbered \code{Cluster},
+using its \verb{SoftProb_*} for soft assignments),
 \code{uncertainty}, the hard/soft assignment columns (\code{Cluster_Hard},
 \code{Cluster_Soft}, \verb{SoftProb_*}, \code{SoftEntropy}, \code{SoftMargin},
 \code{Flag_BoundaryParticipant}, \code{BoundaryReason}) and the novelty columns.
@@ -231,7 +236,17 @@ probability, outlier, unusual, new-group and uncertain shares by cluster.
 beyond the observed training range; these produce a warning but complete
 cases are still mapped.
 
+\code{ProjectionFit$variable_drift} includes \code{proj_median_sq_residual} and
+\code{train_median_sq_residual} (per-variable median squared residuals) and
+\code{median_sq_residual_ratio} (projected divided by reference median).
+\code{ProjectionFit$policy$residual_reference} identifies the residual source,
+and \code{policy$no_shift_benchmark} states whether matched fold effects exist.
+
 \code{ProjectionFit$policy} records the novelty and probability settings.
+\code{by_cluster$mean_probability} and probability plots describe the reported
+Cluster; node probabilities remain separately available. Circular and Line
+widgets accept tibbles as well as data frames. Projection widget creation
+preserves the caller's random stream, including an initially absent seed.
 \code{ProjectionFit$plots} contains projected-distance, QQ, novelty p-value
 histogram (flat when the cohort resembles training), unusual share by
 cluster, frozen-grid and fit-class views. \code{ProbFit$plots$individual_ProbAssignedDensity}
