@@ -20,11 +20,16 @@
   without changing `FitClass`. Outliers must be unusual:
   `novelty_alpha <= group_screen_alpha` is required. Training flags are
   rank-based calibration (about 1%, subject to sample size and ties).
-* New `ProjectionFit$cohort_shift` tests whether a projected cohort sits
-  farther from the map (rank test and Kolmogorov--Smirnov), holds more unusual
-  people than chance, or uses map nodes and clusters in different proportions
-  (Monte Carlo chi-square). New `novelty_p_hist` and `unusual_by_cluster`
-  plots.
+* `ProjectionFit$cohort_shift` now uses two-sample contingency tests for
+  node occupancy and cluster prevalence, retaining Monte Carlo p-values.
+  It adds `EffectSize`, `EffectName`, `NoShiftLow` and `NoShiftHigh`:
+  probability of superiority, KS D, excess unusual share and node/cluster
+  Jensen--Shannon divergence, plus descriptive fold-effect ranges for the
+  cross-fitted distance rows. `ProjectionReference$crossfit$no_shift_benchmark`
+  stores each fold-versus-remainder comparison. Folds are dependent; these are
+  not confidence intervals. Other references have no matched fold benchmark.
+  New `ProjectionFit$cohort_verdict` and the printed message lead with effects.
+  Cluster-prevalence inference is explicitly approximate; divergence leads.
 * SOM candidate groups now require Holm-significant neighbourhoods and at
   least `novel_group_min_n = 10L` unusual members. Only adjacent significant
   centre nodes connect neighbourhoods; shared outer nodes alone cannot merge

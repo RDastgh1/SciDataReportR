@@ -42,13 +42,22 @@
 #'     the distance.}
 #'   \item{Does the cohort as a whole differ from training?}{
 #'     `ProjectionFit$cohort_shift` has one row per test (Test, Question,
-#'     Statistic, StatisticName, Expected, P): a one-sided rank test that
+#'     Statistic, StatisticName, Expected, P, EffectSize, EffectName,
+#'     NoShiftLow, NoShiftHigh): a one-sided rank test that
 #'     projected distances are larger (statistic = probability that a
 #'     projected person is farther than a training person; 0.5 = no shift), a
 #'     Kolmogorov-Smirnov test of the distance distribution, a binomial test
 #'     of the share with `NoveltyP <= group_screen_alpha`, and Monte Carlo
-#'     chi-square tests of node occupancy and cluster prevalence against
-#'     training proportions.}
+#'     two-sample chi-square tests of node occupancy and cluster prevalence.
+#'     Both cohorts' counts are estimates. Cluster prevalence inference is
+#'     approximate because the clusters were learned from training; interpret
+#'     its divergence first. Effects are probability of superiority (ties
+#'     weighted one half), KS D, excess unusual share, and node/cluster
+#'     Jensen--Shannon divergence. Cross-fit distance rows include the
+#'     descriptive min/max fold-versus-remainder effects; these are dependent
+#'     folds, not independent experiments or confidence intervals. Other
+#'     references have no matched benchmark. `ProjectionFit$cohort_verdict`
+#'     and the printed message lead with effects rather than P-values.}
 #'   \item{Do unusual people form a new group?}{People with
 #'     `NoveltyP <= group_screen_alpha` are `Flag_Unusual`. For each map node
 #'     and its neighbours, a one-sided binomial test compares the number of

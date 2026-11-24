@@ -121,3 +121,34 @@ test_that("cross-fitted distances improve repeated no-shift calibration", {
   expect_lt(mean(crossfit["p", ] < .05), mean(loo["p", ] < .05))
   expect_lt(abs(mean(crossfit["effect", ]) - .5), abs(mean(loo["effect", ]) - .5))
 })
+
+
+test_that("occupancy compares two estimated count distributions", {
+  model <- ProjectionTestModel()
+  result <- suppressMessages(suppressWarnings(ProjectCluster(model, EmbeddedTestData("Projection"))))
+  n_nodes <- nrow(model$ModelInfo_SOM$som_codes)
+  training_counts <- tabulate(model$ProbFit$individual$SOM_Node, n_nodes)
+  projected_counts <- tabulate(result$ProjectionFit$individual$SOM_Node, n_nodes)
+  keep <- training_counts + projected_counts > 0L
+  expected <- .WithClusterSeed(7L, suppressWarnings(stats::chisq.test(
+    rbind(training_counts[keep], projected_counts[keep]), simulate.p.value = TRUE, B = 99L)))
+  set.seed(17)
+  before <- .Random.seed
+  actual <- .SOMOccupancyTest(training_counts, projected_counts, B = 99L, seed = 7L)
+  expect_identical(.Random.seed, before)
+  expect_equal(actual$statistic, unname(expected$statistic))
+  expect_equal(actual$p, unname(expected$p.value))
+  expect_equal(actual, .SOMOccupancyTest(c(training_counts, 0L),
+    c(projected_counts, 0L), B = 99L, seed = 7L))
+  expect_equal(.SOMOccupancyTest(sum(training_counts), sum(projected_counts))$p, 1)
+  shift <- result$ProjectionFit$cohort_shift
+  expect_equal(shift$EffectSize[1:2], shift$Statistic[1:2])
+  expect_true(all(shift$EffectSize[4:5] >= 0 & shift$EffectSize[4:5] <= 1))
+  expect_true(all(is.finite(shift$NoShiftLow[1:2])))
+  expect_true(all(shift$NoShiftLow[1:2] <= shift$NoShiftHigh[1:2]))
+  expect_match(shift$Question[5], "approximate")
+  expect_match(result$ProjectionFit$cohort_verdict, "^Distance effect")
+  benchmark <- model$ModelInfo_SOM$ProjectionReference$crossfit$no_shift_benchmark
+  expect_equal(nrow(benchmark), 5L)
+  expect_equal(benchmark$N + benchmark$ReferenceN, rep(nrow(model$ProbFit$individual), 5L))
+})

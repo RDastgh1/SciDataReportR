@@ -88,23 +88,38 @@
   expr
 }
 
-# Chi-square goodness of fit of projected counts to training proportions,
-# Monte Carlo p-value because node counts are sparse. A half-count prior on
-# training keeps nodes empty in training from having probability zero.
+# Two-sample contingency test: both cohorts' counts are estimates. Remove
+# jointly empty categories before Monte Carlo sampling with fixed margins.
 .SOMOccupancyTest <- function(training_counts, projected_counts, B = 2000L, seed = 1L) {
-  if (sum(projected_counts) < 1 || length(training_counts) < 2L) {
+  keep <- training_counts + projected_counts > 0
+  counts <- rbind(training_counts[keep], projected_counts[keep])
+  if (!ncol(counts) || any(rowSums(counts) == 0)) {
     return(list(statistic = NA_real_, p = NA_real_))
   }
-  probability <- (training_counts + 0.5) / sum(training_counts + 0.5)
-  test <- .WithClusterSeed(seed, suppressWarnings(stats::chisq.test(projected_counts,
-    p = probability, simulate.p.value = TRUE, B = B)))
+  if (ncol(counts) == 1L) return(list(statistic = 0, p = 1))
+  test <- .WithClusterSeed(seed, suppressWarnings(stats::chisq.test(counts,
+    simulate.p.value = TRUE, B = B)))
   list(statistic = unname(test$statistic), p = unname(test$p.value))
 }
 
-# Cohort-level shift between the training reference and the projected cohort.
+#' Cohort-level shift against the selected training reference
+#' @param training_distance Selected finite-reference training distances.
+#' @param projected_distance Distances of projected people to the frozen map.
+#' @param projected_p Projected novelty p-values.
+#' @param group_screen_alpha Unusual-profile screening threshold.
+#' @param training_nodes Training best-matching node indices.
+#' @param projected_nodes Projected best-matching node indices.
+#' @param n_nodes Number of map nodes.
+#' @param training_clusters Reported numbered training clusters.
+#' @param projected_clusters Reported numbered projected clusters.
+#' @param seed RNG-preserving Monte Carlo seed.
+#' @param benchmark Optional cross-fitted fold-versus-remainder effect table.
+#' @return A tibble retaining test statistics and p-values, with `EffectSize`,
+#'   `EffectName`, and descriptive fold-effect bounds `NoShiftLow`/`NoShiftHigh`.
+#' @noRd
 .SOMCohortShift <- function(training_distance, projected_distance, projected_p,
     group_screen_alpha, training_nodes, projected_nodes, n_nodes,
-    training_clusters, projected_clusters, seed = 1L) {
+    training_clusters, projected_clusters, seed = 1L, benchmark = NULL) {
   training_distance <- training_distance[is.finite(training_distance)]
   projected_distance <- projected_distance[is.finite(projected_distance)]
   projected_p <- projected_p[!is.na(projected_p)]
@@ -123,7 +138,25 @@
   prevalence <- .SOMOccupancyTest(
     tabulate(match(training_clusters, cluster_levels), length(cluster_levels)),
     tabulate(match(projected_clusters, cluster_levels), length(cluster_levels)), seed = seed)
+  distance_effect <- if (is.null(rank_test)) NA_real_ else unname(rank_test$statistic) / (n_train * n_proj)
+  distribution_effect <- if (is.null(ks)) NA_real_ else unname(ks$statistic)
+  node_divergence <- .NodeOccupancyJSD(tabulate(training_nodes, n_nodes),
+    tabulate(projected_nodes, n_nodes))
+  cluster_divergence <- .NodeOccupancyJSD(
+    tabulate(match(training_clusters, cluster_levels), length(cluster_levels)),
+    tabulate(match(projected_clusters, cluster_levels), length(cluster_levels)))
+  low <- high <- rep(NA_real_, 5L)
+  if (!is.null(benchmark) && nrow(benchmark)) {
+    low[1:2] <- vapply(benchmark[c("DistanceShift", "DistanceDistribution")], min, numeric(1))
+    high[1:2] <- vapply(benchmark[c("DistanceShift", "DistanceDistribution")], max, numeric(1))
+  }
   dplyr::tibble(
+    EffectSize = c(distance_effect, distribution_effect,
+      if (length(projected_p)) unusual / length(projected_p) - chance else NA_real_,
+      node_divergence, cluster_divergence),
+    EffectName = c("P(projected > training)", "Kolmogorov-Smirnov D",
+      "Excess unusual share", "Jensen-Shannon divergence", "Jensen-Shannon divergence"),
+    NoShiftLow = low, NoShiftHigh = high,
     Test = c("Distance shift", "Distance distribution", "Unusual-profile excess",
       "Node occupancy", "Cluster prevalence"),
     Question = c(
@@ -131,7 +164,7 @@
       "Does the distance distribution differ in shape or location?",
       paste0("Are more people unusual (p <= ", group_screen_alpha, ") than expected by chance?"),
       "Do projected people land on the map in the training proportions?",
-      "Are clusters as common as in training?"),
+      "Are clusters as common as in training? (approximate inference)"),
     Statistic = c(
       if (is.null(rank_test)) NA_real_ else unname(rank_test$statistic) / (n_train * n_proj),
       if (is.null(ks)) NA_real_ else unname(ks$statistic),
@@ -303,4 +336,25 @@
     merged[[length(merged) + 1L]] <- sort(unique(unlist(neighbourhoods[component])))
   }
   merged
+}
+
+#' Descriptive no-shift effects across held-out SOM folds
+#' @param distance Cross-fitted Euclidean distances in complete-row order.
+#' @param fold Cross-fitting fold identifier for each distance.
+#' @return A tibble with `Fold`, held-out `N`, remaining `ReferenceN`,
+#'   `DistanceShift` (probability of superiority, half weight for ties) and
+#'   `DistanceDistribution` (KS D). Folds are dependent; these are descriptive
+#'   benchmarks, not independent experiments or confidence intervals.
+#' @noRd
+.SOMCrossFitBenchmark <- function(distance, fold) {
+  dplyr::bind_rows(lapply(sort(unique(fold)), function(i) {
+    held_out <- distance[fold == i]
+    reference <- distance[fold != i]
+    rank <- suppressWarnings(stats::wilcox.test(held_out, reference,
+      alternative = "greater", exact = FALSE))
+    ks <- suppressWarnings(stats::ks.test(held_out, reference))
+    tibble::tibble(Fold = i, N = length(held_out), ReferenceN = length(reference),
+      DistanceShift = unname(rank$statistic) / (length(held_out) * length(reference)),
+      DistanceDistribution = unname(ks$statistic))
+  }))
 }

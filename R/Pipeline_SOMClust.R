@@ -428,7 +428,9 @@
 #'       distances from independent fold maps. Incomplete rows remain NA.
 #'       \code{SOM_Distance_Training} retains in-sample distances.
 #'       ProjectionReference$crossfit stores fold membership, distances,
-#'       per-person residuals and per-variable summaries.
+#'       per-person residuals, per-variable summaries and no_shift_benchmark
+#'       (Fold, N, ReferenceN, DistanceShift, DistanceDistribution): descriptive
+#'       fold-versus-remainder effects, not independent experiments.
 #'     \item \code{ProbFit$individual$SOM_Distance_LOO}: distance after removing
 #'       each complete person from their own node mean, allowing the nearest
 #'       other node instead. No map refit. ProjectionReference$loo_distances
@@ -2882,6 +2884,7 @@ CreateClusterModel_SOM_MClust <- function(data,
       distances = tibble::tibble(.row_id = df_scidr$.row_id[complete_rows],
         fold = crossfit$fold, SOM_Distance_CrossFit = crossfit$distance),
       residuals = crossfit$residuals$residuals,
+      no_shift_benchmark = .SOMCrossFitBenchmark(crossfit$distance, crossfit$fold),
       variable_contribution = .SOMVariableContribution(crossfit$residuals, vars_used, df_scidr)),
     cluster_profiles = lapply(split(seq_len(nrow(zmat)), individual_tbl$Cluster[complete_rows]),
       function(idx) colMeans(zmat[idx, , drop = FALSE])),

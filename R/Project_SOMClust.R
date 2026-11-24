@@ -713,7 +713,6 @@ ProjectCluster.Pipeline_SOM_MClust <- function(
     tibble::tibble(group_screen_alpha = alpha, CandidateN = nrow(candidates),
       MemberN = length(members), Members = list(members))
   }))
-  message(novelty$verdict)
   candidate_members <- unlist(novelty$groups$Members[novelty$groups$Candidate])
   individual_tbl$Flag_NewGroupMember <- ifelse(is.na(individual_tbl$SOM_Distance), NA,
     individual_tbl$.row_id %in% candidate_members)
@@ -791,12 +790,24 @@ ProjectCluster.Pipeline_SOM_MClust <- function(
 
   # Cohort level: is the projected cohort farther from the map, or placed
   # differently on it, than training?
+  no_shift_benchmark <- if (distance_reference == "crossfit") {
+    object$ModelInfo_SOM$ProjectionReference$crossfit$no_shift_benchmark
+  } else NULL
   cohort_shift <- .SOMCohortShift(train_dist, somproj_non_na$SOM_Distance,
     somproj_non_na$NoveltyP, group_screen_alpha,
     training_individual$SOM_Node[!is.na(training_individual$SOM_Node)],
     somproj_non_na$SOM_Node, nrow(object$ModelInfo_SOM$som_codes),
     training_individual$Cluster[!is.na(training_individual$Cluster)],
-    somproj_non_na$Cluster[!is.na(somproj_non_na$Cluster)], seed = seed_novelty)
+    somproj_non_na$Cluster[!is.na(somproj_non_na$Cluster)], seed = seed_novelty,
+    benchmark = no_shift_benchmark)
+
+  benchmark_text <- if (all(is.finite(c(cohort_shift$NoShiftLow[1], cohort_shift$NoShiftHigh[1])))) {
+    sprintf("fold no-shift range %.3f-%.3f", cohort_shift$NoShiftLow[1], cohort_shift$NoShiftHigh[1])
+  } else "no matched fold benchmark available"
+  cohort_verdict <- sprintf(paste0("Distance effect P(projected > training) = %.3f (%s); ",
+    "node divergence = %.3f; cluster divergence = %.3f (prevalence test approximate)"),
+    cohort_shift$EffectSize[1], benchmark_text, cohort_shift$EffectSize[4], cohort_shift$EffectSize[5])
+  message(cohort_verdict, "; ", novelty$verdict)
 
   # Prevalence drift: divergence between training and projected phenotype
   # proportions (0 = identical, 1 = disjoint).
@@ -977,6 +988,7 @@ ProjectCluster.Pipeline_SOM_MClust <- function(
     summary = ProjectionDiagnostics,
     by_cluster = cluster_fit_summary,
     cohort_shift = cohort_shift,
+    cohort_verdict = cohort_verdict,
     variable_drift = variable_drift,
     residuals = som_residuals$residuals,
     out_of_support = out_of_range_summary %>%
@@ -986,6 +998,8 @@ ProjectCluster.Pipeline_SOM_MClust <- function(
       switch(distance_reference, crossfit = "cross-fitted ", loo = "leave-one-out ", training = "in-sample "),
       "distances at least as large; outliers by NoveltyP <= novelty_alpha; NoveltyQ informational only"),
     residual_reference = residual_reference,
+    no_shift_benchmark = if (is.null(no_shift_benchmark)) "unavailable for selected reference" else
+      "descriptive cross-fitted fold-versus-remainder effect ranges; dependent folds",
     novelty_alpha = novelty_alpha,
     group_screen_alpha = group_screen_alpha,
     low_probability_threshold = clear_membership_threshold,

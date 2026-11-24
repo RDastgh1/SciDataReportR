@@ -784,8 +784,17 @@ participants fit the frozen training SOM? It asks three separate questions.
 * **Does the cohort as a whole differ?** `ProjectionFit$cohort_shift` tests
   whether projected distances are larger than training distances, whether more
   participants are unusual than chance predicts, and whether participants land
-  on the map nodes and clusters in the training proportions. The
-  `novelty_p_hist` plot is flat when the cohort resembles training.
+  on the map nodes and clusters in the training proportions, using two-sample
+  contingency tests with Monte Carlo p-values. Lead with `EffectSize`:
+  probability of superiority (half weight for ties), KS D, excess unusual
+  share, and node/cluster Jensen--Shannon divergence. Cluster-prevalence
+  inference is approximate because the clusters were learned in training;
+  interpret divergence first. Cross-fitted distance rows include `NoShiftLow`
+  and `NoShiftHigh`, the descriptive range of held-out-fold versus remaining
+  fold effects. Folds are dependent: these are not independent experiments or
+  confidence intervals. LOO and training references have no matched benchmark.
+  The printed message and `cohort_verdict` lead with effects, not P-values.
+  The `novelty_p_hist` plot helps inspect the calibration distribution.
 * **Is there a new phenotype?** One unusual participant is an outlier; a new
   phenotype is a sufficiently large group of unusual participants concentrated
   in significant map neighbourhoods.
