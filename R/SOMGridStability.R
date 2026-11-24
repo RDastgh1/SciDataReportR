@@ -198,6 +198,7 @@ ScreenSOMGridStability <- function(data,
     for (topology in unique(topologies)) {
       for (weighting in unique(node_weighting)) {
       fit_args <- c(list(
+        .compute_crossfit = FALSE,
         data = data, variables = variables, method = "exploratory",
         k_range = k_range, models = models,
         som_xdim = grids$som_xdim[[grid_index]],
@@ -455,7 +456,7 @@ ScreenSOMGridStability <- function(data,
   row_index <- 0L
   for (grid_index in seq_len(nrow(grids))) {
     for (topology in unique(topologies)) {
-      fit_args <- c(list(data = data, variables = variables, method = "exploratory",
+      fit_args <- c(list(.compute_crossfit = FALSE, data = data, variables = variables, method = "exploratory",
         k_range = 2, models = 1, som_xdim = grids$som_xdim[[grid_index]],
         som_ydim = grids$som_ydim[[grid_index]], som_topo = topology,
         seed_som = seed_som, Relabel = FALSE, stability_resamples = 0L,
@@ -695,6 +696,7 @@ ConfirmSOMGridStability <- function(screen,
   for (i in seq_len(nrow(candidate_rows))) {
     candidate <- candidate_rows[i, , drop = FALSE]
     fit_args <- c(list(
+      .compute_crossfit = FALSE,
       data = screen$data, variables = screen$variables, method = "finalize",
       final_k = candidate$Classes[[1]], final_model = candidate$Model[[1]],
       som_xdim = candidate$SOM_XDim[[1]], som_ydim = candidate$SOM_YDim[[1]],

@@ -15,7 +15,7 @@ ProjectCluster(object, data, ...)
   ClusterVariableName = NULL,
   novelty_fdr = 0.1,
   clear_membership_threshold = 0.7,
-  distance_reference = c("loo", "training"),
+  distance_reference = c("crossfit", "loo", "training"),
   group_screen_alpha = 0.05,
   novel_group_min_n = 3L,
   novelty_permutations = 999L,
@@ -50,11 +50,12 @@ person who is not an outlier is \code{Uncertain membership} (default
 0.70). Membership is not used to judge novelty.}
 
 \item{distance_reference}{SOM distance reference for the novelty
-p-values: \code{loo} (default) or \code{training}. LOO removes each training person
-from their own node mean, allowing another node instead, without refits,
-so training people are scored as a new person would be. \code{training} uses
-in-sample distances, which are optimistic. Older models recover training
-scores or message a fallback to \code{training}.}
+p-values and distance diagnostics: \code{crossfit} (default), \code{loo}, or
+\code{training}. Cross-fitting trains independent fold maps; legacy models
+message a fallback to LOO (or training if LOO cannot be recovered).
+Residual drift uses matching cross-fitted summaries when available;
+LOO and training use training residuals, explicitly stated in policy.
+Variable drift includes mean and median squared-residual ratios.}
 
 \item{group_screen_alpha}{Per-person screen that feeds the group search
 (default 0.05): people with \code{NoveltyP <= group_screen_alpha} are
@@ -148,9 +149,10 @@ Deprecated alias for \code{\link[=ProjectCluster]{ProjectCluster()}}.
 \describe{
 \item{Is this person outside the training data?}{Each projected person's
 distance to their best-matching node is compared with the training
-people's distances (leave-one-out by default). \code{NoveltyP} is the
+people's distances (cross-fitted by default). \code{NoveltyP} is the
 conformal p-value (1 + training people at least as far) / (n + 1),
-which is valid without distributional assumptions. \code{NoveltyQ} is its
+interpreted using held-out calibration rather than an exact finite-sample
+guarantee for the final full-data map. \code{NoveltyQ} is its
 Benjamini-Hochberg adjustment across the projected cohort, and
 \code{Flag_Outlier} is \code{NoveltyQ <= novelty_fdr}. A cohort that resembles
 training therefore gives few or no outliers. \code{Top_Distance_Variable}

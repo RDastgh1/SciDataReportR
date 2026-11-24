@@ -371,19 +371,19 @@ test_that("SOM Mclust reports Euclidean distances with per-variable residuals", 
 
   individual <- model$ProbFit$individual
   mapped <- !is.na(individual$SOM_Distance)
-  expect_equal(individual$SOM_Distance[mapped],
+  expect_equal(individual$SOM_Distance_Training[mapped],
     sqrt(model$ModelInfo_SOM$som_model$distances))
 
   residuals <- model$ModelInfo_SOM$SOMFit$residuals
   expect_identical(names(residuals), c(".row_id", paste0("Resid_", vars)))
   resid_sq <- rowSums(as.matrix(residuals[paste0("Resid_", vars)])^2)
-  expect_equal(resid_sq, individual$SOM_Distance[match(residuals$.row_id, individual$.row_id)]^2)
+  expect_equal(resid_sq, individual$SOM_Distance_Training[match(residuals$.row_id, individual$.row_id)]^2)
   expect_true(all(individual$Top_Distance_Variable[mapped] %in% vars))
   contribution <- model$ModelInfo_SOM$SOMFit$variable_contribution
   expect_equal(sum(contribution$share_of_distance), 1)
 
   # Projecting the training data onto its own map reproduces training fit.
-  projected <- suppressWarnings(ProjectCluster(model, df_Labelled))
+  projected <- suppressWarnings(ProjectCluster(model, df_Labelled, distance_reference = "training"))
   drift <- projected$ProjectionFit$variable_drift
   expect_equal(drift$sq_residual_ratio, rep(1, length(vars)))
   summary <- projected$ProjectionFit$summary

@@ -145,6 +145,7 @@ CreateClusterModel_SOM_HDBSCAN <- function(data, variables = NULL,
   individual <- som$ProbFit$individual
   if (stability_resamples > 0L) {
     stability_args <- list(...)
+    stability_args$.compute_crossfit <- FALSE
     stability_args$som_xdim <- som$ModelInfo_SOM$som_grid_info$som_xdim_used
     stability_args$som_ydim <- som$ModelInfo_SOM$som_grid_info$som_ydim_used
     reference <- individual$Cluster

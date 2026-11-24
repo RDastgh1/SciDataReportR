@@ -32,7 +32,7 @@ test_that("training people carry novelty columns on the projection scale", {
   df_Individual <- model$ProbFit$individual
   expect_true(all(c("NoveltyP", "NoveltyQ", "Flag_Outlier", "MembershipProbability",
     "FitClass") %in% names(df_Individual)))
-  expect_equal(df_Individual$NoveltyP, .SOMTrainingConformalP(df_Individual$SOM_Distance_LOO))
+  expect_equal(df_Individual$NoveltyP, .SOMTrainingConformalP(df_Individual$SOM_Distance_CrossFit))
   expect_identical(levels(df_Individual$FitClass), .SOMFitClassLevels)
   expect_null(model$ModelInfo_SOM$ProjectionReference$calibration)
 })

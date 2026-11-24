@@ -2,9 +2,19 @@
 
 ## Breaking changes
 
+* SOM models now calibrate the returned map's distance reference with five
+  independent fold maps (`crossfit_folds`, `seed_crossfit`). Default training
+  distances, novelty scores, distance summaries, percentiles, z-scores,
+  cluster cutoffs and projection drift use this reference. In-sample distances
+  remain in `SOM_Distance_Training`; `SOM_Distance_CrossFit` and
+  `ProjectionReference$crossfit` expose calibration distances, folds and
+  residuals. Legacy models message a fallback to LOO. Variable drift uses
+  cross-fitted residuals by default and adds a median squared-residual ratio;
+  other references explicitly report their training-residual fallback.
+
 * SOM projection novelty is rebuilt. `ProjectCluster()` on SOM models scores
   each projected person with a conformal p-value (`NoveltyP`: the share of
-  training people, leave-one-out, at least as far from the map), adjusts it by
+  training people, cross-fitted, at least as far from the map), adjusts it by
   Benjamini--Hochberg across the cohort (`NoveltyQ`) and flags outliers at
   `novelty_fdr` (default 0.10), so a cohort that resembles training no longer
   has 5% flagged by construction. `FitClass` levels are now Good fit,

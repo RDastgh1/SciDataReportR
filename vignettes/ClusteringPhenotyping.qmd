@@ -767,7 +767,7 @@ and `Cluster_Soft`.
 participants fit the frozen training SOM? It asks three separate questions.
 
 * **Is this person outside the training data?** Each participant's
-  `SOM_Distance` is compared with the training participants' leave-one-out
+  `SOM_Distance` is compared with the training participants' cross-fitted
   distances. `NoveltyP` is the conformal p-value, the share of training
   participants at least as far from the map, which needs no distributional
   assumption. `NoveltyQ` adjusts it across the projected cohort by
@@ -1186,3 +1186,14 @@ print(sessionInfo())
 
 ::: {#refs}
 :::
+
+Distance calibration trains five independent fold maps on the existing training
+Z-score scale (`crossfit_folds = 5L`, `seed_crossfit = 934523L`). Each person's
+reference distance and residuals come from a map fitted without their fold;
+mixtures, assignments and the returned map are unchanged. Calibration is done
+only for the returned model, never candidate, grid-screen or stability refits.
+`distance_reference = "loo"` and `"training"` remain available. Older models
+message a fallback to LOO. All distance diagnostics use the selected reference;
+variable drift uses cross-fitted residual summaries by default and reports
+its training-residual fallback for other references. Both mean and median
+squared-residual ratios are returned.

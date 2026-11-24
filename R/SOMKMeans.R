@@ -206,6 +206,7 @@ CreateClusterModel_SOM_KMeans <- function(data, variables = NULL,
   Stability <- NULL
   if (stability_resamples > 0L) {
     refit_args <- som_args
+    refit_args$.compute_crossfit <- FALSE
     refit_args$map_from <- NULL
     refit_args$som_xdim <- som$ModelInfo_SOM$som_grid_info$som_xdim_used
     refit_args$som_ydim <- som$ModelInfo_SOM$som_grid_info$som_ydim_used

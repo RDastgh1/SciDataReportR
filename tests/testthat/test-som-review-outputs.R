@@ -177,7 +177,7 @@ test_that("ExplainSOMAssignment reproduces the model's assignments", {
   expect_identical(explanation$person$Cluster, stored$Cluster)
   expect_identical(explanation$person$Flag_BoundaryParticipant, stored$Flag_BoundaryParticipant)
   expect_equal(as.integer(explanation$person$SOM_Node), as.integer(stored$SOM_Node))
-  expect_equal(explanation$person$SOM_Distance, stored$SOM_Distance)
+  expect_equal(explanation$person$SOM_Distance, stored$SOM_Distance_Training)
 
   nodes <- explanation$nodes
   expect_equal(as.numeric(tapply(nodes$Weight, nodes$Row, sum)), rep(1, length(rows)))

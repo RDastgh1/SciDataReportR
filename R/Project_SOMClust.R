@@ -107,6 +107,7 @@
     Label = unname(labels),
     mean_residual = unname(colMeans(residual)),
     mean_sq_residual = unname(mean_sq),
+    median_sq_residual = unname(apply(residual^2, 2, stats::median)),
     share_of_distance = unname(mean_sq / sum(mean_sq))
   )
 }
@@ -324,7 +325,7 @@ ProjectCluster.Pipeline_SOM_MClust <- function(
     ClusterVariableName = NULL,
     novelty_fdr = 0.10,
     clear_membership_threshold = 0.70,
-    distance_reference = c("loo", "training"),
+    distance_reference = c("crossfit", "loo", "training"),
     group_screen_alpha = 0.05,
     novel_group_min_n = 3L,
     novelty_permutations = 999L,
@@ -521,7 +522,16 @@ ProjectCluster.Pipeline_SOM_MClust <- function(
   dist_by_cluster_tr  <- SOMFit_train$dist_by_cluster
 
   training_individual <- object$ProbFit$individual
-  {
+  if (distance_reference == "crossfit" &&
+      (!"SOM_Distance_CrossFit" %in% names(training_individual) ||
+        !any(is.finite(training_individual$SOM_Distance_CrossFit)))) {
+    message("Cross-fitted training distances are unavailable; using distance_reference = 'loo'.")
+    distance_reference <- "loo"
+  }
+  if ("SOM_Distance_Training" %in% names(training_individual)) {
+    training_individual$SOM_Distance <- training_individual$SOM_Distance_Training
+  }
+  if (distance_reference == "loo") {
     if (!"SOM_Distance_LOO" %in% names(training_individual)) {
       recovered <- tryCatch({
         z <- object$ZScoreObject$ZScores
@@ -553,9 +563,16 @@ ProjectCluster.Pipeline_SOM_MClust <- function(
     }
     if (distance_reference == "loo") training_individual$SOM_Distance <- training_individual$SOM_Distance_LOO
   }
-  # Reference distances for the conformal p-values. LOO distances treat each
-  # training person as if the map had been trained without them, which is the
-  # position a new person is in; in-sample distances are optimistic.
+  if (distance_reference == "crossfit") {
+    training_individual$SOM_Distance <- training_individual$SOM_Distance_CrossFit
+  }
+  reference_summary <- .SOMDistanceSummary(training_individual)
+  dist_summary_train <- reference_summary$summary
+  overall_mean <- reference_summary$mean
+  overall_sd <- reference_summary$sd
+  dist_by_cluster_tr <- reference_summary$by_cluster
+  # Use held-out calibration by default. LOO updates a node mean but does not
+  # remove the person from map training; it remains a legacy approximation.
   train_dist <- training_individual$SOM_Distance[is.finite(training_individual$SOM_Distance)]
   chance_rate <- .SOMChanceRate(group_screen_alpha, length(train_dist))
   training_novelty <- .SOMNoveltyColumns(.SOMTrainingConformalP(training_individual$SOM_Distance),
@@ -763,16 +780,28 @@ ProjectCluster.Pipeline_SOM_MClust <- function(
 
   # Which variables the frozen map represents less well in the projected cohort.
   variable_reference <- object$ModelInfo_SOM$ProjectionReference$variable_contribution
+  residual_reference <- "training residuals (no matching residual reference for loo or training)"
+  if (distance_reference == "crossfit") {
+    crossfit_summary <- object$ModelInfo_SOM$ProjectionReference$crossfit$variable_contribution
+    if (!is.null(crossfit_summary)) {
+      variable_reference <- crossfit_summary
+      residual_reference <- "cross-fitted residuals"
+    } else residual_reference <- "training residuals (cross-fitted residual summary unavailable)"
+  }
   variable_drift <- .SOMVariableContribution(som_residuals, vars_used, data)
   if (!is.null(variable_reference) && euclidean_distance) {
+    if (!"median_sq_residual" %in% names(variable_reference)) variable_reference$median_sq_residual <- NA_real_
     variable_drift <- variable_drift %>%
       dplyr::rename(proj_mean_residual = "mean_residual",
         proj_mean_sq_residual = "mean_sq_residual",
+        proj_median_sq_residual = "median_sq_residual",
         proj_share_of_distance = "share_of_distance") %>%
       dplyr::left_join(variable_reference %>%
         dplyr::select("Variable", train_mean_residual = "mean_residual",
-          train_mean_sq_residual = "mean_sq_residual"), by = "Variable") %>%
+          train_mean_sq_residual = "mean_sq_residual",
+          train_median_sq_residual = "median_sq_residual"), by = "Variable") %>%
       dplyr::mutate(
+        median_sq_residual_ratio = .data$proj_median_sq_residual / .data$train_median_sq_residual,
         sq_residual_ratio = .data$proj_mean_sq_residual / .data$train_mean_sq_residual,
         excess_sq_residual = .data$proj_mean_sq_residual - .data$train_mean_sq_residual,
         share_of_excess = pmax(.data$excess_sq_residual, 0) /
@@ -926,8 +955,9 @@ ProjectCluster.Pipeline_SOM_MClust <- function(
       dplyr::filter(!is.na(.data$n_out_of_range), .data$n_out_of_range > 0),
     policy = list(
     novelty = paste0("Conformal p-value: share of training ",
-      if (distance_reference == "loo") "leave-one-out " else "in-sample ",
+      switch(distance_reference, crossfit = "cross-fitted ", loo = "leave-one-out ", training = "in-sample "),
       "distances at least as large; outliers by Benjamini-Hochberg at novelty_fdr"),
+    residual_reference = residual_reference,
     novelty_fdr = novelty_fdr,
     group_screen_alpha = group_screen_alpha,
     low_probability_threshold = clear_membership_threshold,

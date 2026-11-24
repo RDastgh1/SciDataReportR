@@ -255,3 +255,65 @@
       if (overall$Excess) "more unusual profiles than expected by chance"
       else "no excess of unusual profiles", sep = "; "))
 }
+
+#' Cross-fitted SOM distance calibration
+#' @param zmat Complete standardized training matrix, using frozen preprocessing.
+#' @param grid Resolved SOM grid.
+#' @param epochs Number of batch training epochs.
+#' @param folds Number of balanced held-out folds.
+#' @param seed Independent calibration seed; the caller's RNG state is restored.
+#' @param variables Original variable names for residual columns.
+#' @param row_ids Original row identifiers for complete people.
+#' @return A list with `fold` membership, Euclidean `distance`, and
+#'   `residuals` as returned by `.SOMResiduals()` in original complete-row order.
+#' @noRd
+.SOMCrossFit <- function(zmat, grid, epochs, folds, seed, variables, row_ids) {
+  if (!is.numeric(folds) || length(folds) != 1L || !is.finite(folds) ||
+      folds != as.integer(folds) || folds < 2L || folds > nrow(zmat)) {
+    stop("crossfit_folds must be an integer from 2 through the number of complete training people.", call. = FALSE)
+  }
+  if (!is.numeric(seed) || length(seed) != 1L || !is.finite(seed) ||
+      seed < 0 || seed > .Machine$integer.max || seed != as.integer(seed)) {
+    stop("seed_crossfit must be a single nonnegative integer seed.", call. = FALSE)
+  }
+  .WithClusterSeed(seed, {
+    fold <- sample(rep(seq_len(folds), length.out = nrow(zmat)))
+    residual <- matrix(NA_real_, nrow(zmat), ncol(zmat))
+    for (i in seq_len(folds)) {
+      held_out <- fold == i
+      training <- zmat[!held_out, , drop = FALSE]
+      init <- training[sample.int(nrow(training), nrow(grid$pts),
+        replace = nrow(training) < nrow(grid$pts)), , drop = FALSE]
+      model <- kohonen::supersom(list(training), grid = grid, init = list(init),
+        mode = "batch", rlen = epochs, keep.data = FALSE, cores = 1L)
+      codes <- as.matrix(model$codes[[1]])
+      mapped <- kohonen::map(model, newdata = zmat[held_out, , drop = FALSE])
+      residual[held_out, ] <- zmat[held_out, , drop = FALSE] - codes[mapped$unit.classif, , drop = FALSE]
+    }
+    # Reuse the residual representation and variable-summary machinery.
+    residuals <- .SOMResiduals(residual, matrix(0, 1L, ncol(zmat)),
+      rep(1L, nrow(zmat)), variables, row_ids)
+    list(fold = fold, distance = sqrt(rowSums(residual^2)), residuals = residuals)
+  })
+}
+
+#' Summaries of the selected training distance reference
+#' @param individual Row-aligned training table with a selected `SOM_Distance`.
+#' @return A list with finite `distance`, overall `mean`, `sd`, `summary`
+#'   quantiles, and `by_cluster` mean, standard deviation and p90/p95/p99.
+#' @noRd
+.SOMDistanceSummary <- function(individual) {
+  distance <- individual$SOM_Distance[is.finite(individual$SOM_Distance)]
+  summary <- stats::quantile(distance, c(0, .25, .5, .75, .95, 1), na.rm = TRUE)
+  names(summary) <- c("min", "q25", "median", "q75", "p95", "max")
+  by_cluster <- individual %>%
+    dplyr::filter(is.finite(.data$SOM_Distance), !is.na(.data$Cluster)) %>%
+    dplyr::group_by(.data$Cluster) %>%
+    dplyr::summarise(n = dplyr::n(), mean = mean(.data$SOM_Distance),
+      sd = stats::sd(.data$SOM_Distance),
+      p90 = stats::quantile(.data$SOM_Distance, .90),
+      p95 = stats::quantile(.data$SOM_Distance, .95),
+      p99 = stats::quantile(.data$SOM_Distance, .99), .groups = "drop")
+  list(distance = distance, mean = mean(distance), sd = stats::sd(distance),
+    summary = summary, by_cluster = by_cluster)
+}

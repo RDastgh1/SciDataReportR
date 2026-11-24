@@ -195,8 +195,14 @@
 #'   Analytic Hierarchy Process weights from its principal eigenvector and
 #'   reports Saaty's consistency ratio (warning above 0.10).
 #'   \code{"Reproducibility"} requires \code{stability_resamples > 0}.
+#' @param crossfit_folds Balanced distance-calibration folds (default 5). Must be
+#'   an integer from 2 through the complete training count. Only the returned
+#'   model is calibrated; candidate, grid-screen and stability fits are excluded.
+#' @param seed_crossfit Independent cross-fitting seed (default 934523);
+#'   calibration preserves the caller's random stream.
+#' @param .compute_crossfit Internal switch to suppress calibration in refits.
 #' @param novelty_fdr False-discovery rate for training outliers (default
-#'   0.10). Each training person's leave-one-out distance gets a conformal
+#'   0.10). Each training person's selected reference distance gets a conformal
 #'   p-value against the other training people (\code{NoveltyP}); people with
 #'   a Benjamini-Hochberg adjusted value at most \code{novelty_fdr} are
 #'   \code{Flag_Outlier}. Projection uses the same scale; see
@@ -352,9 +358,10 @@
 #' projection uses their frozen map and mixture rather than refitting either
 #' component.
 #'
-#' \code{SOM_Distance} is the Euclidean distance, in Z-score units, from a
-#' participant to their best-matching unit. Its square is the sum of the
-#' squared per-variable residuals, returned in \code{ModelInfo_SOM$SOMFit$residuals}
+#' Training \code{SOM_Distance} uses the cross-fitted reference by default.
+#' \code{SOM_Distance_Training} is the full-map Euclidean distance, in Z-score
+#' units, to the best-matching unit. Its square is the sum of the
+#' squared per-variable full-map residuals, returned in \code{ModelInfo_SOM$SOMFit$residuals}
 #' (\code{Resid_<variable>}). \code{ModelInfo_SOM$SOMFit$variable_contribution}
 #' summarizes each variable's share of training misfit, and each participant's
 #' largest contributor is recorded in \code{Top_Distance_Variable} and
@@ -416,11 +423,16 @@
 #'     \item \code{DataWithClusters}: original \code{df} with canonical
 #'           cluster, hard/soft assignment, soft membership, and boundary
 #'           diagnostic columns appended
+#'     \item \code{ProbFit$individual$SOM_Distance_CrossFit}: held-out Euclidean
+#'       distances from independent fold maps. Incomplete rows remain NA.
+#'       \code{SOM_Distance_Training} retains in-sample distances.
+#'       ProjectionReference$crossfit stores fold membership, distances,
+#'       per-person residuals and per-variable summaries.
 #'     \item \code{ProbFit$individual$SOM_Distance_LOO}: distance after removing
 #'       each complete person from their own node mean, allowing the nearest
 #'       other node instead. No map refit. ProjectionReference$loo_distances
-#'       stores these distances with SOM_Node and Cluster; they are the
-#'       reference for every novelty p-value. \code{ProbFit$individual} also
+#'       stores these distances with SOM_Node and Cluster for the optional
+#'       LOO reference. \code{ProbFit$individual} also
 #'       holds each training person's \code{NoveltyP}, \code{NoveltyQ},
 #'       \code{Flag_Outlier}, \code{MembershipProbability} and \code{FitClass}
 #'       (Good fit, Uncertain membership, Outlier).
@@ -608,6 +620,9 @@ CreateClusterModel_SOM_MClust <- function(data,
     mixture_min_node_people = 0L,
     min_cluster_prop = NULL,
     criteria_weights = NULL,
+    crossfit_folds = 5L,
+    seed_crossfit = 934523L,
+    .compute_crossfit = TRUE,
     novelty_fdr = 0.10,
     clear_membership_threshold = 0.7,
     stability_resamples = 0L,
@@ -917,6 +932,8 @@ CreateClusterModel_SOM_MClust <- function(data,
       mixture_min_node_people = mixture_min_node_people,
       min_cluster_prop = min_cluster_prop,
       criteria_weights = criteria_weights,
+      crossfit_folds = crossfit_folds, seed_crossfit = seed_crossfit,
+      .compute_crossfit = .compute_crossfit,
       novelty_fdr = novelty_fdr,
       clear_membership_threshold = clear_membership_threshold,
       stability_resamples = stability_resamples, stability_type = stability_type,
@@ -1913,6 +1930,7 @@ CreateClusterModel_SOM_MClust <- function(data,
               min_nodes_per_parameter = min_nodes_per_parameter,
               min_participants_per_node = min_participants_per_node,
               mixture_min_node_people = mixture_min_node_people,
+              .compute_crossfit = FALSE,
               novelty_fdr = novelty_fdr,
               clear_membership_threshold = clear_membership_threshold,
               stability_resamples = 0L,
@@ -2714,6 +2732,14 @@ CreateClusterModel_SOM_MClust <- function(data,
   ) %>%
     dplyr::left_join(.SOMNodeAssignments(node_df), by = c("SOM_Node" = "NodeID"))
 
+  crossfit <- NULL
+  individual_tbl$SOM_Distance_Training <- individual_tbl$SOM_Distance
+  individual_tbl$SOM_Distance_CrossFit <- NA_real_
+  if (.compute_crossfit) {
+    crossfit <- .SOMCrossFit(zmat, som_grid, som_training_epochs, crossfit_folds,
+      seed_crossfit, vars_used, df_scidr$.row_id[complete_rows])
+    individual_tbl$SOM_Distance_CrossFit[complete_rows] <- crossfit$distance
+  }
   individual_tbl$SOM_Distance_LOO <- NA_real_
   individual_tbl$SOM_Distance_LOO[complete_rows] <- .SOMLeaveOneOutDistances(zmat, som_codes, som_model$unit.classif)
   individual_tbl$NodeN <- som_node_occupancy$n[match(individual_tbl$SOM_Node,
@@ -2781,38 +2807,22 @@ CreateClusterModel_SOM_MClust <- function(data,
 
   # SOMFit diagnostics and distance baselines (training) -------------------
 
-  som_fit_tbl    <- individual_tbl
-  som_fit_non_na <- som_fit_tbl[!is.na(som_fit_tbl$SOM_Distance), ]
-
-  dist_train <- som_fit_non_na$SOM_Distance
-  dist_summary <- stats::quantile(
-    dist_train,
-    probs = c(0, 0.25, 0.5, 0.75, 0.95, 1),
-    na.rm = TRUE
-  )
-  names(dist_summary) <- c("min", "q25", "median", "q75", "p95", "max")
-
-  overall_mean <- mean(dist_train, na.rm = TRUE)
-  overall_sd   <- stats::sd(dist_train, na.rm = TRUE)
-
-  dist_by_cluster <- som_fit_non_na %>%
-    dplyr::filter(!is.na(Cluster)) %>%
-    dplyr::group_by(Cluster) %>%
-    dplyr::summarise(
-      n    = dplyr::n(),
-      mean = mean(SOM_Distance),
-      sd   = stats::sd(SOM_Distance),
-      p90  = stats::quantile(SOM_Distance, 0.90),
-      p95  = stats::quantile(SOM_Distance, 0.95),
-      p99  = stats::quantile(SOM_Distance, 0.99),
-      .groups = "drop"
-    )
+  som_fit_tbl <- individual_tbl
+  selected_reference <- if (is.null(crossfit)) "loo" else "crossfit"
+  som_fit_tbl$SOM_Distance <- if (is.null(crossfit)) {
+    som_fit_tbl$SOM_Distance_LOO
+  } else som_fit_tbl$SOM_Distance_CrossFit
+  reference_summary <- .SOMDistanceSummary(som_fit_tbl)
+  dist_train <- reference_summary$distance
+  dist_summary <- reference_summary$summary
+  overall_mean <- reference_summary$mean
+  overall_sd <- reference_summary$sd
+  dist_by_cluster <- reference_summary$by_cluster
 
   overall_p95 <- dist_summary["p95"]
 
-  # Training novelty: each person's LOO distance against the other training
-  # people's, the same conformal p-value a projected person receives.
-  training_novelty <- .SOMNoveltyColumns(.SOMTrainingConformalP(som_fit_tbl$SOM_Distance_LOO),
+  # Training novelty ranks the selected held-out reference distances.
+  training_novelty <- .SOMNoveltyColumns(.SOMTrainingConformalP(som_fit_tbl$SOM_Distance),
     novelty_fdr, 0.05)
   som_fit_tbl$MembershipProbability <- som_fit_tbl$max_prob
   soft_columns <- grep("^SoftProb_", names(som_fit_tbl), value = TRUE)
@@ -2853,6 +2863,13 @@ CreateClusterModel_SOM_MClust <- function(data,
     )
 
   ProjectionReference <- list(
+    selected_reference = selected_reference,
+    crossfit = if (is.null(crossfit)) NULL else list(
+      folds = crossfit_folds, seed = seed_crossfit,
+      distances = tibble::tibble(.row_id = df_scidr$.row_id[complete_rows],
+        fold = crossfit$fold, SOM_Distance_CrossFit = crossfit$distance),
+      residuals = crossfit$residuals$residuals,
+      variable_contribution = .SOMVariableContribution(crossfit$residuals, vars_used, df_scidr)),
     cluster_profiles = lapply(split(seq_len(nrow(zmat)), individual_tbl$Cluster[complete_rows]),
       function(idx) colMeans(zmat[idx, , drop = FALSE])),
     loo_distances = individual_tbl[, c("SOM_Node", "Cluster", "SOM_Distance_LOO")],

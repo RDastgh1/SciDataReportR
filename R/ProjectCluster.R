@@ -9,11 +9,12 @@
 #' @param new_df Deprecated alias for data, accepted by every method.
 #' @param data New data to project into the frozen cluster structure.
 #' @param distance_reference SOM distance reference for the novelty
-#'   p-values: `loo` (default) or `training`. LOO removes each training person
-#'   from their own node mean, allowing another node instead, without refits,
-#'   so training people are scored as a new person would be. `training` uses
-#'   in-sample distances, which are optimistic. Older models recover training
-#'   scores or message a fallback to `training`.
+#'   p-values and distance diagnostics: `crossfit` (default), `loo`, or
+#'   `training`. Cross-fitting trains independent fold maps; legacy models
+#'   message a fallback to LOO (or training if LOO cannot be recovered).
+#'   Residual drift uses matching cross-fitted summaries when available;
+#'   LOO and training use training residuals, explicitly stated in policy.
+#'   Variable drift includes mean and median squared-residual ratios.
 #' @param novel_group_min_n Minimum unusual people in a group for it to be a
 #'   candidate new phenotype (default 3).
 #' @param ... Method-specific projection options. SOM + Mclust accepts its
@@ -25,9 +26,10 @@
 #' \describe{
 #'   \item{Is this person outside the training data?}{Each projected person's
 #'     distance to their best-matching node is compared with the training
-#'     people's distances (leave-one-out by default). `NoveltyP` is the
+#'     people's distances (cross-fitted by default). `NoveltyP` is the
 #'     conformal p-value (1 + training people at least as far) / (n + 1),
-#'     which is valid without distributional assumptions. `NoveltyQ` is its
+#'     interpreted using held-out calibration rather than an exact finite-sample
+#'     guarantee for the final full-data map. `NoveltyQ` is its
 #'     Benjamini-Hochberg adjustment across the projected cohort, and
 #'     `Flag_Outlier` is `NoveltyQ <= novelty_fdr`. A cohort that resembles
 #'     training therefore gives few or no outliers. `Top_Distance_Variable`

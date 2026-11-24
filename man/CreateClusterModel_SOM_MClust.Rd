@@ -54,6 +54,9 @@ CreateClusterModel_SOM_MClust(
   mixture_min_node_people = 0L,
   min_cluster_prop = NULL,
   criteria_weights = NULL,
+  crossfit_folds = 5L,
+  seed_crossfit = 934523L,
+  .compute_crossfit = TRUE,
   novelty_fdr = 0.1,
   clear_membership_threshold = 0.7,
   stability_resamples = 0L,
@@ -284,8 +287,17 @@ Analytic Hierarchy Process weights from its principal eigenvector and
 reports Saaty's consistency ratio (warning above 0.10).
 \code{"Reproducibility"} requires \code{stability_resamples > 0}.}
 
+\item{crossfit_folds}{Balanced distance-calibration folds (default 5). Must be
+an integer from 2 through the complete training count. Only the returned
+model is calibrated; candidate, grid-screen and stability fits are excluded.}
+
+\item{seed_crossfit}{Independent cross-fitting seed (default 934523);
+calibration preserves the caller's random stream.}
+
+\item{.compute_crossfit}{Internal switch to suppress calibration in refits.}
+
 \item{novelty_fdr}{False-discovery rate for training outliers (default
-0.10). Each training person's leave-one-out distance gets a conformal
+0.10). Each training person's selected reference distance gets a conformal
 p-value against the other training people (\code{NoveltyP}); people with
 a Benjamini-Hochberg adjusted value at most \code{novelty_fdr} are
 \code{Flag_Outlier}. Projection uses the same scale; see
@@ -385,11 +397,16 @@ A list of class \code{"Pipeline_SOM_MClust"} with components:
 \item \code{DataWithClusters}: original \code{df} with canonical
 cluster, hard/soft assignment, soft membership, and boundary
 diagnostic columns appended
+\item \code{ProbFit$individual$SOM_Distance_CrossFit}: held-out Euclidean
+distances from independent fold maps. Incomplete rows remain NA.
+\code{SOM_Distance_Training} retains in-sample distances.
+ProjectionReference$crossfit stores fold membership, distances,
+per-person residuals and per-variable summaries.
 \item \code{ProbFit$individual$SOM_Distance_LOO}: distance after removing
 each complete person from their own node mean, allowing the nearest
 other node instead. No map refit. ProjectionReference$loo_distances
-stores these distances with SOM_Node and Cluster; they are the
-reference for every novelty p-value. \code{ProbFit$individual} also
+stores these distances with SOM_Node and Cluster for the optional
+LOO reference. \code{ProbFit$individual} also
 holds each training person's \code{NoveltyP}, \code{NoveltyQ},
 \code{Flag_Outlier}, \code{MembershipProbability} and \code{FitClass}
 (Good fit, Uncertain membership, Outlier).
@@ -602,9 +619,10 @@ projection is completely frozen. Earlier fitted objects remain projectable becau
 projection uses their frozen map and mixture rather than refitting either
 component.
 
-\code{SOM_Distance} is the Euclidean distance, in Z-score units, from a
-participant to their best-matching unit. Its square is the sum of the
-squared per-variable residuals, returned in \code{ModelInfo_SOM$SOMFit$residuals}
+Training \code{SOM_Distance} uses the cross-fitted reference by default.
+\code{SOM_Distance_Training} is the full-map Euclidean distance, in Z-score
+units, to the best-matching unit. Its square is the sum of the
+squared per-variable full-map residuals, returned in \code{ModelInfo_SOM$SOMFit$residuals}
 (\code{Resid_<variable>}). \code{ModelInfo_SOM$SOMFit$variable_contribution}
 summarizes each variable's share of training misfit, and each participant's
 largest contributor is recorded in \code{Top_Distance_Variable} and
