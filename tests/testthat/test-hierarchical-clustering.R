@@ -108,7 +108,8 @@ test_that("hierarchical stability refits the full pipeline", {
 test_that("SOM hierarchical labels follow frozen nodes and projection retains map fit", {
   skip_if_not_installed("kohonen")
   skip_if_not_installed("aweSOM")
-  df_Example <- HierarchicalExampleData()
+  df_Example <- EmbeddedAB()
+  names(df_Example) <- c("x", "y")
   model <- suppressWarnings(CreateClusterModel_SOM_Hierarchical(df_Example, c("x", "y"),
     method = "finalize", final_k = 3, som_xdim = 3, som_ydim = 3,
     som_epochs = 10L, Relabel = FALSE))

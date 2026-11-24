@@ -239,7 +239,7 @@
 #'       \item person: \code{NoveltyP}, a conformal p-value (the share of
 #'             training people at least as far from the map), \code{NoveltyQ}
 #'             (Benjamini-Hochberg across the projected cohort) and
-#'             \code{Flag_Outlier} (\code{NoveltyQ <= novelty_fdr});
+#'             \code{Flag_Outlier} (\code{NoveltyP <= novelty_alpha});
 #'       \item cohort: \code{ProjectionFit$cohort_shift};
 #'       \item group: \code{NoveltyGroups}, people who are unusual together.
 #'     }
@@ -261,11 +261,10 @@
 #' @param ClusterVariableName Optional name for the cluster column; defaults to
 #'   \code{object$ClusterVariableName}. If that column already exists in \code{data}
 #'   it is overwritten (with a message).
-#' @param novelty_fdr False-discovery rate for individual outliers (default
-#'   0.10): a person is an \code{Outlier} when their Benjamini-Hochberg
-#'   adjusted novelty p-value is at most this value. Controlling the FDR means
-#'   a cohort that resembles training yields few or no outliers, instead of a
-#'   fixed share flagged by construction.
+#' @param novelty_alpha Per-person outlier threshold (default 0.01):
+#'   `Flag_Outlier` is `NoveltyP <= novelty_alpha`, independent of cohort size.
+#'   Must be at most `group_screen_alpha`. Projected `NoveltyQ` is informational.
+#' @param novelty_fdr Removed. Passing this argument errors; use `novelty_alpha`.
 #' @param group_screen_alpha Per-person screen that feeds the group search
 #'   (default 0.05): people with \code{NoveltyP <= group_screen_alpha} are
 #'   \code{Flag_Unusual}. Pooling weakly unusual people is how a group can be
@@ -323,7 +322,8 @@ ProjectCluster.Pipeline_SOM_MClust <- function(
     object,
     data,
     ClusterVariableName = NULL,
-    novelty_fdr = 0.10,
+    novelty_alpha = 0.01,
+    novelty_fdr = lifecycle::deprecated(),
     clear_membership_threshold = 0.70,
     distance_reference = c("crossfit", "loo", "training"),
     group_screen_alpha = 0.05,
@@ -332,6 +332,9 @@ ProjectCluster.Pipeline_SOM_MClust <- function(
     seed_novelty = 1L,
     new_df = lifecycle::deprecated(), ...
 ) {
+  if (!missing(novelty_fdr)) {
+    stop("novelty_fdr was removed; use novelty_alpha for per-person outliers.", call. = FALSE)
+  }
   if (lifecycle::is_present(new_df)) {
     lifecycle::deprecate_warn("21.18.0", "ProjectCluster(new_df)", "ProjectCluster(data)")
     data <- new_df
@@ -339,7 +342,7 @@ ProjectCluster.Pipeline_SOM_MClust <- function(
   retired <- intersect(names(list(...)), c("far_distance_quantile", "high_dist_quantile", "low_prob_threshold"))
   if (length(retired)) {
     stop(paste(retired, collapse = ", "), " was removed: novelty is now a conformal p-value with ",
-      "false-discovery-rate control. Use novelty_fdr (and clear_membership_threshold for membership).",
+      "a per-person threshold. Use novelty_alpha (and clear_membership_threshold for membership).",
       call. = FALSE)
   }
 
@@ -352,7 +355,7 @@ ProjectCluster.Pipeline_SOM_MClust <- function(
   }
 
 
-  for (argument in c("novelty_fdr", "group_screen_alpha")) {
+  for (argument in c("novelty_alpha", "group_screen_alpha")) {
     value <- get(argument)
     if (!is.numeric(value) || length(value) != 1 || is.na(value) || value <= 0 || value >= 1) {
       stop(argument, " must be a single numeric value between 0 and 1.")
@@ -363,6 +366,9 @@ ProjectCluster.Pipeline_SOM_MClust <- function(
     stop("clear_membership_threshold must be a single numeric value between 0 and 1.")
   }
 
+  if (novelty_alpha > group_screen_alpha) {
+    stop("novelty_alpha must be <= group_screen_alpha.", call. = FALSE)
+  }
   distance_reference <- match.arg(distance_reference)
   vars_used <- object$vars_used
   if (is.null(ClusterVariableName)) {
@@ -576,7 +582,7 @@ ProjectCluster.Pipeline_SOM_MClust <- function(
   train_dist <- training_individual$SOM_Distance[is.finite(training_individual$SOM_Distance)]
   chance_rate <- .SOMChanceRate(group_screen_alpha, length(train_dist))
   training_novelty <- .SOMNoveltyColumns(.SOMTrainingConformalP(training_individual$SOM_Distance),
-    novelty_fdr, group_screen_alpha)
+    novelty_alpha, group_screen_alpha)
   training_individual$Flag_Unusual <- training_novelty$Flag_Unusual
   # Map new data to SOM ----------------------------------------------------
 
@@ -673,12 +679,12 @@ ProjectCluster.Pipeline_SOM_MClust <- function(
       by = "Cluster"
     )
 
-  # Person level: conformal p-value against training distances, BH across the
-  # projected cohort for individual outliers, and a lenient per-person screen
-  # (p <= group_screen_alpha) that feeds the group search.
+  # Person-level flags use fixed p-value thresholds; Q is informational only.
   novelty_columns <- .SOMNoveltyColumns(.SOMConformalP(individual_tbl$SOM_Distance, train_dist),
-    novelty_fdr, group_screen_alpha)
+    novelty_alpha, group_screen_alpha)
   for (column in names(novelty_columns)) individual_tbl[[column]] <- novelty_columns[[column]]
+  individual_tbl$Flag_BeyondTraining <- ifelse(is.finite(individual_tbl$SOM_Distance),
+    individual_tbl$SOM_Distance > max(train_dist), NA)
 
   # Group level: unusual people concentrated on the map and alike.
   training_z <- tryCatch(as.matrix(object$ModelInfo_SOM$som_model$data[[1]]), error = function(e) NULL)
@@ -710,7 +716,7 @@ ProjectCluster.Pipeline_SOM_MClust <- function(
 
   DataWithClusters[[ClusterVariableName]] <- individual_tbl$Cluster
   projection_columns <- c("NodeN", "Flag_OnePersonNode", "FitClass", "NoveltyP", "NoveltyQ",
-    "Flag_Outlier", "Flag_NewGroupMember", "Cluster_Hard", "Cluster_Soft", "SoftEntropy", "SoftMargin",
+    "Flag_Outlier", "Flag_Unusual", "Flag_BeyondTraining", "Flag_NewGroupMember", "Cluster_Hard", "Cluster_Soft", "SoftEntropy", "SoftMargin",
     "Flag_BoundaryParticipant", "BoundaryReason", grep("^SoftProb_", names(individual_tbl), value = TRUE))
   for (column in projection_columns) {
     if (column %in% names(individual_tbl)) DataWithClusters[[column]] <- individual_tbl[[column]]
@@ -956,9 +962,9 @@ ProjectCluster.Pipeline_SOM_MClust <- function(
     policy = list(
     novelty = paste0("Conformal p-value: share of training ",
       switch(distance_reference, crossfit = "cross-fitted ", loo = "leave-one-out ", training = "in-sample "),
-      "distances at least as large; outliers by Benjamini-Hochberg at novelty_fdr"),
+      "distances at least as large; outliers by NoveltyP <= novelty_alpha; NoveltyQ informational only"),
     residual_reference = residual_reference,
-    novelty_fdr = novelty_fdr,
+    novelty_alpha = novelty_alpha,
     group_screen_alpha = group_screen_alpha,
     low_probability_threshold = clear_membership_threshold,
     distance_metric = if (euclidean_distance) {
@@ -982,6 +988,7 @@ ProjectCluster.Pipeline_SOM_MClust <- function(
 
   probability_columns <- unique(c(
     "NodeN", "Flag_OnePersonNode", "FitClass", "NoveltyP", "NoveltyQ", "Flag_Outlier",
+    "Flag_Unusual", "Flag_BeyondTraining",
     "Flag_NewGroupMember",
     ".row_id", object$id_var, "SOM_Node", "model_number", "classes_number",
     grep("^prob_", names(individual_tbl), value = TRUE),
@@ -1063,7 +1070,7 @@ ProjectCluster.Pipeline_SOM_MClust <- function(
   )
 
   out$Specification <- list(projection = list(distance_reference = distance_reference,
-    novelty_fdr = novelty_fdr, group_screen_alpha = group_screen_alpha,
+    novelty_alpha = novelty_alpha, group_screen_alpha = group_screen_alpha,
     chance_unusual_rate = chance_rate, novelty_permutations = novelty_permutations,
     seed_novelty = seed_novelty,
     clear_membership_threshold = clear_membership_threshold,

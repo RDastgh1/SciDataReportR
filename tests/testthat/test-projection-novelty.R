@@ -2,7 +2,7 @@ test_that("conformal novelty p-values match their definition", {
   reference <- c(1, 2, 3, 4)
   expect_equal(.SOMConformalP(c(0, 2, 2.5, 5, NA), reference), c(5, 4, 3, 1, NA) / 5)
   expect_equal(.SOMTrainingConformalP(c(1, 2, 3, 4)), c(4, 3, 2, 1) / 4)
-  columns <- .SOMNoveltyColumns(c(.001, .2, .9, NA), novelty_fdr = .10, group_screen_alpha = .05)
+  columns <- .SOMNoveltyColumns(c(.001, .2, .9, NA), novelty_alpha = .01, group_screen_alpha = .05)
   expect_equal(columns$NoveltyQ[1:3], stats::p.adjust(c(.001, .2, .9), "BH"))
   expect_identical(columns$Flag_Outlier, c(TRUE, FALSE, FALSE, NA))
   expect_identical(columns$Flag_Unusual, c(TRUE, FALSE, FALSE, NA))
@@ -30,18 +30,21 @@ test_that("novelty permutations leave the caller's random stream unchanged", {
 test_that("training people carry novelty columns on the projection scale", {
   model <- ProjectionTestModel()
   df_Individual <- model$ProbFit$individual
-  expect_true(all(c("NoveltyP", "NoveltyQ", "Flag_Outlier", "MembershipProbability",
+  expect_true(all(c("NoveltyP", "Flag_Unusual", "Flag_BeyondTraining", "Flag_Outlier", "MembershipProbability",
     "FitClass") %in% names(df_Individual)))
+  expect_false("NoveltyQ" %in% names(df_Individual))
   expect_equal(df_Individual$NoveltyP, .SOMTrainingConformalP(df_Individual$SOM_Distance_CrossFit))
   expect_identical(levels(df_Individual$FitClass), .SOMFitClassLevels)
   expect_null(model$ModelInfo_SOM$ProjectionReference$calibration)
 })
 
-test_that("the embedded projection cohort gives no outliers, group or excess", {
+test_that("the embedded projection cohort gives few outliers and no group or excess", {
   model <- ProjectionTestModel()
   result <- suppressWarnings(suppressMessages(ProjectCluster(model, EmbeddedTestData("Projection"))))
   df_Individual <- result$ProjectionFit$individual
-  expect_equal(sum(df_Individual$Flag_Outlier), 0)
+  expect_identical(df_Individual$Flag_Outlier, df_Individual$NoveltyP <= .01)
+  expect_lte(mean(df_Individual$Flag_Outlier), .02)
+  expect_true(all(df_Individual$Flag_Unusual[df_Individual$Flag_Outlier]))
   expect_false(any(result$NoveltyGroups$groups$Candidate))
   expect_false(result$NoveltyGroups$overall_excess$Excess)
   expect_identical(levels(df_Individual$FitClass), .SOMFitClassLevels)
@@ -87,4 +90,28 @@ test_that("a planted extra cluster is found as a group and as outliers across se
   expect_lt(mean(performance["false_inclusion", ]), .10)
   expect_gt(mean(performance["planted_outlier", ]), .8)
   expect_true(all(performance["shift_p", ] < .05))
+})
+
+
+test_that("an extreme person's outlier flag is independent of cohort size", {
+  model <- ProjectionTestModel()
+  df_Projection <- EmbeddedTestData("Projection")
+  df_Extreme <- df_Projection[1, , drop = FALSE]
+  df_Extreme[] <- lapply(df_Extreme, function(x) x + 100)
+  alone <- suppressMessages(suppressWarnings(ProjectCluster(model, df_Extreme)))
+  together <- suppressMessages(suppressWarnings(ProjectCluster(model, rbind(df_Extreme, df_Projection))))
+  one <- alone$ProjectionFit$individual
+  many <- together$ProjectionFit$individual
+  expect_true(one$Flag_Outlier)
+  expect_true(one$Flag_BeyondTraining)
+  expect_identical(one$Flag_Outlier, many$Flag_Outlier[1])
+  expect_identical(one$NoveltyP, many$NoveltyP[1])
+  expect_true(all(many$Flag_Unusual[many$Flag_Outlier]))
+  expect_equal(many$NoveltyQ, stats::p.adjust(many$NoveltyP, "BH"))
+  expect_error(ProjectCluster(model, df_Projection, novelty_alpha = .1,
+    group_screen_alpha = .05), "novelty_alpha must be <= group_screen_alpha")
+  expect_error(ProjectCluster(model, df_Projection, novelty_fdr = .1), "use novelty_alpha")
+  expect_error(CreateClusterModel_SOM_MClust(EmbeddedTestData(), novelty_fdr = .1), "use novelty_alpha")
+  expect_error(CreateClusterModel_SOM_MClust(EmbeddedTestData(), novelty_alpha = .1),
+    "novelty_alpha must be <= group_screen_alpha")
 })

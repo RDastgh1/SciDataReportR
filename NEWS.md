@@ -12,21 +12,14 @@
   cross-fitted residuals by default and adds a median squared-residual ratio;
   other references explicitly report their training-residual fallback.
 
-* SOM projection novelty is rebuilt. `ProjectCluster()` on SOM models scores
-  each projected person with a conformal p-value (`NoveltyP`: the share of
-  training people, cross-fitted, at least as far from the map), adjusts it by
-  Benjamini--Hochberg across the cohort (`NoveltyQ`) and flags outliers at
-  `novelty_fdr` (default 0.10), so a cohort that resembles training no longer
-  has 5% flagged by construction. `FitClass` levels are now Good fit,
-  Uncertain membership, Outlier and Member of candidate new group; membership
-  probability no longer decides novelty. Hard-label SOM pipelines use Good
-  fit, Outlier and Member of candidate new group. `Projection_Fit_Class`,
-  `FitClass_Legacy`, `Flag_FarFromMap`, `Flag_SOMDist_overallHigh`,
-  `Flag_SOMDist_clusterHigh`, the per-cluster 95th-percentile cutoffs and
-  `ProjectionReference$calibration` are removed from SOM models, and
-  `far_distance_quantile`, `high_dist_quantile` and `low_prob_threshold` now
-  error with a pointer to `novelty_fdr`. Training people carry the same
-  `NoveltyP`, `NoveltyQ`, `Flag_Outlier` and `FitClass`.
+* SOM outliers now use `NoveltyP <= novelty_alpha` (default 0.01), independent
+  of projected cohort size. `FitClass` uses this rule. `novelty_fdr` errors
+  with a pointer to `novelty_alpha`. Projected `NoveltyQ` is informational;
+  training `NoveltyQ` is removed. Training output adds `Flag_Unusual`, and
+  `Flag_BeyondTraining` records strict exceedance of the reference maximum
+  without changing `FitClass`. Outliers must be unusual:
+  `novelty_alpha <= group_screen_alpha` is required. Training flags are
+  rank-based calibration (about 1%, subject to sample size and ties).
 * New `ProjectionFit$cohort_shift` tests whether a projected cohort sits
   farther from the map (rank test and Kolmogorov--Smirnov), holds more unusual
   people than chance, or uses map nodes and clusters in different proportions

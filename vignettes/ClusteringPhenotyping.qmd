@@ -770,10 +770,16 @@ participants fit the frozen training SOM? It asks three separate questions.
   `SOM_Distance` is compared with the training participants' cross-fitted
   distances. `NoveltyP` is the conformal p-value, the share of training
   participants at least as far from the map, which needs no distributional
-  assumption. `NoveltyQ` adjusts it across the projected cohort by
-  Benjamini--Hochberg, and `Flag_Outlier` marks `NoveltyQ <= novelty_fdr`
-  (0.10 by default). Because the false-discovery rate is controlled, a cohort
-  that resembles training gives few or no outliers rather than a fixed 5%.
+  assumption for exchangeable calibration scores; cross-fitting is an
+  approximate calibration for the final full-data map. `NoveltyQ` adjusts
+  across the projected cohort by Benjamini--Hochberg for information only.
+  `Flag_Outlier` marks `NoveltyP <= novelty_alpha` (0.01 by default), regardless
+  of cohort size. Every outlier is unusual because
+  `novelty_alpha <= group_screen_alpha` is required. `Flag_BeyondTraining`
+  means strictly farther than all selected reference distances and does not
+  change `FitClass`. Training flags use cross-fitted ranks, so about 1% are
+  flagged by construction (limited by sample size and ties); training output
+  includes `Flag_Unusual` and omits `NoveltyQ`.
   `Top_Distance_Variable` names the variable contributing most to the distance.
 * **Does the cohort as a whole differ?** `ProjectionFit$cohort_shift` tests
   whether projected distances are larger than training distances, whether more

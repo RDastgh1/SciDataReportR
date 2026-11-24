@@ -13,7 +13,8 @@ ProjectCluster(object, data, ...)
   object,
   data,
   ClusterVariableName = NULL,
-  novelty_fdr = 0.1,
+  novelty_alpha = 0.01,
+  novelty_fdr = lifecycle::deprecated(),
   clear_membership_threshold = 0.7,
   distance_reference = c("crossfit", "loo", "training"),
   group_screen_alpha = 0.05,
@@ -39,11 +40,11 @@ ProjectSOMCluster(...)
 \code{object$ClusterVariableName}. If that column already exists in \code{data}
 it is overwritten (with a message).}
 
-\item{novelty_fdr}{False-discovery rate for individual outliers (default
-0.10): a person is an \code{Outlier} when their Benjamini-Hochberg
-adjusted novelty p-value is at most this value. Controlling the FDR means
-a cohort that resembles training yields few or no outliers, instead of a
-fixed share flagged by construction.}
+\item{novelty_alpha}{Per-person outlier threshold (default 0.01):
+\code{Flag_Outlier} is \code{NoveltyP <= novelty_alpha}, independent of cohort size.
+Must be at most \code{group_screen_alpha}. Projected \code{NoveltyQ} is informational.}
+
+\item{novelty_fdr}{Removed. Passing this argument errors; use \code{novelty_alpha}.}
 
 \item{clear_membership_threshold}{Membership probability below which a
 person who is not an outlier is \code{Uncertain membership} (default
@@ -123,7 +124,7 @@ For each projected case, the function:
 \item person: \code{NoveltyP}, a conformal p-value (the share of
 training people at least as far from the map), \code{NoveltyQ}
 (Benjamini-Hochberg across the projected cohort) and
-\code{Flag_Outlier} (\code{NoveltyQ <= novelty_fdr});
+\code{Flag_Outlier} (\code{NoveltyP <= novelty_alpha});
 \item cohort: \code{ProjectionFit$cohort_shift};
 \item group: \code{NoveltyGroups}, people who are unusual together.
 }
@@ -153,9 +154,14 @@ people's distances (cross-fitted by default). \code{NoveltyP} is the
 conformal p-value (1 + training people at least as far) / (n + 1),
 interpreted using held-out calibration rather than an exact finite-sample
 guarantee for the final full-data map. \code{NoveltyQ} is its
-Benjamini-Hochberg adjustment across the projected cohort, and
-\code{Flag_Outlier} is \code{NoveltyQ <= novelty_fdr}. A cohort that resembles
-training therefore gives few or no outliers. \code{Top_Distance_Variable}
+Benjamini-Hochberg adjustment across the projected cohort, for information
+only. \code{Flag_Outlier} is \code{NoveltyP <= novelty_alpha} (default 0.01),
+independent of cohort size. \code{Flag_BeyondTraining} means strictly farther
+than every selected training reference distance and does not alter
+\code{FitClass}. Training flags rank cross-fitted distances: about 1\% are
+flagged by construction, limited by sample size and ties. Training
+output omits \code{NoveltyQ} and includes \code{Flag_Unusual}. Each outlier is
+unusual because \code{novelty_alpha <= group_screen_alpha} is required. \code{Top_Distance_Variable}
 and \code{Top_Distance_Share} name the variable that contributes most to
 the distance.}
 \item{Does the cohort as a whole differ from training?}{

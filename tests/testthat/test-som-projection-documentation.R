@@ -3,7 +3,7 @@ test_that("ProjectCluster reference documents the SOM projection contract", {
   skip_if_not(file.exists(path))
   text <- paste(readLines(path, warn = FALSE), collapse = "\n")
   fields <- c(
-    "SOM + Mclust novelty", "NoveltyP", "NoveltyQ", "novelty_fdr",
+    "SOM + Mclust novelty", "NoveltyP", "NoveltyQ", "novelty_alpha",
     "cohort_shift", "CoherenceP", "ProbFit$individual",
     "ProjectionFit$individual", "ProjectionFit$summary",
     "ProjectionFit$by_cluster", "ProjectionFit$out_of_support",

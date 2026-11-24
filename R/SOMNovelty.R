@@ -2,7 +2,7 @@
 #
 # Three levels, kept separate on purpose:
 #   * person: a conformal p-value for "is this person farther from the map than
-#     training people are?", with Benjamini-Hochberg control across the cohort;
+#     training people are?", with a fixed per-person threshold;
 #   * cohort: does the projected cohort sit farther from the map, or on
 #     different parts of it, than training did?
 #   * group: do unusual people concentrate on one part of the map and resemble
@@ -39,12 +39,12 @@
 }
 
 # Person-level novelty columns from conformal p-values.
-.SOMNoveltyColumns <- function(p, novelty_fdr, group_screen_alpha) {
+.SOMNoveltyColumns <- function(p, novelty_alpha, group_screen_alpha) {
   q <- rep(NA_real_, length(p))
   ok <- !is.na(p)
   q[ok] <- stats::p.adjust(p[ok], method = "BH")
   list(NoveltyP = p, NoveltyQ = q,
-    Flag_Outlier = ifelse(ok, q <= novelty_fdr, NA),
+    Flag_Outlier = ifelse(ok, p <= novelty_alpha, NA),
     Flag_Unusual = ifelse(ok, p <= group_screen_alpha, NA))
 }
 

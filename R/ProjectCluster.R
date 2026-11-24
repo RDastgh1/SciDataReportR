@@ -30,9 +30,14 @@
 #'     conformal p-value (1 + training people at least as far) / (n + 1),
 #'     interpreted using held-out calibration rather than an exact finite-sample
 #'     guarantee for the final full-data map. `NoveltyQ` is its
-#'     Benjamini-Hochberg adjustment across the projected cohort, and
-#'     `Flag_Outlier` is `NoveltyQ <= novelty_fdr`. A cohort that resembles
-#'     training therefore gives few or no outliers. `Top_Distance_Variable`
+#'     Benjamini-Hochberg adjustment across the projected cohort, for information
+#'     only. `Flag_Outlier` is `NoveltyP <= novelty_alpha` (default 0.01),
+#'     independent of cohort size. `Flag_BeyondTraining` means strictly farther
+#'     than every selected training reference distance and does not alter
+#'     `FitClass`. Training flags rank cross-fitted distances: about 1% are
+#'     flagged by construction, limited by sample size and ties. Training
+#'     output omits `NoveltyQ` and includes `Flag_Unusual`. Each outlier is
+#'     unusual because `novelty_alpha <= group_screen_alpha` is required. `Top_Distance_Variable`
 #'     and `Top_Distance_Share` name the variable that contributes most to
 #'     the distance.}
 #'   \item{Does the cohort as a whole differ from training?}{

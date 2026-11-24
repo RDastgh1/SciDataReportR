@@ -120,7 +120,7 @@ test_that("retired projection thresholds error and retired controls warn", {
   data <- EmbeddedAB("Projection")
   for (argument in c("far_distance_quantile", "high_dist_quantile", "low_prob_threshold")) {
     expect_error(do.call(ProjectCluster, c(list(model, data), stats::setNames(list(.9), argument))),
-      "novelty_fdr")
+      "novelty_alpha")
   }
   expect_warning(.ClusterMethod("explore"), class = "lifecycle_warning_deprecated")
   for (argument in c("min_nodes_per_parameter", "min_participants_per_node")) {

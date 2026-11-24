@@ -57,7 +57,9 @@ CreateClusterModel_SOM_MClust(
   crossfit_folds = 5L,
   seed_crossfit = 934523L,
   .compute_crossfit = TRUE,
-  novelty_fdr = 0.1,
+  novelty_alpha = 0.01,
+  group_screen_alpha = 0.05,
+  novelty_fdr = lifecycle::deprecated(),
   clear_membership_threshold = 0.7,
   stability_resamples = 0L,
   stability_type = c("subsample", "seed"),
@@ -296,12 +298,15 @@ calibration preserves the caller's random stream.}
 
 \item{.compute_crossfit}{Internal switch to suppress calibration in refits.}
 
-\item{novelty_fdr}{False-discovery rate for training outliers (default
-0.10). Each training person's selected reference distance gets a conformal
-p-value against the other training people (\code{NoveltyP}); people with
-a Benjamini-Hochberg adjusted value at most \code{novelty_fdr} are
-\code{Flag_Outlier}. Projection uses the same scale; see
-\code{\link[=ProjectCluster]{ProjectCluster()}}.}
+\item{novelty_alpha}{Per-person outlier threshold (default 0.01).
+Training flags rank cross-fitted distances against the other training
+people: about 1\% are flagged by construction, subject to sample size and
+ties. This describes calibration, not evidence of external novelty.}
+
+\item{group_screen_alpha}{Per-person unusual-profile screen (default 0.05).
+Must be at least \code{novelty_alpha}, so every outlier is unusual.}
+
+\item{novelty_fdr}{Removed. Use \code{novelty_alpha} for per-person outliers.}
 
 \item{clear_membership_threshold}{Numeric posterior probability threshold used to
 flag uncertain phenotype membership. Default is \code{0.70}.}
@@ -407,7 +412,8 @@ each complete person from their own node mean, allowing the nearest
 other node instead. No map refit. ProjectionReference$loo_distances
 stores these distances with SOM_Node and Cluster for the optional
 LOO reference. \code{ProbFit$individual} also
-holds each training person's \code{NoveltyP}, \code{NoveltyQ},
+holds each training person's \code{NoveltyP}, \code{Flag_Unusual},
+\code{Flag_BeyondTraining} (strictly beyond the selected reference maximum),
 \code{Flag_Outlier}, \code{MembershipProbability} and \code{FitClass}
 (Good fit, Uncertain membership, Outlier).
 ProjectionReference$cluster_profiles stores mean training z-score

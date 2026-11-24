@@ -201,12 +201,13 @@
 #' @param seed_crossfit Independent cross-fitting seed (default 934523);
 #'   calibration preserves the caller's random stream.
 #' @param .compute_crossfit Internal switch to suppress calibration in refits.
-#' @param novelty_fdr False-discovery rate for training outliers (default
-#'   0.10). Each training person's selected reference distance gets a conformal
-#'   p-value against the other training people (\code{NoveltyP}); people with
-#'   a Benjamini-Hochberg adjusted value at most \code{novelty_fdr} are
-#'   \code{Flag_Outlier}. Projection uses the same scale; see
-#'   [ProjectCluster()].
+#' @param novelty_alpha Per-person outlier threshold (default 0.01).
+#'   Training flags rank cross-fitted distances against the other training
+#'   people: about 1% are flagged by construction, subject to sample size and
+#'   ties. This describes calibration, not evidence of external novelty.
+#' @param group_screen_alpha Per-person unusual-profile screen (default 0.05).
+#'   Must be at least `novelty_alpha`, so every outlier is unusual.
+#' @param novelty_fdr Removed. Use `novelty_alpha` for per-person outliers.
 #' @param clear_membership_threshold Numeric posterior probability threshold used to
 #'   flag uncertain phenotype membership. Default is \code{0.70}.
 #' @param stability_type `subsample` (default), `seed`, or both. Seed refits
@@ -433,7 +434,8 @@
 #'       other node instead. No map refit. ProjectionReference$loo_distances
 #'       stores these distances with SOM_Node and Cluster for the optional
 #'       LOO reference. \code{ProbFit$individual} also
-#'       holds each training person's \code{NoveltyP}, \code{NoveltyQ},
+#'       holds each training person's \code{NoveltyP}, \code{Flag_Unusual},
+#'       \code{Flag_BeyondTraining} (strictly beyond the selected reference maximum),
 #'       \code{Flag_Outlier}, \code{MembershipProbability} and \code{FitClass}
 #'       (Good fit, Uncertain membership, Outlier).
 #'       ProjectionReference$cluster_profiles stores mean training z-score
@@ -623,7 +625,9 @@ CreateClusterModel_SOM_MClust <- function(data,
     crossfit_folds = 5L,
     seed_crossfit = 934523L,
     .compute_crossfit = TRUE,
-    novelty_fdr = 0.10,
+    novelty_alpha = 0.01,
+    group_screen_alpha = 0.05,
+    novelty_fdr = lifecycle::deprecated(),
     clear_membership_threshold = 0.7,
     stability_resamples = 0L,
     stability_type = c("subsample", "seed"),
@@ -648,6 +652,9 @@ CreateClusterModel_SOM_MClust <- function(data,
     lpa_zero_sd_tol = lifecycle::deprecated(),
     lpa_min_node_n = lifecycle::deprecated(),
     min_nodes_per_cluster = lifecycle::deprecated()) {
+  if (!missing(novelty_fdr)) {
+    stop("novelty_fdr was removed; use novelty_alpha for per-person outliers.", call. = FALSE)
+  }
   if (lifecycle::is_present(seed_lpa)) {
     lifecycle::deprecate_warn("21.18.0", "CreateClusterModel_SOM_MClust(seed_lpa)", "CreateClusterModel_SOM_MClust(seed_mixture)")
     seed_mixture <- seed_lpa
@@ -841,9 +848,14 @@ CreateClusterModel_SOM_MClust <- function(data,
     stop("grid_screen_args must be a named list of grid-screen settings: ",
       paste(allowed_screen_args, collapse = ", "), ".")
   }
-  if (!is.numeric(novelty_fdr) || length(novelty_fdr) != 1 ||
-      is.na(novelty_fdr) || novelty_fdr <= 0 || novelty_fdr >= 1) {
-    stop("novelty_fdr must be a single numeric value between 0 and 1.")
+  for (argument in c("novelty_alpha", "group_screen_alpha")) {
+    value <- get(argument)
+    if (!is.numeric(value) || length(value) != 1L || is.na(value) || value <= 0 || value >= 1) {
+      stop(argument, " must be a single numeric value between 0 and 1.")
+    }
+  }
+  if (novelty_alpha > group_screen_alpha) {
+    stop("novelty_alpha must be <= group_screen_alpha.", call. = FALSE)
   }
   if (!is.numeric(clear_membership_threshold) || length(clear_membership_threshold) != 1 ||
       is.na(clear_membership_threshold) || clear_membership_threshold < 0 || clear_membership_threshold > 1) {
@@ -934,7 +946,7 @@ CreateClusterModel_SOM_MClust <- function(data,
       criteria_weights = criteria_weights,
       crossfit_folds = crossfit_folds, seed_crossfit = seed_crossfit,
       .compute_crossfit = .compute_crossfit,
-      novelty_fdr = novelty_fdr,
+      novelty_alpha = novelty_alpha, group_screen_alpha = group_screen_alpha,
       clear_membership_threshold = clear_membership_threshold,
       stability_resamples = stability_resamples, stability_type = stability_type,
       stability_candidates = stability_candidates,
@@ -1931,7 +1943,7 @@ CreateClusterModel_SOM_MClust <- function(data,
               min_participants_per_node = min_participants_per_node,
               mixture_min_node_people = mixture_min_node_people,
               .compute_crossfit = FALSE,
-              novelty_fdr = novelty_fdr,
+              novelty_alpha = novelty_alpha, group_screen_alpha = group_screen_alpha,
               clear_membership_threshold = clear_membership_threshold,
               stability_resamples = 0L,
               .CandidatePairs = candidate_info[c("Model", "Classes")]
@@ -2823,7 +2835,7 @@ CreateClusterModel_SOM_MClust <- function(data,
 
   # Training novelty ranks the selected held-out reference distances.
   training_novelty <- .SOMNoveltyColumns(.SOMTrainingConformalP(som_fit_tbl$SOM_Distance),
-    novelty_fdr, 0.05)
+    novelty_alpha, group_screen_alpha)
   som_fit_tbl$MembershipProbability <- som_fit_tbl$max_prob
   soft_columns <- grep("^SoftProb_", names(som_fit_tbl), value = TRUE)
   if (assignment == "soft" && length(soft_columns)) {
@@ -2841,7 +2853,8 @@ CreateClusterModel_SOM_MClust <- function(data,
         if (is.na(x) || length(dist_train) == 0) NA_real_ else mean(dist_train <= x, na.rm = TRUE)
       }, numeric(1)),
       NoveltyP = training_novelty$NoveltyP,
-      NoveltyQ = training_novelty$NoveltyQ,
+      Flag_Unusual = training_novelty$Flag_Unusual,
+      Flag_BeyondTraining = ifelse(is.finite(.data$SOM_Distance), .data$SOM_Distance > max(dist_train), NA),
       Flag_Outlier = training_novelty$Flag_Outlier
     )
   som_fit_tbl$FitClass <- .SOMFitClass(!is.na(som_fit_tbl$SOM_Distance), som_fit_tbl$Flag_Outlier,
@@ -2881,13 +2894,13 @@ CreateClusterModel_SOM_MClust <- function(data,
       p90 = as.numeric(stats::quantile(dist_train, 0.90, na.rm = TRUE)),
       p95 = as.numeric(stats::quantile(dist_train, 0.95, na.rm = TRUE)),
       p99 = as.numeric(stats::quantile(dist_train, 0.99, na.rm = TRUE)),
-      novelty_fdr = novelty_fdr
+      novelty_alpha = novelty_alpha
     ),
     node_occupancy = som_node_occupancy,
     distance_scale = "euclidean",
     variable_contribution = som_variable_contribution,
     projection_thresholds = list(
-      novelty_fdr = novelty_fdr,
+      novelty_alpha = novelty_alpha, group_screen_alpha = group_screen_alpha,
       clear_membership_threshold = clear_membership_threshold
     ),
     MapHealth = list(
