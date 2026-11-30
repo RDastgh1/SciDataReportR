@@ -10,10 +10,8 @@ SOMOutputFixture <- function(...) {
   skip_if_not_installed("tidyLPA")
   set.seed(6032)
   df_Test <- EmbeddedAB()
-  suppressMessages(suppressWarnings(CreateClusterModel_SOM_MClust(
-    df_Test, c("A", "B"), k_range = 2:3, models = 1,
-    som_xdim = 4, som_ydim = 4, Relabel = FALSE,
-    mixture_bootstrap_n = 0, ...)))
+  suppressMessages(suppressWarnings(CreateClusterModel_SOM_MClust(df_Test, c("A", "B"), k_range = 2:3, models = 1, som_xdim = 4, som_ydim = 4,
+    Relabel = FALSE, ..., mixture_control = list(mixture_bootstrap_n = 0))))
 }
 
 test_that("candidate boundary shares use the final soft rule without changing default AHP", {
@@ -22,12 +20,12 @@ test_that("candidate boundary shares use the final soft rule without changing de
   selected <- model$ModelInfo_MClust$best_fit_name
   ids <- paste0("model_", fits$Model, "_class_", fits$Classes)
   expect_equal(fits$BoundaryPct[match(selected, ids)],
-    mean(model$ProbFit$individual$Flag_BoundaryParticipant, na.rm = TRUE))
+    mean(model$DataWithClusters$Flag_BoundaryParticipant, na.rm = TRUE))
   expect_equal(fits$ahp_index, rowMeans(fits[c("AIC_scaled", "BIC_scaled", "Entropy_scaled")]))
-  expect_true(all(c("equal", "only_AIC", "only_BIC", "only_Entropy",
-    "only_Boundary", "with_Boundary", "without_Boundary") %in%
-    model$ModelInfo_MClust$ahp_sensitivity$scheme))
-  expect_true("BoundaryPct" %in% model$fit_plot$data$Metric)
+  expect_true(all(c("Equal weights", "AIC only", "BIC only", "Entropy only",
+    "Boundary % only", "With boundary %", "Without boundary %") %in%
+    model$ModelInfo_MClust$ahp_sensitivity$Scheme))
+  expect_true("Boundary % (people)" %in% model$plots$fit_plot$data$Metric)
   boundary <- SOMOutputFixture(criteria_weights = c(Boundary = 1))
   expect_equal(boundary$ModelInfo_MClust$fit_table$ahp_index,
     boundary$ModelInfo_MClust$fit_table$Boundary_scaled)
@@ -35,8 +33,8 @@ test_that("candidate boundary shares use the final soft rule without changing de
 
 test_that("individual node sizes match training occupancy", {
   model <- SOMOutputFixture()
-  individual <- model$ProbFit$individual
-  counts <- tabulate(individual$SOM_Node, nrow(model$ProbFit$node))
+  individual <- model$DataWithClusters
+  counts <- tabulate(individual$SOM_Node, nrow(model$ModelFit$node))
   expect_equal(individual$NodeN, counts[individual$SOM_Node])
   expect_equal(individual$Flag_OnePersonNode, individual$NodeN == 1L)
   expect_equal(model$DataWithClusters$NodeN, individual$NodeN)
@@ -55,27 +53,27 @@ test_that("map diagnostics reuse the screen quality and preserve RNG", {
   expect_equal(unlist(diagnostic$map_quality[names(quality)]), quality)
   expect_equal(nrow(diagnostic$u_matrix), 16L)
   model <- SOMOutputFixture(som_epochs = 20L)
-  expect_equal(model$ModelInfo_SOM$training$epochs, 20L)
+  expect_equal(model$Specification$preprocessing$SOMTraining$epochs, 20L)
   z_model <- scale(as.matrix(model$DataWithClusters[, c("A", "B"), drop = FALSE]))
   colnames(z_model) <- colnames(model$ModelInfo_SOM$som_codes)
-  expected <- .FitSOMGridScreen(z_model, 4L, 934521L, "hexagonal", "gaussian", 20L)
+  expected <- .FitSOMGridScreen(z_model, 4L, model$Specification$seeds$seed_som, "hexagonal", "gaussian", 20L)
   expect_equal(model$ModelInfo_SOM$som_codes, expected$codes[[1]], ignore_attr = TRUE)
 })
 
 test_that("boundary summaries account for all complete participants", {
   model <- SOMOutputFixture()
-  summary <- model$ProbFit$boundary_summary
+  summary <- model$ModelFit$boundary_summary
   expect_equal(sum(summary$N), 320L)
   expect_equal(sum(summary$Share), 1)
-  grid <- model$ProbFit$boundary_threshold_grid
+  grid <- model$ModelFit$boundary_threshold_grid
   expect_equal(nrow(grid), 15L)
-  expect_equal(grid$BoundaryPct[grid$margin == .20 & grid$entropy == .60],
-    mean(model$ProbFit$individual$Flag_BoundaryParticipant))
+  expect_equal(grid$BoundaryPct[grid$Margin == .20 & grid$Entropy == .60],
+    mean(model$DataWithClusters$Flag_BoundaryParticipant))
 })
 
-test_that("explicit-grid defaults remain identical to ad035a60", {
+test_that("explicit-grid defaults retain the two clear embedded groups", {
   model <- SOMOutputFixture()
-  expect_equal(as.integer(table(model$ProbFit$individual$Cluster)), c(160L, 160L))
+  expect_equal(as.integer(table(model$DataWithClusters$Cluster)), c(160L, 160L))
   expect_equal(round(model$ModelInfo_MClust$fit_table$ahp_index, 6), c(.707107, -.707107))
   expect_identical(model$ModelInfo_MClust$best_fit_name, "model_1_class_2")
 })
@@ -86,31 +84,14 @@ test_that("Mclust names resolve case-insensitively", {
   expect_error(.ResolveMclustModels("unknown"), "Mclust names")
 })
 
-test_that("deprecated SOM arguments warn and reproduce the new names", {
-  rlang::local_options(lifecycle_verbosity = "warning")
-  set.seed(6032)
-  df_Test <- EmbeddedAB()
-  arguments <- list(data = df_Test, variables = c("A", "B"), k_range = 2:3,
-    models = 1, som_xdim = 4, som_ydim = 4, Relabel = FALSE,
-    candidate_min_nodes_per_cluster = NULL)
-  pairs <- c(seed_lpa = "seed_mixture", stability_seed = "seed_stability",
-    lpa_em_itmax = "mixture_em_itmax", lpa_em_tol = "mixture_em_tol",
-    lpa_timeout_seconds = "mixture_timeout_seconds", lpa_progress = "mixture_progress",
-    lpa_bootstrap_n = "mixture_bootstrap_n", lpa_drop_zero_sd = "mixture_drop_zero_sd",
-    lpa_zero_sd_tol = "mixture_zero_sd_tol", lpa_min_node_n = "mixture_min_node_people",
-    min_nodes_per_cluster = "candidate_min_nodes_per_cluster")
-  reference <- suppressWarnings(suppressMessages(do.call(CreateClusterModel_SOM_MClust, arguments)))
-  for (old in names(pairs)) {
-    new <- pairs[[old]]
-    value <- eval(formals(CreateClusterModel_SOM_MClust)[[new]])
-    call_args <- arguments[setdiff(names(arguments), new)]
-    call_args[old] <- list(value)
-    # Retain the intentional grid/support warnings alongside the expected shim.
-    expect_warning(result <- SuppressOrdinaryWarnings(suppressMessages(do.call(CreateClusterModel_SOM_MClust, call_args))),
-      class = "lifecycle_warning_deprecated")
-    expect_identical(result$ProbFit$individual$Cluster, reference$ProbFit$individual$Cluster)
-    expect_identical(result$ModelInfo_MClust$fit_table$ahp_index,
-      reference$ModelInfo_MClust$fit_table$ahp_index)
+test_that("removed SOM arguments are unsupported rather than deprecated", {
+  aliases <- c("seed_lpa", "stability_seed", "lpa_em_itmax", "lpa_em_tol", "lpa_timeout_seconds",
+    "lpa_progress", "lpa_bootstrap_n", "lpa_drop_zero_sd", "lpa_zero_sd_tol", "lpa_min_node_n",
+    "min_nodes_per_cluster", "df", "id_col", "clear_membership_threshold", "novelty_fdr")
+  expect_false(any(aliases %in% names(formals(CreateClusterModel_SOM_MClust))))
+  for (argument in aliases) {
+    args <- c(list(data = EmbeddedAB()), stats::setNames(list(1), argument))
+    expect_error(do.call(CreateClusterModel_SOM_MClust, args), argument)
   }
 })
 
@@ -120,13 +101,13 @@ test_that("retired projection thresholds error and retired controls warn", {
   data <- EmbeddedAB("Projection")
   for (argument in c("far_distance_quantile", "high_dist_quantile", "low_prob_threshold")) {
     expect_error(do.call(ProjectCluster, c(list(model, data), stats::setNames(list(.9), argument))),
-      "novelty_alpha")
+      argument)
   }
-  expect_warning(.ClusterMethod("explore"), class = "lifecycle_warning_deprecated")
+  expect_error(.ClusterMethod("explore"), "arg")
   for (argument in c("min_nodes_per_parameter", "min_participants_per_node")) {
-    expect_warning(expect_error(do.call(CreateClusterModel_SOM_MClust,
+    expect_error(do.call(CreateClusterModel_SOM_MClust,
       c(list(data = data, variables = c("A", "B"), som_epochs = 0),
-        stats::setNames(list(3), argument))), "som_epochs"), class = "lifecycle_warning_deprecated")
+        stats::setNames(list(3), argument))), "unused argument")
   }
 })
 
@@ -154,22 +135,22 @@ test_that("seed stability is deterministic and combines types by mean ARI", {
 
 test_that("Gaussian soft assignment is normalized and retained for projection", {
   inverse <- SOMOutputFixture(soft_kernel = "inverse")
-  expect_equal(as.integer(table(inverse$ProbFit$individual$Cluster)), c(160L, 160L))
+  expect_equal(as.integer(table(inverse$DataWithClusters$Cluster)), c(160L, 160L))
   gaussian <- SOMOutputFixture(soft_kernel = "gaussian")
   expect_gt(gaussian$Specification$projection$soft_bandwidth, 0)
-  probabilities <- gaussian$ProbFit$individual %>% dplyr::select(dplyr::starts_with("SoftProb_"))
-  expect_equal(rowSums(probabilities), rep(1, 320))
+  probabilities <- gaussian$DataWithClusters %>% dplyr::select(dplyr::starts_with("SoftProb_"))
+  expect_equal(unname(rowSums(probabilities)), rep(1, 320))
   fits <- gaussian$ModelInfo_MClust$fit_table
   selected <- paste0("model_", fits$Model, "_class_", fits$Classes) == gaussian$ModelInfo_MClust$best_fit_name
-  expect_equal(fits$BoundaryPct[selected], mean(gaussian$ProbFit$individual$Flag_BoundaryParticipant))
+  expect_equal(fits$BoundaryPct[selected], mean(gaussian$DataWithClusters$Flag_BoundaryParticipant))
   projection <- suppressWarnings(suppressMessages(ProjectCluster(gaussian,
     EmbeddedAB("Projection"))))
   z_projected <- ProjectZScore(EmbeddedAB("Projection"), c("A", "B"),
     parameters = gaussian$ZScoreObject, ParameterInputType = "ZScoreObj", names_prefix = "Z_")$ZScores
   expected <- .SOMSoftProjection(as.matrix(z_projected), gaussian$ModelInfo_SOM$som_codes,
-    gaussian$ProbFit$node, soft_kernel = "gaussian",
+    gaussian$ModelFit$node, soft_kernel = "gaussian",
     soft_bandwidth = gaussian$Specification$projection$soft_bandwidth)
-  expect_equal(projection$ProbFit$individual$SoftMargin, expected$margin, tolerance = 1e-8)
+  expect_equal(projection$DataWithClusters$SoftMargin, expected$margin, tolerance = 1e-8)
 })
 
 test_that("grid refits are identical in serial and parallel and failures are counted", {
@@ -202,9 +183,8 @@ test_that("finalize failures name the requested model and k", {
     .package = "SciDataReportR")
   set.seed(19)
   df_Test <- EmbeddedAB()
-  expect_error(suppressWarnings(suppressMessages(CreateClusterModel_SOM_MClust(
-    df_Test, c("A", "B"), method = "finalize", final_model = "VVV", final_k = 2,
-    som_xdim = 4, som_ydim = 4, mixture_bootstrap_n = 0))), "VVV, k = 2")
+  expect_error(suppressWarnings(suppressMessages(CreateClusterModel_SOM_MClust(df_Test, c("A", "B"), method = "finalize", final_model = "VVV", final_k = 2,
+    som_xdim = 4, som_ydim = 4, mixture_control = list(mixture_bootstrap_n = 0)))), "VVV, k = 2")
 })
 
 test_that("all failed stability refits retain a zero success rate", {
@@ -226,6 +206,6 @@ test_that("sensitivity keeps schemes with no remaining positive weights", {
   df_Fits <- tibble::tibble(Model = 1L, Classes = 2L, BoundaryPct = .1,
     Boundary_scaled = 0, Eligible = TRUE)
   schemes <- .SOMAHPWeightSensitivity(df_Fits, c(Boundary = 1), "model_1_class_2")
-  expect_true("without_Boundary" %in% schemes$scheme)
-  expect_true(is.na(schemes$top_model[schemes$scheme == "without_Boundary"]))
+  expect_true("Without boundary %" %in% schemes$Scheme)
+  expect_true(is.na(schemes$TopModel[schemes$Scheme == "Without boundary %"]))
 })

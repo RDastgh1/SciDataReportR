@@ -1,0 +1,8 @@
+ℹ Testing SciDataReportR
+som-projection-fixes: Registered S3 method overwritten by 'tidyLPA':
+  method    from   
+  print.LRT tidySEM
+......................................
+
+══ DONE ════════════════════════════════════════════════════════════════════════
+Way to go!

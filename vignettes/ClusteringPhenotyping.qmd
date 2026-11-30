@@ -73,7 +73,7 @@ outputs. Every row-level output instead carries a merge-safe `.row_id`, labeled
 `"Row ID"`. Use `Specification$n_complete` for aggregate training
 support and the `fit_table` status/warning/error columns to audit candidates.
 For example, merge diagnostics back without relying on row order using
-`dplyr::left_join(model$DataWithClusters, model$ProbFit$individual, by = ".row_id")`.
+`dplyr::left_join(model$DataWithClusters, model$DataWithClusters, by = ".row_id")`.
 
 Every method stores its figures in the same places, so the same review sequence
 works whichever approach you choose. A figure lives beside the table it
@@ -81,10 +81,10 @@ summarises rather than in one flat list:
 
 | Location | What it shows |
 |---|---|
-| `fit_plot` | candidate solutions across the search grid |
+| `plots$fit_plot` | candidate solutions across the search grid |
 | `ModelInfo$plots` | structure of the selected solution |
 | `ModelInfo$FitDiagnostics$plots` | how individual training cases sit inside that structure |
-| `ProbFit$plots` | membership confidence |
+| `ModelFit$plots` | membership confidence |
 | `Stability$plots` | 90% subsample reproducibility |
 | `ProjectionFit$plots` | projected cases against the frozen training reference |
 
@@ -157,7 +157,10 @@ PrintPlots <- function(plots, plot_names = NULL) {
 }
 
 PrintFitMetrics <- function(object, metrics) {
-  object$ModelInfo$fit_table %>%
+  info_names <- grep("^ModelInfo_", names(object), value = TRUE)
+  info_names <- info_names[vapply(object[info_names], function(info) !is.null(info$fit_table), logical(1))]
+  model_info <- object[[info_names[[1L]]]]
+  model_info$fit_table %>%
     dplyr::select(dplyr::any_of(c(
       "Model", "ModelName", "ModelLabel", "Classes", "MinPts", "Epsilon", metrics,
       "ReproducibilityScore", "ahp_index", "Recommended")))
@@ -246,9 +249,9 @@ df_MclustReview <- CreateClusterModel_MClust(
 PrintFitMetrics(
   df_MclustReview,
   c("BIC", "ICL", "Entropy", "MinClusterN", "SizeBalance"))
-df_MclustReview$ModelInfo$AHP$recommendation
-print(df_MclustReview$fit_plot)
-PrintPlots(df_MclustReview$ModelInfo$plots, c("bic", "icl", "entropy"))
+df_MclustReview$ModelInfo_MClust$AHP$recommendation
+print(df_MclustReview$plots$fit_plot)
+PrintPlots(df_MclustReview$plots, c("bic", "icl", "entropy"))
 PrintPlots(df_MclustReview$Stability$plots)
 ```
 
@@ -262,10 +265,10 @@ df_Mclust <- CreateClusterModel_MClust(
 )
 df_MclustProjected <- ProjectCluster(df_Mclust, df_Projection)
 PrintPlots(
-  df_Mclust$ModelInfo$plots,
+  df_Mclust$plots,
   c("centre_heatmap", "centre_profile", "profiles"))
-PrintPlots(df_Mclust$ModelInfo$FitDiagnostics$plots)
-PrintPlots(df_Mclust$ProbFit$plots)
+PrintPlots(df_Mclust$plots)
+PrintPlots(df_Mclust$ModelFit$plots)
 PrintPlots(df_MclustProjected$ProjectionFit$plots)
 ```
 
@@ -289,10 +292,10 @@ df_KMeansReview <- CreateClusterModel_KMeans(
 PrintFitMetrics(
   df_KMeansReview,
   c("WSS", "Silhouette", "CalinskiHarabasz", "MinClusterN"))
-df_KMeansReview$ModelInfo$AHP$recommendation
-print(df_KMeansReview$fit_plot)
+df_KMeansReview$ModelInfo_KMeans$AHP$recommendation
+print(df_KMeansReview$plots$fit_plot)
 PrintPlots(
-  df_KMeansReview$ModelInfo$plots,
+  df_KMeansReview$plots,
   c("elbow", "silhouette_by_k", "calinski_harabasz"))
 PrintPlots(df_KMeansReview$Stability$plots)
 ```
@@ -306,10 +309,10 @@ df_KMeans <- CreateClusterModel_KMeans(
 )
 df_KMeansProjected <- ProjectCluster(df_KMeans, df_Projection)
 PrintPlots(
-  df_KMeans$ModelInfo$plots,
+  df_KMeans$plots,
   c("silhouette", "centre_heatmap", "profiles"))
-PrintPlots(df_KMeans$ModelInfo$FitDiagnostics$plots)
-PrintPlots(df_KMeans$ProbFit$plots)
+PrintPlots(df_KMeans$plots)
+PrintPlots(df_KMeans$ModelFit$plots)
 PrintPlots(df_KMeansProjected$ProjectionFit$plots)
 ```
 
@@ -333,7 +336,7 @@ model_SOMKMeansReview <- CreateClusterModel_SOM_KMeans(
   covariance_shrinkage = 0.05, stability_resamples = 2
 )
 model_SOMKMeansReview$ModelInfo$fit_table
-print(model_SOMKMeansReview$fit_plot)
+print(model_SOMKMeansReview$plots$fit_plot)
 PrintPlots(model_SOMKMeansReview$ModelInfo$plots,
   c("silhouette_by_k", "elbow", "centre_heatmap"))
 PrintPlots(model_SOMKMeansReview$Stability$plots)
@@ -345,7 +348,7 @@ PrintPlots(model_SOMKMeansReview$Stability$plots)
 model_SOMKMeans <- CreateClusterModel_SOM_KMeans(
   df_Training, vars_Continuous, method = "finalize", final_k = 4,
   som_xdim = 6, som_ydim = 6, covariance_shrinkage = 0.05,
-  stability_resamples = 2, seed_som = 934521, seed_kmeans = 93421
+  stability_resamples = 2, seed = 934521L
 )
 model_SOMKMeans$ModelInfo$cluster_sizes
 PrintPlots(model_SOMKMeans$ModelInfo$plots,
@@ -393,8 +396,8 @@ df_HierarchicalReview <- CreateClusterModel_Hierarchical(
 )
 PrintFitMetrics(df_HierarchicalReview,
   c("Silhouette", "CalinskiHarabasz", "MinClusterN", "SizeBalance"))
-print(df_HierarchicalReview$fit_plot)
-PrintPlots(df_HierarchicalReview$ModelInfo$plots,
+print(df_HierarchicalReview$plots$fit_plot)
+PrintPlots(df_HierarchicalReview$plots,
   c("dendrogram", "silhouette_by_k", "centre_heatmap"))
 PrintPlots(df_HierarchicalReview$Stability$plots)
 ```
@@ -407,7 +410,7 @@ df_Hierarchical <- CreateClusterModel_Hierarchical(
   ClusterVariableName = "HierarchicalCluster", stability_resamples = 2
 )
 df_HierarchicalProjected <- ProjectCluster(df_Hierarchical, df_Projection)
-df_Hierarchical$ModelInfo$FitDiagnostics$projection_agreement
+df_Hierarchical$ModelInfo_Hierarchical$FitDiagnostics$projection_agreement
 df_HierarchicalProjected$ProjectionFit$summary
 df_HierarchicalProjected$ProjectionFit$by_cluster
 df_HierarchicalProjected$ProjectionFit$out_of_support
@@ -479,10 +482,10 @@ df_PCAMclustReview <- CreateClusterModel_PCA_MClust(
 PrintFitMetrics(
   df_PCAMclustReview,
   c("BIC", "ICL", "Entropy", "MinClusterN"))
-df_PCAMclustReview$ModelInfo$AHP$recommendation
+df_PCAMclustReview$ModelInfo_MClust$AHP$recommendation
 ncol(df_PCAMclustReview$PCA$Scores)
-print(df_PCAMclustReview$fit_plot)
-PrintPlots(df_PCAMclustReview$ModelInfo$plots, c("scree", "bic", "icl"))
+print(df_PCAMclustReview$plots$fit_plot)
+PrintPlots(df_PCAMclustReview$plots, c("scree", "bic", "icl"))
 PrintPlots(df_PCAMclustReview$Stability$plots)
 ```
 
@@ -496,10 +499,10 @@ df_PCAMclust <- CreateClusterModel_PCA_MClust(
 )
 df_PCAMclustProjected <- ProjectCluster(df_PCAMclust, df_Projection)
 PrintPlots(
-  df_PCAMclust$ModelInfo$plots,
+  df_PCAMclust$plots,
   c("scree", "loadings", "profiles"))
-PrintPlots(df_PCAMclust$ModelInfo$FitDiagnostics$plots)
-PrintPlots(df_PCAMclust$ProbFit$plots)
+PrintPlots(df_PCAMclust$plots)
+PrintPlots(df_PCAMclust$ModelFit$plots)
 PrintPlots(df_PCAMclustProjected$ProjectionFit$plots)
 ```
 
@@ -513,11 +516,11 @@ df_PCAKMeansReview <- CreateClusterModel_PCA_KMeans(
 PrintFitMetrics(
   df_PCAKMeansReview,
   c("WSS", "Silhouette", "CalinskiHarabasz", "MinClusterN"))
-df_PCAKMeansReview$ModelInfo$AHP$recommendation
+df_PCAKMeansReview$ModelInfo_KMeans$AHP$recommendation
 ncol(df_PCAKMeansReview$PCA$Scores)
-print(df_PCAKMeansReview$fit_plot)
+print(df_PCAKMeansReview$plots$fit_plot)
 PrintPlots(
-  df_PCAKMeansReview$ModelInfo$plots,
+  df_PCAKMeansReview$plots,
   c("scree", "elbow", "silhouette_by_k"))
 PrintPlots(df_PCAKMeansReview$Stability$plots)
 ```
@@ -532,10 +535,10 @@ df_PCAKMeans <- CreateClusterModel_PCA_KMeans(
 )
 df_PCAKMeansProjected <- ProjectCluster(df_PCAKMeans, df_Projection)
 PrintPlots(
-  df_PCAKMeans$ModelInfo$plots,
+  df_PCAKMeans$plots,
   c("scree", "silhouette", "profiles"))
-PrintPlots(df_PCAKMeans$ModelInfo$FitDiagnostics$plots)
-PrintPlots(df_PCAKMeans$ProbFit$plots)
+PrintPlots(df_PCAKMeans$plots)
+PrintPlots(df_PCAKMeans$ModelFit$plots)
 PrintPlots(df_PCAKMeansProjected$ProjectionFit$plots)
 ```
 
@@ -563,9 +566,9 @@ PrintFitMetrics(
   df_HDBSCANReview,
   c("Clusters", "Persistence", "MeanMembershipProbability",
     "NoiseProportion", "MinClusterN"))
-df_HDBSCANReview$ModelInfo$AHP$recommendation
-print(df_HDBSCANReview$fit_plot)
-PrintPlots(df_HDBSCANReview$ModelInfo$plots, c("density_review", "persistence"))
+df_HDBSCANReview$ModelInfo_HDBSCAN$AHP$recommendation
+print(df_HDBSCANReview$plots$fit_plot)
+PrintPlots(df_HDBSCANReview$plots, c("density_review", "persistence"))
 PrintPlots(df_HDBSCANReview$Stability$plots)
 ```
 
@@ -579,10 +582,10 @@ df_HDBSCAN <- CreateClusterModel_HDBSCAN(
 )
 df_HDBSCANProjected <- ProjectCluster(df_HDBSCAN, df_Projection)
 PrintPlots(
-  df_HDBSCAN$ModelInfo$plots,
+  df_HDBSCAN$plots,
   c("density_review", "cluster_persistence", "profiles"))
-PrintPlots(df_HDBSCAN$ModelInfo$FitDiagnostics$plots)
-PrintPlots(df_HDBSCAN$ProbFit$plots)
+PrintPlots(df_HDBSCAN$plots)
+PrintPlots(df_HDBSCAN$ModelFit$plots)
 PrintPlots(df_HDBSCANProjected$ProjectionFit$plots)
 ```
 
@@ -685,13 +688,13 @@ Obj_ClustReview <- CreateClusterModel_SOM_MClust(
   df_Training, vars_Clust, method = "exploratory", k_range = 2:10,
   models = c(1, 3), som_xdim = 5, som_ydim = 5,
   stability_resamples = 2,
-  Relabel = FALSE, min_nodes_per_cluster = NULL
+  Relabel = FALSE, model_min_nodes_per_cluster = NULL
 )
 Obj_ClustReview$ModelInfo_MClust$fit_table
 ClusterModelSelectionTable(Obj_ClustReview)
 Obj_ClustReview$ModelInfo_MClust$AHP$recommendation
 Obj_ClustReview$Stability$summary
-print(Obj_ClustReview$fit_plot)
+print(Obj_ClustReview$plots$fit_plot)
 Obj_ClustReview$ModelInfo_SOM$plots$Circular
 Obj_ClustReview$ModelInfo_SOM$plots$Line
 Obj_ClustReview$ModelInfo_SOM$plots$Cloud
@@ -704,7 +707,7 @@ Obj_ClustFinal <- CreateClusterModel_SOM_MClust(
   final_model = 3, som_xdim = 5, som_ydim = 5,
   stability_resamples = 2,
   stability_fractions = c(.95, .90, .80),
-  Relabel = FALSE, min_nodes_per_cluster = NULL
+  Relabel = FALSE, model_min_nodes_per_cluster = NULL
 )
 ObjClustProjected <- ProjectCluster(Obj_ClustFinal, df_Projection)
 PlotSOMMap(Obj_ClustFinal)
@@ -713,14 +716,14 @@ ExplainSOMAssignment(Obj_ClustFinal, row = 1)
 PrintPlots(Obj_ClustFinal$ModelInfo_SOM$plots)
 PrintPlots(Obj_ClustFinal$ModelInfo_SOM$SOMFit$plots)
 PrintPlots(Obj_ClustFinal$ModelInfo_SOM$ProjectionReference$plots)
-PrintPlots(Obj_ClustFinal$ProbFit$plots)
+PrintPlots(Obj_ClustFinal$ModelFit$plots)
 PrintPlots(Obj_ClustFinal$Stability$plots)
 Obj_ClustFinal$Stability$deletion_curve
 Obj_ClustFinal$Stability$co_membership_by_cluster
 Obj_ClustFinal$Stability$split_merge_reference
 Obj_ClustFinal$Stability$profile_recovery
 ObjClustProjected$ProjectionFit$cohort_shift
-ObjClustProjected$NoveltyGroups$verdict
+ObjClustProjected$ProjectionFit$groups$verdict
 PrintPlots(
   ObjClustProjected$ProjectionFit$plots,
   c("projection_fit_class_bar", "novelty_p_hist", "som_grid_map"))
@@ -757,20 +760,19 @@ weights, the nodes' Mclust probabilities and the blended result.
 `PlotSOMMap()` draws the map itself, coloured by cluster, participants per
 node, boundary share, U-matrix or one variable, with cluster borders marked.
 
-`ProbFit` answers the assignment question. Its node-level `prob_*` columns
-are Mclust posteriors for SOM nodes; participant-level `SoftProb_*`,
-`SoftEntropy`, and `SoftMargin` are proximity-weighted membership diagnostics.
-Use `ProbFit$individual` for these values and for `Cluster`, `Cluster_Hard`,
-and `Cluster_Soft`.
+Node-level `NodeProb_*`, `NodeProbMax` and `NodeUncertainty` describe the
+best-matching node. `NodeProbAssigned` is that node's posterior for the person's
+reported `Cluster`. Person-level `SoftProb_*`, `SoftEntropy` and `SoftMargin`
+blend the nearest nodes using the frozen soft settings, including under hard
+assignment. `MembershipProbability` is the probability of reported `Cluster`: its
+`SoftProb_*` in soft mode, or its node posterior in hard mode.
 
-Participant `prob_assigned` is the probability of the reported numbered
-`Cluster`: its `SoftProb_*` under soft assignment, or the node posterior under
-hard assignment. `node_prob_assigned` separately preserves the node's
-probability for its own cluster. Probability plots and projected
-`mean_probability` use the reported assignment. Circular and Line accept
-numeric tibbles, and projection widget creation preserves the caller's random
-stream. Unknown SOM projection arguments error. Retired novelty thresholds
-point to `novelty_alpha` and `clear_membership_threshold` at fit and projection.
+Training people are in `DataWithClusters`; projected people are in
+`DataWithClusters`. Projected node tables and probability plots are
+also in `ProjectionFit`. Boundary summaries/grids are in `ModelFit` for
+training and `ProjectionFit` for projection. `DataWithClusters` retains the
+input data and assignment diagnostics. Unknown and removed arguments error;
+legacy argument aliases are no longer supported.
 
 `ProjectionFit` answers the transportability question: how well do these new
 participants fit the frozen training SOM? It asks three separate questions.
@@ -782,47 +784,60 @@ participants fit the frozen training SOM? It asks three separate questions.
   assumption for exchangeable calibration scores; cross-fitting is an
   approximate calibration for the final full-data map. `NoveltyQ` adjusts
   across the projected cohort by Benjamini--Hochberg for information only.
-  `Flag_Outlier` marks `NoveltyP <= novelty_alpha` (0.01 by default), regardless
-  of cohort size. Every outlier is unusual because
-  `novelty_alpha <= group_screen_alpha` is required. `Flag_BeyondTraining`
-  means strictly farther than all selected reference distances and does not
-  change `FitClass`. Training flags use cross-fitted ranks, so about 1% are
-  flagged by construction (limited by sample size and ties); training output
-  includes `Flag_Unusual` and omits `NoveltyQ`.
+  DistanceFit is Typical above unusual_alpha (0.01), Unusual down to
+  outlier_alpha (0.001), and Outlier below it. Below finite-reference resolution,
+  a threshold uses the minimum-p tail instead. Flag_Outlier follows this rule;
+  Flag_BeyondTraining independently marks distances beyond all references.
+  Training ranks put about 1% in Unusual/Outlier by construction, subject to
+  finite resolution and ties; training does not add projected flags or NoveltyQ.
   `Top_Distance_Variable` names the variable contributing most to the distance.
 * **Does the cohort as a whole differ?** `ProjectionFit$cohort_shift` tests
   whether projected distances are larger than training distances, whether more
   participants are unusual than chance predicts, and whether participants land
   on the map nodes and clusters in the training proportions, using two-sample
-  contingency tests with Monte Carlo p-values. Lead with `EffectSize`:
+  contingency testing with a Monte Carlo P value for node occupancy. Lead with `EffectSize`:
   probability of superiority (half weight for ties), KS D, excess unusual
-  share, and node/cluster Jensen--Shannon divergence. Cluster-prevalence
-  inference is approximate because the clusters were learned in training;
-  interpret divergence first. Cross-fitted distance rows include `NoShiftLow`
-  and `NoShiftHigh`, the descriptive range of held-out-fold versus remaining
-  fold effects. Folds are dependent: these are not independent experiments or
-  confidence intervals. LOO and training references have no matched benchmark.
-  The printed message and `cohort_verdict` lead with effects, not P-values.
+  share, and node/cluster Jensen--Shannon divergence. Cluster prevalence has
+  no valid P value because the clusters were learned in training: `P = NA`.
+  Report its effect and range descriptively; its chi-square statistic is also
+  descriptive only. All five rows include size-matched no-shift
+  ranges and their median. Range membership is inclusive, except cluster
+  prevalence has `WithinNoShift = NA`: its range excludes map and mixture
+  training uncertainty and is too narrow. Two-sided effects use
+  2.5th/97.5th percentiles; KS D and divergences use zero/95th percentile.
+  Ranges condition on training and exclude map-training uncertainty. The fold
+  table remains diagnostic only. Fallback references also receive ranges.
+  Unusual-share ranges draw a rate from `Beta(k, n + 1 - k)`, then a binomial
+  count, where `k = floor(group_screen_alpha * (n + 1))`. Excess P-values use
+  the matching beta-binomial upper tail. At `k = 0`, the limiting rate is zero:
+  P is 1 for no unusual people and 0 for any positive count. Neighbourhood
+  tests also use beta-binomial prediction, with the training counts plus ten
+  pseudo-people at the attainable chance rate, accounting for estimated rates.
+  The printed verdict leads with recurring people, then effects and ranges;
+  valid inferential P values stay in the table, with NA for cluster prevalence.
   The `novelty_p_hist` plot helps inspect the calibration distribution.
 * **Is there a new phenotype?** One unusual participant is an outlier; a new
   phenotype is a sufficiently large group of unusual participants concentrated
   in significant map neighbourhoods.
-  `NoveltyGroups` looks for map neighbourhoods holding more participants with
+  `ProjectionFit$groups` looks for map neighbourhoods holding more participants with
   `NoveltyP <= group_screen_alpha` than that neighbourhood held in training,
   with Holm correction across neighbourhoods. Significant neighbourhoods merge
   only through adjacent significant centre nodes; sharing an outer node is
   insufficient. Groups with at least `novel_group_min_n = 10L` unusual members
-  are candidates. `Spread` is descriptive, so a dispersed group is not vetoed
+  qualify at that level. Candidates must also recur at two or more screen
+  levels, sharing at least half of the smaller group's members. Each unusual
+  person belongs to only one group before minimum-size and recurrence checks.
+  `Spread` is descriptive, so a dispersed group is not vetoed
   for being broader than training's unusual people. `CoherenceP`,
   `ReferenceSpread`, and `novelty_permutations` are removed (passing the last
   errors). `screen_sensitivity` reports candidate counts and unique candidate
-  members at screens 0.01, 0.05 and 0.10 without refits, skipping levels below
-  `novelty_alpha`. These are sensitivity summaries, not extra fitted models.
+  members at screens 0.01, 0.05 and 0.10 without refits, independently of
+  the person-fit thresholds. These are sensitivity summaries, not extra fitted models.
 
 
-`FitClass` combines these with membership: Good fit, Uncertain membership
-(membership probability below `clear_membership_threshold`, meaning between
-known clusters), Outlier, or Member of candidate new group. Membership
+`FitClass` combines distance and membership: Good fit (Typical and Clear or Not assessed),
+Uncertain membership (Typical and boundary), Unusual profile, Outlier, Member of candidate new group,
+or Not mapped (incomplete data), with group membership taking precedence over distance labels. Membership
 probability is deliberately not used to judge novelty: a Gaussian mixture can
 give a confident label to someone far from every cluster. A high distance does
 not by itself invalidate the assigned cluster.
@@ -863,10 +878,10 @@ df_GowerReview <- CreateClusterModel_Gower_PAM(
 PrintFitMetrics(
   df_GowerReview,
   c("Silhouette", "MeanMedoidDistance", "MinClusterN", "SizeBalance"))
-df_GowerReview$ModelInfo$AHP$recommendation
-print(df_GowerReview$fit_plot)
+df_GowerReview$ModelInfo_GowerPAM$AHP$recommendation
+print(df_GowerReview$plots$fit_plot)
 PrintPlots(
-  df_GowerReview$ModelInfo$plots,
+  df_GowerReview$plots,
   c("silhouette_by_k", "medoid_distance_by_k"))
 PrintPlots(df_GowerReview$Stability$plots)
 ```
@@ -880,11 +895,11 @@ df_Gower <- CreateClusterModel_Gower_PAM(
 )
 df_GowerProjected <- ProjectCluster(df_Gower, df_Projection)
 PrintPlots(
-  df_Gower$ModelInfo$plots,
+  df_Gower$plots,
   c("silhouette", "gower_map", "profiles",
     "categorical_composition"))
-PrintPlots(df_Gower$ModelInfo$FitDiagnostics$plots)
-PrintPlots(df_Gower$ProbFit$plots)
+PrintPlots(df_Gower$plots)
+PrintPlots(df_Gower$ModelFit$plots)
 PrintPlots(df_GowerProjected$ProjectionFit$plots)
 ```
 
@@ -909,9 +924,9 @@ df_LCAReview <- CreateClusterModel_LatentClass(
 PrintFitMetrics(
   df_LCAReview,
   c("BIC", "AIC", "Entropy", "MinClassN", "SizeBalance"))
-df_LCAReview$ModelInfo$AHP$recommendation
-print(df_LCAReview$fit_plot)
-PrintPlots(df_LCAReview$ModelInfo$plots, c("bic", "entropy"))
+df_LCAReview$ModelInfo_LatentClass$AHP$recommendation
+print(df_LCAReview$plots$fit_plot)
+PrintPlots(df_LCAReview$plots, c("bic", "entropy"))
 PrintPlots(df_LCAReview$Stability$plots)
 ```
 
@@ -924,10 +939,10 @@ df_LCA <- CreateClusterModel_LatentClass(
 )
 df_LCAProjected <- ProjectCluster(df_LCA, df_Projection)
 PrintPlots(
-  df_LCA$ModelInfo$plots,
+  df_LCA$plots,
   c("response_probabilities", "item_profiles", "posterior_map",
     "categorical_composition"))
-PrintPlots(df_LCA$ProbFit$plots)
+PrintPlots(df_LCA$ModelFit$plots)
 PrintPlots(df_LCAProjected$ProjectionFit$plots)
 ```
 
@@ -952,9 +967,9 @@ df_MCAMclustReview <- CreateClusterModel_MCA_MClust(
 PrintFitMetrics(
   df_MCAMclustReview,
   c("BIC", "ICL", "Entropy", "MinClusterN", "SizeBalance"))
-df_MCAMclustReview$ModelInfo$AHP$recommendation
-print(df_MCAMclustReview$fit_plot)
-PrintPlots(df_MCAMclustReview$ModelInfo$plots, c("scree", "bic", "icl"))
+df_MCAMclustReview$ModelInfo_MClust$AHP$recommendation
+print(df_MCAMclustReview$plots$fit_plot)
+PrintPlots(df_MCAMclustReview$plots, c("scree", "bic", "icl"))
 PrintPlots(df_MCAMclustReview$Stability$plots)
 ```
 
@@ -968,10 +983,10 @@ df_MCAMclust <- CreateClusterModel_MCA_MClust(
 )
 df_MCAMclustProjected <- ProjectCluster(df_MCAMclust, df_Projection)
 PrintPlots(
-  df_MCAMclust$ModelInfo$plots,
+  df_MCAMclust$plots,
   c("scree", "categorical_composition"))
-PrintPlots(df_MCAMclust$ModelInfo$FitDiagnostics$plots)
-PrintPlots(df_MCAMclust$ProbFit$plots)
+PrintPlots(df_MCAMclust$plots)
+PrintPlots(df_MCAMclust$ModelFit$plots)
 PrintPlots(df_MCAMclustProjected$ProjectionFit$plots)
 ```
 
@@ -999,14 +1014,14 @@ df_TruthAgreement <- dplyr::tibble(
     CalculateTruthARI(df_Training$TruthCluster, df_MCAMclust$DataWithClusters$MCAMclustCluster),
     CalculateTruthARI(df_Training$TruthCluster, Obj_ClustFinal$DataWithClusters$Cluster)),
   ProjectionARI = c(
-    CalculateTruthARI(df_Projection$TruthCluster, df_MclustProjected$ProbFit$individual$Cluster),
-    CalculateTruthARI(df_Projection$TruthCluster, df_KMeansProjected$ProbFit$individual$Cluster),
-    CalculateTruthARI(df_Projection$TruthCluster, df_PCAMclustProjected$ProbFit$individual$Cluster),
-    CalculateTruthARI(df_Projection$TruthCluster, df_PCAKMeansProjected$ProbFit$individual$Cluster),
-    CalculateTruthARI(df_Projection$TruthCluster, df_GowerProjected$ProbFit$individual$Cluster),
-    CalculateTruthARI(df_Projection$TruthCluster, df_LCAProjected$ProbFit$individual$Cluster),
-    CalculateTruthARI(df_Projection$TruthCluster, df_MCAMclustProjected$ProbFit$individual$Cluster),
-    CalculateTruthARI(df_Projection$TruthCluster, ObjClustProjected$ProbFit$individual$Cluster))
+    CalculateTruthARI(df_Projection$TruthCluster, df_MclustProjected$DataWithClusters$Cluster),
+    CalculateTruthARI(df_Projection$TruthCluster, df_KMeansProjected$DataWithClusters$Cluster),
+    CalculateTruthARI(df_Projection$TruthCluster, df_PCAMclustProjected$DataWithClusters$Cluster),
+    CalculateTruthARI(df_Projection$TruthCluster, df_PCAKMeansProjected$DataWithClusters$Cluster),
+    CalculateTruthARI(df_Projection$TruthCluster, df_GowerProjected$DataWithClusters$Cluster),
+    CalculateTruthARI(df_Projection$TruthCluster, df_LCAProjected$DataWithClusters$Cluster),
+    CalculateTruthARI(df_Projection$TruthCluster, df_MCAMclustProjected$DataWithClusters$Cluster),
+    CalculateTruthARI(df_Projection$TruthCluster, ObjClustProjected$DataWithClusters$Cluster))
 )
 df_TruthAgreement
 ```
@@ -1022,17 +1037,17 @@ df_DensityTruth <- dplyr::tibble(
       df_HDBSCAN$DataWithClusters$HDBSCANCluster),
     CalculateTruthARI(
       df_Projection$TruthDensityGroup,
-      df_HDBSCANProjected$ProbFit$individual$Cluster)),
+      df_HDBSCANProjected$DataWithClusters$Cluster)),
   NoiseProportion = c(
     mean(df_HDBSCAN$DataWithClusters$HDBSCANCluster == 0, na.rm = TRUE),
-    mean(df_HDBSCANProjected$ProbFit$individual$Cluster == 0, na.rm = TRUE))) %>%
+    mean(df_HDBSCANProjected$DataWithClusters$Cluster == 0, na.rm = TRUE))) %>%
   dplyr::bind_cols(dplyr::bind_rows(
     CalculateNoisePerformance(
       df_Training$TruthDensityGroup,
       df_HDBSCAN$DataWithClusters$HDBSCANCluster),
     CalculateNoisePerformance(
       df_Projection$TruthDensityGroup,
-      df_HDBSCANProjected$ProbFit$individual$Cluster)))
+      df_HDBSCANProjected$DataWithClusters$Cluster)))
 df_DensityTruth
 ```
 
@@ -1057,7 +1072,7 @@ df_Comparison %>%
 ```
 
 ```{r}
-#| label: PlotClusterProfiles
+#| label: ClusterNumericProfiles
 #| eval: false
 PlotClusterBoxplot(
   data = df_Mclust$DataWithClusters,
@@ -1068,9 +1083,140 @@ PlotClusterBoxplot(
 )
 ```
 
+Distance calibration trains five independent fold maps on the existing training
+Z-score scale (`crossfit_folds = 5L`, `seed_crossfit = 934523L`). Each person's
+reference distance and residuals come from a map fitted without their fold;
+mixtures, assignments and the returned map are unchanged. Calibration is done
+only for the returned model, never candidate, grid-screen or stability refits.
+Projection requires cross-fitted distances; uncalibrated models, including
+ones created with `.compute_crossfit = FALSE`, must be refitted before
+projection. There is no alternative distance reference. All novelty and
+no-shift calibration uses cross-fitting; variable drift uses its held-out
+residual summaries. Both mean and median squared-residual ratios remain.
+
+
+## Projection boundaries and recurring groups
+
+SOM novelty uses the nearest node regardless of soft-n, kernel or hard/soft
+assignment. Reported clusters and cluster-stratified summaries use the saved
+assignment settings. Gaussian bandwidth stays frozen from training. Candidate
+groups require exclusive membership and recurrence across screen levels; the
+verdict leads with recurring people, and `ScreensSupported` records the levels.
+
+FitClass uses the boundary flag for uncertainty, below outlier and recurring-
+group precedence. Entropy, margin and boundary flags remain available even when
+FitClass shows an outlier or group label. Hard mixture assignment also uses
+its saved soft boundary settings. Unmapped people have FitClass
+"Not mapped (incomplete data)". The remaining priority is recurring candidate
+group, Outlier, Uncertain membership, Good fit. Probability-free workflows
+omit Uncertain membership. Count outliers with `Flag_Outlier`, including
+outliers whose FitClass is a group member.
+
+Any missing clustering value prevents mapping. Inf, -Inf and NaN are treated
+as missing with a warning naming the variables. Person and residual tables
+keep all rows in input order, `.row_id` and the supplied ID. Projection with
+no mapped people returns a full object with unavailable results and a message.
+One-person and two-person projections are supported, but cohort tests, ranges
+and groups are uninformative at these sizes.
+
+```{r}
+#| label: FilterProjectedBoundaries
+#| eval: false
+
+df_NonBoundary <- ObjClustProjected$DataWithClusters %>%
+  dplyr::filter(!is.na(Flag_BoundaryParticipant), !Flag_BoundaryParticipant)
+df_CustomMargin <- ObjClustProjected$DataWithClusters %>%
+  dplyr::filter(SoftMargin >= 0.25)
+df_CustomEntropy <- ObjClustProjected$DataWithClusters %>%
+  dplyr::filter(SoftEntropy <= 0.50)
+```
+
+Training and projection share boundary summary/grid construction. Grid columns
+are `margin`, `entropy`, `BoundaryPct`; BoundaryPct remains a 0-1 share, with
+percentage formatting for display only. The original 15 rows/order remain,
+with one model-threshold pair appended if absent. Cohort effect ranges now use
+size-matched training resampling at the actual training/projected sizes
+against cross-fitted distances. The cluster-prevalence range excludes map and
+mixture training uncertainty and is too narrow. There is no valid P value for
+this row: `P` and `WithinNoShift` are NA; report its effect and range descriptively.
+Ranges exclude map-training uncertainty; the
+saved fold table is diagnostic only. Marker drift leads with the median ratio,
+with zero training medians shown as NA rather than an infinite ratio.
+
+
+## Inspecting soft membership
+
+Colour defaults to the reported Cluster. `plots$Polygon` shows every cluster
+at a vertex of a regular polygon, and people at probability-weighted averages
+of those vertices. Two clusters form a line segment; three form an equilateral
+triangle. Open circles show the actual saved boundary flag. `shading = "rule"`
+uses three classes: Always flagged, Depends on hidden probabilities, Never
+flagged. It enumerates fibre vertices and clear-margin vertices, bounds maximum
+entropy with a convex dual and uses hit-and-run witnesses. Always/Never labels
+are conservative over whole cells for k > 3. Depends also includes unresolved
+cells; inspect `data$shading$Certified` and the returned notes. This is not a
+claim that every Depends cell has both states proven. Three-cluster point
+fibres are exact. `shading_bins = 150L`, `shading_n = 500L` is the maximum per
+unresolved fibre; certified cells need no sampling and mixed witnesses stop it
+early. The isolated seed restores the caller's RNG. The old shading_rule and
+sampling-distribution shares are removed.
+
+`shading = "none"` removes it. Rule shading needs all clusters; a `clusters`
+subset is drawn without shading. `color_by = "BoundaryRule"` colours people by
+which rule flagged them (Clear, Margin, Entropy, Both), and the margin/entropy
+panel carries a tooltip for `plotly::ggplotly(p, tooltip = "text")` with ID,
+row, top two clusters, margin, entropy and the rule that fired.
+Vertex labels are outside the polygon and there are no numeric axes.
+
+`PlotSoftMembership()` uses retained person-level probabilities under both
+soft and hard assignment. An explicit `clusters` subset conditions on those
+clusters, with opacity showing retained mass and remaining probability in the
+returned data; subsets are drawn without shading. Default output includes all clusters.
+The margin/entropy panel labels the saved boundary
+thresholds and shows the boundary share. ThresholdCurves plots boundary percentage against margin cut-off, with one
+line per entropy cut-off and an entropy-rule-off line. A labelled point marks
+the current settings. ThresholdGrid remains available, deprecated for one release.
+Matching person-colour legends can be collected at the bottom; the grid
+has its own boundary-share legend.
+Threshold previews change the display, not the fitted object or flags.
+
+```{r}
+#| label: SoftMembershipPlots
+ObjMembership <- PlotSoftMembership(Obj_ClustFinal)
+patchwork::wrap_plots(ObjMembership$plots[c("Polygon", "MarginEntropy", "ThresholdCurves")], nrow = 1, guides = "collect") &
+  ggplot2::theme(legend.position = "bottom")
+ObjMembershipProjected <- PlotSoftMembership(ObjClustProjected, color_by = "NoveltyP",
+  margin_thresholds = c(.1, .2, .3), entropy_thresholds = c(.5, .6, .7))
+ObjMembershipProjected$plots$MarginEntropy
+```
+
 # Reproducibility
 
 # Candidate metrics and SOM + Mclust workflow
+
+All 13 constructors use exploratory/finalize modes, and both modes return a
+selected model that can be projected. Training assignments and diagnostics live
+in DataWithClusters; novelty thresholds and flags belong to projection.
+Training FitClass has Good fit, Uncertain membership, Unusual profile, Outlier and Not mapped (incomplete data).
+Model Stability occurs once; candidate plots live in plots$fit_plot. Settings
+are in Specification. Projected probabilities/plots and groups live in
+ProjectionFit, including ProjectionFit$groups; its summary is retained.
+
+SOM + Mclust has one seed and a validated mixture_control list. For example,
+`mixture_control = list(mixture_em_itmax = 1000L, mixture_timeout_seconds = NULL)`.
+The seed defaults preserve the old internal random streams. Candidate support
+uses model_min_nodes_per_parameter = 3; model_min_nodes_per_cluster defaults
+to NULL. min_cluster_prop = 0.05 only sets Flag_SmallCluster and never changes
+eligibility or AHP. The fit plot separates node criteria from person-level
+boundary share, blended membership and smallest-cluster size.
+
+The grid floor is 3 nodes per variable. The ceiling combines sparsity, noise
+and the effective node cap. The per-variable cap is raised to include the
+rounded 5 * sqrt(n) target; an explicit max_nodes can still restrict it.
+Seed/jitter kappa is descriptive. The target is clamped to the feasible range;
+optimizing stability or empty nodes would favour the smallest map. The screen
+reports the binding ceiling.
+
 
 All clustering functions have two modes. `method = "exploratory"` compares the
 requested 2:10 candidate settings and returns the fit table, candidate audit,
@@ -1154,7 +1300,7 @@ rescaling used to construct its index, not a standalone scientific result.
 
 | Pipeline | Method-specific candidate metrics |
 |---|---|
-| Mclust, PCA + Mclust, MCA + Mclust | `BIC`, `ICL`, `AIC`, entropy, and maximum posterior uncertainty. `BIC` and `ICL` are reported on the scale `mclust` returns them on, where **higher is better** [@scrucca2016]; `AIC` is reported on the conventional scale, where lower is better. Entropy is higher-is-better and uncertainty is lower-is-better. |
+| Mclust, PCA + Mclust, MCA + Mclust | `BIC`, `ICL`, `AIC`, entropy, and maximum posterior uncertainty. `BIC` and `ICL` reverse the backend signs so **lower is better** [@scrucca2016]; `AIC` is reported on the conventional scale, where lower is better. Entropy is higher-is-better and uncertainty is lower-is-better. |
 | K-means, PCA + K-means | Within-cluster sum of squares (`WSS`; lower), between-cluster sum of squares (`BSS`; higher), mean silhouette width (higher), and Calinski--Harabasz index (higher) [@calinski1974; @rousseeuw1987]. |
 | Gower + PAM | Mean silhouette width (higher) and mean assigned-medoid Gower distance (lower). The latter is a dissimilarity, not a probability [@gower1971; @kaufman1990]. |
 | Latent class analysis | Log likelihood (higher), `AIC`/`BIC` (lower), and entropy (higher) from the fitted item-response model [@linzer2011]. |
@@ -1182,7 +1328,7 @@ not a clustering tuning parameter.
 
 Every fitted clustering object freezes its preprocessing and records it in
 `Specification`; every projected object reports participant-level diagnostics
-in `ProjectionFit$individual`, cohort summaries in `ProjectionFit$summary`,
+in `DataWithClusters`, cohort summaries in `ProjectionFit$summary`,
 cluster summaries in `ProjectionFit$by_cluster`, support violations in
 `ProjectionFit$out_of_support`, and the applied thresholds in
 `ProjectionFit$policy`.
@@ -1219,13 +1365,348 @@ print(sessionInfo())
 ::: {#refs}
 :::
 
-Distance calibration trains five independent fold maps on the existing training
-Z-score scale (`crossfit_folds = 5L`, `seed_crossfit = 934523L`). Each person's
-reference distance and residuals come from a map fitted without their fold;
-mixtures, assignments and the returned map are unchanged. Calibration is done
-only for the returned model, never candidate, grid-screen or stability refits.
-`distance_reference = "loo"` and `"training"` remain available. Older models
-message a fallback to LOO. All distance diagnostics use the selected reference;
-variable drift uses cross-fitted residual summaries by default and reports
-its training-residual fallback for other references. Both mean and median
-squared-residual ratios are returned.
+
+### Reproducible seeds and compact outputs
+
+Seeded workflows default to `seed = 23492L`. Models record the supplied seed
+in `Specification$seed` and derived fitting streams in `Specification$seeds`.
+For occupancy-weighted SOM mixtures, `mixture_control =
+list(mixture_weighted_starts = 10L)` controls the number of random starts;
+the fit with the highest log-likelihood is kept. Earlier occupancy-weighted
+EEE fits used an incorrect covariance weight and should be refitted.
+
+`ModelFit` replaces the fitted model's `ProbFit`. `DataWithClusters` is the
+only person table for both models and projections; projections no longer
+include `ProjectionFit$individual`. Candidate reviews use
+`ModelInfo_MClust$fit_table`, without a `Specification$candidate_grid` copy.
+Projection methods have explicit arguments; unknown options error.
+
+`ProjectionFit$summary` is a cohort snapshot with `Metric`, `Value`, `N` and
+`OutOf`: completeness, FitClass shares, boundary share, novelty flag counts
+and shares, recurring group count, median p-value and distance percentile,
+verdict split into one row per effect (with all caveats), three leading residual
+contributions, and projected versus training
+shares for each numbered cluster. `Value` is text: probabilities and percentiles
+have three decimals, and percentages have one decimal. Unavailable diagnostics are `NA`; counts remain useful even when
+nobody maps. Cohort diagnostics remain uninformative for one or two people.
+
+
+### Compact diagnostics and plot sizes
+
+Candidate review panels use one column without recommendation rings; the
+recommendation remains in the fit table. Set an export height from
+`attr(model$plots$fit_plot, "recommended_height")`, also suitable for Quarto's
+`fig-height`. The plot is still an ordinary ggplot.
+
+Training distances are `SOM_Distance_CrossFit` (held-out calibration) and
+`SOM_Distance_Training` (in-sample full map). Projected `SOM_Distance` measures
+distance to the frozen full map. Top-distance names remain machine-readable;
+`Top_Distance_Label` and drift `Label` provide the frozen training labels.
+Projection diagnostic columns use PascalCase, including `ShareOfExcess` and
+`MedianSqResidualRatio`; boundary grids use `Margin`, `Entropy`, `BoundaryPct`.
+Summary `Value` holds short values and `Note` holds caveats. Three residual
+contribution rows always line up across cohorts, using `none`, `NA`, `NA`
+when total excess is nonpositive.
+
+Screen occupancy values are shares with explicit names; smoothing uses a
+weighted quasibinomial model of node shares against log people-per-node.
+Use `screen$plots$screen` or `model$ModelInfo_SOM$grid_screen$plots$screen`.
+`PlotSOMMap3D(model)` shows node edges and people in three training PCs;
+`PlotSOMMap3D(model, color_by = "NoveltyP")` uses the package p-value scale.
+This optional view requires plotly and three independent training components.
+
+
+## Native non-SOM person outputs
+
+The nine non-SOM workflows now use named `ModelInfo_*` blocks and top-level
+`plots`. PCA and MCA workflows retain a block for each step. Finalize can
+reuse the selected settings directly, with the same preprocessing:
+
+```{r}
+#| label: NativeSelectedSettings
+#| eval: false
+selected <- df_MclustReview$Specification$selected
+model <- do.call(CreateClusterModel_MClust, c(
+  list(data = df_Training, variables = vars_Continuous, method = "finalize"), selected))
+projection <- ProjectCluster(model, df_Projection)
+projection$DataWithClusters %>%
+  dplyr::select(Cluster, FitClass, MembershipProbability,
+    dplyr::starts_with("Prob_"), Entropy, Margin,
+    Flag_BoundaryParticipant, BoundaryReason, Flag_Outlier, Flag_NewGroupMember)
+projection$ProjectionFit$summary
+```
+
+`PosteriorMax` becomes `MembershipProbability`, `prob_*` becomes `Prob_*`, and
+redundant `Uncertainty` is removed. Probabilities belong to people. Normalized
+`Entropy`, top-two `Margin`, and boundary flags use the saved 0.2 margin and
+0.6 entropy thresholds. Hard workflows have no posterior or probability-boundary
+columns; HDBSCAN's training `DensityMembershipStrength` describes density support.
+
+`FitClass` replaces `Projection_Fit_Class`. Its shared priority is incomplete
+data, candidate-group member (unused natively), Outlier, Unusual profile,
+Uncertain membership, then Good fit. Native models now use cross-fitted
+`NoveltyP` for DistanceFit; boundary flags determine probabilistic Membership.
+The former distance-percentile/posterior fit rules are removed. Count all
+outliers with `Flag_Outlier`.
+
+The projection snapshot reports mapped/unmapped counts, DistanceFit/Membership
+shares, selected combined FitClass shares, median novelty and training-distance
+percentile, and cluster shares. Singleton and entirely unmapped cohorts retain
+the layout, with NA shares where no denominator is available.
+
+Native MCA training retains its existing missing-category handling: an
+incomplete training row can remain assigned. Incomplete projected rows remain
+unmapped. The output cleanup preserves this distinction and the original
+assignments rather than changing the MCA algorithm.
+
+
+## Informational in-sample novelty for non-SOM projections
+
+Every native non-SOM projection retains informational `NoveltyP_InSample`.
+Its calculation is unchanged by the new calibration: it decides no flags or
+classes and establishes no new phenotype group. The separate cross-fitted
+`NoveltyP` now decides DistanceFit in both SOM and native workflows.
+
+```{r}
+#| label: NativeInSampleNovelty
+#| eval: false
+df_MclustProjected$DataWithClusters %>%
+  dplyr::select(Cluster, FitClass, NoveltyP_InSample)
+df_MclustProjected$ProjectionFit$summary %>%
+  dplyr::filter(grepl("NoveltyP (in-sample)", .data$Metric, fixed = TRUE))
+```
+
+The rank is `(1 + sum(training_score >= projected_score)) / (n + 1)`, using
+finite training scores and conservative ties. Gaussian mixtures use full
+negative log mixture density; latent class uses negative log marginal pattern
+likelihood. Hard methods score the frozen centroid, medoid or core projection
+rule. HDBSCAN's training reference uses the nearest core other than the
+person's own row; new people use the nearest core as before. A distinct duplicate
+can still have distance zero, while a lone core has no other-core reference.
+Existing distance columns and decisions stay as they were.
+
+Hierarchical and PAM models have one medoid per cluster. We exclude the actual
+medoid rows from their novelty reference, rather than using a medoid from a
+different cluster. The rule applies even when medoids are a large fraction of a
+small cohort; it removes only 2/400 rows (0.5%) in the simulation below. Duplicate
+non-medoid people are retained, even with zero distance. Singleton centroid rows
+in k-means variants are also excluded; ordinary centroid and likelihood scores
+are unchanged. `Note` explains the exclusions. A training HDBSCAN person projected
+back can match their own core, so that projected rank need not equal the
+leave-one-out reference rank.
+
+PCA/MCA variants combine the training-standardized main score and the
+training-standardized squared reconstruction error, with equal weight. PCA
+reconstructs the frozen scaled input; MCA uses standardized indicator profiles
+in chi-square geometry. An undefined MCA reconstruction uses the main score
+alone and explains that fallback in `Note`. Missing or non-finite scores and
+absent references give NA. Empty/unscorable cohorts say `unavailable`; fewer
+than 99 finite reference scores cannot attain the 0.01 screen.
+
+The in-sample reference can be anti-conservative. The fixed made-up simulation
+in the tests fits 400 of 600 people and projects the remaining 200:
+
+| Pipeline | ≤ 0.01 | ≤ 0.05 |
+|:--|--:|--:|
+| Mclust | 3.0% | 5.5% |
+| k-means | 1.5% | 5.5% |
+| PCA + Mclust | 1.0% | 5.0% |
+| PCA + k-means | 1.0% | 4.5% |
+| HDBSCAN | 2.5% | 4.5% |
+| Gower + PAM | 1.5% | 5.0% |
+| Latent class | 1.5% | 7.5% |
+| MCA + Mclust | 1.0% | 3.5% |
+| Hierarchical | 1.0% | 5.0% |
+
+These are one-run diagnostics, not guaranteed rates. The continuous data have
+six correlated variables and two equally likely groups; categorical workflows
+use six three-level items conditional on the same groups. The test fixes two
+clusters/classes, mixture model 6, three retained PCA/MCA components,
+latent-class `nrep = 2`, and HDBSCAN `minPts = 5`, epsilon 0, with seed 23492.
+HDBSCAN's former 100% at 0.05 was a self-match artifact. With the corrected
+leave-one-out reference it is 4.5%, with the population, fit settings and seed
+unchanged. The models are still fitted in-sample; removing direct self-matches
+does not provide full calibration. Some rates are below nominal in this
+realization. Nothing was tuned to make the rates match 1% or 5%.
+
+
+The mixture fit review shows LogLik (higher is better) alongside AIC, BIC and
+ICL (all lower is better). For a uniform SOM mixture with p parameters and n
+fitted nodes: AIC = −2 LogLik + 2p, BIC = −2 LogLik + p log(n), and ICL = BIC +
+2 times node classification entropy (minus the summed log maximum posterior).
+Occupancy-weighted fits use total occupancy and weighted likelihood/entropy.
+The ICL sign and its ranking direction change together; recommendations do
+not change. The map screen has one column of panels and a recommended height
+of 9 inches, available as `attr(screen$plots$screen, "recommended_height")`.
+
+
+## Distance fit and membership answer different questions
+
+For SOM models, `DistanceFit` describes cross-fitted distance: Typical above
+`unusual_alpha = 0.01`, Unusual between that and `outlier_alpha = 0.001`, and
+Outlier below the latter. `Membership` is Clear or Uncertain from the saved
+boundary flag; hard node-clustering methods use Not assessed. Good fit now
+requires Typical distance and Clear (or Not assessed) membership. Combined
+priority is Not mapped, candidate-group member, Outlier, Unusual profile,
+Uncertain membership, Good fit. Count distance outliers using DistanceFit or
+Flag_Outlier, since candidate-group membership takes precedence in FitClass.
+
+`NoveltyP = (1 + count(reference distance >= person distance))/(n_ref + 1)` is
+an empirical conformal p-value for coming from the training population. Its
+intended null calibration is uniform apart from finite ranks and conservative
+ties: about 1% fall below 0.01, without multiplicity correction. Held-out maps
+provide calibration rather than an exact guarantee for the final map.
+If an alpha is below `1/(n_ref+1)`, the minimum-p tail is used (beyond every
+reference distance for projected people), with a message and explicit rule in
+Specification. Training ranks exclude self and have resolution `1/n_ref`.
+
+The independent `group_screen_alpha = 0.05` screen feeds new-group/cohort
+checks only; Flag_Unusual continues to mean this screen. The projection summary
+separates DistanceFit, Membership and FitClass; ProjectionFit$fit_table gives
+integer cross-counts: Typical, Unusual, Outlier, Not mapped and Total rows;
+Clear, Uncertain, Not assessed and Total columns. Unmapped people are counted
+once in Not assessed, while their person-level Membership remains NA.
+
+All nine native non-SOM pipelines now use the same distance-fit thresholds on
+cross-fitted novelty scores. `crossfit_folds = 5L` refits only the finalized
+specification on the other folds, without selecting k, covariance, components
+or density settings again. This runs once for the returned model in either
+mode. Mixtures use negative log density, latent class uses negative log pattern
+likelihood, and hard methods use centroid/medoid/core distance. PCA/MCA scores
+add reconstruction error, standardized with main-score and reconstruction
+moments from each fold's training rows; full-model moments are frozen at projection.
+Native probabilistic Membership now uses the saved boundary flag. Old percentile
+outlier and posterior candidate-group heuristics are removed; native methods do
+not announce candidate groups. `NoveltyP_InSample` remains informational.
+
+References are in `ModelInfo_* $ProjectionReference`; fold settings, fallback
+covariances and cross-fitting seed are in Specification. Gaussian fold failures
+try VVV then EEE then EEI, or VVI then EEI, at the same k. A terminal fit or scoring
+failure errors rather than dropping a fold. An all-noise HDBSCAN model has no
+usable core reference and cannot calibrate; a category absent in a fold may
+likewise require a different scorable specification. Saved native models without
+the reference require refitting. Calibration adds K finalized fits and restores
+its random stream. Cross-fitting is approximate calibration for full-model scores,
+not an exact finite-sample guarantee.
+
+The summary keeps the DistanceFit and Membership breakdowns and only the combined
+Good fit, group-member and unmapped FitClass rows. Boundary duplicates Membership:
+Uncertain and is omitted. Beyond training is omitted when it is exactly the
+minimum-resolution Outlier rule; otherwise its Note explains the distinction.
+
+PlotSOMMap3D uses CreatePCAObject (omics mode with prcomp, no rotation, centered, no additional
+scaling, three components) and ProjectPCA for both node prototypes and people.
+
+
+## Projection context and measurement noise
+
+`PlotSOMMap3D(ObjClustProjected, color_by = "Cluster", show_links = TRUE)`
+shows the projected people against a small grey training cloud. `show_training
+= FALSE` hides that reference; links are one thin segment per mapped person
+from their projected PCA position to their assigned node. Cluster remains the
+default colour, matching nodes. Projection shape defaults to DistanceFit:
+circle Typical, diamond Unusual, x Outlier; `shape_by = "none"` disables shapes.
+Fits default to no shape encoding. NoveltyP is the other colour option, with
+DistanceFit shapes retained. Cluster/shape keys are separate. The PCA basis is
+fitted only to training values, using CreatePCAObject and ProjectPCA.
+
+Grid-screen measurement noise is separate from the jitter used for stability.
+Supply `reliability = 0.9`, or one value per variable, directly to ScreenSOMGrid
+or through `grid_screen_args = list(reliability = 0.9)`. The noise ceiling uses
+`sqrt(1 - reliability)` per variable and a Euclidean level
+`sqrt(sum(noise_sd^2))`. Alternatively supply `noise_sd`, but not both.
+Absent either, the caption and settings explicitly say "assumed noise SD 0.25
+per variable". Reliability does not change refit jitter or the measured maps.
+
+## Comparing fitted models and projections
+
+CompareClusterModels accepts named objects directly, for example
+`CompareClusterModels(SOM = Obj_ClustFinal, Projected = ObjClustProjected,
+reference = Obj_ClustFinal)`. It reports input N, numbered-cluster sizes,
+projection distance-fit/membership counts and the top positive drift label.
+The result is a list with `$fitted` (Model, N, Clusters, ARI) and `$projected`
+(Model, N, Clusters, distance-fit/membership counts, top drift variable) tables;
+all-NA columns are dropped. ARI requires an explicit fitted reference. By default,
+`match = "auto"` uses unique person IDs when both models have them, otherwise
+row order when N is equal. Use `match = "row"` to request row matching explicitly.
+This permits aligned numeric and categorical versions of the same people;
+verify that their row orders agree. One notes attribute states
+the method and exceptional rows (unavailable ARI, excluded unmapped people or
+noise 0 counted as a label). Projection rows never receive ARI. No refits or
+model recommendations are performed.
+
+
+## Exporting membership weights
+
+`ExportClusterProbabilities()` gives common `Prob_*` names across pipelines.
+SOM mixtures export person-level SoftProb weights, not node probabilities.
+Hard methods export 1/0 weights with a message; noise has NA weights.
+Unmapped people stay in wide output and are omitted from long output. Long
+noise is one explicit Cluster 0 row, never a phenotype weight. Identifier
+labels are preserved and probability columns have readable labels.
+
+```{r}
+#| label: ExportMembershipWeights
+#| eval: false
+df_Weights <- ExportClusterProbabilities(ObjClustProjected, format = "long")
+# Join outcomes/predictors by the exported identifier before weighting.
+# lm(outcome ~ predictor, data = subset(df_Weights, Cluster == 1), weights = Probability)
+```
+
+Posterior weighting does not account for uncertainty in estimating the model.
+Use `include` to choose identifier, assigned cluster (wide) and fit metadata.
+
+## Compact cluster displays
+
+Cluster plots have short titles without subtitles or captions. Read the help
+pages for reference lines and shading assumptions. In the grid screen, grey
+shading marks the allowed interval, the dotted vertical line the target and
+the solid vertical line the chosen map. Dashed error-panel lines show supplied
+measurement noise, noise derived as `sqrt(1 - reliability)`, or the assumed
+0.25 SD per variable; `screen$settings$noise_description` identifies which.
+In projection plots the dashed unusual-share line is the attainable chance
+rate, and the novelty histogram's dashed line is the uniform bin expectation.
+Membership polygon shading is a share under the documented sampling mix, not
+an individual's boundary probability; open circles remain the actual flags.
+
+Use `PlotClusterBoxplot()` instead of PlotClusterProfiles, `PlotClusterMap()`
+instead of PlotClusterAssignment, and `PlotClusterComposition(..., style =
+"heatmap")` instead of PlotClusterPrevalence. Heatmaps show every observed
+category by default, with non-missing denominators and an All reference;
+`positive = "Yes"` selects presence (TRUE/1 for logical/binary numeric inputs).
+The centre-profile line plot remains available because it shows trajectories
+across ordered variables that a heatmap does not.
+
+## Checking categorical projection
+
+MCA + Mclust projects new item categories through the frozen MCA before mixture
+prediction. Changing categories outside the retained directions may have little
+influence; repeated response patterns produce identical coordinates. With few
+distinct patterns, Gaussian components can be very concentrated and membership
+posteriors near one. Those values describe the fitted model, not externally
+validated certainty. Finalize messages when distinct patterns are fewer than
+10 times k. Category changes on retained components are covered by a made-up
+data regression test against direct MCA prediction, including a change that
+switches the reported cluster. No MCA clustering or projection rule was changed.
+
+
+## Comparing boundary geometries
+
+The polygon preserves probability-weighted cluster locations but hides degrees
+of freedom for more than three clusters. Rule shading expresses certified
+bounds and conservative ambiguity, not a percentage under an arbitrary sampling
+mix. Runtime grows with cluster count; the default-resolution benchmark covers
+four and six clusters.
+
+```{r}
+#| label: CompareBoundaryViews
+#| eval: false
+polygon <- PlotSoftMembership(Obj_ClustFinal, shading = "rule")
+rules <- PlotSoftMembership(Obj_ClustFinal, color_by = "BoundaryRule")
+polygon$plots$Polygon
+rules$plots$Polygon
+plotly::ggplotly(rules$plots$MarginEntropy, tooltip = "text")
+```
+
+Open points are flagged, filled points clear. Shading never changes probabilities,
+diagnostics, flags or fit labels.

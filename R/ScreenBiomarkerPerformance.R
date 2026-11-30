@@ -24,7 +24,7 @@
 #' @param HeatmapMetric Performance metric shown by the heatmap fill. Default is
 #'   `"AdjustedAUC"`. Common alternatives are `"AUC"`, `"DeltaAUC"`,
 #'   `"AdjustedR2"`, and `"DeltaR2"`.
-#' @param Seed Random seed used for resampling.
+#' @param seed Random seed used for resampling.
 #' @param Relabel Logical indicating whether labels should be used when available.
 #' @param codebook Optional data frame with columns `Variable` and `Label`.
 #' @param cluster_rows,cluster_columns Logical; cluster heatmap rows and columns.
@@ -65,7 +65,7 @@ ScreenBiomarkerPerformance <- function(
     CIBootstrapR = 200,
     CILevel = 0.95,
     HeatmapMetric = "AdjustedAUC",
-    Seed = 123,
+    seed = 23492L,
     Relabel = TRUE,
     codebook = NULL,
     cluster_rows = FALSE,
@@ -173,7 +173,7 @@ ScreenBiomarkerPerformance <- function(
           CVFolds = CVFolds,
           CIBootstrapR = CIBootstrapR,
           CILevel = CILevel,
-          Seed = Seed,
+          seed = seed,
           Relabel = Relabel,
           codebook = codebook,
           Verbose = FALSE

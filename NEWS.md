@@ -1,111 +1,34 @@
 # SciDataReportR 21.31.0
 
-## Breaking changes
+## Clustering
 
-* SOM models now calibrate the returned map's distance reference with five
-  independent fold maps (`crossfit_folds`, `seed_crossfit`). Default training
-  distances, novelty scores, distance plots/summaries, percentiles, z-scores,
-  cluster cutoffs and projection drift use this reference. In-sample distances
-  remain in `SOM_Distance_Training`; `SOM_Distance_CrossFit` and
-  `ProjectionReference$crossfit` expose calibration distances, folds and
-  residuals; `ProjectionReference$selected_reference` identifies the default.
-  Legacy models message a fallback to LOO. Variable drift uses
-  cross-fitted residuals by default and adds a median squared-residual ratio
-  and training/projected median squared-residual summaries;
-  other references explicitly report their training-residual fallback.
+- **Soft-3 assignment is the default** for `CreateClusterModel_SOM_MClust()`:
+  each person's cluster is weighted over their three closest SOM nodes rather
+  than taken from the single closest node. Code written for earlier versions
+  will give different clusterings; pass `assignment = "hard"` to reproduce
+  them. `Cluster_Hard` and `Cluster_Soft` are both always returned.
+- Projection onto a frozen map (`ProjectCluster()`) reports, for each person,
+  a membership probability and a cross-fitted `NoveltyP` (how far they sit
+  from the training map), with Typical / Unusual / Outlier fit classes,
+  per-marker drift and cohort-shift summaries.
+- New checks: `ScreenSOMGrid()` chooses the map size, `CheckVariableDirection()`
+  flags variables pointing the opposite way to the rest, and
+  `CheckSOMResiduals()` shows which markers a person fits poorly.
+- The recommendation warns when it rests on unstable clusters or on Entropy
+  alone.
 
-* SOM outliers now use `NoveltyP <= novelty_alpha` (default 0.01), independent
-  of projected cohort size. `FitClass` uses this rule. `novelty_fdr` errors
-  with a pointer to `novelty_alpha`. Projected `NoveltyQ` is informational;
-  training `NoveltyQ` is removed. Training output adds `Flag_Unusual`, and
-  `Flag_BeyondTraining` records strict exceedance of the reference maximum
-  without changing `FitClass`. Outliers must be unusual:
-  `novelty_alpha <= group_screen_alpha` is required. Training flags are
-  rank-based calibration (about 1%, subject to sample size and ties).
-* `ProjectionFit$cohort_shift` now uses two-sample contingency tests for
-  node occupancy and cluster prevalence, retaining Monte Carlo p-values.
-  Leading columns `EffectSize`, `EffectName`, `NoShiftLow` and `NoShiftHigh` report
-  probability of superiority, KS D, excess unusual share and node/cluster
-  Jensen--Shannon divergence, plus descriptive fold-effect ranges for the
-  cross-fitted distance rows. `ProjectionReference$crossfit$no_shift_benchmark`
-  stores each fold-versus-remainder comparison. Folds are dependent; these are
-  not confidence intervals. Other references have no matched fold benchmark.
-  New `ProjectionFit$cohort_verdict` and the printed message lead with effects.
-  Cluster-prevalence inference is explicitly approximate; divergence leads.
-* SOM candidate groups now require Holm-significant neighbourhoods and at
-  least `novel_group_min_n = 10L` unusual members. Only adjacent significant
-  centre nodes connect neighbourhoods; shared outer nodes alone cannot merge
-  groups. `Spread` remains descriptive; the coherence veto, `CoherenceP` and
-  `ReferenceSpread` are removed, and `novelty_permutations` errors.
-  `NoveltyGroups$screen_sensitivity` adds candidate counts and unique members
-  at screens 0.01, 0.05 and 0.10 (levels below `novelty_alpha` are skipped).
+## New plots
 
-* SOM participant `prob_assigned`, projected `mean_probability` and probability
-  plots now describe the reported numbered `Cluster`, using its `SoftProb_*`
-  under soft assignment. New `node_prob_assigned` preserves the node posterior
-  separately in training and projected individual tables. Node probabilities,
-  cluster assignments, soft probabilities and map prototypes are unchanged.
-  Circular and Line widgets now display numeric tibble inputs correctly.
-  All projection widgets preserve the caller's random stream. Retired fit-time
-  distance/probability thresholds give the same migration guidance as
-  projection. Unknown SOM projection arguments now error; documented controls
-  and supported deprecated aliases retain their behavior. Group screens on
-  unlabelled SOM density maps return NA for unavailable nearest-cluster
-  profile metadata instead of aborting.
-
-## Improvements
-
-* `DetectDataAnomalies()` and `DetectLongitudinalAnomalies()` now skip
-  requested `variables` and `covariates` that the data frame does not carry,
-  with a warning naming them and an `absent_columns` diagnostic, instead of
-  aborting the run. A selection carried over from another dataset -- a renamed
-  or mis-encoded column name, say -- no longer costs every finding. `id_var`,
-  `time_var` and `stratify_by` still must exist: a missing identifier or
-  stratum changes what every finding means, so those remain an error. A
-  selection in which no requested variable is present is still an error.
-
-## Improvements
-
-* A skipped column name that was mangled by an encoding round trip now names
-  the column it was meant to reach: "IFN-Œ≤ (did you mean IFN-β?)". UTF-8 read
-  back as MacRoman, which is what a CSV opened and resaved in Excel on a Mac
-  produces, is reversed to find the match, in either the request or the data
-  frame's own headers, and a name is only suggested when exactly one column
-  answers to it. Without this a mangled name was skipped silently and its
-  findings were lost without anyone noticing.
-* The identifier column in the explorer's tables is now headed with that
-  column's own label, or its name where no label was supplied, instead of a
-  generic "Study ID" that appears nowhere in the data. A codebook label for the
-  identifier is used when one is given. Analyses that used different identifier
-  columns keep the generic heading, and the review workbook's headers stay
-  fixed, since decisions are read back in by header.
-* Duplicate codebook rows are judged only on the fields a codebook is read for
-  -- `Variable`, `Label`, `Category`, `Type`, `TimeUnit`, `TimeFormat`. Two rows
-  for one variable that differ only in a data dictionary's other columns (value
-  ranges, missing counts, notes) no longer raise "Conflicting duplicate codebook
-  entries", and neither do rows differing only in whitespace or in which of them
-  leaves a field blank: a blank states nothing, so such rows are merged into the
-  row that carries the information. Only genuinely contradictory values are an
-  error, and the message now names the field and both competing values for each
-  variable instead of listing variable names alone.
-
-## Bug fixes
-
-* `ExploreDataAnomalies()` no longer aborts with `cannot have attributes on a
-  CHARSXP` when the conditional backend returns a condition value as a bare
-  CHARSXP -- R's internal string type, which no R-level function can read, so
-  `inherits()`, `format()` and `as.character()` all abort on it. One such value
-  in one condition of one finding took down every page, plot and export built
-  from the whole queue. Backend evidence is now repaired as it enters a finding
-  and again as it enters a review queue, so a result object detected before this
-  fix needs only a new `CreateAnomalyReviewQueue()`, not a new detection run.
-
-* The missingness screen's completion message reported one elapsed time per
-  screened record, pasted into a single unreadable number, whenever a group of
-  variables that go missing together was used as a comparison group. That
-  branch assigned a per-record logical vector to a local name that shadowed the
-  screen's own timer. The timer is now named separately and the message reports
-  one time, as it always should have.
+- `PlotSOMMap3D()`: interactive 3D view of the map, its nodes and people
+  (training or projected) in the first three principal components.
+- `PlotSoftMembership()`: membership polygon showing where each person sits
+  between clusters and where the boundary rule flags them, plus
+  threshold-sensitivity curves.
+- `PlotMembershipNovelty()`: membership probability against NoveltyP, with the
+  Unusual and Outlier cut-offs.
+- `PlotClusterFitReview()` and `plot()` for grid screens: legible
+  model-selection and map-size panels.
+- `PlotClusterComposition()` replaces `PlotClusterPrevalence()`.
 
 # SciDataReportR 21.30.0
 

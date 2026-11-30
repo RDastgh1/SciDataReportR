@@ -38,7 +38,7 @@ BuildFeatureWGCNA <- function(
     deep_split = 2,
     merge_cut_height = 0.25,
     keep_tom = FALSE,
-    seed = NULL,
+    seed = 23492L,
     n_modules = NULL
 ) {
   network_type <- match.arg(network_type)

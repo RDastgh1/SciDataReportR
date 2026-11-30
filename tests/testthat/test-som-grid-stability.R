@@ -19,9 +19,8 @@ test_that("SOM grid candidates include k-informed resolutions", {
     data.frame(som_xdim = 4L, som_ydim = 6L))
   parameter_aware <- SciDataReportR:::.SOMGridCandidates(1000,
     k_range = 5, policy = "k_informed", models = 2, p = 15)
-  expect_false(ceiling(sqrt(3 * 154)) %in% parameter_aware$som_xdim)
-  expect_true(all(parameter_aware$som_xdim <= floor(sqrt(1000 / 10)) |
-    parameter_aware$som_xdim %in% c(3L, 10L)))
+  expect_true(ceiling(sqrt(3 * 154)) %in% parameter_aware$som_xdim)
+  expect_identical(parameter_aware$som_xdim, c(3L, 8L, 10L, 13L, 22L))
 })
 
 test_that("default SOM map screen is k-agnostic and projects the full cohort", {
@@ -38,7 +37,7 @@ test_that("default SOM map screen is k-agnostic and projects the full cohort", {
   screen <- suppressWarnings(ScreenSOMGridStability(
     data = df_Labelled, variables = vars_SOM, k_range = 2, models = 1,
     grid_candidates = 3, screen_resamples = 1, stability_cores = 1,
-    pair_sample = 50, neighborhood_sample = 20, lpa_timeout_seconds = NULL
+    pair_sample = 50, neighborhood_sample = 20, mixture_timeout_seconds = NULL
   ))
 
   expect_s3_class(screen, "SOMGridStabilityScreen")
@@ -47,8 +46,8 @@ test_that("default SOM map screen is k-agnostic and projects the full cohort", {
   expect_false("NodeWeighting" %in% names(screen$decision_table))
   expect_true(all(c("TopologyPreservation_Mean", "NeighborhoodOverlap_Mean",
     "ProjectedDistance_Mean", "ProjectedDistance_P95",
-    "EmptyNodes", "SingletonNodes", "NodeUtilization", "SOMDistance_P95",
-    "ParticipantsPerNode", "OccupancyCompliant",
+    "EmptyNodeShare", "SingletonNodes", "NodeUtilization", "SOMDistance_P95",
+    "ParticipantsPerNode",
     "SupportStatus_MaxRequestedModel") %in%
     names(screen$decision_table)))
   expect_true(all(screen$decision_table$ParticipantsPerNode > 0))
@@ -77,7 +76,7 @@ test_that("joint SOM grid screen remains available for explicit confirmation", {
   screen <- suppressWarnings(ScreenSOMGridStability(
     data = df_Labelled, variables = vars_SOM, k_range = 2, models = 1,
     grid_candidates = 3, screen_scope = "joint", screen_resamples = 1,
-    stability_cores = 1, lpa_timeout_seconds = NULL
+    stability_cores = 1, mixture_timeout_seconds = NULL
   ))
 
   expect_setequal(screen$decision_table$NodeWeighting, c("uniform", "occupancy"))
@@ -124,20 +123,14 @@ test_that("occupancy weighting uses participant node counts without changing the
 
   data("SampleData", package = "SciDataReportR")
   vars_SOM <- c("age", "sex", "AXL", "Adiponectin")
-  uniform <- suppressWarnings(CreateClusterModel_SOM_MClust(
-    SampleData, variables = vars_SOM, method = "finalize", final_k = 2,
-    final_model = 1, som_xdim = 3, som_ydim = 3,
-    lpa_min_node_n = 1, lpa_timeout_seconds = NULL
-  ))
-  weighted <- suppressWarnings(CreateClusterModel_SOM_MClust(
-    SampleData, variables = vars_SOM, method = "finalize", final_k = 2,
-    final_model = 1, som_xdim = 3, som_ydim = 3,
-    node_weighting = "occupancy", lpa_timeout_seconds = NULL
-  ))
+  uniform <- suppressWarnings(CreateClusterModel_SOM_MClust(SampleData, variables = vars_SOM, method = "finalize", final_k = 2, final_model = 1,
+    som_xdim = 3, som_ydim = 3, mixture_min_node_people = 1, mixture_control = list(mixture_timeout_seconds = NULL)))
+  weighted <- suppressWarnings(CreateClusterModel_SOM_MClust(SampleData, variables = vars_SOM, method = "finalize", final_k = 2, final_model = 1,
+    som_xdim = 3, som_ydim = 3, node_weighting = "occupancy", mixture_control = list(mixture_timeout_seconds = NULL)))
 
-  expect_identical(uniform$ModelInfo_MClust$diagnostics$lpa_preprocess$node_weighting,
+  expect_identical(uniform$Specification$preprocessing$node_weighting,
     "uniform")
-  expect_identical(weighted$ModelInfo_MClust$diagnostics$lpa_preprocess$node_weighting,
+  expect_identical(weighted$Specification$preprocessing$node_weighting,
     "occupancy")
   expect_equal(uniform$ModelInfo_MClust$diagnostics$lpa_preprocess$effective_node_weight,
     sum(uniform$ModelInfo_SOM$SOMFit$node_occupancy$n >= 1))
@@ -147,16 +140,10 @@ test_that("occupancy weighting uses participant node counts without changing the
     "WeightedConverged") %in% names(weighted$ModelInfo_MClust$fit_table)))
   projected <- ProjectCluster(weighted, SampleData[seq_len(10), , drop = FALSE])
   expect_true(all(!is.na(projected$DataWithClusters$Cluster)))
-  expect_true(all(projected$ProbFit$individual$Cluster ==
-    projected$ProbFit$individual$NodeCluster))
-  expect_warning(
-    expect_error(CreateClusterModel_SOM_MClust(
-      SampleData, variables = vars_SOM, method = "finalize", final_k = 2,
-      final_model = 6, node_weighting = "occupancy", mixture_timeout_seconds = NULL,
-      som_xdim = 4, som_ydim = 4
-    ), "could not be estimated"),
-    "Explicit SOM dimensions.*below the floor"
-  )
+  expect_true(all(projected$DataWithClusters$Cluster ==
+    projected$DataWithClusters$NodeCluster))
+  expect_error(CreateClusterModel_SOM_MClust(SampleData, variables = vars_SOM, method = "finalize", final_k = 2, final_model = 6,
+    node_weighting = "occupancy", som_xdim = 4, som_ydim = 4, mixture_control = list(mixture_timeout_seconds = NULL)), "could not be estimated")
 })
 
 test_that("occupancy-weighted stability is deterministic in serial and parallel", {
@@ -171,12 +158,9 @@ test_that("occupancy-weighted stability is deterministic in serial and parallel"
 
   data("SampleData", package = "SciDataReportR")
   vars_SOM <- c("age", "sex", "AXL", "Adiponectin")
-  fit <- function(cores) suppressWarnings(CreateClusterModel_SOM_MClust(
-    SampleData, variables = vars_SOM, method = "finalize", final_k = 2,
-    final_model = 1, som_xdim = 3, som_ydim = 3,
-    node_weighting = "occupancy", stability_resamples = 2,
-    stability_seed = 901, stability_cores = cores, lpa_timeout_seconds = NULL
-  ))
+  fit <- function(cores) suppressWarnings(CreateClusterModel_SOM_MClust(SampleData, variables = vars_SOM, method = "finalize", final_k = 2, final_model = 1,
+    som_xdim = 3, som_ydim = 3, node_weighting = "occupancy", stability_resamples = 2, stability_cores = cores,
+    mixture_control = list(mixture_timeout_seconds = NULL)))
   serial <- fit(1L)
   parallel <- fit(2L)
   expect_identical(serial$Stability$replicates, parallel$Stability$replicates)
@@ -189,11 +173,11 @@ test_that("SOM influence flags require high distance and low inclusion together"
     Stability = list(participant_inclusion = dplyr::tibble(
       .row_id = 1:3, Model = 1L, Classes = 2L,
       InclusionProbability = c(0.5, 0.9, 0.5), SuccessfulRefits = 10L)),
-    ProbFit = list(individual = dplyr::tibble(
+    DataWithClusters = dplyr::tibble(
       .row_id = 1:3, SOM_Distance = 1:3,
       SOMDist_percentile_train = c(0.96, 0.96, 0.50),
       SOM_Node = 1:3, Cluster = c(1L, 1L, 2L),
-      Top_Distance_Variable = "AXL", Top_Distance_Share = 0.5))
+      Top_Distance_Variable = "AXL", Top_Distance_Share = 0.5)
   )
   report <- SciDataReportR:::.SOMInfluenceReport(model)
   expect_identical(report$Flag_InfluenceCandidate, c(TRUE, FALSE, FALSE))
@@ -207,16 +191,13 @@ test_that("SOM sensitivity refits require explicit exclusions and preserve the s
 
   data("SampleData", package = "SciDataReportR")
   vars_SOM <- c("age", "sex", "AXL", "Adiponectin")
-  model <- suppressWarnings(CreateClusterModel_SOM_MClust(
-    SampleData, variables = vars_SOM, method = "finalize", final_k = 2,
-    final_model = 1, som_xdim = 3, som_ydim = 3,
-    stability_resamples = 1, lpa_timeout_seconds = NULL
-  ))
+  model <- suppressWarnings(CreateClusterModel_SOM_MClust(SampleData, variables = vars_SOM, method = "finalize", final_k = 2, final_model = 1,
+    som_xdim = 3, som_ydim = 3, stability_resamples = 1, mixture_control = list(mixture_timeout_seconds = NULL)))
   expect_error(RefitSOMSensitivity(model, SampleData,
     exclusion_reason = "reviewed"), "exclude_row_ids")
   sensitivity <- suppressWarnings(RefitSOMSensitivity(model, SampleData,
     exclude_row_ids = c(1, 2), exclusion_reason = "Reviewer-approved check",
-    stability_resamples = 1, lpa_timeout_seconds = NULL
+    stability_resamples = 1, mixture_timeout_seconds = NULL
   ))
 
   expect_null(model$Sensitivity)

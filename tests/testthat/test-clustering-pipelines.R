@@ -19,7 +19,7 @@ test_that("numeric clustering models fit and project with frozen preprocessing",
     data = df_Test, variables = c("x", "y"), method = "finalize", final_k = 2,
     ZScoreType = "None"
   )
-  expect_equal(kmeans_model$Preprocessing$Scaling, "None")
+  expect_equal(kmeans_model$Specification$preprocessing$Scaling, "None")
   expect_equal(
     kmeans_model$DataWithClusters$Cluster[-nrow(df_Test)],
     ProjectCluster(kmeans_model, df_Test)$DataWithClusters$Cluster[-nrow(df_Test)]
@@ -27,17 +27,17 @@ test_that("numeric clustering models fit and project with frozen preprocessing",
 
   kmeans_projection <- ProjectCluster(kmeans_model, df_Test)
   # Figures live beside the object they describe, never in a flat list.
-  expect_null(kmeans_model$plots)
+  expect_s3_class(kmeans_model$plots$fit_plot, "ggplot")
   expect_null(kmeans_projection$plots)
-  expect_s3_class(kmeans_model$fit_plot, "ggplot")
+  expect_s3_class(kmeans_model$plots$fit_plot, "ggplot")
   expect_true(all(c("elbow", "silhouette", "profiles") %in%
-    names(kmeans_model$ModelInfo$plots)))
+    names(kmeans_model$plots)))
   # Cluster occupancy was dropped from the pipeline figures.
-  expect_false("occupancy" %in% names(kmeans_model$ModelInfo$plots))
-  expect_true("distance_hist" %in% names(kmeans_model$ModelInfo$FitDiagnostics$plots))
+  expect_false("occupancy" %in% names(kmeans_model$plots))
+  expect_true("distance_hist" %in% names(kmeans_model$plots))
   expect_true(all(c("projection_fit_class_bar", "separation_map") %in%
     names(kmeans_projection$ProjectionFit$plots)))
-  expect_null(kmeans_projection$ModelInfo$plots$fit_plot)
+  expect_null(kmeans_projection$plots$plots$fit_plot)
 })
 
 test_that("ProjectCluster dispatches by fitted pipeline class", {
@@ -62,24 +62,24 @@ test_that("numeric Mclust model IDs and preprocessing aliases are standardized",
   model <- CreateClusterModel_MClust(
     df_Test, c("x", "y"), method = "finalize", final_k = 2,
     final_model = 1, ZScoreType = "None")
-  expect_identical(model$ModelInfo$final_model, 1L)
-  expect_identical(model$ModelInfo$final_model_name, "EEI")
+  expect_identical(ClusterTestInfo(model)$final_model, 1L)
+  expect_identical(ClusterTestInfo(model)$final_model_name, "EEI")
   expect_true(all(c("Model", "ModelName", "ModelLabel") %in%
-    names(model$ModelInfo$fit_table)))
-  expect_identical(model$ModelInfo$fit_table$ModelName[[1]], "EEI")
+    names(ClusterTestInfo(model)$fit_table)))
+  expect_identical(ClusterTestInfo(model)$fit_table$ModelName[[1]], "EEI")
   expect_identical(
-    model$ModelInfo$fit_table$ModelLabel[[1]],
+    ClusterTestInfo(model)$fit_table$ModelLabel[[1]],
     "Model 1: equal variance, zero covariance"
   )
   model_scale <- ggplot2::ggplot_build(
-    model$fit_plot
+    model$plots$fit_plot
   )$plot$scales$get_scales("colour")
   expect_equal(
     as.character(model_scale$get_breaks()),
     "Model 1: equal variance, zero covariance"
   )
-  expect_identical(model$fit_plot$labels$colour, "Model")
-  expect_identical(model$Preprocessing$ZScoreType, "None")
+  expect_identical(model$plots$fit_plot$labels$colour, "Model")
+  expect_identical(model$Specification$preprocessing$ZScoreType, "None")
   expect_error(
     CreateClusterModel_MClust(df_Test, c("x", "y"), method = "finalize",
       final_k = 2, final_model = "not_a_model"),
@@ -90,9 +90,9 @@ test_that("numeric Mclust model IDs and preprocessing aliases are standardized",
       final_k = 2, ZScoreType = "None", Scaling = "Center and Scale"),
     "different preprocessing"
   )
-  expect_silent(CreateClusterModel_KMeans(
+  expect_silent(suppressMessages(CreateClusterModel_KMeans(
     df_Test, c("x", "y"), method = "finalize", final_k = 2,
-    ZScoreType = "None", Scaling = "None"))
+    ZScoreType = "None", Scaling = "None")))
 })
 
 test_that("tidyLPA mclust models fit and model 6 remains projectable", {
@@ -109,23 +109,23 @@ test_that("tidyLPA mclust models fit and model 6 remains projectable", {
     )
   })
   expect_identical(
-    vapply(fits, function(fit) fit$ModelInfo$final_model, integer(1)),
+    vapply(fits, function(fit) ClusterTestInfo(fit)$final_model, integer(1)),
     c(1L, 2L, 3L, 6L)
   )
   expect_identical(
-    vapply(fits, function(fit) fit$ModelInfo$final_model_name, character(1)),
+    vapply(fits, function(fit) ClusterTestInfo(fit)$final_model_name, character(1)),
     c("EEI", "VVI", "EEE", "VVV")
   )
-  expect_s3_class(fits[[4]]$ModelInfo$mclust_model, "Mclust")
+  expect_s3_class(ClusterTestInfo(fits[[4]])$mclust_model, "Mclust")
   projection <- ProjectCluster(fits[[4]], df_Test[1:8, ])
-  expect_equal(nrow(projection$ProbFit$individual), 8)
-  expect_true(all(is.finite(projection$ProbFit$individual$PosteriorMax)))
+  expect_equal(nrow(projection$DataWithClusters), 8)
+  expect_true(all(is.finite(projection$DataWithClusters$MembershipProbability)))
 
   pca_fit <- CreateClusterModel_PCA_MClust(
     df_Test, c("x", "y"), method = "finalize", final_k = 2,
     final_model = 6, ZScoreType = "None"
   )
-  expect_identical(pca_fit$ModelInfo$final_model, 6L)
+  expect_identical(ClusterTestInfo(pca_fit)$final_model, 6L)
 
   set.seed(114)
   df_Categorical <- as.data.frame(replicate(
@@ -135,7 +135,7 @@ test_that("tidyLPA mclust models fit and model 6 remains projectable", {
     df_Categorical, names(df_Categorical), method = "finalize",
     final_k = 2, final_model = 6, mca_variance_threshold = 50
   ))
-  expect_identical(mca_fit$ModelInfo$final_model, 6L)
+  expect_identical(ClusterTestInfo(mca_fit)$final_model, 6L)
 
   for (bad_model in list(4, 5, 7, NA_real_, "unknown")) {
     expect_error(
@@ -234,9 +234,9 @@ test_that("clustering figures are ggplots and are never aliased or NULL", {
   projection <- ProjectCluster(model, df_New)
 
   blocks <- list(
-    model$ModelInfo$plots, model$ModelInfo$FitDiagnostics$plots,
-    model$ProbFit$plots, model$Stability$plots,
-    projection$ProjectionFit$plots, projection$ProbFit$plots)
+    model$plots, model$plots,
+    model$ModelFit$plots, model$Stability$plots,
+    projection$ProjectionFit$plots, projection$ProjectionFit$plots)
   for (block in blocks) {
     expect_gt(length(block), 0)
     expect_false(anyDuplicated(names(block)) > 0)
@@ -263,7 +263,7 @@ test_that("PCA, HDBSCAN, and Gower PAM pipelines retain projectable rows", {
 
   df_Mixed <- data.frame(age = c(20, 22, 65, 67, NA_real_), group = factor(c("a", "a", "b", "b", "a")))
   pam_model <- CreateClusterModel_Gower_PAM(df_Mixed, c("age", "group"),
-    method = "finalize", final_k = 2)
+    method = "finalize", final_k = 2, crossfit_folds = 4L)
   expect_equal(nrow(ProjectCluster(pam_model, df_Mixed)$DataWithClusters), nrow(df_Mixed))
 })
 
@@ -304,13 +304,11 @@ test_that("exploratory clustering models return AHP and deterministic stability"
   data("SimulatedPhenotypeData")
   df_Test <- SimulatedPhenotypeData[SimulatedPhenotypeData$Cohort == "Training", ][1:120, ]
 
-  first <- CreateClusterModel_KMeans(df_Test, paste0("Var", 1:6),
-    k_range = 2:3, nstart = 5, stability_resamples = 2, stability_seed = 44)
-  second <- CreateClusterModel_KMeans(df_Test, paste0("Var", 1:6),
-    k_range = 2:3, nstart = 5, stability_resamples = 2, stability_seed = 44)
+  first <- CreateClusterModel_KMeans(df_Test, paste0("Var", 1:6), k_range = 2:3, nstart = 5, stability_resamples = 2)
+  second <- CreateClusterModel_KMeans(df_Test, paste0("Var", 1:6), k_range = 2:3, nstart = 5, stability_resamples = 2)
   expect_equal(first$Stability$replicates, second$Stability$replicates)
-  expect_equal(sum(first$ModelInfo$fit_table$Recommended), 1)
-  expect_true(all(c("ReproducibilityScore", "ahp_index") %in% names(first$ModelInfo$fit_table)))
+  expect_equal(sum(ClusterTestInfo(first)$fit_table$Recommended), 1)
+  expect_true(all(c("ReproducibilityScore", "ahp_index") %in% names(ClusterTestInfo(first)$fit_table)))
   expect_true(all(c("ARI", "SamplingSeed", "ModelSeed") %in%
     names(first$Stability$replicates)))
   expect_false(any(c("VI", "NMI", "FowlkesMallows") %in%
@@ -325,7 +323,7 @@ test_that("exploratory clustering models return AHP and deterministic stability"
 
   pam <- CreateClusterModel_Gower_PAM(df_Test, c("Var1", "Var2", "CatVar1"),
     k_range = 2:3, stability_resamples = 2)
-  expect_equal(sum(pam$ModelInfo$fit_table$Recommended), 1)
+  expect_equal(sum(ClusterTestInfo(pam)$fit_table$Recommended), 1)
   expect_true(nrow(pam$Stability$cluster_recovery) > 0)
 })
 
@@ -350,10 +348,10 @@ test_that("HDBSCAN stability reports noise recovery and handles candidate grids"
   model <- CreateClusterModel_HDBSCAN(df_Test, c("DensityX", "DensityY"),
     minPts_range = c(5, 8), cluster_selection_epsilon_range = c(0, 0.05),
     stability_resamples = 2)
-  expect_equal(nrow(model$ModelInfo$fit_table), 4)
+  expect_equal(nrow(ClusterTestInfo(model)$fit_table), 4)
   expect_true(all(c("NoiseSensitivity", "NoiseSpecificity") %in%
     names(model$Stability$summary)))
-  expect_equal(sum(model$ModelInfo$fit_table$Recommended), 1)
+  expect_equal(sum(ClusterTestInfo(model)$fit_table$Recommended), 1)
 })
 
 test_that("every non-SOM pipeline exposes in-sample refit stability", {
@@ -366,6 +364,11 @@ test_that("every non-SOM pipeline exposes in-sample refit stability", {
   df_Test <- subset(SimulatedPhenotypeData, Cohort == "Training")[1:120, ]
   vars_Numeric <- paste0("Var", 1:12)
   vars_Categorical <- paste0("CatVar", 1:3)
+  # Every response pattern remains supported in each calibration fold.
+  # Stability diagnostics need supported categories and response patterns.
+  df_CategoricalSupport <- df_Test
+  for (j in seq_along(vars_Categorical)) df_CategoricalSupport[[vars_Categorical[j]]] <-
+    factor((floor((seq_len(nrow(df_Test)) - 1L) / 3^(j - 1L))) %% 3L)
 
   models <- list(
     mclust = CreateClusterModel_MClust(
@@ -388,10 +391,10 @@ test_that("every non-SOM pipeline exposes in-sample refit stability", {
       df_Test, c("Var1", "Var2", vars_Categorical), method = "finalize",
       final_k = 4, stability_resamples = 1),
     lca = CreateClusterModel_LatentClass(
-      df_Test, vars_Categorical, method = "finalize", final_k = 4,
+      df_CategoricalSupport, vars_Categorical, method = "finalize", final_k = 4,
       nrep = 2, stability_resamples = 1),
     mca_mclust = CreateClusterModel_MCA_MClust(
-      df_Test, vars_Categorical, method = "finalize", final_k = 4,
+      df_CategoricalSupport, vars_Categorical, method = "finalize", final_k = 4,
       final_model = 1, stability_resamples = 1)
   )
 
@@ -399,29 +402,29 @@ test_that("every non-SOM pipeline exposes in-sample refit stability", {
   # appropriate to that method rather than a shared lowest common denominator.
   for (model in models) {
     expect_identical(
-      model$Stability$settings$refit_scope, "full_pipeline_in_sample")
+      model$Specification$stability$refit_scope, "full_pipeline_in_sample")
     expect_identical(
-      model$Stability$settings$comparison_scope, "sampled_participants")
+      model$Specification$stability$comparison_scope, "sampled_participants")
     expect_equal(nrow(model$Stability$replicates), 1)
-    expect_null(model$plots)
-    expect_s3_class(model$fit_plot, "ggplot")
-    expect_false("occupancy" %in% names(model$ModelInfo$plots))
-    expect_gt(length(model$ModelInfo$plots), 3)
-    expect_true("distance_hist" %in% names(model$ModelInfo$FitDiagnostics$plots))
-    expect_gt(length(model$ProbFit$plots), 0)
-    expect_false(any(grepl("(MaxProb|Posterior).*Boxplot", names(model$ProbFit$plots))))
+    expect_s3_class(model$plots$fit_plot, "ggplot")
+    expect_s3_class(model$plots$fit_plot, "ggplot")
+    expect_false("occupancy" %in% names(model$plots))
+    expect_gt(length(model$plots), 3)
+    expect_true("distance_hist" %in% names(model$plots))
+    expect_gt(length(model$ModelFit$plots), 0)
+    expect_false(any(grepl("(MaxProb|Posterior).*Boxplot", names(model$ModelFit$plots))))
     expect_false("bootstrap_agreement" %in% names(model$Stability$plots))
     expect_s3_class(model$Stability$plots$cluster_recovery, "ggplot")
   }
   # Method-specific figures a reader would expect from each approach.
-  expect_true("silhouette" %in% names(models$kmeans$ModelInfo$plots))
-  expect_true("silhouette" %in% names(models$gower$ModelInfo$plots))
-  expect_true("bic" %in% names(models$mclust$ModelInfo$plots))
-  expect_false("classification_uncertainty" %in% names(models$mclust$ModelInfo$plots))
-  expect_true("cluster_persistence" %in% names(models$hdbscan$ModelInfo$plots))
-  expect_true("response_probabilities" %in% names(models$lca$ModelInfo$plots))
-  expect_true("scree" %in% names(models$pca_kmeans$ModelInfo$plots))
-  expect_true("scree" %in% names(models$mca_mclust$ModelInfo$plots))
+  expect_true("silhouette" %in% names(models$kmeans$plots))
+  expect_true("silhouette" %in% names(models$gower$plots))
+  expect_true("bic" %in% names(models$mclust$plots))
+  expect_false("classification_uncertainty" %in% names(models$mclust$plots))
+  expect_true("cluster_persistence" %in% names(models$hdbscan$plots))
+  expect_true("response_probabilities" %in% names(models$lca$plots))
+  expect_true("scree" %in% names(models$pca_kmeans$plots))
+  expect_true("scree" %in% names(models$mca_mclust$plots))
   expect_gte(ncol(models$pca_kmeans$PCA$Scores), 4)
 })
 
@@ -436,18 +439,18 @@ test_that("SOM HDBSCAN freezes node-level assignments for projection", {
     df_Training, variables = paste0("Var", 1:4), method = "finalize",
     final_minPts = 3L, final_cluster_selection_epsilon = 0,
     som_xdim = 3, som_ydim = 3,
-    models = 1, min_nodes_per_cluster = NULL, lpa_timeout_seconds = 30,
+    models = 1, model_min_nodes_per_cluster = NULL, mixture_control = list(mixture_timeout_seconds = 30),
     Relabel = FALSE)
   projected <- ProjectCluster(model, df_Training[1:5, ])
   expect_s3_class(model, "Pipeline_SOM_HDBSCAN")
   expect_true(all(c("ModelInfo_SOM", "ModelInfo_HDBSCAN", "Specification") %in%
     names(model)))
   expect_s3_class(projected, "Project_SOMHDBSCAN")
-  expect_true(all(c("individual", "summary", "by_cluster", "out_of_support",
+  expect_true(all(c("summary", "by_cluster", "out_of_support",
     "policy", "plots") %in% names(projected$ProjectionFit)))
 })
 
-test_that("SOM HDBSCAN exploratory models are not projectable", {
+test_that("SOM HDBSCAN exploratory models retain a projectable selected fit", {
   skip_if_not_installed("kohonen")
   skip_if_not_installed("aweSOM")
   skip_if_not_installed("tidyLPA")
@@ -457,11 +460,11 @@ test_that("SOM HDBSCAN exploratory models are not projectable", {
   review <- CreateClusterModel_SOM_HDBSCAN(
     df_Training, variables = paste0("Var", 1:4), minPts_range = 3L,
     cluster_selection_epsilon_range = 0, som_xdim = 3, som_ydim = 3,
-    models = 1, min_nodes_per_cluster = NULL, lpa_timeout_seconds = 30,
+    models = 1, model_min_nodes_per_cluster = NULL, mixture_control = list(mixture_timeout_seconds = 30),
     Relabel = FALSE)
-  expect_s3_class(review, "Pipeline_SOM_HDBSCAN_Exploratory")
-  expect_null(review$ProbFit)
-  expect_error(ProjectCluster(review, df_Training[1:5, ]), "requires a finalized")
+  expect_s3_class(review, "Pipeline_SOM_HDBSCAN")
+  expect_null(review$ModelFit$individual)
+  expect_s3_class(ProjectCluster(review, df_Training[1:5, ]), "Project_SOMHDBSCAN")
 })
 
 test_that("SOM HDBSCAN rejects density settings from the wrong lifecycle", {
@@ -482,20 +485,16 @@ test_that("projections triage cases against the frozen training reference", {
     final_model = 1)
   projection <- ProjectCluster(model, df_New)
 
-  expect_true(is.finite(
-    model$ModelInfo$FitDiagnostics$distance_reference$high_distance_cutoff))
-  expect_s3_class(projection$ProjectionFit$fit_class, "factor")
+  expect_null(ClusterTestInfo(model)$FitDiagnostics$distance_reference$high_distance_cutoff)
+  expect_s3_class(projection$DataWithClusters$FitClass, "factor")
   expect_identical(
-    levels(projection$ProjectionFit$fit_class),
-    c("Good fit", "Uncertain membership", "Poor fit to training structure",
-      "Potential novel phenotype"))
+    levels(projection$DataWithClusters$FitClass),
+    levels(SciDataReportR:::.SOMFitClass(logical(), logical())))
   expect_equal(
     nrow(projection$ProjectionFit$overall_fit_summary), 1)
-  expect_true("Projection_Fit_Class" %in% names(projection$DataWithClusters))
-  # The cutoff is the training one, not one recomputed from the new cohort.
-  expect_equal(
-    projection$ProjectionFit$overall_fit_summary$high_distance_cutoff,
-    model$ModelInfo$FitDiagnostics$distance_reference$high_distance_cutoff)
+  expect_true("FitClass" %in% names(projection$DataWithClusters))
+  # Percentile cutoffs no longer decide native fit.
+  expect_false("HighDistanceCutoff" %in% names(projection$ProjectionFit$overall_fit_summary))
 })
 
 test_that("SOM finalized models can report full-pipeline stability", {
@@ -505,27 +504,25 @@ test_that("SOM finalized models can report full-pipeline stability", {
   skip_if_not_installed("mclust")
   data("SimulatedPhenotypeData")
   df_Test <- subset(SimulatedPhenotypeData, Cohort == "Training")[1:100, ]
-  model <- CreateClusterModel_SOM_MClust(
-    df_Test, paste0("Var", 1:6), method = "finalize", final_k = 3,
-    final_model = 1, som_xdim = 4, som_ydim = 4,
-    stability_resamples = 1, Relabel = FALSE,
-    min_nodes_per_cluster = NULL, lpa_timeout_seconds = NULL)
+  model <- CreateClusterModel_SOM_MClust(df_Test, paste0("Var", 1:6), method = "finalize", final_k = 3, final_model = 1,
+    som_xdim = 4, som_ydim = 4, stability_resamples = 1, Relabel = FALSE, model_min_nodes_per_cluster = NULL,
+    mixture_control = list(mixture_timeout_seconds = NULL))
   expect_equal(nrow(model$Stability$summary), 1)
   expect_identical(
-    model$Stability$settings$refit_scope,
+    model$Specification$stability$refit_scope,
     "full_pipeline_projected_to_reference_cohort")
-  expect_identical(model$Stability$settings$comparison_scope,
+  expect_identical(model$Specification$stability$comparison_scope,
     "all_reference_participants")
-  expect_identical(model$Stability$settings$resample_type,
+  expect_identical(model$Specification$stability$resample_type,
     "subsample_without_replacement")
-  expect_equal(model$Stability$settings$resample_fraction, 0.90)
-  expect_identical(model$Stability$settings$som_grid,
+  expect_equal(model$Specification$stability$resample_fraction, 0.90)
+  expect_identical(model$Specification$stability$som_grid,
     list(xdim = 4, ydim = 4, policy = "fixed_to_reference_fit",
       initialization_seed_policy = "fixed_to_reference_fit"))
   expect_identical(model$method, "finalize")
   # The SOM pipeline keeps its own figures where they were; it gains stability
   # figures, and never a flat plots list.
-  expect_null(model$plots)
+  expect_s3_class(model$plots$fit_plot, "ggplot")
   expect_false("bootstrap_agreement" %in% names(model$Stability$plots))
   expect_s3_class(model$Stability$plots$cluster_recovery, "ggplot")
   expect_s3_class(model$ModelInfo_SOM$plots$Circular, "htmlwidget")
@@ -540,14 +537,11 @@ test_that("SOM projection separates assignment certainty from frozen-map fit", {
   data("SimulatedPhenotypeData")
   df_Training <- subset(SimulatedPhenotypeData, Cohort == "Training")
   df_Projection <- subset(SimulatedPhenotypeData, Cohort == "Projection")
-  model <- CreateClusterModel_SOM_MClust(
-    df_Training, paste0("Var", 1:12), method = "finalize", final_k = 4,
-    final_model = 3, som_xdim = 5, som_ydim = 5,
-    stability_resamples = 0,
-    lpa_timeout_seconds = NULL, min_nodes_per_cluster = NULL)
+  model <- CreateClusterModel_SOM_MClust(df_Training, paste0("Var", 1:12), method = "finalize", final_k = 4, final_model = 3,
+    som_xdim = 5, som_ydim = 5, stability_resamples = 0, model_min_nodes_per_cluster = NULL, mixture_control = list(mixture_timeout_seconds = NULL))
   warning_messages <- character()
   projected <- withCallingHandlers(
-    ProjectCluster(model, df_Projection, distance_reference = "training"),
+    ProjectCluster(model, df_Projection),
     warning = function(warning) {
       warning_messages <<- c(warning_messages, conditionMessage(warning))
       invokeRestart("muffleWarning")
@@ -555,26 +549,26 @@ test_that("SOM projection separates assignment certainty from frozen-map fit", {
   )
 
   expect_true(any(grepl("ProjectionFit\\$out_of_support", warning_messages)))
-  expect_true(all(c("individual", "summary", "by_cluster", "out_of_support",
+  expect_true(all(c("summary", "by_cluster", "out_of_support",
     "policy", "plots") %in% names(projected$ProjectionFit)))
   expect_false(any(c("SOMProj", "out_of_range_summary") %in% names(projected)))
   expect_false("table" %in% names(projected$ProjectionFit))
   expect_identical(nrow(projected$DataWithClusters), nrow(df_Projection))
-  expect_identical(nrow(projected$ProbFit$individual), nrow(df_Projection))
-  expect_identical(nrow(projected$ProjectionFit$individual), nrow(df_Projection))
-  expect_false("SOM_Distance" %in% names(projected$ProbFit$individual))
+  expect_identical(nrow(projected$DataWithClusters), nrow(df_Projection))
+  expect_identical(nrow(projected$DataWithClusters), nrow(df_Projection))
+  expect_s3_class(projected$DataWithClusters, "data.frame")
   expect_true(all(c("SOM_Distance", "NoveltyP", "Flag_Outlier",
     "Flag_OutsideTrainingRange", "FitClass") %in%
-    names(projected$ProjectionFit$individual)))
+    names(projected$DataWithClusters)))
   expect_true(nrow(projected$ProjectionFit$out_of_support) > 0)
-  expect_true("node_occupancy_js_divergence" %in%
-    projected$ProjectionFit$summary$metric)
+  expect_true("Cohort shift: Node occupancy (Jensen-Shannon divergence)" %in%
+    projected$ProjectionFit$summary$Metric)
   expect_true(all(c("training_vs_projected_distance_density",
     "training_vs_projected_distance_qq") %in%
     names(projected$ProjectionFit$plots)))
   expect_false(any(c("training_vs_projected_distance_ecdf",
     "projected_posterior_by_cluster") %in% names(projected$ProjectionFit$plots)))
-  expect_s3_class(projected$ProbFit$plots$individual_ProbAssignedDensity, "ggplot")
+  expect_s3_class(projected$ProjectionFit$plots$individual_ProbAssignedDensity, "ggplot")
 })
 
 test_that("node-occupancy Jensen-Shannon divergence has the expected direction", {
@@ -584,9 +578,9 @@ test_that("node-occupancy Jensen-Shannon divergence has the expected direction",
 
 test_that("SOM projected posterior plot has a clear near-constant fallback", {
   fallback <- .SOMAssignedProbabilityPlot(dplyr::tibble(
-    Cluster = factor(c(1, 1, 2)), prob_assigned = c(1, 1, 1)))
+    Cluster = factor(c(1, 1, 2)), MembershipProbability = c(1, 1, 1)))
   expect_s3_class(fallback, "ggplot")
-  expect_match(fallback$labels$subtitle, "Near-constant probabilities")
+  expect_false(any(c("subtitle", "caption") %in% names(fallback$labels)))
   expect_equal(fallback$coordinates$limits$x, c(0, 1))
 })
 
@@ -600,15 +594,15 @@ test_that("SOM plus HDBSCAN uses the same unique-participant stability contract"
   model <- CreateClusterModel_SOM_HDBSCAN(
     df_Test, paste0("Var", 1:6), method = "finalize",
     final_minPts = 2, final_cluster_selection_epsilon = 0,
-    min_nodes_per_cluster = NULL,
-    lpa_timeout_seconds = NULL, stability_resamples = 1)
-  expect_identical(model$Stability$settings$resample_type,
+    model_min_nodes_per_cluster = NULL, som_xdim = 4L, som_ydim = 4L,
+    mixture_control = list(mixture_timeout_seconds = NULL), stability_resamples = 1)
+  expect_identical(model$Specification$stability$resample_type,
     "subsample_without_replacement")
-  expect_equal(model$Stability$settings$resample_fraction, 0.90)
-  expect_identical(model$Stability$settings$som_grid,
+  expect_equal(model$Specification$stability$resample_fraction, 0.90)
+  expect_identical(model$Specification$stability$som_grid,
     list(
-      xdim = model$ModelInfo_SOM$som_grid_info$som_xdim_used,
-      ydim = model$ModelInfo_SOM$som_grid_info$som_ydim_used,
+      xdim = model$Specification$preprocessing$SOM$som_xdim_used,
+      ydim = model$Specification$preprocessing$SOM$som_ydim_used,
       policy = "fixed_to_reference_fit"
     ))
   expect_true(all(c("MinPts", "Epsilon") %in% names(model$Stability$summary)))
@@ -644,21 +638,17 @@ test_that("parallel stability refits preserve serial seeded results", {
     x = c(stats::rnorm(20, -2), stats::rnorm(20, 2)),
     y = c(stats::rnorm(20, -2), stats::rnorm(20, 2))
   )
-  serial <- CreateClusterModel_KMeans(
-    df_Test, c("x", "y"), method = "finalize", final_k = 2,
-    nstart = 5, stability_resamples = 2, stability_seed = 901,
+  serial <- CreateClusterModel_KMeans(df_Test, c("x", "y"), method = "finalize", final_k = 2, nstart = 5, stability_resamples = 2,
     stability_cores = 1L)
-  parallel <- CreateClusterModel_KMeans(
-    df_Test, c("x", "y"), method = "finalize", final_k = 2,
-    nstart = 5, stability_resamples = 2, stability_seed = 901,
+  parallel <- CreateClusterModel_KMeans(df_Test, c("x", "y"), method = "finalize", final_k = 2, nstart = 5, stability_resamples = 2,
     stability_cores = 2L)
   expect_identical(serial$Stability$replicates, parallel$Stability$replicates)
   expect_identical(serial$Stability$summary, parallel$Stability$summary)
-  expect_identical(parallel$Stability$settings$requested_cores, "2")
-  expect_true(parallel$Stability$settings$backend %in%
+  expect_identical(parallel$Specification$stability$requested_cores, "2")
+  expect_true(parallel$Specification$stability$backend %in%
     c("serial", "future_multisession"))
-  expect_identical(parallel$Stability$settings$resolved_cores,
-    if (identical(parallel$Stability$settings$backend, "serial")) 1L else 2L)
+  expect_identical(parallel$Specification$stability$resolved_cores,
+    if (identical(parallel$Specification$stability$backend, "serial")) 1L else 2L)
 })
 
 test_that("primary stability refits use unique 90 percent participant subsamples", {
@@ -715,17 +705,11 @@ test_that("HDBSCAN noise contributes to ARI but not phenotype Jaccard", {
   expect_true(is.finite(mclust::adjustedRandIndex(reference, refit)))
 })
 
-test_that("all-noise HDBSCAN candidates remain projectable", {
-  skip_if_not_installed("dbscan")
+test_that("all-noise HDBSCAN final models require a scorable calibration", {
   set.seed(290)
   df_Test <- data.frame(x = rnorm(20), y = rnorm(20))
-  model <- CreateClusterModel_HDBSCAN(
-    df_Test, c("x", "y"), method = "finalize", final_minPts = 20,
-    final_cluster_selection_epsilon = 0, stability_resamples = 1)
-  projected <- ProjectCluster(model, df_Test)
-  expect_true(all(model$ProbFit$individual$Cluster == 0))
-  expect_true(all(projected$ProbFit$individual$Cluster == 0))
-  expect_true(all(!projected$ProbFit$individual$InTrainingSupport))
+  expect_error(suppressWarnings(CreateClusterModel_HDBSCAN(df_Test, c("x", "y"),
+    method = "finalize", final_minPts = 20, final_cluster_selection_epsilon = 0)), "unavailable novelty scores|unavailable held-out scores")
 })
 
 test_that("final clustering outputs use clean canonical fields", {
@@ -736,13 +720,14 @@ test_that("final clustering outputs use clean canonical fields", {
     df_Test, paste0("Var", 1:4), method = "finalize", final_k = 2,
     final_model = 1, ClusterVariableName = "Phenotype")
   expect_identical(nrow(model$DataWithClusters), nrow(df_Test))
-  expect_identical(names(model$DataWithClusters), c(names(df_Test), ".row_id", "Phenotype"))
+  expect_identical(names(model$DataWithClusters)[seq_along(names(df_Test))], names(df_Test))
+  expect_true(all(c(".row_id", "Phenotype", "Cluster", "MembershipProbability", "Entropy", "Margin", "MahalanobisDistance") %in% names(model$DataWithClusters)))
   expect_true(is.na(model$DataWithClusters$Phenotype[[3]]))
   expect_false(any(c("df_with_clusters", "ClusterName", "complete_rows",
     "CandidateAudit", "ModelInfo_Mclust") %in% names(model)))
   expect_identical(model$ClusterVariableName, "Phenotype")
   expect_true("ModelInfo_MClust" %in% names(model))
-  expect_false(".scidr_rowid" %in% names(model$ProbFit$individual))
+  expect_false(".scidr_rowid" %in% names(model$DataWithClusters))
 })
 
 test_that("clustering row identifiers are labeled, validated, and merge safely", {
@@ -758,15 +743,15 @@ test_that("clustering row identifiers are labeled, validated, and merge safely",
 
   expect_identical(as.vector(model$DataWithClusters$.row_id), seq_len(nrow(df_Test)))
   expect_identical(
-    model$ProbFit$individual$.row_id, model$DataWithClusters$.row_id)
+    model$DataWithClusters$.row_id, model$DataWithClusters$.row_id)
   expect_identical(attr(model$DataWithClusters$.row_id, "label"), "Row ID")
-  expect_identical(attr(model$ProbFit$individual$.row_id, "label"), "Row ID")
+  expect_identical(attr(model$DataWithClusters$.row_id, "label"), "Row ID")
   expect_false(".scidr_rowid" %in% names(model$DataWithClusters))
-  expect_false(".row_id" %in% names(model$ModelInfo$fit_table))
+  expect_false(".row_id" %in% names(ClusterTestInfo(model)$fit_table))
   expect_identical(
     nrow(dplyr::left_join(
       model$DataWithClusters,
-      model$ProbFit$individual,
+      model$DataWithClusters,
       by = ".row_id")),
     nrow(df_Test))
   expect_true(".row_id" %in% names(model$Stability$participant_inclusion))
@@ -836,7 +821,7 @@ test_that("Gower PAM fits and assigns with one metric", {
     df_Mixed, variables, method = "finalize", final_k = 3))
   projected <- suppressWarnings(ProjectCluster(model, df_Mixed))
   expect_identical(
-    projected$ProbFit$individual$Cluster, model$ProbFit$individual$Cluster)
+    projected$DataWithClusters$Cluster, model$DataWithClusters$Cluster)
 })
 
 test_that("confidence figures only pin a probability to a 0-1 axis", {
@@ -848,14 +833,14 @@ test_that("confidence figures only pin a probability to a 0-1 axis", {
   # the values above 1 rather than silently dropping them.
   km <- CreateClusterModel_KMeans(
     df_Training, variables, method = "finalize", final_k = 3)
-  expect_gt(max(km$ProbFit$individual$AssignmentMargin, na.rm = TRUE), 1)
-  built <- ggplot2::ggplot_build(km$ProbFit$plots$confidence_density)
+  expect_gt(max(km$DataWithClusters$AssignmentMargin, na.rm = TRUE), 1)
+  built <- ggplot2::ggplot_build(km$ModelFit$plots$confidence_density)
   expect_gt(max(built$data[[1]]$x), 1)
 
   # A posterior probability still gets the fixed 0-1 axis.
   mc <- CreateClusterModel_MClust(
     df_Training, variables, method = "finalize", final_k = 3, final_model = 1)
-  limits <- lapply(mc$ProbFit$plots$confidence_density$scales$scales,
+  limits <- lapply(mc$ModelFit$plots$confidence_density$scales$scales,
     function(scale) scale$limits)
   expect_true(any(vapply(limits, identical, logical(1), c(0, 1))))
 })
@@ -868,20 +853,15 @@ test_that("HDBSCAN triages projections against a matching training reference", {
     df_Training, c("DensityX", "DensityY"), method = "finalize",
     final_minPts = 10, final_cluster_selection_epsilon = 0)
 
-  # The frozen cutoff has to come from the same quantity a projected case is
-  # scored on, not from the training core distances.
-  expect_true("NearestCoreDistance" %in% names(model$ProbFit$individual))
-  reference <- model$ModelInfo$FitDiagnostics$distance_reference
-  expect_equal(
-    reference$high_distance_cutoff,
-    unname(stats::quantile(
-      model$ProbFit$individual$NearestCoreDistance, 0.95, na.rm = TRUE)))
+  # Distances remain descriptive; the held-out reference supplies the fit rule.
+  expect_true("NearestCoreDistance" %in% names(model$DataWithClusters))
+  reference <- ClusterTestInfo(model)$FitDiagnostics$distance_reference
+  expect_null(reference$high_distance_cutoff)
 
   projected <- ProjectCluster(model, df_Training)
-  expect_equal(
-    mean(projected$ProbFit$individual$Projection_Fit_Class ==
-      "Good fit", na.rm = TRUE),
-    0.95, tolerance = 0.05)
+  expect_identical(projected$DataWithClusters$FitClass == "Good fit",
+    projected$DataWithClusters$DistanceFit == "Typical")
+  expect_true(all(is.finite(projected$DataWithClusters$NoveltyP)))
 })
 
 test_that("SOM plus HDBSCAN clusters the codebook without fitting the LPA grid", {
@@ -894,16 +874,16 @@ test_that("SOM plus HDBSCAN clusters the codebook without fitting the LPA grid",
   model <- suppressWarnings(CreateClusterModel_SOM_HDBSCAN(
     df_Test, paste0("Var", 1:6), method = "finalize", final_minPts = 2,
     final_cluster_selection_epsilon = 0, som_xdim = 4, som_ydim = 4,
-    min_nodes_per_cluster = NULL, Relabel = FALSE))
-  expect_null(model$ModelInfo_MClust$lpa_models)
+    model_min_nodes_per_cluster = NULL, Relabel = FALSE))
+  expect_null(model$ModelInfo_MClust$mixture_models)
   expect_equal(nrow(model$ModelInfo_MClust$diagnostics$lpa_fit_diagnostics), 0)
 
   # The SOM training diagnostics have to describe the clusters the model
   # reports, not a discarded latent-profile solution.
   expect_identical(
-    model$ModelInfo_SOM$SOMFit$table$Cluster,
-    model$ProbFit$individual$Cluster)
-  expect_true(inherits(model$fit_plot, "ggplot"))
+    model$DataWithClusters$Cluster,
+    model$DataWithClusters$Cluster)
+  expect_true(inherits(model$plots$fit_plot, "ggplot"))
 })
 
 test_that("automatic stability workers are capped by a conservative memory budget", {

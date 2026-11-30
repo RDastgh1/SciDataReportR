@@ -53,14 +53,14 @@ test_that("categorical benchmark supports truth-known LCA and MCA examples", {
 
   expect_gte(mclust::adjustedRandIndex(
     df_Training$TruthCluster,
-    model_LCA$ProbFit$individual$Cluster), 0.9)
+    model_LCA$DataWithClusters$Cluster), 0.9)
   expect_gte(mclust::adjustedRandIndex(
     df_Projection$TruthCluster,
-    projected_LCA$ProbFit$individual$Cluster), 0.8)
+    projected_LCA$DataWithClusters$Cluster), 0.8)
   expect_gte(mclust::adjustedRandIndex(
     df_Training$TruthCluster,
-    model_MCA$ProbFit$individual$Cluster), 0.9)
+    model_MCA$DataWithClusters$Cluster), 0.9)
   expect_gte(mclust::adjustedRandIndex(
     df_Projection$TruthCluster,
-    projected_MCA$ProbFit$individual$Cluster), 0.9)
+    projected_MCA$DataWithClusters$Cluster), 0.9)
 })

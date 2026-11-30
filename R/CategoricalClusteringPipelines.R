@@ -24,10 +24,9 @@
 #' @param final_k Optional class count; when supplied, fit only this solution.
 #' @param ClusterVariableName Output class column name.
 #' @param nrep Number of random starts per candidate.
-#' @param seed Random seed controlling latent-class random starts.
+#' @param seed Root random seed; stability uses seed + 1. Random seed controlling latent-class random starts.
 #' @param method Either `"exploratory"`/`"explore"` or `"finalize"`.
 #' @param stability_resamples Number of 90% participant subsample refits.
-#' @param seed_stability Seed controlling participant subsampling.
 #' @param stability_progress Whether to print subsample progress messages.
 #' @param stability_cores Number of workers for stability refits. `NULL` uses
 #'   a conservative CPU/memory cap: the smaller of 50% physical RAM and 75% of
@@ -39,7 +38,7 @@
 #'   likelihood and entropy are higher-is-better; AIC and BIC are lower-is-better.
 #'   Figures sit beside what they describe: `fit_plot` reviews candidates;
 #'   `ModelInfo$plots` holds `response_probabilities`, `item_profiles`,
-#'   `bic`, `entropy`, `posterior_map`, and `categorical_composition`; `ProbFit$plots` holds posterior-confidence
+#'   `bic`, `entropy`, `posterior_map`, and `categorical_composition`; `ModelFit$plots` holds posterior-confidence
 #'   figures; and `Stability$plots` holds cluster-recovery and complementary
 #'   recovery.
 #'   `ModelInfo$StandardErrors` records whether poLCA standard errors are
@@ -56,32 +55,41 @@
 #'   df_Training, vars_Categorical, k_range = 2:4, nrep = 5,
 #'   stability_resamples = 2
 #' )
-#' review$ModelInfo$fit_table
-#' review$ModelInfo$AHP$recommendation
-#' review$fit_plot
-#' review$ModelInfo$plots$bic
+#' review$ModelInfo_LatentClass$fit_table
+#' review$ModelInfo_LatentClass$AHP$recommendation
+#' review$plots$fit_plot
+#' review$plots$bic
 #' model <- CreateClusterModel_LatentClass(
 #'   df_Training, vars_Categorical, method = "finalize", final_k = 4,
 #'   nrep = 5, stability_resamples = 2
 #' )
-#' model$ModelInfo$plots$response_probabilities
-#' model$ModelInfo$plots$item_profiles
-#' model$ProbFit$plots$confidence_density
+#' model$plots$response_probabilities
+#' model$plots$item_profiles
+#' model$ModelFit$plots$confidence_density
 #' projected <- ProjectCluster(model, df_Projection)
 #' projected$ProjectionFit$plots$projection_fit_class_bar
 #' }
-#' @param stability_seed Deprecated alias for `seed_stability`.
+#' @inheritSection cluster-native-output Native output scheme
+#' @param k Selected cluster count for finalize, accepted directly from Specification$selected; do not also supply final_k.
+#' @param boundary_margin_threshold Boundary diagnostic threshold: margin below this value (default 0.2). Defines boundary membership after the cross-fitted distance-fit priority.
+#' @param boundary_entropy_threshold Boundary diagnostic threshold: normalized entropy above this value (default 0.6). Defines boundary membership after the cross-fitted distance-fit priority.
 #' @export
-CreateClusterModel_LatentClass <- function(data, variables = NULL,
+#' @param crossfit_folds Balanced held-out novelty folds (default 5L). Only the
+#'   selected returned model is calibrated; each fold refits the finalized
+#'   specification and preprocessing without re-selection. Candidate, stability
+#'   and benchmark refits do not recursively calibrate.
+CreateClusterModel_LatentClass <- function (data, variables = NULL, method = c("exploratory", "finalize"), k_range = 2:10, final_k = NULL,
+    ClusterVariableName = "Cluster", nrep = 20L, seed = 23492L, stability_resamples = 0L, stability_progress = FALSE,
+    stability_cores = NULL,
+    k = NULL, boundary_margin_threshold = .2, boundary_entropy_threshold = .6, crossfit_folds = 5L)
+.ClusterRunModel(match.call(expand.dots = FALSE), .CreateClusterModel_LatentClass, environment())
+
+.CreateClusterModel_LatentClass <- function(data, variables = NULL,
     method = c("exploratory", "finalize"), k_range = 2:10,
-    final_k = NULL, ClusterVariableName = "Cluster", nrep = 20L, seed = 93421L,
+    final_k = NULL, ClusterVariableName = "Cluster", nrep = 20L, seed = 23492L,
     stability_resamples = 0L, seed_stability = seed + 1L,
-    stability_progress = FALSE, stability_cores = NULL,
-    stability_seed = lifecycle::deprecated()) {
-  if (lifecycle::is_present(stability_seed)) {
-    lifecycle::deprecate_warn("21.18.0", "CreateClusterModel_LatentClass(stability_seed)", "CreateClusterModel_LatentClass(seed_stability)")
-    seed_stability <- stability_seed
-  }
+    stability_progress = FALSE, stability_cores = NULL
+) {
 
   supplied <- list(k_range = !missing(k_range), final_k = !missing(final_k))
   if (!requireNamespace("poLCA", quietly = TRUE)) stop("Package 'poLCA' is required.")
@@ -148,10 +156,10 @@ CreateClusterModel_LatentClass <- function(data, variables = NULL,
     stabilities <- lapply(good, function(i) {
       reference <- rep(NA_integer_, nrow(df_scidr)); reference[complete] <- fits[[i]]$predclass
       .ClusterSubsampleStability(df_scidr, reference, function(boot, model_seed) {
-        fitted <- CreateClusterModel_LatentClass(boot, variables, method = "finalize",
+        fitted <- .CreateClusterModel_LatentClass(boot, variables, method = "finalize",
           final_k = ks[[i]], nrep = nrep, seed = model_seed, stability_resamples = 0L)
         dplyr::select(
-          fitted$ProbFit$individual, dplyr::all_of(c(".row_id", "Cluster")))
+          fitted$DataWithClusters, dplyr::all_of(c(".row_id", "Cluster")))
       }, stability_resamples, seed_stability + i, list(Classes = ks[[i]]),
       progress = stability_progress, preserve_levels = variables,
       stability_cores = stability_cores, memory_method = "latent_class",
@@ -166,9 +174,9 @@ CreateClusterModel_LatentClass <- function(data, variables = NULL,
   recommended_k <- if (any(rows$Recommended)) rows$Classes[rows$Recommended][[1]] else rows$Classes[[1]]
   best_i <- good[[which(vapply(good, function(i) ks[[i]] == recommended_k, logical(1)))[1]]]
   best <- fits[[best_i]]
-  prep <- list(data = df_scidr, complete_rows = complete, variables = variables); ind <- dplyr::tibble(PosteriorMax = rep(NA_real_, nrow(df_scidr)), Uncertainty = rep(NA_real_, nrow(df_scidr)))
-  ind$PosteriorMax[complete] <- apply(best$posterior, 1, max); ind$Uncertainty[complete] <- 1 - ind$PosteriorMax[complete]
-  for (i in seq_len(ncol(best$posterior))) { ind[[paste0("prob_", i)]] <- NA_real_; ind[[paste0("prob_", i)]][complete] <- best$posterior[, i] }
+  prep <- list(data = df_scidr, complete_rows = complete, variables = variables); ind <- dplyr::tibble(MembershipProbability = rep(NA_real_, nrow(df_scidr)), Uncertainty = rep(NA_real_, nrow(df_scidr)))
+  ind$MembershipProbability[complete] <- apply(best$posterior, 1, max); ind$Uncertainty[complete] <- 1 - ind$MembershipProbability[complete]
+  for (i in seq_len(ncol(best$posterior))) { ind[[paste0("Prob_", i)]] <- NA_real_; ind[[paste0("Prob_", i)]][complete] <- best$posterior[, i] }
   response_df <- dplyr::bind_rows(lapply(names(best$probs), function(variable) {
     probabilities <- as.data.frame(as.table(best$probs[[variable]]))
     names(probabilities) <- c("Class", "Response", "Probability")
@@ -186,7 +194,7 @@ CreateClusterModel_LatentClass <- function(data, variables = NULL,
     ggplot2::theme(axis.text.x = ggplot2::element_text(angle = 45, hjust = 1)) +
     ggplot2::labs(
       title = "Class-conditional response probabilities",
-      subtitle = "How each latent class answers each item",
+
       x = "Response", y = "Latent class", fill = "Probability")
   p_item_profiles <- ggplot2::ggplot(
     response_df,
@@ -208,7 +216,7 @@ CreateClusterModel_LatentClass <- function(data, variables = NULL,
     PlotClusterMap(
       posterior_plot, names(posterior_plot)[[1]], names(posterior_plot)[[2]],
       "Cluster", title = "Training cluster review map",
-      subtitle = "Posterior membership space; corners are unambiguous cases",
+
       xlab = "Posterior probability: class 1",
       ylab = "Posterior probability: class 2")
   } else NULL
@@ -220,7 +228,7 @@ CreateClusterModel_LatentClass <- function(data, variables = NULL,
     final_k = ncol(best$posterior))
   base <- .ClusterOutput(prep, best$predclass, ClusterVariableName, ind,
     ModelInfo, Stability = Stability)
-  individual <- base$ProbFit$individual
+  individual <- base$DataWithClusters
   # Latent class analysis has no distance metric, so classification uncertainty
   # plays the role distance plays elsewhere: it is what the frozen reference
   # thresholds and the projection triage are built on.
@@ -240,8 +248,8 @@ CreateClusterModel_LatentClass <- function(data, variables = NULL,
       base$DataWithClusters, variables, base$DataWithClusters[[ClusterVariableName]],
       style = "enrichment")))
   base$ModelInfo <- ModelInfo
-  base$ProbFit <- .ClusterProbFit(
-    individual, "PosteriorMax", "Posterior probability for the assigned class")
+  base$ModelFit <- .ClusterModelFit(
+    individual, "MembershipProbability", "Posterior probability for the assigned class")
   if (!is.null(Stability)) Stability$plots <- .ClusterStabilityPlots(Stability)
   out <- c(list(method = method, vars_used = variables, ClusterVariableName = ClusterVariableName, Preprocessing = list(Scaling = "Categorical", levels = levels_used), fit_plot = PlotClusterFitReview(rows)), base)
   out$Stability <- Stability
@@ -272,29 +280,30 @@ CreateClusterModel_LatentClass <- function(data, variables = NULL,
 #'   final_k = 4, nrep = 5, stability_resamples = 2
 #' )
 #' projected <- ProjectCluster(model, df_Projection)
-#' head(projected$ProbFit$individual)
+#' head(projected$DataWithClusters)
 #' projected$ProjectionFit$plots$posterior_map
 #' projected$ProjectionFit$plots$projection_fit_class_bar
 #' }
 #' @noRd
 #' @export
-ProjectCluster.Pipeline_LatentClass <- function(object, data, ClusterVariableName = object$ClusterVariableName, new_df = lifecycle::deprecated(), ...) {
-  if (lifecycle::is_present(new_df)) {
-    lifecycle::deprecate_warn("21.18.0", "ProjectCluster(new_df)", "ProjectCluster(data)")
-    data <- new_df
-  }
+ProjectCluster.Pipeline_LatentClass <- function (object, data, ClusterVariableName = object$ClusterVariableName, seed = 23492L, unusual_alpha = 0.01, outlier_alpha = 0.001, ...) {
+  .ProjectClusterNoExtraArgs(...)
+  .ClusterRunProjection(match.call(expand.dots = FALSE), .ProjectCluster.Pipeline_LatentClass, environment())
+}
+
+.ProjectCluster.Pipeline_LatentClass <- function(object, data, ClusterVariableName = object$ClusterVariableName, ...) {
 
   vars <- object$vars_used; if (length(setdiff(vars, names(data)))) stop("data is missing required clustering variables.")
   data <- .AddClusterRowID(data, "data")
   out_of_support <- dplyr::bind_rows(lapply(vars, function(variable) {
     values <- as.character(data[[variable]])
-    bad <- !is.na(values) & !values %in% object$Preprocessing$levels[[variable]]
+    bad <- !is.na(values) & !values %in% object$Specification$preprocessing$levels[[variable]]
     if (!any(bad)) return(dplyr::tibble())
     dplyr::tibble(.row_id = data$.row_id[bad], Variable = variable, Value = values[bad],
       Issue = "category absent from training")
   }))
   prep <- list(data = data, complete_rows = stats::complete.cases(data[vars]), variables = vars)
-  coded <- prep$data[vars]; coded[] <- Map(function(x, lev) as.integer(factor(x, levels = lev)), coded, object$Preprocessing$levels)
+  coded <- prep$data[vars]; coded[] <- Map(function(x, lev) as.integer(factor(x, levels = lev)), coded, object$Specification$preprocessing$levels)
   valid <- prep$complete_rows & stats::complete.cases(coded); fit <- object$ModelInfo$lca_model; posterior <- matrix(NA_real_, nrow(coded), length(fit$P))
   if (any(valid)) for (row_i in which(valid)) {
     likelihood <- fit$P
@@ -303,39 +312,37 @@ ProjectCluster.Pipeline_LatentClass <- function(object, data, ClusterVariableNam
   }
   cl <- rep(NA_integer_, nrow(prep$data)); cl[valid] <- max.col(posterior[valid, , drop = FALSE])
   ind <- dplyr::tibble(
-    PosteriorMax = rep(NA_real_, nrow(prep$data)),
+    MembershipProbability = rep(NA_real_, nrow(prep$data)),
     Uncertainty = rep(NA_real_, nrow(prep$data)))
-  if (any(valid)) ind$PosteriorMax[valid] <- apply(
+  if (any(valid)) ind$MembershipProbability[valid] <- apply(
     posterior[valid, , drop = FALSE], 1, max)
-  ind$Uncertainty[valid] <- 1 - ind$PosteriorMax[valid]
-  for (i in seq_len(ncol(posterior))) ind[[paste0("prob_", i)]] <- posterior[, i]
+  ind$Uncertainty[valid] <- 1 - ind$MembershipProbability[valid]
+  for (i in seq_len(ncol(posterior))) ind[[paste0("Prob_", i)]] <- posterior[, i]
   p_posterior_map <- if (ncol(posterior) >= 2L) {
     posterior_plot <- as.data.frame(posterior)
     posterior_plot$Cluster <- cl
     PlotClusterMap(
       posterior_plot, names(posterior_plot)[[1]], names(posterior_plot)[[2]],
       "Cluster", title = "Projected cluster review map",
-      subtitle = "Frozen posterior membership space",
+
       xlab = "Posterior probability: class 1",
       ylab = "Posterior probability: class 2")
   } else NULL
   base <- .ClusterOutput(
     prep, cl[prep$complete_rows], ClusterVariableName, ind, object$ModelInfo)
-  individual <- base$ProbFit$individual
+  individual <- base$DataWithClusters
   ProjectionFit <- .ClusterProjectionFit(
     individual, object$ModelInfo$FitDiagnostics$distance_reference,
     "Uncertainty", "Classification uncertainty",
-    training_cluster = object$ProbFit$individual$Cluster)
+    training_cluster = object$DataWithClusters$Cluster)
   ProjectionFit$out_of_support <- out_of_support
   ProjectionFit$plots$posterior_map <- p_posterior_map
   out <- c(list(vars_used = vars, ClusterVariableName = ClusterVariableName,
-    Preprocessing = object$Preprocessing), base)
-  out$ProbFit <- .ClusterProbFit(
-    individual, "PosteriorMax", "Posterior probability for the assigned class",
+    Preprocessing = object$Specification$preprocessing), base)
+  out$ModelFit <- .ClusterModelFit(
+    individual, "MembershipProbability", "Posterior probability for the assigned class",
     prefix = "Projected")
   out$ProjectionFit <- ProjectionFit
-  out$DataWithClusters$Projection_Fit_Class <- ProjectionFit$fit_class
-  out$ProbFit$individual$Projection_Fit_Class <- ProjectionFit$fit_class
   class(out) <- c("Project_LatentClass", class(out)); out
 }
 
@@ -348,6 +355,13 @@ ProjectCluster.Pipeline_LatentClass <- function(object, data, ClusterVariableNam
 #' @inheritParams CreateClusterModel_MClust
 #' @param mca_variance_threshold Cumulative MCA inertia percentage retained.
 #' @inheritSection cluster-stability-output Stability output
+#' @details Projection recomputes MCA coordinates from the new item categories
+#'   with the frozen MCA model before evaluating the mixture. Identical response
+#'   patterns have identical MCA coordinates. Many repeats and few distinct
+#'   patterns can yield very concentrated Gaussian components and near-1
+#'   membership posteriors; these are conditional model probabilities, not
+#'   externally validated certainty. Finalize messages when distinct training
+#'   patterns are fewer than 10 times k, without changing fitting or thresholds.
 #' @return A fitted MCA plus Mclust model containing the frozen MCA object,
 #'   mixture-model fit and subsample stability metrics, and posterior
 #'   probabilities. `ModelInfo$plots` leads with the reduction layer's `scree`
@@ -364,33 +378,44 @@ ProjectCluster.Pipeline_LatentClass <- function(object, data, ClusterVariableNam
 #'   df_Training, vars_Categorical, k_range = 2:4, models = 1,
 #'   stability_resamples = 2
 #' )
-#' review$ModelInfo$fit_table
-#' review$ModelInfo$AHP$recommendation
-#' review$fit_plot
-#' review$ModelInfo$plots$scree
+#' review$ModelInfo_MClust$fit_table
+#' review$ModelInfo_MClust$AHP$recommendation
+#' review$plots$fit_plot
+#' review$plots$scree
 #' model <- CreateClusterModel_MCA_MClust(
 #'   df_Training, vars_Categorical, method = "finalize", final_k = 4,
 #'   final_model = 1, stability_resamples = 2
 #' )
-#' model$ModelInfo$plots$loadings
-#' model$ModelInfo$plots$categorical_composition
+#' model$plots$loadings
+#' model$plots$categorical_composition
 #' projected <- ProjectCluster(model, df_Projection)
 #' projected$ProjectionFit$plots$projection_fit_class_bar
 #' }
-#' @param stability_seed Deprecated alias for `seed_stability`.
+#' @inheritSection cluster-native-output Native output scheme
+#' @param k Selected cluster count for finalize, accepted directly from Specification$selected; do not also supply final_k.
+#' @param model Selected covariance-model number for finalize; do not also supply final_model.
+#' @param components Number of retained reduction components for finalize; NULL retains the variance-threshold rule.
+#' @param boundary_margin_threshold Boundary diagnostic threshold: margin below this value (default 0.2). Defines boundary membership after the cross-fitted distance-fit priority.
+#' @param boundary_entropy_threshold Boundary diagnostic threshold: normalized entropy above this value (default 0.6). Defines boundary membership after the cross-fitted distance-fit priority.
 #' @export
-CreateClusterModel_MCA_MClust <- function(data, variables,
+#' @param crossfit_folds Balanced held-out novelty folds (default 5L). Only the
+#'   selected returned model is calibrated; each fold refits the finalized
+#'   specification and preprocessing without re-selection. Candidate, stability
+#'   and benchmark refits do not recursively calibrate.
+CreateClusterModel_MCA_MClust <- function (data, variables, method = c("exploratory", "finalize"), k_range = 2:10, models = c(1L, 2L,
+    3L, 6L), final_k = NULL, final_model = NULL, ClusterVariableName = "Cluster", seed = 23492L, mca_variance_threshold = 75,
+    stability_resamples = 0L, stability_progress = FALSE, stability_cores = NULL,
+    k = NULL, model = NULL, components = NULL, boundary_margin_threshold = .2, boundary_entropy_threshold = .6, crossfit_folds = 5L)
+.ClusterRunModel(match.call(expand.dots = FALSE), .CreateClusterModel_MCA_MClust, environment())
+
+.CreateClusterModel_MCA_MClust <- function(data, variables,
     method = c("exploratory", "finalize"), k_range = 2:10,
     models = c(1L, 2L, 3L, 6L), final_k = NULL,
-    final_model = NULL, ClusterVariableName = "Cluster", seed = 93421L,
+    final_model = NULL, ClusterVariableName = "Cluster", seed = 23492L,
     mca_variance_threshold = 75, stability_resamples = 0L,
     seed_stability = seed + 1L, stability_progress = FALSE,
-    stability_cores = NULL,
-    stability_seed = lifecycle::deprecated()) {
-  if (lifecycle::is_present(stability_seed)) {
-    lifecycle::deprecate_warn("21.18.0", "CreateClusterModel_MCA_MClust(stability_seed)", "CreateClusterModel_MCA_MClust(seed_stability)")
-    seed_stability <- stability_seed
-  }
+    stability_cores = NULL, components = NULL
+) {
 
   supplied <- list(k_range = !missing(k_range), models = !missing(models),
     final_k = !missing(final_k), final_model = !missing(final_model))
@@ -408,17 +433,17 @@ CreateClusterModel_MCA_MClust <- function(data, variables,
   data <- .DropUnusedClusterLevels(data, variables)
   mca <- CreateMCAObject(
     data = data, VarsToReduce = variables,
-    minThresh = mca_variance_threshold, Relabel = FALSE)
+    minThresh = mca_variance_threshold, numComponents = components, Relabel = FALSE)
   scores <- as.data.frame(mca$Scores$coord)
   score_vars <- names(scores)
   review_model <- if (identical(method, "finalize")) {
-    CreateClusterModel_MClust(
+    .CreateClusterModel_MClust(
       scores, score_vars, method = "finalize", final_k = final_k,
       final_model = final_model, ZScoreType = "None",
       ClusterVariableName = ClusterVariableName, seed = seed,
       stability_resamples = 0L)
   } else {
-    CreateClusterModel_MClust(
+    .CreateClusterModel_MClust(
       scores, score_vars, method = "exploratory", k_range = k_range,
       models = models, ZScoreType = "None", ClusterVariableName = ClusterVariableName,
       seed = seed, stability_resamples = 0L)
@@ -431,20 +456,20 @@ CreateClusterModel_MCA_MClust <- function(data, variables,
     stabilities <- lapply(seq_len(nrow(candidate_rows)), function(i) {
       candidate_k <- candidate_rows$Classes[[i]]
       candidate_model <- candidate_rows$Model[[i]]
-      reference_fit <- CreateClusterModel_MCA_MClust(
+      reference_fit <- .CreateClusterModel_MCA_MClust(
         data, variables, method = "finalize", final_k = candidate_k,
         final_model = candidate_model, ClusterVariableName = ClusterVariableName, seed = seed,
         mca_variance_threshold = mca_variance_threshold,
         stability_resamples = 0L)
-      reference <- reference_fit$ProbFit$individual$Cluster
+      reference <- reference_fit$DataWithClusters$Cluster
       .ClusterSubsampleStability(data, reference, function(boot, model_seed) {
-        fitted <- CreateClusterModel_MCA_MClust(
+        fitted <- .CreateClusterModel_MCA_MClust(
           boot, variables, method = "finalize", final_k = candidate_k,
           final_model = candidate_model, ClusterVariableName = ClusterVariableName,
           seed = model_seed, mca_variance_threshold = mca_variance_threshold,
           stability_resamples = 0L)
         dplyr::select(
-          fitted$ProbFit$individual, dplyr::all_of(c(".row_id", "Cluster")))
+          fitted$DataWithClusters, dplyr::all_of(c(".row_id", "Cluster")))
       }, stability_resamples, seed_stability + i,
       list(Model = candidate_model, Classes = candidate_k),
       progress = stability_progress, preserve_levels = variables,
@@ -458,11 +483,11 @@ CreateClusterModel_MCA_MClust <- function(data, variables,
   }
   review <- .ClusterAHP(
     fit_table,
-    higher = c("BIC", "ICL", "Entropy", "MinClusterN", "SizeBalance", "ReproducibilityScore"),
-    lower = "MaxUncertainty", setting = "MCA plus Gaussian-mixture model")
+    higher = c("Entropy", "MinClusterN", "SizeBalance", "ReproducibilityScore"),
+    lower = c("BIC", "ICL", "MaxUncertainty"), setting = "MCA plus Gaussian-mixture model")
   selected_k <- review$AHP$ahp_best_row$Classes[[1]]
   selected_model <- review$AHP$ahp_best_row$Model[[1]]
-  model <- CreateClusterModel_MClust(
+  model <- .CreateClusterModel_MClust(
     scores, score_vars, method = "finalize", final_k = selected_k,
     final_model = selected_model, ZScoreType = "None", ClusterVariableName = ClusterVariableName,
     seed = seed, stability_resamples = 0L)
@@ -470,10 +495,15 @@ CreateClusterModel_MCA_MClust <- function(data, variables,
   model$ModelInfo$fit_table <- review$fit_table
   model$ModelInfo$AHP <- review$AHP
   model$Stability <- Stability
-  model$fit_plot <- PlotClusterFitReview(review$fit_table)
+  model$plots$fit_plot <- PlotClusterFitReview(review$fit_table)
   df_scidr <- .AddClusterRowID(data)
+  individual <- model$DataWithClusters
   model$DataWithClusters <- df_scidr
-  model$DataWithClusters[[ClusterVariableName]] <- model$ProbFit$individual$Cluster
+  for (column in setdiff(names(individual), score_vars)) {
+    model$DataWithClusters[[column]] <- individual[[column]]
+  }
+  model$DataWithClusters[[ClusterVariableName]] <- individual$Cluster
+  model$ModelFit$individual <- NULL
   # The inner mixture model built its structure figures in MCA score space,
   # which is where this pipeline clusters. Add the reduction layer's own
   # figures and restate composition on the original items, because that is what
@@ -485,25 +515,27 @@ CreateClusterModel_MCA_MClust <- function(data, variables,
     score_plots,
     list(
       categorical_composition = PlotClusterComposition(
-        df_scidr, variables, model$ProbFit$individual$Cluster),
+        df_scidr, variables, model$DataWithClusters$Cluster),
       categorical_composition_by_cluster = PlotClusterComposition(
-        df_scidr, variables, model$ProbFit$individual$Cluster,
+        df_scidr, variables, model$DataWithClusters$Cluster,
         facet_by = "cluster"),
       categorical_enrichment = PlotClusterComposition(
-        df_scidr, variables, model$ProbFit$individual$Cluster,
+        df_scidr, variables, model$DataWithClusters$Cluster,
         style = "enrichment"))))
   if (!is.null(Stability)) {
     model$Stability$plots <- .ClusterStabilityPlots(Stability)
   }
   model$vars_used <- variables
-  model$Preprocessing <- list(
-    Scaling = "MCA", MCAObject = mca, MCAVariables = score_vars)
+  model$Specification$preprocessing <- list(
+    Scaling = "MCA", MCAObject = mca, MCAVariables = score_vars,
+    categorical_levels = lapply(data[variables], function(x) levels(factor(x))))
+  model$Preprocessing <- NULL
   model$MCA <- mca
   model$ModelInfo_MCA <- list(MCAObject = mca, MCAVariables = score_vars)
   model$ModelInfo_MClust <- model$ModelInfo
   model$Specification <- .ClusterSpecification(
     "MCA + Mclust", variables, list(seed = seed, seed_stability = seed_stability),
-    model$Preprocessing, model$ModelInfo$fit_table, list(),
+    model$Specification$preprocessing, model$ModelInfo$fit_table, list(),
     stats::complete.cases(data[variables]))
   model$Specification$stability <- if (is.null(Stability)) NULL else Stability$settings
   class(model) <- c("Pipeline_MCA_MClust", class(model))
@@ -513,7 +545,7 @@ CreateClusterModel_MCA_MClust <- function(data, variables,
 #' Project data onto an MCA + Mclust model
 #' @inheritParams ProjectCluster
 #' @return A full-length projection through the frozen MCA and Mclust layers,
-#'   with posterior membership in `ProbFit` and the projection triage in
+#'   with posterior membership in `ModelFit` and the projection triage in
 #'   `ProjectionFit`. Incomplete categorical rows are retained with `NA`
 #'   assignments.
 #' @examples
@@ -526,25 +558,26 @@ CreateClusterModel_MCA_MClust <- function(data, variables,
 #'   final_k = 4, final_model = 1, stability_resamples = 2
 #' )
 #' projected <- ProjectCluster(model, df_Projection)
-#' head(projected$ProbFit$individual)
+#' head(projected$DataWithClusters)
 #' projected$ProjectionFit$plots$projection_fit_class_bar
 #' projected$ProjectionFit$plots$training_vs_projected_cluster_occupancy
 #' }
 #' @noRd
 #' @export
-ProjectCluster.Pipeline_MCA_MClust <- function(object, data, ClusterVariableName = object$ClusterVariableName, new_df = lifecycle::deprecated(), ...) {
-  if (lifecycle::is_present(new_df)) {
-    lifecycle::deprecate_warn("21.18.0", "ProjectCluster(new_df)", "ProjectCluster(data)")
-    data <- new_df
-  }
+ProjectCluster.Pipeline_MCA_MClust <- function (object, data, ClusterVariableName = object$ClusterVariableName, seed = 23492L, unusual_alpha = 0.01, outlier_alpha = 0.001, ...) {
+  .ProjectClusterNoExtraArgs(...)
+  .ClusterRunProjection(match.call(expand.dots = FALSE), .ProjectCluster.Pipeline_MCA_MClust, environment())
+}
+
+.ProjectCluster.Pipeline_MCA_MClust <- function(object, data, ClusterVariableName = object$ClusterVariableName, ...) {
 
   vars <- object$vars_used
   if (length(setdiff(vars, names(data)))) {
     stop("data is missing required clustering variables.")
   }
   df_scidr <- .AddClusterRowID(data, "data")
-  reference_levels <- lapply(
-    object$Preprocessing$MCAObject$mcaresults$call$X[vars], levels)
+  reference_levels <- object$Specification$preprocessing$categorical_levels %||%
+    lapply(object$DataWithClusters[vars], function(x) levels(factor(x)))
   for (variable in vars) {
     values <- as.character(df_scidr[[variable]])
     values[!is.na(values) & !values %in% reference_levels[[variable]]] <- NA_character_
@@ -554,42 +587,54 @@ ProjectCluster.Pipeline_MCA_MClust <- function(object, data, ClusterVariableName
   prep <- list(data = df_scidr, complete_rows = complete, variables = vars)
   if (!any(complete)) {
     individual <- dplyr::tibble(
-      PosteriorMax = rep(NA_real_, nrow(df_scidr)),
+      MembershipProbability = rep(NA_real_, nrow(df_scidr)),
       Uncertainty = rep(NA_real_, nrow(df_scidr)))
     result <- .ClusterOutput(
       prep, integer(), ClusterVariableName, individual, object$ModelInfo)
     ProjectionFit <- NULL
-    ProbFit <- result$ProbFit
+    ModelFit <- result$ModelFit
   } else {
+    # FactoMineR prefixes duplicated category labels across items (e.g. yes/no).
+    # Match by the frozen level order, retaining the user's labels in df_scidr.
+    df_MCA <- df_scidr[complete, vars, drop = FALSE]
+    frozen_items <- object$Specification$preprocessing$MCAObject$mcaresults$call$X
+    for (variable in vars) {
+      internal_levels <- levels(frozen_items[[variable]])
+      values <- internal_levels[match(as.character(df_MCA[[variable]]), reference_levels[[variable]])]
+      df_MCA[[variable]] <- factor(values, levels = internal_levels)
+    }
     scores <- as.data.frame(FactoMineR::predict.MCA(
-      object$Preprocessing$MCAObject$mcaresults,
-      newdata = df_scidr[complete, vars, drop = FALSE])$coord)
-    scores <- scores[, object$Preprocessing$MCAVariables, drop = FALSE]
+      object$Specification$preprocessing$MCAObject$mcaresults,
+      newdata = df_MCA)$coord)
+    score_variables <- object$Specification$preprocessing$MCAVariables
+    # A one-component training score vector was named V1 by as.data.frame().
+    # Prediction returns a matrix; restore the saved score names by position.
+    scores <- scores[, seq_along(score_variables), drop = FALSE]
+    names(scores) <- score_variables
     score_model <- object
     score_model$vars_used <- names(scores)
-    score_model$Preprocessing <- list(ZScoreType = "None", Scaling = "None")
+    score_model$Specification$preprocessing <- list(ZScoreType = "None", Scaling = "None")
     class(score_model) <- "Pipeline_MClust"
-    projected_scores <- ProjectCluster(
+    projected_scores <- .ProjectCluster.Pipeline_MClust(
       score_model, scores, ClusterVariableName)
-    reduced <- projected_scores$ProbFit$individual
+    reduced <- projected_scores$DataWithClusters
     indicator_names <- setdiff(names(reduced), "Cluster")
     individual <- .PadIndividual(
       reduced, indicator_names, nrow(df_scidr), complete)
     result <- .ClusterOutput(
       prep, reduced$Cluster, ClusterVariableName, individual, object$ModelInfo)
-    ProbFit <- projected_scores$ProbFit
-    ProbFit$individual <- result$ProbFit$individual
+    ModelFit <- projected_scores$ModelFit
+    ModelFit$individual <- result$DataWithClusters
     ProjectionFit <- projected_scores$ProjectionFit
+    ProjectionFit$individual <- result$DataWithClusters
     ProjectionFit$plots$categorical_composition <- PlotClusterComposition(
-      df_scidr, vars, result$ProbFit$individual$Cluster)
+      df_scidr, vars, result$DataWithClusters$Cluster)
   }
   projected <- c(list(
     vars_used = vars, ClusterVariableName = ClusterVariableName,
-    Preprocessing = object$Preprocessing), result)
-  projected$ProbFit <- ProbFit
+    Preprocessing = object$Specification$preprocessing), result)
+  projected$ModelFit <- ModelFit
   projected$ProjectionFit <- ProjectionFit
-  projected$DataWithClusters$Projection_Fit_Class <-
-    projected$ProbFit$individual$Projection_Fit_Class
   class(projected) <- c("Project_MCAMclust", class(projected))
   projected
 }

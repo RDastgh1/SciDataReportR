@@ -16,6 +16,7 @@ CreateMCAObject(
   Ordinal = FALSE,
   numComponents = NULL,
   ImputeMissing = FALSE,
+  seed = 23492L,
   Data = lifecycle::deprecated()
 )
 
@@ -41,6 +42,8 @@ CreateMCATable(...)
 \item{numComponents}{An optional integer specifying the number of components to retain. If NULL, the number of components will be determined based on \code{minThresh}.}
 
 \item{ImputeMissing}{Logical, if TRUE, missing values will be imputed using \code{missRanger}. Default is FALSE.}
+
+\item{seed}{Random seed for imputation, default 23492L.}
 
 \item{Data}{\strong{Deprecated} (since 19.15.0). Use \code{data} instead.}
 

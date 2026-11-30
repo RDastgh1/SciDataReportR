@@ -83,7 +83,7 @@ test_that("LOF and isolation scores agree with their backends", {
     flag_percentile = NULL)$Results$Flag)))
   skip_if_not_installed("isotree")
   r <- DetectDataAnomalies(df_Data, c("x", "y"), methods = "isolation", method_args = list(isolation = list(ntrees = 20)))
-  fit <- isotree::isolation.forest(df_Data[c("x", "y")], seed = 2024, nthreads = 1, ntrees = 20)
+  fit <- isotree::isolation.forest(df_Data[c("x", "y")], seed = 23492L, nthreads = 1, ntrees = 20)
   expect_equal(r$Results$Score, as.numeric(predict(fit, df_Data[c("x", "y")], type = "score")))
 })
 

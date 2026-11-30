@@ -9,7 +9,8 @@ ConfirmSOMGridStability(
   candidates,
   confirm_resamples = 30L,
   distance_percentile = 0.95,
-  inclusion_probability = 0.6
+  inclusion_probability = 0.6,
+  seed = 23492L
 )
 }
 \arguments{
@@ -25,6 +26,8 @@ influence flags.}
 
 \item{inclusion_probability}{Inclusion-probability threshold for influence
 flags.}
+
+\item{seed}{Root random seed for the refits, default 23492L.}
 }
 \value{
 A \code{SOMGridStabilityConfirmation} object with a decision table and

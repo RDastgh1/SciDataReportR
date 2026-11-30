@@ -10,7 +10,7 @@
 CreateClusterModel_SOM_MClust(
   data,
   variables = NULL,
-  method = c("exploratory", "finalize", "explore"),
+  method = c("exploratory", "finalize"),
   k_range = 2:10,
   models = c(1, 2, 3, 6),
   final_k = NULL,
@@ -33,60 +33,26 @@ CreateClusterModel_SOM_MClust(
   soft_bandwidth = NULL,
   boundary_margin_threshold = 0.2,
   boundary_entropy_threshold = 0.6,
-  seed_som = 934521L,
-  seed_mixture = 93421L,
+  cluster_order = c("model", "size"),
   Relabel = TRUE,
   ZScorePrefix = "Z_",
   ZScoreVars = NULL,
   id_var = NULL,
-  mixture_progress = FALSE,
-  mixture_em_itmax = 100L,
-  mixture_em_tol = 1e-05,
-  mixture_bootstrap_n = 0L,
-  mixture_timeout_seconds = 120,
-  mixture_drop_zero_sd = TRUE,
-  mixture_zero_sd_tol = 1e-08,
-  skip_model_after_n_failures = 2L,
-  slow_fit_seconds = 120,
-  candidate_min_nodes_per_cluster = 10,
-  min_nodes_per_parameter = 3,
-  min_participants_per_node = 10,
+  model_min_nodes_per_cluster = NULL,
+  model_min_nodes_per_parameter = 3,
   mixture_min_node_people = 0L,
-  min_cluster_prop = NULL,
+  min_cluster_prop = 0.05,
   criteria_weights = NULL,
   crossfit_folds = 5L,
-  seed_crossfit = 934523L,
-  .compute_crossfit = TRUE,
-  novelty_alpha = 0.01,
-  group_screen_alpha = 0.05,
-  novelty_fdr = lifecycle::deprecated(),
-  clear_membership_threshold = 0.7,
   stability_resamples = 0L,
   stability_type = c("subsample", "seed"),
   stability_candidates = c("all", "best_per_k"),
   stability_top_n = NULL,
-  seed_stability = 934522L,
   stability_fractions = 0.9,
   stability_progress = FALSE,
   stability_cores = NULL,
-  df = lifecycle::deprecated(),
-  id_col = lifecycle::deprecated(),
-  .NodeClusterFn = NULL,
-  .CandidatePairs = NULL,
-  seed_lpa = lifecycle::deprecated(),
-  stability_seed = lifecycle::deprecated(),
-  lpa_em_itmax = lifecycle::deprecated(),
-  lpa_em_tol = lifecycle::deprecated(),
-  lpa_timeout_seconds = lifecycle::deprecated(),
-  lpa_progress = lifecycle::deprecated(),
-  lpa_bootstrap_n = lifecycle::deprecated(),
-  lpa_drop_zero_sd = lifecycle::deprecated(),
-  lpa_zero_sd_tol = lifecycle::deprecated(),
-  lpa_min_node_n = lifecycle::deprecated(),
-  min_nodes_per_cluster = lifecycle::deprecated(),
-  far_distance_quantile = lifecycle::deprecated(),
-  high_dist_quantile = lifecycle::deprecated(),
-  low_prob_threshold = lifecycle::deprecated()
+  seed = 23492L,
+  mixture_control = list()
 )
 
 Pipeline_SOM_MClust(...)
@@ -147,13 +113,15 @@ overwritten (with a message).}
 \item{som_xdim, som_ydim}{Optional integers for SOM grid dimensions. If NULL
 (and no \code{map_from}), the grid is chosen from the map alone by
 \code{\link[=ScreenSOMGrid]{ScreenSOMGrid()}} before any mixture is fitted, so no value of k and no
-covariance model influences it: a floor of 10 nodes per clustering
-variable, a ceiling from sparse nodes, measurement noise and a cap of 30
-nodes per variable, and the 5 * sqrt(n) target moved into that range. The
+covariance model influences it: a floor of 3 nodes per clustering
+variable and a ceiling from sparse nodes, measurement noise and the node
+cap. The nominal 30-nodes-per-variable cap is raised to include the target;
+only an explicit max_nodes can reduce it below the target. The 5 * sqrt(n)
+target is moved into that range. The
 screen is returned in \code{ModelInfo_SOM$grid_screen}; review it with
 \code{plot()} and override the choice by supplying both dimensions.
 Explicit dimensions are never resized; a warning is given when they fall
-below the 10-nodes-per-variable floor.}
+below the 3-nodes-per-variable floor.}
 
 \item{map_from}{Optional exploratory \code{Pipeline_SOM_MClust} object. In a
 finalized fit, reuse only its resolved dimensions, topology, neighbourhood,
@@ -161,10 +129,15 @@ and SOM seed. Clustering-variable names and order must match. Training
 preprocessing is deliberately recomputed on \code{data}; pass
 \code{ZScoreType = "ZScoreObj"} to reuse scaling explicitly.}
 
-\item{grid_screen_args}{Optional named list of settings passed to the
-automatic grid screen (see \code{\link[=ScreenSOMGrid]{ScreenSOMGrid()}} and \code{\link[=SelectSOMGrid]{SelectSOMGrid()}}), e.g.
-\code{list(jitter_sd = 0.3, max_nodes = 400, refits = 3)}. Ignored when
-dimensions or \code{map_from} are supplied.}
+\item{grid_screen_args}{Named automatic-screen overrides: sides = NULL;
+refits = NULL (5, or 3 above 5000 complete people); jitter_sd = 0.25;
+reliability = NULL; noise_sd = NULL (measurement noise defaults to 0.25
+independently of jitter; reliability gives sqrt(1 - reliability));
+min_nodes_per_variable = 3; max_nodes_per_variable = 30; max_nodes = NULL;
+max_one_person_prop = 0.10; max_empty_prop = 0.05; low_density_n = 3L; pair_sample = 20000L; trust_sample = 1000L; trust_k = 10L;
+select = "target"; progress = FALSE; cores = 1L (inherits stability_cores
+when supplied). Seed, topology, neighbourhood and epochs come from the
+model. Ignored with explicit dimensions or map_from.}
 
 \item{som_topo}{SOM topology for \code{kohonen::somgrid()}, default
 \code{"hexagonal"}.}
@@ -206,8 +179,12 @@ a boundary participant. Default \code{0.20}.}
 before a participant is flagged as a boundary participant. Default
 \code{0.60}. A flag is set if either boundary criterion is met.}
 
-\item{seed_som, seed_mixture}{Integer seeds for SOM and LPA steps
-(defaults 934521 and 93421).}
+\item{cluster_order}{How finalized clusters are numbered: \code{"model"}
+(default) keeps the mixture's own order, which matches earlier versions;
+\code{"size"} renumbers them largest first (by map nodes) so numbering
+does not depend on the mixture's arbitrary component order. Mixture
+parameters in \code{ModelInfo_MClust} keep the mixture's order;
+\code{ModelInfo_MClust$cluster_order} maps one to the other.}
 
 \item{Relabel}{Logical; if TRUE (default), aweSOM plots are relabeled
 using variable labels from the \emph{original} \code{df} (via Hmisc or
@@ -222,53 +199,14 @@ infer them from \code{variables} or by detecting columns starting with
 \code{ZScorePrefix}.}
 
 \item{id_var}{Optional character scalar. If provided and present in \code{df},
-this column is carried into \code{ProbFit$individual} for convenience.}
+this column is carried into \code{DataWithClusters} for convenience.}
 
-\item{mixture_progress}{Logical; if TRUE, print short progress messages while
-fitting model/profile combinations.}
+\item{model_min_nodes_per_cluster}{Optional warning threshold for average
+SOM nodes per requested cluster. NULL (default) disables this check.}
 
-\item{mixture_em_itmax}{Integer; maximum number of EM iterations passed to
-\code{mclust::emControl()}. Use NULL to leave mclust defaults unchanged.}
-
-\item{mixture_em_tol}{Numeric; EM convergence tolerance passed to
-\code{mclust::emControl()}. Use NULL to leave mclust defaults unchanged.}
-
-\item{mixture_bootstrap_n}{Bootstrap resamples tidyLPA runs for each candidate
-fit: a bootstrap likelihood-ratio test (BLRT) against k - 1 profiles and
-MclustBootstrap. Default \code{0} skips them, which removes most of the
-fitting time; \code{BLRTStatistic} and \code{BLRTPValue} are then
-\code{NA}. Set to, e.g., \code{100} to report the BLRT. Stability refits
-never run them.}
-
-\item{mixture_timeout_seconds}{Optional timeout in seconds for individual LPA
-fits. Use NULL to disable timeouts.}
-
-\item{mixture_drop_zero_sd}{Logical; if TRUE, remove SOM code dimensions with
-near-zero standard deviation before LPA.}
-
-\item{mixture_zero_sd_tol}{Numeric tolerance used when \code{mixture_drop_zero_sd = TRUE}.}
-
-\item{skip_model_after_n_failures}{Optional integer; skip a model family
-after this many failures.}
-
-\item{slow_fit_seconds}{Optional runtime threshold used to flag slow LPA
-fits in diagnostics.}
-
-\item{candidate_min_nodes_per_cluster}{Optional minimum average SOM nodes per cluster.
-Default \code{10}. The grid is fixed before k is considered, so candidate
-profile counts with fewer nodes per cluster than this on the chosen map
-are still fitted but trigger one warning listing them. Use NULL to turn
-the warning off.}
-
-\item{min_nodes_per_parameter}{Deprecated; only labels fit-table support. Positive number of SOM nodes per
-estimated free Gaussian-mixture parameter used to label candidates in the
-fit table (\code{SupportStatus}). Default \code{3}. It no longer sizes the
-map; candidates with fewer nodes than parameters are marked ineligible.}
-
-\item{min_participants_per_node}{Number of complete participants per node
-used only for the \code{OccupancyCompliant} column of the fit table.
-Default \code{10}. It no longer sizes the map; sparse nodes are handled by
-the grid screen.}
+\item{model_min_nodes_per_parameter}{Positive node-to-parameter eligibility
+threshold (default 3). A candidate with fewer than this times its free
+mixture parameters in fitted nodes is ineligible on the chosen grid.}
 
 \item{mixture_min_node_people}{Minimum number of training participants a SOM node
 must hold to enter the node-level mixture fit. Default \code{0} fits every
@@ -277,42 +215,27 @@ not count as observations in AIC/BIC. Nodes left out are classified
 afterwards by the fitted mixture model, so every node still carries a
 phenotype and posterior probabilities for projection.}
 
-\item{min_cluster_prop}{Optional minimum share of training participants
-(0-1) in a candidate's smallest profile. Candidates below it are marked
-\code{Eligible = FALSE} in the fit table and are not recommended. Use it
-to keep only phenotypes large enough to describe and interpret.}
+\item{min_cluster_prop}{Smallest-cluster share used only for Flag_SmallCluster
+(default 0.05). It never affects eligibility, AHP or recommendation. Five
+percent can still represent many people in a large sample.}
 
-\item{criteria_weights}{Optional \code{Boundary} weights favour fewer boundary
-participants; Boundary is excluded from default weights. Weights for the composite rank index. \code{NULL}
-(default) weights the criteria equally. A named non-negative vector over
-\code{"AIC"}, \code{"BIC"}, \code{"Entropy"}, and
-\code{"Reproducibility"} sets weights directly. A square reciprocal
-pairwise-comparison matrix with those row and column names derives
-Analytic Hierarchy Process weights from its principal eigenvector and
-reports Saaty's consistency ratio (warning above 0.10).
-\code{"Reproducibility"} requires \code{stability_resamples > 0}.}
+\item{criteria_weights}{Composite selection weights. NULL gives equal weights
+over AIC, BIC and Entropy, adding Reproducibility when stability runs.
+Accepted criteria are AIC, BIC, Entropy, Reproducibility, Posterior and
+Boundary. Posterior and Boundary are opt-in; Boundary favors fewer boundary
+people. Supply a named non-negative vector with positive total, or a square
+positive reciprocal pairwise matrix with matching criterion row/column
+names. The matrix's principal eigenvector supplies AHP weights; Saaty's
+consistency ratio warns above 0.10. Reproducibility requires positive
+stability_resamples.}
 
 \item{crossfit_folds}{Balanced distance-calibration folds (default 5). Must be
 an integer from 2 through the complete training count. Only the returned
-model is calibrated; candidate, grid-screen and stability fits are excluded.}
-
-\item{seed_crossfit}{Independent cross-fitting seed (default 934523);
-calibration preserves the caller's random stream.}
-
-\item{.compute_crossfit}{Internal switch to suppress calibration in refits.}
-
-\item{novelty_alpha}{Per-person outlier threshold (default 0.01).
-Training flags rank cross-fitted distances against the other training
-people: about 1\% are flagged by construction, subject to sample size and
-ties. This describes calibration, not evidence of external novelty.}
-
-\item{group_screen_alpha}{Per-person unusual-profile screen (default 0.05).
-Must be at least \code{novelty_alpha}, so every outlier is unusual.}
-
-\item{novelty_fdr}{Removed. Use \code{novelty_alpha} for per-person outliers.}
-
-\item{clear_membership_threshold}{Numeric posterior probability threshold used to
-flag uncertain phenotype membership. Default is \code{0.70}.}
+model is calibrated; candidate, grid-screen and stability fits are excluded.
+Each fold refits a map with the same grid size, topology and epochs on the
+remaining people, initialized from those rows only. Held-out distances
+calibrate NoveltyP, training novelty ranks and no-shift ranges; held-out
+residuals supply the variable-drift reference.}
 
 \item{stability_resamples}{Number of 90\% participant subsample refits used
 to assess reproducibility for every successful exploratory candidate.
@@ -342,12 +265,10 @@ composite index without reproducibility (eligible candidates first); the
 others keep \code{NA} stability and are not recommended. Use it to screen
 a large candidate grid, e.g. \code{stability_top_n = 5}.}
 
-\item{seed_stability}{Integer seed for participant subsampling.}
-
-\item{stability_fractions}{Unique participant-retention fractions for an
-opt-in deletion-stability curve. The default, \code{0.90}, preserves the
-ordinary 90\% refit screen. Each fraction refits the complete pipeline and
-projects the full reference cohort before all-participant ARI is scored.}
+\item{stability_fractions}{Shares retained in subsample stability refits,
+drawn without replacement (default 0.90 retains 90\% and leaves out 10\%).
+Used only when stability_resamples > 0 and subsample stability is requested;
+seed-only refits retain all complete people.}
 
 \item{stability_progress}{Logical; if TRUE, print subsample progress messages.}
 
@@ -357,47 +278,21 @@ of 50\% physical RAM and 75\% currently available RAM. Explicit values are
 retained up to the scheduler/CPU limit and warn if their estimated memory
 exceeds that budget. Each worker holds a refit in memory.}
 
-\item{df}{\strong{Deprecated} (since 19.15.0). Use \code{data} instead.}
+\item{seed}{Integer root seed (default 23492L), saved only in
+Specification$seed. Derived SOM, mixture, cross-fit and stability seeds
+are stored only in Specification$seeds: seed, seed - 841100, seed + 2,
+and seed + 1, reduced modulo the largest R integer. map_from retains
+its saved SOM seed.}
 
-\item{id_col}{\strong{Deprecated} (since 19.15.0). Use \code{id_var} instead.}
-
-\item{.NodeClusterFn}{Internal. A function taking the SOM node prototype matrix and
-returning a list with a \code{node_cluster} integer vector (one label per
-SOM node) and, optionally, \code{fit_table}, \code{ahp_best_row},
-\code{recommendation}, \code{best_fit_name}, and \code{fit_plot}. When
-supplied, the SOM node prototypes are clustered by that function and the
-latent-profile grid is not fitted. Used by
-\code{\link[=CreateClusterModel_SOM_HDBSCAN]{CreateClusterModel_SOM_HDBSCAN()}}; not part of the user-facing API.}
-
-\item{.CandidatePairs}{Internal. A data frame of \code{Model} and
-\code{Classes} pairs restricting the exploratory grid; used by stability
-refits so each resample fits only the shortlisted candidates.}
-
-\item{seed_lpa}{Deprecated alias for \code{seed_mixture}.}
-
-\item{stability_seed}{Deprecated alias for \code{seed_stability}.}
-
-\item{lpa_em_itmax}{Deprecated alias for \code{mixture_em_itmax}.}
-
-\item{lpa_em_tol}{Deprecated alias for \code{mixture_em_tol}.}
-
-\item{lpa_timeout_seconds}{Deprecated alias for \code{mixture_timeout_seconds}.}
-
-\item{lpa_progress}{Deprecated alias for \code{mixture_progress}.}
-
-\item{lpa_bootstrap_n}{Deprecated alias for \code{mixture_bootstrap_n}.}
-
-\item{lpa_drop_zero_sd}{Deprecated alias for \code{mixture_drop_zero_sd}.}
-
-\item{lpa_zero_sd_tol}{Deprecated alias for \code{mixture_zero_sd_tol}.}
-
-\item{lpa_min_node_n}{Deprecated alias for \code{mixture_min_node_people}.}
-
-\item{min_nodes_per_cluster}{Deprecated alias for \code{candidate_min_nodes_per_cluster}.}
-
-\item{far_distance_quantile, high_dist_quantile, low_prob_threshold}{Removed
-distance/probability novelty thresholds. Passing any of these errors with
-guidance to \code{novelty_alpha} and \code{clear_membership_threshold}.}
+\item{mixture_control}{Named list of engine overrides: mixture_progress = FALSE,
+mixture_em_itmax = 1000L, mixture_em_tol = 1e-05,
+mixture_weighted_starts = 10L, mixture_bootstrap_n = 0L,
+mixture_timeout_seconds = 120, mixture_drop_zero_sd = TRUE,
+mixture_zero_sd_tol = 1e-08, skip_model_after_n_failures = 2L,
+slow_fit_seconds = 120. Unknown or duplicate names error. NULL timeou
+disables it. mixture_weighted_starts is the number of seeded random starts
+for occupancy-weighted mixtures; the highest log-likelihood fit is kept.
+The resolved list is stored in Specification$mixture_control.}
 
 \item{...}{Arguments passed to \code{\link[=CreateClusterModel_SOM_MClust]{CreateClusterModel_SOM_MClust()}}.}
 }
@@ -409,7 +304,7 @@ A list of class \code{"Pipeline_SOM_MClust"} with components:
 \item \code{DataWithClusters}: original \code{df} with canonical
 cluster, hard/soft assignment, soft membership, and boundary
 diagnostic columns appended
-\item \code{ProbFit$individual$SOM_Distance_CrossFit}: held-out Euclidean
+\item \code{DataWithClusters$SOM_Distance_CrossFit}: held-out Euclidean
 distances from independent fold maps. Incomplete rows remain NA.
 \code{SOM_Distance_Training} retains in-sample distances.
 ProjectionReference$selected_reference identifies the training default.
@@ -419,25 +314,14 @@ controls), distances (.row_id, fold, SOM_Distance_CrossFit), residuals
 median_sq_residual, the median squared residual per variable),
 and no_shift_benchmark
 (Fold, N, ReferenceN, DistanceShift, DistanceDistribution): descriptive
-fold-versus-remainder effects, not independent experiments.
-\item \code{ProbFit$individual$SOM_Distance_LOO}: distance after removing
-each complete person from their own node mean, allowing the nearest
-other node instead. No map refit. ProjectionReference$loo_distances
-stores these distances with SOM_Node and Cluster for the optional
-LOO reference. \code{ProbFit$individual} also
-holds each training person's \code{NoveltyP}, \code{Flag_Unusual},
-\code{Flag_BeyondTraining} (strictly beyond the selected reference maximum),
-\code{Flag_Outlier}, \code{MembershipProbability} and \code{FitClass}
-(Good fit, Uncertain membership, Outlier).
-ProjectionReference$cluster_profiles stores mean training z-score
-vectors by assigned cluster for group profile comparisons.
-\item \code{ProbFit$individual$prob_assigned}: probability of the reported
-numbered Cluster, using its SoftProb_* under soft assignment.
-\code{node_prob_assigned} separately retains the node's posterior.
-\item \code{ProbFit$boundary_summary}: BoundaryReason, N and Share
-among complete participants. \code{ProbFit$boundary_threshold_grid}
-gives margin, entropy and BoundaryPct for 15 threshold combinations.
-Defaults 0.20 / 0.60 are review conventions, not estimates.
+fold-versus-remainder diagnostics only, not no-shift ranges. Projection
+computes size-matched bootstrap ranges without map-training uncertainty.
+\item \code{ModelFit$boundary_summary}: BoundaryReason, N and Share
+among complete participants. \code{ModelFit$boundary_threshold_grid}
+gives Margin, Entropy and BoundaryPct for 15 threshold combinations.
+BoundaryPct is a 0-1 share, displayed as percent only. The original 15
+rows and order are preserved; an absent model-threshold pair is appended
+once. Defaults 0.20 / 0.60 are review conventions, not estimates.
 \item \code{ModelInfo_SOM$diagnostics}: map_quality (one-row tibble
 of quantization error, variance captured, topographic error and sparse
 node counts/shares), u_matrix (NodeID and U), and border_alignment
@@ -451,7 +335,7 @@ the fit table is the share of complete boundary participants (0--1).
 \code{\link[=PlotClusterFitReview]{PlotClusterFitReview()}}: AIC, BIC, entropy and boundary \% against
 k by model family, plus mean ARI across refits when stability is
 run and the BLRT p-value when bootstraps are requested. The
-recommended candidate is ringed and ineligible candidates are
+recommendation remains in the table and ineligible candidates are
 marked.
 \item \code{ModelInfo_SOM}: list with \code{som_model},
 \code{som_codes}, \code{som_grid}, \code{som_grid_info},
@@ -459,17 +343,17 @@ marked.
 chosen automatically, otherwise NULL), \code{training_variable_summary},
 \code{SOMFit} (distance diagnostics, baselines, and per-cluster
 flags), \code{plots} (aweSOM plots)
-\item \code{ModelInfo_MClust}: list with \code{lpa_models},
+\item \code{ModelInfo_MClust}: list with \code{mixture_models},
 \code{fit_table}, \code{AHP} information, and \code{diagnostics}
 for LPA warnings, failures, runtimes, and preprocessing
-\item \code{ModelInfo_MClust$Stability}: subsample replicate, cluster
+\item \code{Stability}: subsample replicate, cluster
 recovery, and summary tables when \code{stability_resamples > 0}
-\item \code{ProbFit}: list with \code{node} (one row per SOM node:
-its prototype, Mclust posterior probabilities \code{prob_*},
+\item \code{ModelFit}: list with \code{node} (one row per SOM node:
+its prototype, Mclust posterior probabilities \code{NodeProb_*},
 \code{Cluster}, \code{NodeN} training participants, and
 \code{Flag_BorderNode}, TRUE when a neighbouring node on the map
-belongs to another cluster), \code{individual} (full-length
-per-person mapping and probabilities), and probability plots.
+belongs to another cluster), and probability plots.
+Person-level mapping and probabilities are in DataWithClusters.
 \code{\link[=PlotSOMMap]{PlotSOMMap()}} draws the node table on the map.
 }
 }
@@ -506,7 +390,7 @@ Missing data:
 \item The returned \code{DataWithClusters} has exactly the original rows and
 columns plus canonical-cluster and hard/soft confidence columns; rows not
 used in SOM/LPA get NA for every assignment diagnostic.
-\item The returned \code{ProbFit$individual} is also full length, preserving
+\item The returned \code{DataWithClusters} is also full length, preserving
 one row per input row with NA posterior probabilities for rows excluded
 from SOM/LPA.
 }
@@ -533,11 +417,12 @@ Deprecated alias for \code{\link[=CreateClusterModel_SOM_MClust]{CreateClusterMo
 mclust backend. AIC, AWE, BIC, CAIC, CLC, KIC, and SABIC are
 likelihood/information criteria on tidyLPA's -2 log-likelihood scale, for
 which lower values are preferred when comparing candidate fits estimated on
-the same data. ICL follows mclust's convention instead (\code{-BIC} plus
-twice the summed log maximum posterior, matching \code{mclust::icl()}), so
-higher ICL values are preferred: ICL and BIC point in opposite directions,
-and \code{\link[=PlotClusterFitReview]{PlotClusterFitReview()}} labels each panel with its preferred
-direction. ICL is reported for review only and is not part of the composite
+the same data. AIC = -2 LogLik + 2p, BIC = -2 LogLik + p log(nodes),
+and ICL = BIC + 2 times node classification entropy, where p is the
+mixture parameter count and classification entropy is minus the summed
+log maximum node posterior probability. ICL is the negative of mclust's
+criterion, so all three are lower-is-better; LogLik is higher-is-better.
+ICL and LogLik are reported for review only and are not part of the composite
 index. Entropy summarizes classification separation (higher is better).
 With the default \code{node_weighting = "uniform"}, these criteria describe
 the mixture fitted to the SOM nodes, so the sample size in BIC is the
@@ -599,7 +484,7 @@ that higher scaled scores are preferred).
 \code{criteria_weights} supplies them, either directly or as an
 Analytic Hierarchy Process pairwise-comparison matrix.
 \item Recommending the highest-scoring candidate among those marked
-\code{Eligible} (see \code{min_cluster_prop}).
+\code{Eligible} by model_min_nodes_per_parameter.
 }
 The chosen weights, their method, and any consistency ratio are returned in
 \code{ModelInfo_MClust$AHP}.
@@ -615,7 +500,7 @@ to combine their Mclust posterior probabilities;
 \code{\link[=ExplainSOMAssignment]{ExplainSOMAssignment()}} shows this calculation for chosen participants. \code{SoftEntropy} is the
 normalized entropy of that participant-level probability vector
 (entropy divided by \code{log(k)}) and \code{SoftMargin} is the largest minus
-second-largest probability. \verb{prob_*} columns describe a SOM node's Mclust
+second-largest probability. \verb{NodeProb_*} columns describe a SOM node's Mclus
 posterior, whereas \verb{SoftProb_*} columns describe a participant's
 proximity-weighted membership. Boundary flags are confidence diagnostics
 only: they do not remove, relabel, or suppress a participant during
@@ -626,7 +511,7 @@ With the same seeds and selected model, node posteriors and likelihood-based
 fit indices are identical. Both modes return a single participant class;
 NodeN counts complete training participants on the closest node, and
 Flag_OnePersonNode is NodeN == 1 (missing for incomplete rows). Both are
-returned in ProbFit$individual and DataWithClusters. Probabilities measure
+returned in DataWithClusters and DataWithClusters. Probabilities measure
 ambiguity between clusters; distance to node measures fit to the map.
 soft mode takes the largest \verb{SoftProb_*}. Hard and soft classes can therefore
 agree even when their probability vectors differ, especially when nearby
@@ -668,7 +553,7 @@ the map; the Cloud widget shows the observations within map cells. Use them
 to assess whether the candidate solution represents coherent, interpretable
 phenotype patterns. Inspect \code{SOMFit$node_occupancy} for empty or sparse
 cells, and the SOM-distance plots for clusters with systematically poor map
-representation. The posterior-probability plots in \code{ProbFit$plots}
+representation. The posterior-probability plots in \code{ModelFit$plots}
 identify uncertain node- or individual-level assignments.
 
 If these diagnostics suggest a weak solution, reconsider the variables, SOM
@@ -702,6 +587,111 @@ Once a solution is chosen, refit it on its own with \code{method = "finalize"} t
 get the reusable, projectable model.
 }
 
+\section{SOM person-level columns}{
+
+The following fields are aligned by .row_id. Node-level probabilities are
+copied from the best-matching node; \verb{SoftProb_*} blend the nearest nodes.
+Under soft assignment Cluster is the maximum \verb{SoftProb_*} cluster. Under hard
+assignment Cluster is the node's cluster, while \verb{SoftProb_*}, entropy, margin
+and boundary diagnostics remain the same blended person-level diagnostics.
+\describe{
+\item{.row_id}{Person-level unique internal row identifier, preserving input order.}
+\item{ID column}{Person-level original identifier specified by id_var, retained unchanged.}
+\item{SOM_Node}{Person-level best-matching SOM node; NA when unmapped.}
+\item{Cluster}{Person-level reported numbered cluster, using the saved assignment policy.}
+\item{NodeCluster}{Node-level cluster of the person's best-matching node.}
+\item{Cluster_Hard}{Node-level numbered cluster inherited from that node.}
+\item{Cluster_Soft}{Person-level maximum-probability \verb{SoftProb_*} cluster.}
+\item{NodeProb_1...k}{Node-level Mclust probabilities of the best-matching node.}
+\item{NodeProbMax}{Node-level largest \verb{NodeProb_*} value.}
+\item{NodeUncertainty}{Node-level one minus NodeProbMax.}
+\item{NodeProbAssigned}{Node-level probability for the person's reported Cluster.}
+\item{SoftProb_1...k}{Person-level probabilities blended over saved soft_n_nodes nearest nodes.}
+\item{MembershipProbability}{Person-level probability of reported Cluster: \verb{SoftProb_*} in soft mode, node posterior in hard mode.}
+\item{SoftEntropy}{Person-level entropy of \verb{SoftProb_*}, normalized to 0-1.}
+\item{SoftMargin}{Person-level largest minus second-largest \verb{SoftProb_*} probability.}
+\item{Flag_BoundaryParticipant}{Person-level margin below or entropy above the saved thresholds.}
+\item{BoundaryReason}{Person-level low_margin, high_entropy or both; NA when not a boundary.}
+\item{NodeN}{Node-level count of complete training people assigned to the node.}
+\item{Flag_OnePersonNode}{Node-level indication that NodeN equals one.}
+\item{Flag_NodeDisagreement}{Person-level reported Cluster differs from NodeCluster.}
+\item{SOM_Distance}{Projected person-level distance to the frozen full map; absent from training, which uses SOM_Distance_CrossFit.}
+\item{SOM_Distance_Training}{Person-level distance to the full training map, retained for map diagnostics.}
+\item{SOM_Distance_CrossFit}{Person-level held-out fold-map distance, available in training.}
+\item{SOMDist_z_overall}{Person-level standardized distance against cross-fitted training distances.}
+\item{SOMDist_percentile_train}{Person-level distance percentile in the cross-fitted training reference.}
+\item{train_mean_dist}{Person-level lookup of the cross-fitted mean distance for reported Cluster.}
+\item{train_sd_dist}{Person-level lookup of the cross-fitted distance SD for reported Cluster.}
+\item{train_p90}{Person-level lookup of the cross-fitted 90th distance percentile for reported Cluster.}
+\item{train_p95}{Person-level lookup of the cross-fitted 95th distance percentile for reported Cluster.}
+\item{train_p99}{Person-level lookup of the cross-fitted 99th distance percentile for reported Cluster.}
+\item{NoveltyP}{Person-level conformal distance P value against cross-fitted training distances.}
+\item{NoveltyQ}{Person-level BH-adjusted NoveltyP in projection, informational only.}
+\item{Flag_NewGroupMember}{Person-level membership of a recurring candidate group, in projection.}
+\item{Flag_OutsideTrainingRange}{Person-level indication of an observed input value outside training bounds.}
+\item{DistanceFit}{Person-level Typical, Unusual or Outlier from cross-fitted NoveltyP at 0.01/0.001, with the minimum-tail fallback below finite-reference resolution. NA when unmapped.}
+\item{Membership}{Person-level Clear or Uncertain from the saved boundary flag; Not assessed for probability-free workflows. NA when unmapped.}
+\item{FitClass}{Person-level priority: Not mapped, candidate-group member, Outlier, Unusual profile, Uncertain membership, Good fit.}
+\item{FitSummary}{Plain-language Membership and DistanceFit together, e.g. "Clear member, far from map"; neither answer hides the other.}
+\item{Top_Distance_Variable}{Person-level variable name contributing most to full-map squared distance.}
+\item{Top_Distance_Label}{Person-level frozen training label of Top_Distance_Variable.}
+\item{Top_Distance_Share}{Person-level fraction of full-map squared distance contributed by that variable.}
+\item{Resid_*}{Person-level signed standardized-variable residuals, with NA rows for unmapped people.}
+}
+FitClass is Not mapped (incomplete data) for unmapped people. Good fit requires
+Typical distance and Clear or Not assessed membership. Candidate-group
+Probability-free SOM workflows omit Uncertain membership. Training requires
+enough complete people for fitting and cross-fitting; all-incomplete training
+cannot fit a map. Projection has no minimum cohort size, but cohort tests,
+ranges and groups are uninformative for very small cohorts.
+}
+
+\section{Round 10 output names and types}{
+
+Training DataWithClusters keeps SOM_Distance_CrossFit (held-out fold-map
+distance) and SOM_Distance_Training (in-sample full-map distance), without
+the SOM_Distance duplicate. Projection SOM_Distance is distance to the frozen
+full-data map. Original input row order is retained and row names are reset.
+Internal .row_id is visible in DataWithClusters only when id_var is absent;
+residual/reference tables retain row keys for joins, including duplicate user IDs.
+Top_Distance_Variable retains the variable name; Top_Distance_Label displays
+the frozen training label, falling back to the name. Specification$variable_labels
+stores that mapping for cohorts without labels.
+
+The fit table keeps integer MixtureParameters (mclust's actual free-parameter
+count) and MixtureNodes. Duplicate parameters, n and WeightedParameterCount,
+and opaque prob_min/prob_max are removed. EffectiveSampleSize remains the
+separately meaningful weighted observation count. Node cluster shares retain
+explicitly named proportion columns. EEE/VVV criteria now use the correct
+parameter count; this can change recommendations and requires refitting for
+previously saved candidate reviews. Projection never reselects an old model.
+
+ahp_sensitivity uses Scheme, readable Weights, exact named numeric WeightValues,
+TopModel, integer TopK and RecommendationRank. Schemes include Equal weights,
+AIC only and Without boundary \%. Boundary grids use Margin, Entropy and
+BoundaryPct (a 0-1 share), preserving the 15 standard pairs in their original
+order and appending a nonstandard current pair once. Observed counts and
+generated node indices are integer; expected/averaged quantities remain numeric.
+}
+
+\section{Current output layout}{
+
+DataWithClusters is the only training assignment table; Stability occurs
+only at the top level. ModelFit contains node and boundary diagnostics
+and plots; it replaces ProbFit without an alias. Specification$candidate_grid
+is removed: ModelInfo_MClust$fit_table is the candidate table.
+Candidate plots are plots$fit_plot: ineligible points are faded, lines have
+constant opacity, without recommendation highlighting. Mean membership is solid
+and the lowest cluster mean dashed. Configuration
+is in Specification. Training retains cross-fitted NoveltyP but no novelty
+flags. Training DistanceFit and Membership combine into FitClass (Good fit, Uncertain membership, Unusual profile, Outlier, or Not mapped). Default ranks put about 1\% in the Unusual/Outlier tail. Specification$distance_fit records thresholds and finite-reference fallback rules.
+Projection chooses its own novelty thresholds; all probability diagnostics
+and groups are under ProjectionFit, including ProjectionFit$groups.
+NodePosteriorMean/NodePosteriorMedian summarize node posteriors. The display-only
+MeanMembershipProb and MinClusterMeanMembershipProb summarize each complete
+person's blended probability for their reported cluster, including hard assignment.
+}
+
 \section{Stability output}{
 
 Stability assesses internal reproducibility by full-pipeline 90\% participant
@@ -710,11 +700,11 @@ participants are selected once, all preprocessing, any reduction (PCA,
 MCA, or SOM), and the selected clustering method are refit. Most pipelines
 compare assignments for sampled participants. SOM + Mclust instead maps the
 complete reference cohort onto every refit and compares the resulting full
-participant partition. \code{Stability$settings$comparison_scope} records the
+participant partition. \code{Specification$stability$comparison_scope} records the
 policy used. It is an internal sensitivity analysis, not
 independent-cohort validation.
 
-\code{Stability$settings} records the analysis provenance:
+\code{Specification$stability} records the analysis provenance:
 \itemize{
 \item \code{resamples}: requested number of 90\% subsample refits.
 \item \code{seed}: seed used to derive reproducible sampling and model seeds.
@@ -806,7 +796,7 @@ has at most \code{coassignment_limit} participants. Each candidate entry has a
 explains a non-available result; \code{matrix} is the pairwise probability that
 two complete reference participants are assigned together across successful
 subsample refits; and \code{.row_id} maps matrix rows and columns to the same
-identifiers returned in \code{DataWithClusters} and \code{ProbFit$individual}. Higher
+identifiers returned in \code{DataWithClusters} and \code{DataWithClusters}. Higher
 matrix values mean more consistent pairwise co-membership.
 Where more than one candidate is summarized, entries are named by its
 \code{Model_Classes} key. The matrix is diagnostic only and is never used for
@@ -870,9 +860,9 @@ review <- CreateClusterModel_SOM_MClust(
   som_xdim = 5,
   som_ydim = 5,
   stability_resamples = 2,
-  seed_stability = 20260805,
+  seed = 20260805,
   Relabel = FALSE,
-  candidate_min_nodes_per_cluster = NULL
+  model_min_nodes_per_cluster = NULL
 )
 
 # Every candidate solution
@@ -886,15 +876,15 @@ ShowFitTable(
 
 review$ModelInfo_MClust$AHP$recommendation
 ShowFitTable(review$Stability$summary, height = "260px")
-review$fit_plot
-review$fit_plot
+review$plots$fit_plot
+review$plots$fit_plot
 
 # Refit the chosen solution to get the projectable model
 model <- CreateClusterModel_SOM_MClust(
   data = df_Training, variables = vars_Numeric, method = "finalize",
   final_k = 4, final_model = 1, som_xdim = 5, som_ydim = 5,
   stability_resamples = 2, Relabel = FALSE,
-  candidate_min_nodes_per_cluster = NULL
+  model_min_nodes_per_cluster = NULL
 )
 ShowFitTable(model$ModelInfo_MClust$fit_table, height = "160px")
 }

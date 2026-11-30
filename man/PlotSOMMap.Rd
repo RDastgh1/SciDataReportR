@@ -42,12 +42,17 @@ nodes that belong to different clusters.
 }
 \details{
 Node IDs follow kohonen's numbering, row by row from the bottom
-left of the map; they match \code{ProbFit$node$NodeID} and the participant
+left of the map; they match \code{ModelFit$node$NodeID} and the participant
 column \code{SOM_Node}. Nodes with no training participants are grey in the
 boundary map. High U-matrix values mark places where neighbouring
 prototypes differ most; when they line up with cluster borders, the
 clusters follow natural gaps in the data rather than cutting a continuum
 (see \code{ModelInfo_SOM$diagnostics$border_alignment}).
+
+Grey boundary-map nodes have no mapped training people. Cluster 0
+is density-method noise. The map is a grid display, not a distance-preserving
+projection of people. There are no
+subtitles or captions.
 }
 \examples{
 \donttest{

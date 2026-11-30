@@ -21,7 +21,7 @@ EvaluateBiomarkerPerformance(
   CIBootstrapR = 500,
   CILevel = 0.95,
   CalibrationGroups = 10,
-  Seed = 123,
+  seed = 23492L,
   Relabel = TRUE,
   codebook = NULL,
   Verbose = TRUE,
@@ -62,7 +62,7 @@ EvaluateBiomarkerPerformance(
 
 \item{CalibrationGroups}{Maximum grouped-calibration bins.}
 
-\item{Seed}{Random seed.}
+\item{seed}{Random seed.}
 
 \item{Relabel}{Use codebook labels, then label attributes, for presentation.}
 

@@ -10,7 +10,9 @@ PlotClusterFitReview(
   metrics = NULL,
   group = NULL,
   title = "Candidate model review",
-  metric_direction = NULL
+  metric_direction = NULL,
+  ncol = 1,
+  base_size = 11
 )
 }
 \arguments{
@@ -34,6 +36,11 @@ preferred direction (\code{"higher"} or \code{"lower"}) of metrics, for example
 \code{c(BIC = "lower")}. It overrides the directions recorded by the
 clustering pipeline in \code{attr(fit_table, "MetricDirection")} and the
 package defaults.}
+
+\item{ncol}{Number of panel columns (default 1, one metric per row). Use 2
+for slides or other wide, short spaces.}
+
+\item{base_size}{Base font size passed to \code{\link[ggplot2:theme_bw]{ggplot2::theme_bw()}} (default 11).}
 }
 \value{
 A \code{ggplot} object.
@@ -43,37 +50,50 @@ The candidate-model review used to choose the number of
 clusters: one panel per criterion, one line per model family, with each
 panel labelled by its preferred direction. A clustering model's own
 \code{fit_plot} is this figure, so \code{PlotClusterFitReview(model)} and
-\code{model$fit_plot} show the same thing.
+\code{model$plots$fit_plot} show the same thing.
 }
 \details{
-\strong{Default panels.} For \code{\link[=CreateClusterModel_SOM_MClust]{CreateClusterModel_SOM_MClust()}} the panels are
-the criteria used to choose k and the covariance model: AIC, BIC, entropy,
-boundary \% (\code{BoundaryPct}, the share of participants flagged as boundary
-participants under soft assignment, shown as a percentage), mean ARI
-across stability refits (\code{StabilityARI_Mean}, when stability was run) and,
-when tidyLPA bootstraps were requested, the bootstrap likelihood-ratio test
-p-value on a \eqn{-\log_{10}}{-log10} scale with a dashed line at p = 0.05. ICL is
-kept in the fit table but not plotted by default: the composite index does
-not use it, and on SOM nodes it is BIC plus a classification penalty, so
-it repeats what BIC and entropy show. Other pipelines show their own
-decision metrics. Pass \code{metrics} to choose panels yourself.
+SOM mixture reviews show the smallest cluster as a percentage of people,
+without point labels. Metric directions and marker meanings are described below.
+Panels form one column with a shared x scale. The ordinary ggplot carries
+\code{attr(plot, "recommended_height")} in inches: max(4, 1.5 times the panel
+count plus 1.5). Use that value for Quarto fig-height or ggsave height;
+device and viewer sizes are never changed automatically. Ineligible
+candidates remain faded, small clusters use open markers, and membership
+means and lowest-cluster means use solid and dashed lines. Recommended
+remains in the fit table without any ring, highlight or plot label.
+
+\strong{Default panels.} SOM + Mclust shows BIC, AIC, ICL and LogLik fitted to
+nodes, node entropy, person-level boundary percentage, mean and lowest-cluster
+mean membership probabilities, smallest-cluster participant count, and mean
+ARI when stability ran. BoundaryPct stays a 0-1 share in the table and is
+displayed as a percentage. Membership lines are solid/dashed. Other pipelines
+show their own decision metrics. Pass metrics to choose panels yourself.
 
 \strong{Directions.} Each panel is labelled with the metric's preferred
 direction, such as "BIC (lower is better)". Directions that do not depend on
-the backend are built in (for example AIC lower, ICL and Entropy higher).
-BIC's direction does: mclust reports it on a higher-is-better scale, while
-tidyLPA (used by \code{\link[=CreateClusterModel_SOM_MClust]{CreateClusterModel_SOM_MClust()}}) and poLCA report it on a
-lower-is-better scale. Fit tables returned by the package's clustering
-pipelines record the direction they used; for other tables, supply it via
-\code{metric_direction}, otherwise the BIC panel is shown without a direction.
-ICL is higher-is-better on both mclust's and tidyLPA's scale, so in a
-tidyLPA fit table BIC and ICL point in opposite directions.
+the backend are built in: AIC, BIC and ICL are lower-is-better; LogLik and
+Entropy are higher-is-better. Reported mixture criteria use
+AIC = -2 LogLik + 2p, BIC = -2 LogLik + p log(n), and
+ICL = BIC + 2 times classification entropy, where classification entropy
+is minus the sum of log maximum posterior probabilities. This reverses
+mclust's BIC and ICL signs, without changing candidate preferences.
+For SOM mixtures, n is the number of fitted nodes; occupancy-weighted fits
+instead use total occupancy, weighted LogLik and weighted classification entropy.
+AHP directions are recorded in the table; \code{metric_direction} overrides them.
+
+Plots have no subtitles or captions. Membership lines are solid for the
+mean and dashed for the lowest cluster mean. BIC/AIC/ICL and LogLik use SOM
+nodes in SOM mixture plots. Open smallest-cluster markers flag a small
+cluster for review; faded points are ineligible. These displays do not
+alter the recommendation.
 
 \strong{Marked candidates.} The candidate recommended by the composite (AHP)
-index is ringed on every panel. For SOM + Mclust, point shape shows mixture
+index is retained in the table but is not highlighted in the plot. For SOM + Mclust, point shape shows mixture
 support: candidates with fewer SOM nodes than mixture parameters
-("over-parameterized") and candidates excluded by \code{min_cluster_prop}
-("ineligible") cannot be recommended.
+("over-parameterized") or failing the model-support eligibility criteria
+cannot be recommended. min_cluster_prop only marks small clusters; it does
+not exclude a candidate or affect the recommendation.
 
 \strong{What the criteria describe.} For SOM + Mclust with the default
 \code{node_weighting = "uniform"}, AIC, BIC and ICL describe the mixture fitted

@@ -10,17 +10,17 @@ its figures beside the object they describe, following the layout established
 by \code{\link[=CreateClusterModel_SOM_MClust]{CreateClusterModel_SOM_MClust()}}:
 
 \itemize{
-\item \code{fit_plot} reviews candidate solutions across the search grid.
-\item \code{ModelInfo$plots} describes the structure of the selected solution.
-\item \code{ModelInfo$FitDiagnostics$plots} describes how well individual
+\item \code{plots$fit_plot} reviews candidate solutions across the search grid.
+\item \code{plots} describes the structure of the selected solution.
+\item \code{plots} also describes how well individual
 training cases sit inside that structure.
-\item \code{ProbFit$plots} describes membership confidence.
+\item \code{ModelFit$plots} describes membership confidence.
 \item \code{Stability$plots} describes 90\% subsample reproducibility.
 \item \code{ProjectionFit$plots} describes how projected cases compare with the
 frozen training reference.
 }
 
-There is deliberately no flat \code{plots} list: a figure lives next to the table
+Candidate review is in \code{plots$fit_plot}; a figure lives next to the table
 it summarises so that the object stays self-describing.
 }
 \keyword{internal}

@@ -15,7 +15,7 @@ DetectLongitudinalAnomalies(
   thresholds = NULL,
   method_args = list(),
   Relabel = TRUE,
-  seed = 2024,
+  seed = 23492L,
   codebook = NULL,
   flag_percentile = 0.99
 )

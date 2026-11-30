@@ -1,0 +1,7 @@
+ℹ Testing SciDataReportR
+projection-novelty: .........Registered S3 method overwritten by 'tidyLPA':
+  method    from   
+  print.LRT tidySEM
+..........................................
+
+══ DONE ════════════════════════════════════════════════════════════════════════

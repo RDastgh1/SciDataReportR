@@ -33,12 +33,9 @@ test_that("PlotClusterSplits reads every model family from a SOM Mclust explorat
   data("SampleVariableTypes", package = "SciDataReportR")
   df_Labelled <- RevalueData(SampleData, SampleVariableTypes)$RevaluedData
 
-  model <- suppressWarnings(CreateClusterModel_SOM_MClust(
-    df_Labelled, c("age", "AXL", "Adiponectin", "Alpha_1_Antitrypsin"),
-    method = "exploratory", k_range = 2:4, models = c(1, 2),
-    som_xdim = 5, som_ydim = 5, min_nodes_per_cluster = NULL,
-    stability_resamples = 0,
-    lpa_timeout_seconds = 30, Relabel = FALSE))
+  model <- suppressWarnings(CreateClusterModel_SOM_MClust(df_Labelled, c("age", "AXL", "Adiponectin", "Alpha_1_Antitrypsin"), method = "exploratory",
+    k_range = 2:4, models = c(1, 2), som_xdim = 5, som_ydim = 5, model_min_nodes_per_cluster = NULL,
+    stability_resamples = 0, Relabel = FALSE, mixture_control = list(mixture_timeout_seconds = 30)))
 
   splits <- PlotClusterSplits(model)
   expect_setequal(unique(splits$transitions$Model),

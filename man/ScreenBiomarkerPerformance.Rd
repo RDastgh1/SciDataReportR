@@ -17,7 +17,7 @@ ScreenBiomarkerPerformance(
   CIBootstrapR = 200,
   CILevel = 0.95,
   HeatmapMetric = "AdjustedAUC",
-  Seed = 123,
+  seed = 23492L,
   Relabel = TRUE,
   codebook = NULL,
   cluster_rows = FALSE,
@@ -57,7 +57,7 @@ intervals.}
 \code{"AdjustedAUC"}. Common alternatives are \code{"AUC"}, \code{"DeltaAUC"},
 \code{"AdjustedR2"}, and \code{"DeltaR2"}.}
 
-\item{Seed}{Random seed used for resampling.}
+\item{seed}{Random seed used for resampling.}
 
 \item{Relabel}{Logical indicating whether labels should be used when available.}
 

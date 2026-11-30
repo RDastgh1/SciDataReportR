@@ -14,11 +14,11 @@ ScreenSOMGrid(
   sides = NULL,
   refits = NULL,
   jitter_sd = 0.25,
-  seed_som = 934521L,
+  seed = 23492L,
   som_topo = "hexagonal",
   som_neigh = "gaussian",
   som_epochs = 100L,
-  min_nodes_per_variable = 10,
+  min_nodes_per_variable = 3,
   max_nodes_per_variable = 30,
   max_nodes = NULL,
   max_one_person_prop = 0.1,
@@ -27,9 +27,11 @@ ScreenSOMGrid(
   pair_sample = 20000L,
   trust_sample = 1000L,
   trust_k = 10L,
-  select = c("target", "largest_feasible"),
+  select = "target",
   progress = FALSE,
-  cores = 1L
+  cores = 1L,
+  reliability = NULL,
+  noise_sd = NULL
 )
 }
 \arguments{
@@ -51,12 +53,11 @@ other side, always keeping the floor, target and cap.}
 \item{refits}{Map refits per side for each perturbation (seed, and seed plus
 jitter). Default \code{5}, or \code{3} when there are more than 5,000 participants.}
 
-\item{jitter_sd}{Noise standard deviation in z-score units, one value or one
-per variable. It sets both the jitter used for stability and the noise
-ceiling. When test-retest reliability is known, use
-\code{sqrt(1 - reliability)} per variable. Default \code{0.25}.}
+\item{jitter_sd}{Stability-perturbation SD in z-score units, one value or
+one per variable (default 0.25). Independent of measurement noise: changing
+reliability or noise_sd alone does not change the refitted maps.}
 
-\item{seed_som}{SOM seed. The first seed refit of each side is exactly the
+\item{seed}{SOM seed, default 23492L. The first seed refit of each side is exactly the
 map \code{\link[=CreateClusterModel_SOM_MClust]{CreateClusterModel_SOM_MClust()}} trains with the same seed.}
 
 \item{som_topo, som_neigh, som_epochs}{SOM topology, neighbourhood function and
@@ -78,6 +79,17 @@ trustworthiness and continuity.}
 backend. Default 1. Seeds are fixed per fit; serial and parallel metrics
 match. refit_status records failures and table reports seed/jitter success
 rates. If all seed fits fail for a side, screening stops with the cause.}
+
+\item{reliability}{Optional measurement reliability in between zero and one, one value or
+one per fitting variable, in fitting-variable order. The noise ceiling
+uses noise_sd = sqrt(1 - reliability), in z-score units. Cannot be combined
+with noise_sd. Values of 1 imply zero measurement noise.}
+
+\item{noise_sd}{Optional nonnegative measurement noise SD in z-score units,
+one value or one per variable. If neither noise_sd nor reliability is
+supplied, assume 0.25 per variable, independently of jitter_sd. Settings
+retain noise_sd, reliability, noise_source, noise_description and the
+Euclidean noise_distance = sqrt(sum(noise_sd^2)); the source is described in settings and this help page.}
 }
 \value{
 A \code{SOMGridScreen} object with \code{table} (one row per side),
@@ -85,7 +97,10 @@ A \code{SOMGridScreen} object with \code{table} (one row per side),
 \code{table$SuccessRate_seed} and \code{table$SuccessRate_jitter} (shares fitted),
 \code{refits} (one row per seed refit), \code{pairs} (one row per pair of refits),
 \code{selection} (chosen side, floor, ceilings, reason, warnings) and
-\code{settings}. Use \code{plot()} for the screening figure and
+\code{settings} and \code{plots$screen}. The screening figure uses one column of
+panels with a shared x axis and in-panel labels; its \code{recommended_height}
+attribute gives a suggested height in inches (9 inches for five panels).
+\code{plot()} returns the same figure. Use
 \code{\link[=SOMGridDecisionTable]{SOMGridDecisionTable()}} for a formatted table.
 }
 \description{
@@ -112,8 +127,43 @@ in every refit: subsamples overstate sparse nodes because the final
 map is trained on everyone.
 }
 
+Trustworthiness measures whether the map's k = 10 nearest neighbours
+are also neighbours in the data (Venna and Kaski; k is reduced for tiny samples).
+Continuity measures whether the data's k = 10 nearest neighbours remain
+neighbours on the map (Venna and Kaski; the same small-sample reduction applies).
+Low-density nodes are occupied nodes with fewer than \code{low_density_n}
+people, reported only, alongside empty nodes.
+Neighbour kappa is agreement beyond chance between two refitted maps on
+whether sampled pairs share or neighbour a node; it is reported only and
+typically falls as map size grows.
+
 The grid is then chosen by \code{\link[=SelectSOMGrid]{SelectSOMGrid()}}.
 }
+\section{Reading the screen plot}{
+
+Grey shading marks the allowed grid interval; the dotted vertical line is
+the 5 * sqrt(n) target and the solid line the selected side. Dashed horizontal
+lines show the noise distance on map-error panels and sparsity limits on
+occupancy panels. Noise from reliability uses sqrt(1 - reliability) per
+variable, then sqrt(sum(noise_sd^2)); without supplied reliability/noise_sd,
+the level assumes noise SD 0.25 per variable. This is an assumption, not an
+estimated reliability. settings$noise_description names the actual source.
+Metric names are printed in their panels. No subtitles or captions are added.
+}
+
+\section{Output shares and plots}{
+
+table$Nodes is integer. EmptyNodeShare, OnePersonNodeShare, LowDensityNodeShare
+and PeopleOnLowDensityShare are mean shares across refits, with corresponding
+_SD columns. They replace misleading *Nodes and PeopleOnLowDensity names.
+SmoothedEmptyNodeShare and SmoothedOnePersonNodeShare are weighted
+quasibinomial predictions of node shares versus log(people per node), with
+node count as the weight. Small nonzero predictions are expected; selection
+uses their full precision. SOMGridDecisionTable displays percentages to one
+decimal. The plot is available as $plots$screen, also at
+model$ModelInfo_SOM$grid_screen$plots$screen. Reselecting refreshes it.
+}
+
 \examples{
 \donttest{
 set.seed(1)

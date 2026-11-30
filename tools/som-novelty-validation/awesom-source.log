@@ -1,0 +1,123 @@
+function (som, type = c("Hitmap", "Cloud", "UMatrix", "Circular", 
+    "Barplot", "Boxplot", "Radar", "Line", "Color", "Pie", "CatBarplot"), 
+    data = NULL, variables = NULL, superclass = NULL, obsNames = NULL, 
+    scales = c("contrast", "range", "same"), values = c("mean", 
+        "median", "prototypes"), size = 400, palsc = c("Set3", 
+        "viridis", "grey", "rainbow", "heat", "terrain", "topo", 
+        "cm", rownames(RColorBrewer::brewer.pal.info)), palvar = c("viridis", 
+        "grey", "rainbow", "heat", "terrain", "topo", "cm", rownames(RColorBrewer::brewer.pal.info)), 
+    palrev = FALSE, showAxes = TRUE, transparency = TRUE, boxOutliers = TRUE, 
+    showSC = TRUE, pieEqualSize = FALSE, showNames = TRUE, legendPos = c("beside", 
+        "below", "none"), legendFontsize = 14, cloudType = c("cellPCA", 
+        "kPCA", "PCA", "proximity", "random"), cloudSeed = NA, 
+    elementId = NULL) 
+{
+    type <- match.arg(type)
+    scales <- match.arg(scales)
+    values <- match.arg(values)
+    palsc <- match.arg(palsc)
+    palvar <- match.arg(palvar)
+    legendPos <- match.arg(legendPos)
+    cloudType <- match.arg(cloudType)
+    if (!("kohonen" %in% class(som))) 
+        stop("`som` argument must be a `kohonen` object, created by `kohonen::som`")
+    if (type %in% c("Circular", "Barplot", "Boxplot", "Radar", 
+        "Line", "Color", "Cloud", "Pie", "CatBarplot")) {
+        if (is.null(data)) 
+            data <- som$data[[1]]
+        if (nrow(data) != nrow(som$data[[1]])) 
+            stop("`data` must have the same number of rows as the training data.")
+        if (is.null(variables)) {
+            if (type == "Cloud") {
+                variables <- "None"
+            }
+            else {
+                variables <- colnames(data)
+            }
+        }
+        if (!all(variables %in% c("None", colnames(data)))) 
+            stop(paste0("Variables < ", paste(variables[!(variables %in% 
+                colnames(data))], collapse = " , "), " > not found in data"))
+        if (type %in% c("Color", "Pie", "CatBarplot")) {
+            if (length(variables) > 1) {
+                warning(paste0(type, " : Multiple variables provided, only the first one will be plotted."))
+                variables <- variables[1]
+            }
+        }
+        if (type %in% c("Circular", "Barplot", "Boxplot", "Radar", 
+            "Line", "Color")) {
+            var.num <- sapply(variables, function(i) is.numeric(data[, 
+                i]))
+            if (!all(var.num)) {
+                warning(paste0("Only numeric variables can be plotted by ", 
+                  type, ", variables < ", paste(variables[!var.num], 
+                    collapse = " , "), " > will be dropped."))
+                variables <- variables[var.num]
+            }
+        }
+    }
+    if (!(type %in% c("Hitmap", "UMatrix"))) {
+        data <- as.data.frame(data)[variables[variables != "None"]]
+    }
+    if (is.null(superclass)) {
+        superclass <- rep(1, nrow(som$grid$pts))
+    }
+    else if (length(superclass) != nrow(som$grid$pts)) {
+        warning("`superclass` must have a length equal to the number of cells on the map. \n            No superclass will be plotted.")
+        superclass <- rep(1, nrow(som$grid$pts))
+    }
+    superclass <- unname(superclass)
+    obsClust <- som$unit.classif
+    if (is.null(obsNames)) {
+        if (is.null(rownames(data))) {
+            obsNames <- as.character(1:nrow(som$data[[1]]))
+        }
+        else obsNames <- rownames(data)
+    }
+    else if (length(obsNames) != nrow(data)) {
+        warning("`obsNames` must have a length equal to the number of rows of `data`.")
+        if (is.null(rownames(data))) {
+            obsNames <- as.character(1:nrow(som$data[[1]]))
+        }
+        else obsNames <- rownames(data)
+    }
+    if (type != "Cloud") {
+        obsNames <- unname(lapply(split(obsNames, factor(obsClust, 
+            levels = 1:nrow(som$codes[[1]]))), function(x) paste(x, 
+            collapse = ", ")))
+    }
+    plotParams <- getPlotParams(type, som, superclass, data, 
+        size, variables, obsNames, scales, values, palsc, palvar, 
+        palrev, boxOutliers, showSC, pieEqualSize, showAxes, 
+        transparency, showNames, legendPos, legendFontsize, cloudType, 
+        cloudSeed)
+    if (som$grid$topo == "rectangular") {
+        cellSize <- size/max(som$grid$xdim, som$grid$ydim)
+        widWidth <- min(size, cellSize * som$grid$xdim)
+        widHeight <- min(size, cellSize * som$grid$ydim)
+    }
+    else {
+        hexRadius <- min(size/(sqrt(3) * (som$grid$xdim + 0.5)), 
+            size/(1.5 * som$grid$ydim + 0.5))
+        widWidth <- min(size, hexRadius * (sqrt(3) * (som$grid$xdim + 
+            0.5)))
+        widHeight <- min(size, hexRadius * (1.5 * som$grid$ydim + 
+            0.5))
+    }
+    res <- htmlwidgets::createWidget("aweSOMwidget", plotParams, 
+        elementId = elementId, width = widWidth, height = "auto", 
+        package = "aweSOM")
+    if (is.null(res$elementId)) {
+        res$elementId <- paste0("aweSOMwidget-", paste(format(as.hexmode(sample(256, 
+            10, replace = TRUE) - 1), width = 2), collapse = ""))
+    }
+    res <- htmlwidgets::prependContent(res, htmltools::tag("h4", 
+        list(id = paste0(res$elementId, "-info"))))
+    res <- htmlwidgets::prependContent(res, htmltools::tag("h4", 
+        list(id = paste0(res$elementId, "-message"))))
+    res <- htmlwidgets::appendContent(res, htmltools::tag("p", 
+        list(id = paste0(res$elementId, "-names"))))
+    res <- htmlwidgets::appendContent(res, htmltools::tag("svg", 
+        list(id = paste0(res$elementId, "-placeHolder"), height = res$sizeInfo/4)))
+    res
+}

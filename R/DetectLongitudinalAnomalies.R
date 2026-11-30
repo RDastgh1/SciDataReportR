@@ -46,7 +46,7 @@
 #' @export
 DetectLongitudinalAnomalies <- function(data, variables, id_var, time_var,
     stratify_by = NULL, methods = c("change", "transition"), covariates = NULL,
-    thresholds = NULL, method_args = list(), Relabel = TRUE, seed = 2024, codebook = NULL,
+    thresholds = NULL, method_args = list(), Relabel = TRUE, seed = 23492L, codebook = NULL,
     flag_percentile = 0.99) {
   codebook <- ScidrAnomalyCodebook(codebook)
   flag_percentile <- ScidrAnomalyPercentile(flag_percentile)

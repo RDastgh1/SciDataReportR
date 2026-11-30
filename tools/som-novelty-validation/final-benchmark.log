@@ -1,0 +1,101 @@
+Starting-commit maps, training/projected assignments and soft probabilities: IDENTICAL
+     without_crossfit with_crossfit
+[1,]            1.205         0.335
+[2,]            0.274         0.324
+[3,]            0.275         0.329
+Median fit times seconds: 0.275 0.329 
+Cross-fitting alone seconds: 0.043 0.043 0.043 
+Completed split 1 
+Completed split 2 
+Completed split 3 
+Completed split 4 
+Completed split 5 
+Completed split 6 
+Completed split 7 
+Completed split 8 
+Completed split 9 
+Completed split 10 
+Completed split 11 
+Completed split 12 
+Completed split 13 
+Completed split 14 
+Completed split 15 
+Completed split 16 
+Completed split 17 
+Completed split 18 
+Completed split 19 
+Completed split 20 
+Completed split 21 
+Completed split 22 
+Completed split 23 
+Completed split 24 
+Completed split 25 
+Completed split 26 
+Completed split 27 
+Completed split 28 
+Completed split 29 
+Completed split 30 
+  reference   rejected    effect any_candidate
+1  crossfit 0.03333333 0.4947103    0.00000000
+2       loo 0.60000000 0.5505176    0.03333333
+ split reference rejected    effect any_candidate
+     1  crossfit    FALSE 0.5151367         FALSE
+     1       loo     TRUE 0.5843555         FALSE
+     2  crossfit    FALSE 0.5145898         FALSE
+     2       loo     TRUE 0.5751953         FALSE
+     3  crossfit    FALSE 0.4653125         FALSE
+     3       loo     TRUE 0.5529492         FALSE
+     4  crossfit    FALSE 0.5206055         FALSE
+     4       loo     TRUE 0.5785742         FALSE
+     5  crossfit    FALSE 0.4704492         FALSE
+     5       loo    FALSE 0.5146289         FALSE
+     6  crossfit    FALSE 0.5046289         FALSE
+     6       loo    FALSE 0.5432031         FALSE
+     7  crossfit    FALSE 0.5000781         FALSE
+     7       loo     TRUE 0.5605859         FALSE
+     8  crossfit    FALSE 0.4470898         FALSE
+     8       loo    FALSE 0.5124805         FALSE
+     9  crossfit    FALSE 0.4566602         FALSE
+     9       loo    FALSE 0.5153125         FALSE
+    10  crossfit    FALSE 0.4200586         FALSE
+    10       loo    FALSE 0.4781445         FALSE
+    11  crossfit    FALSE 0.5215430         FALSE
+    11       loo     TRUE 0.5815234         FALSE
+    12  crossfit    FALSE 0.4659375         FALSE
+    12       loo    FALSE 0.5250781         FALSE
+    13  crossfit    FALSE 0.5401367         FALSE
+    13       loo     TRUE 0.5893555         FALSE
+    14  crossfit    FALSE 0.4859961         FALSE
+    14       loo    FALSE 0.5320508         FALSE
+    15  crossfit    FALSE 0.4434180         FALSE
+    15       loo    FALSE 0.5315820         FALSE
+    16  crossfit    FALSE 0.5203320         FALSE
+    16       loo     TRUE 0.5720898          TRUE
+    17  crossfit    FALSE 0.4977148         FALSE
+    17       loo    FALSE 0.5353711         FALSE
+    18  crossfit     TRUE 0.5481250         FALSE
+    18       loo     TRUE 0.5909961         FALSE
+    19  crossfit    FALSE 0.5188281         FALSE
+    19       loo     TRUE 0.5705469         FALSE
+    20  crossfit    FALSE 0.4944141         FALSE
+    20       loo    FALSE 0.5363867         FALSE
+    21  crossfit    FALSE 0.5327539         FALSE
+    21       loo     TRUE 0.5819922         FALSE
+    22  crossfit    FALSE 0.4765039         FALSE
+    22       loo     TRUE 0.5471484         FALSE
+    23  crossfit    FALSE 0.5190430         FALSE
+    23       loo     TRUE 0.5475000         FALSE
+    24  crossfit    FALSE 0.4841211         FALSE
+    24       loo     TRUE 0.5583203         FALSE
+    25  crossfit    FALSE 0.4795898         FALSE
+    25       loo    FALSE 0.5319727         FALSE
+    26  crossfit    FALSE 0.5011523         FALSE
+    26       loo     TRUE 0.5570312         FALSE
+    27  crossfit    FALSE 0.5311133         FALSE
+    27       loo     TRUE 0.5790820         FALSE
+    28  crossfit    FALSE 0.5131055         FALSE
+    28       loo     TRUE 0.5525000         FALSE
+    29  crossfit    FALSE 0.4858594         FALSE
+    29       loo     TRUE 0.5481836         FALSE
+    30  crossfit    FALSE 0.4670117         FALSE
+    30       loo    FALSE 0.5313867         FALSE

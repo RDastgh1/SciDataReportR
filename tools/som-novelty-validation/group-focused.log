@@ -1,0 +1,11 @@
+ℹ Updating SciDataReportR documentation
+ℹ Loading SciDataReportR
+Writing 'ProjectCluster.Rd'
+ℹ Testing SciDataReportR
+projection-novelty: .......Registered S3 method overwritten by 'tidyLPA':
+  method    from   
+  print.LRT tidySEM
+.....................................................
+som-projection-documentation: ..............
+
+══ DONE ════════════════════════════════════════════════════════════════════════

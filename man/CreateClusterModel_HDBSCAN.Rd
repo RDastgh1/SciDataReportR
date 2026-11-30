@@ -15,12 +15,13 @@ CreateClusterModel_HDBSCAN(
   ZScoreType = NULL,
   Scaling = NULL,
   ClusterVariableName = "Cluster",
-  seed = 93421L,
+  seed = 23492L,
   stability_resamples = 0L,
-  seed_stability = seed + 1L,
   stability_progress = FALSE,
   stability_cores = NULL,
-  stability_seed = lifecycle::deprecated()
+  minPts = NULL,
+  epsilon = NULL,
+  crossfit_folds = 5L
 )
 }
 \arguments{
@@ -42,13 +43,11 @@ CreateClusterModel_HDBSCAN(
 
 \item{ClusterVariableName}{Output cluster column name.}
 
-\item{seed}{Random seed retained for reproducibility.}
+\item{seed}{Root random seed; stability uses seed + 1. Random seed retained for reproducibility.}
 
 \item{stability_resamples}{Number of 90\% participant subsample refits used
 to estimate candidate reproducibility. Subsamples are drawn without
 replacement. Use \code{0} to disable stability analysis.}
-
-\item{seed_stability}{Seed controlling participant subsampling.}
 
 \item{stability_progress}{Whether to print subsample progress messages.}
 
@@ -57,7 +56,14 @@ a conservative CPU/memory cap: the smaller of 50\% physical RAM and 75\% of
 available RAM. Explicit values warn when their estimated memory exceeds
 this budget.}
 
-\item{stability_seed}{Deprecated alias for \code{seed_stability}.}
+\item{minPts}{Selected density minPts for finalize; do not also supply final_minPts.}
+
+\item{epsilon}{Selected density epsilon for finalize; do not also supply final_cluster_selection_epsilon.}
+
+\item{crossfit_folds}{Balanced held-out novelty folds (default 5L). Only the
+selected returned model is calibrated; each fold refits the finalized
+specification and preprocessing without re-selection. Candidate, stability
+and benchmark refits do not recursively calibrate.}
 }
 \value{
 A fitted HDBSCAN model with cluster/noise assignments, membership
@@ -71,7 +77,7 @@ they describe: \code{fit_plot} reviews the density grid;
 \code{cluster_persistence}, and \code{profiles}; \code{ModelInfo$FitDiagnostics$plots}
 holds the nearest-core-distance histogram and \code{outlier_score_by_cluster},
 both measured against the same frozen reference a projected case is
-triaged on; \code{ProbFit$plots} holds
+triaged on; \code{ModelFit$plots} holds
 membership-probability figures; and \code{Stability$plots} holds subsample
 agreement, per-cluster recovery, and noise recovery.
 }
@@ -87,11 +93,11 @@ participants are selected once, all preprocessing, any reduction (PCA,
 MCA, or SOM), and the selected clustering method are refit. Most pipelines
 compare assignments for sampled participants. SOM + Mclust instead maps the
 complete reference cohort onto every refit and compares the resulting full
-participant partition. \code{Stability$settings$comparison_scope} records the
+participant partition. \code{Specification$stability$comparison_scope} records the
 policy used. It is an internal sensitivity analysis, not
 independent-cohort validation.
 
-\code{Stability$settings} records the analysis provenance:
+\code{Specification$stability} records the analysis provenance:
 \itemize{
 \item \code{resamples}: requested number of 90\% subsample refits.
 \item \code{seed}: seed used to derive reproducible sampling and model seeds.
@@ -183,7 +189,7 @@ has at most \code{coassignment_limit} participants. Each candidate entry has a
 explains a non-available result; \code{matrix} is the pairwise probability that
 two complete reference participants are assigned together across successful
 subsample refits; and \code{.row_id} maps matrix rows and columns to the same
-identifiers returned in \code{DataWithClusters} and \code{ProbFit$individual}. Higher
+identifiers returned in \code{DataWithClusters} and \code{DataWithClusters}. Higher
 matrix values mean more consistent pairwise co-membership.
 Where more than one candidate is summarized, entries are named by its
 \code{Model_Classes} key. The matrix is diagnostic only and is never used for
@@ -217,6 +223,67 @@ the overlap coefficient; and Monti et al. (2003) describe resampling-based
 consensus co-assignment.
 }
 
+\section{Native output scheme}{
+
+The nine non-SOM pipelines retain their existing clustering, preprocessing,
+probability and distance calculations; novelty now determines fit labels. Person-level results live in DataWithClusters, with integer Cluster
+(HDBSCAN noise is 0), input order preserved, and incomplete people retained.
+Native MCA training retains its existing treatment of missing categories:
+such a training row can remain assigned. Incomplete projected rows remain
+unmapped. This cleanup does not change that training/projection distinction.
+Probabilistic workflows (Mclust, PCA + Mclust, MCA + Mclust and latent class)
+provide MembershipProbability (largest assigned-class posterior), Prob_1,
+Prob_2, etc. (person-level class posteriors), Entropy (normalized to 0-1),
+Margin (largest minus second-largest posterior), Flag_BoundaryParticipant
+(Margin below boundary_margin_threshold OR Entropy above
+boundary_entropy_threshold) and BoundaryReason (low_margin, high_entropy,
+both, or NA for a non-boundary or unmapped person). Threshold defaults are
+0.2 and 0.6, stored in Specification$projection and frozen for projection.
+The boundary flag determines Membership, after distance/group precedence in FitClass.
+Redundant Uncertainty is removed from person tables; a non-redundant value
+is retained as ClassificationUncertainty. User inputs in hard workflows are
+retained rather than being mistaken for probability diagnostics. Latent-class fit
+diagnostics still measure 1 - MembershipProbability internally.
+Hard pipelines (k-means, PCA + k-means, Gower + PAM, hierarchical and HDBSCAN)
+have no class-posterior, entropy, margin or boundary columns. HDBSCAN's
+DensityMembershipStrength is its training density-support strength, not a
+posterior probability. AssignmentMargin in hard pipelines is a distance
+difference, not a probability margin.
+
+Native models now calibrate one selected returned specification by balanced
+cross-fitting (crossfit_folds = 5L) in exploratory and finalize modes.
+NoveltyP ranks held-out scores; projected scores use the full fitted model.
+Training ranks exclude self (resolution 1/n_ref); projections use
+(1 + count(reference >= score))/(n_ref+1). Ties are conservative. This is
+approximate held-out calibration, not an exact guarantee for a refitted full model.
+Score definitions are unchanged: mixture negative log density, latent-class
+negative log marginal likelihood, centroid/medoid/core distance, plus the
+training-standardized reconstruction term for PCA/MCA when available.
+Fold normalization uses fold-training rows only. The full normalization is
+frozen for projection. MCA's new scorer can use fitted missing modalities;
+NoveltyP_InSample keeps its original complete-input handling.
+
+DistanceFit is Typical above unusual_alpha = 0.01, Unusual down to
+outlier_alpha = 0.001, then Outlier. Thresholds below finite-reference
+resolution use the minimum NoveltyP tail with a message and an explicit rule
+in Specification. Membership follows Flag_BoundaryParticipant in probabilistic
+methods; hard methods use Not assessed. Combined FitClass priority is Not
+mapped, candidate-group member (unused natively), Outlier, Unusual profile,
+Uncertain membership, Good fit. Native posterior/distance candidate heuristics
+and percentile outlier policies have been removed. Cluster assignments,
+probabilities, entropy, margin and boundary flags are unchanged.
+
+ModelInfo_* ProjectionReference stores row-aligned crossfit scores and frozen
+full-model score normalization. Specification stores fold settings, seeds
+and covariance fallback deviations. Gaussian folds try VVV -> EEE -> EEI,
+or VVI -> EEI, at the same k. Terminal fit/scoring failure errors; no folds
+are silently dropped. All-noise HDBSCAN final models cannot calibrate without
+usable cores. Saved native models lacking the reference require a refit.
+The user's seed remains in Specification$seed; seed_crossfit is derived as
+seed + 2 modulo the largest R integer and stored under Specification$seeds.
+The added calibration phase restores the caller's random stream.
+}
+
 \examples{
 \donttest{
 data("SimulatedPhenotypeData")
@@ -227,18 +294,18 @@ review <- CreateClusterModel_HDBSCAN(
   cluster_selection_epsilon_range = c(0, 0.05),
   stability_resamples = 2
 )
-review$ModelInfo$fit_table
-review$ModelInfo$AHP$recommendation
-review$fit_plot
-review$ModelInfo$plots$density_review
+review$ModelInfo_HDBSCAN$fit_table
+review$ModelInfo_HDBSCAN$AHP$recommendation
+review$plots$fit_plot
+review$plots$density_review
 model <- CreateClusterModel_HDBSCAN(
   df_Training, c("DensityX", "DensityY"), method = "finalize",
   final_minPts = 10, final_cluster_selection_epsilon = 0,
   stability_resamples = 2
 )
-model$ModelInfo$plots$density_review
-model$ModelInfo$plots$cluster_persistence
-model$ModelInfo$FitDiagnostics$plots$outlier_score_by_cluster
+model$plots$density_review
+model$plots$cluster_persistence
+model$plots$outlier_score_by_cluster
 projected <- ProjectCluster(model, df_Projection)
 projected$ProjectionFit$plots$nearest_core_support
 }

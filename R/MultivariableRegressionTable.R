@@ -26,7 +26,7 @@
 #' @param CVFolds Number of cross-validation folds for penalized models.
 #' @param Lambda Lambda selection rule for penalized models. One of
 #'   `"lambda.min"` or `"lambda.1se"`.
-#' @param Seed Random seed used for deterministic cross-validation folds.
+#' @param seed Random seed used for deterministic cross-validation folds.
 #' @param MissingDataStrategy Missing-data handling strategy. The default,
 #'   `"drop_sparse_impute"`, drops sparse predictors and covariates, then
 #'   imputes remaining predictor missingness.
@@ -150,7 +150,7 @@ MultivariableRegressionTable <- function(data,
     Method = c("lm", "ridge", "lasso", "elasticnet"),
     CVFolds = 10,
     Lambda = c("lambda.min", "lambda.1se"),
-    Seed = 123,
+    seed = 23492L,
     MissingDataStrategy = c("drop_sparse_impute", "impute", "complete_cases", "drop_sparse_complete_cases"),
     MaxMissingPredictor = 0.3,
     ImputeMethod = c("median_mode"),
@@ -242,8 +242,8 @@ MultivariableRegressionTable <- function(data,
   if (!is.numeric(CVFolds) || length(CVFolds) != 1 || is.na(CVFolds) || CVFolds < 2) {
     stop("CVFolds must be a single numeric value of at least 2.")
   }
-  if (!is.numeric(Seed) || length(Seed) != 1 || is.na(Seed)) {
-    stop("Seed must be a single numeric value.")
+  if (!is.numeric(seed) || length(seed) != 1 || is.na(seed)) {
+    stop("seed must be a single numeric value.")
   }
   if (!is.numeric(MaxMissingPredictor) ||
       length(MaxMissingPredictor) != 1 ||
@@ -312,7 +312,7 @@ MultivariableRegressionTable <- function(data,
       Method = Method,
       CVFolds = CVFolds,
       Lambda = Lambda,
-      Seed = Seed,
+      seed = seed,
       MissingDataStrategy = MissingDataStrategy,
       MaxMissingPredictor = MaxMissingPredictor,
       ImputeMethod = ImputeMethod,
@@ -328,7 +328,7 @@ MultivariableRegressionTable <- function(data,
   }
 
   CVFolds <- as.integer(CVFolds)
-  Seed <- as.integer(Seed)
+  seed <- as.integer(seed)
   if (!is.null(MinCompleteCases)) {
     MinCompleteCases <- as.integer(MinCompleteCases)
   }
@@ -426,7 +426,7 @@ MultivariableRegressionTable <- function(data,
         method = Method,
         cv_folds = CVFolds,
         lambda_choice = Lambda,
-        seed = Seed + outcome_index
+        seed = seed + outcome_index
       )
     }
 
@@ -561,7 +561,7 @@ MultivariableRegressionTable <- function(data,
       FDRAlpha = FDRAlpha,
       CVFolds = CVFolds,
       Lambda = Lambda,
-      Seed = Seed,
+      Seed = seed,
       MissingDataStrategy = MissingDataStrategy,
       MaxMissingPredictor = MaxMissingPredictor,
       ImputeMethod = ImputeMethod,
@@ -650,7 +650,7 @@ ScidrMulticategoryRegressionDispatch <- function(Data,
                                                   Method,
                                                   CVFolds,
                                                   Lambda,
-                                                  Seed,
+                                                  seed,
                                                   MissingDataStrategy,
                                                   MaxMissingPredictor,
                                                   ImputeMethod,
@@ -710,7 +710,7 @@ ScidrMulticategoryRegressionDispatch <- function(Data,
         Method = Method,
         CVFolds = CVFolds,
         Lambda = Lambda,
-        Seed = Seed + outcome_index,
+        seed = seed + outcome_index,
         MissingDataStrategy = MissingDataStrategy,
         MaxMissingPredictor = MaxMissingPredictor,
         ImputeMethod = ImputeMethod,
@@ -750,7 +750,7 @@ ScidrMulticategoryRegressionDispatch <- function(Data,
         data = df_subset, outcome_vars = outcome, predictor_vars = PredictorVars,
         covariates = Covars, Standardize = Standardize, Relabel = Relabel,
         FDR = FALSE, FDRAlpha = FDRAlpha, Method = Method, CVFolds = CVFolds,
-        Lambda = Lambda, Seed = Seed + outcome_index,
+        Lambda = Lambda, seed = seed + outcome_index,
         MissingDataStrategy = MissingDataStrategy, MaxMissingPredictor = MaxMissingPredictor,
         ImputeMethod = ImputeMethod, MinCompleteCases = MinCompleteCases,
         outcome_modes = "auto"
@@ -776,7 +776,7 @@ ScidrMulticategoryRegressionDispatch <- function(Data,
           data = df_binary, outcome_vars = outcome, predictor_vars = PredictorVars,
           covariates = Covars, Standardize = Standardize, Relabel = Relabel,
           FDR = FALSE, FDRAlpha = FDRAlpha, Method = Method, CVFolds = CVFolds,
-          Lambda = Lambda, Seed = Seed + outcome_index + level_index,
+          Lambda = Lambda, seed = seed + outcome_index + level_index,
           MissingDataStrategy = MissingDataStrategy, MaxMissingPredictor = MaxMissingPredictor,
           ImputeMethod = ImputeMethod, MinCompleteCases = MinCompleteCases,
           outcome_modes = "auto"
@@ -796,7 +796,7 @@ ScidrMulticategoryRegressionDispatch <- function(Data,
     piece <- ScidrFitMulticategoryOutcome(
       Data = Data, outcome = outcome, PredictorVars = PredictorVars, Covars = Covars,
       Standardize = Standardize, Relabel = Relabel, Method = Method,
-      CVFolds = CVFolds, Lambda = Lambda, Seed = Seed + outcome_index,
+      CVFolds = CVFolds, Lambda = Lambda, seed = seed + outcome_index,
       MissingDataStrategy = MissingDataStrategy, MaxMissingPredictor = MaxMissingPredictor,
       ImputeMethod = ImputeMethod, MinCompleteCases = MinCompleteCases,
       mode = mode, reference = reference
@@ -851,7 +851,7 @@ ScidrFitMulticategoryOutcome <- function(Data,
                                          Method,
                                          CVFolds,
                                          Lambda,
-                                         Seed,
+                                         seed,
                                          MissingDataStrategy,
                                          MaxMissingPredictor,
                                          ImputeMethod,
@@ -903,13 +903,13 @@ ScidrFitMulticategoryOutcome <- function(Data,
       ScidrFitOrdinaryMultinomial(df_model, outcome, retained_terms, PredictorVars, Standardize, reference)
     } else {
       ScidrFitPenalizedMultinomial(df_model, outcome, retained_terms, PredictorVars,
-        Method, CVFolds, Lambda, Seed, reference)
+        Method, CVFolds, Lambda, seed, reference)
     }
   } else if (Method == "lm") {
     ScidrFitOrdinaryOrdinal(df_model, outcome, retained_terms, PredictorVars, Standardize)
   } else {
     ScidrFitPenalizedOrdinal(df_model, outcome, retained_terms, PredictorVars,
-      Method, CVFolds, Lambda, Seed)
+      Method, CVFolds, Lambda, seed)
   }
 
   label_lookup <- ScidrRegressionLabels(Data, unique(c(outcome, retained_terms)), Relabel)
@@ -985,7 +985,7 @@ ScidrFitMulticategoryOutcome <- function(Data,
     AnalysisSettings = list(
       RegressionMethod = Method, OutcomeVars = outcome, PredictorVars = PredictorVars,
       Covars = Covars, Standardize = Standardize, FDR = FALSE, CVFolds = CVFolds,
-      Lambda = Lambda, Seed = Seed, MissingDataStrategy = MissingDataStrategy,
+      Lambda = Lambda, seed = seed, MissingDataStrategy = MissingDataStrategy,
       MaxMissingPredictor = MaxMissingPredictor, ImputeMethod = ImputeMethod,
       MinCompleteCases = MinCompleteCases, Tuning = setNames(list(fit$Tuning), outcome)
     ),

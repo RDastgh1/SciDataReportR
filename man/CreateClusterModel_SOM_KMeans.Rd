@@ -13,10 +13,12 @@ CreateClusterModel_SOM_KMeans(
   nstart = 50L,
   covariance_shrinkage = 0.05,
   ClusterVariableName = "Cluster",
-  seed_som = 934521L,
-  seed_kmeans = 93421L,
+  seed = 23492L,
+  som_xdim = NULL,
+  som_ydim = NULL,
+  map_from = NULL,
+  grid_screen_args = list(),
   stability_resamples = 0L,
-  seed_stability = seed_som + 1L,
   stability_progress = FALSE,
   stability_cores = NULL,
   ...
@@ -41,13 +43,40 @@ variance. Zero requires positive-definite node covariance.}
 
 \item{ClusterVariableName}{Name of the appended cluster column.}
 
-\item{seed_som}{Seed for SOM training.}
+\item{seed}{Root seed, default 23492L. Derived seeds preserve the previous
+SOM (934521), node-clustering (93421) and cross-fit (934523) streams.
+The derived stability seed defaults to 934522; all seeds are stored in Specification.}
 
-\item{seed_kmeans}{Seed for node K-means fits; candidate k uses seed_kmeans + k.}
+\item{som_xdim, som_ydim}{Optional integers for SOM grid dimensions. If NULL
+(and no \code{map_from}), the grid is chosen from the map alone by
+\code{\link[=ScreenSOMGrid]{ScreenSOMGrid()}} before any mixture is fitted, so no value of k and no
+covariance model influences it: a floor of 3 nodes per clustering
+variable and a ceiling from sparse nodes, measurement noise and the node
+cap. The nominal 30-nodes-per-variable cap is raised to include the target;
+only an explicit max_nodes can reduce it below the target. The 5 * sqrt(n)
+target is moved into that range. The
+screen is returned in \code{ModelInfo_SOM$grid_screen}; review it with
+\code{plot()} and override the choice by supplying both dimensions.
+Explicit dimensions are never resized; a warning is given when they fall
+below the 3-nodes-per-variable floor.}
+
+\item{map_from}{Optional exploratory \code{Pipeline_SOM_MClust} object. In a
+finalized fit, reuse only its resolved dimensions, topology, neighbourhood,
+and SOM seed. Clustering-variable names and order must match. Training
+preprocessing is deliberately recomputed on \code{data}; pass
+\code{ZScoreType = "ZScoreObj"} to reuse scaling explicitly.}
+
+\item{grid_screen_args}{Named automatic-screen overrides: sides = NULL;
+refits = NULL (5, or 3 above 5000 complete people); jitter_sd = 0.25;
+reliability = NULL; noise_sd = NULL (measurement noise defaults to 0.25
+independently of jitter; reliability gives sqrt(1 - reliability));
+min_nodes_per_variable = 3; max_nodes_per_variable = 30; max_nodes = NULL;
+max_one_person_prop = 0.10; max_empty_prop = 0.05; low_density_n = 3L; pair_sample = 20000L; trust_sample = 1000L; trust_k = 10L;
+select = "target"; progress = FALSE; cores = 1L (inherits stability_cores
+when supplied). Seed, topology, neighbourhood and epochs come from the
+model. Ignored with explicit dimensions or map_from.}
 
 \item{stability_resamples}{Number of full-pipeline 90\% participant subsample refits.}
-
-\item{seed_stability}{Seed for participant subsampling.}
 
 \item{stability_progress}{Whether to print stability progress.}
 
@@ -56,12 +85,13 @@ variance. Zero requires positive-definite node covariance.}
 \item{...}{SOM preprocessing and map controls passed to
 \code{\link[=CreateClusterModel_SOM_MClust]{CreateClusterModel_SOM_MClust()}}, including \code{ZScoreType}, \code{som_xdim},
 \code{som_ydim}, \code{som_epochs}, and \code{Relabel}. Assignment is hard and node
-weighting is uniform; mixture and stability controls in \code{...} are rejected.}
+weighting is uniform; mixture and stability controls in \code{...} are rejected.
+Unknown forwarded argument names error.}
 }
 \value{
 A \code{Pipeline_SOM_KMeans} object with \code{ModelInfo}, \code{ModelInfo_KMeans},
 \code{ModelInfo_SOM}, \code{fit_plot}, \code{Specification}, and \code{Stability}. Finalized
-models include \code{DataWithClusters} and \code{ProbFit}. \code{ModelInfo$Whitening}
+models include \code{DataWithClusters} and \code{ModelFit}. \code{ModelInfo$Whitening}
 freezes the node mean, raw and regularized covariance, and transforms.
 \code{ModelInfo$fit_table} reports whitened-node WSS, silhouette,
 Calinski-Harabasz, minimum node and participant counts, and size balance.
@@ -99,11 +129,11 @@ participants are selected once, all preprocessing, any reduction (PCA,
 MCA, or SOM), and the selected clustering method are refit. Most pipelines
 compare assignments for sampled participants. SOM + Mclust instead maps the
 complete reference cohort onto every refit and compares the resulting full
-participant partition. \code{Stability$settings$comparison_scope} records the
+participant partition. \code{Specification$stability$comparison_scope} records the
 policy used. It is an internal sensitivity analysis, not
 independent-cohort validation.
 
-\code{Stability$settings} records the analysis provenance:
+\code{Specification$stability} records the analysis provenance:
 \itemize{
 \item \code{resamples}: requested number of 90\% subsample refits.
 \item \code{seed}: seed used to derive reproducible sampling and model seeds.
@@ -195,7 +225,7 @@ has at most \code{coassignment_limit} participants. Each candidate entry has a
 explains a non-available result; \code{matrix} is the pairwise probability that
 two complete reference participants are assigned together across successful
 subsample refits; and \code{.row_id} maps matrix rows and columns to the same
-identifiers returned in \code{DataWithClusters} and \code{ProbFit$individual}. Higher
+identifiers returned in \code{DataWithClusters} and \code{DataWithClusters}. Higher
 matrix values mean more consistent pairwise co-membership.
 Where more than one candidate is summarized, entries are named by its
 \code{Model_Classes} key. The matrix is diagnostic only and is never used for

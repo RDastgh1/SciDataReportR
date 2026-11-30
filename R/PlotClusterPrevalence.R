@@ -1,121 +1,54 @@
-#' Heatmap of binary feature prevalence by cluster
-#'
-#' @description
-#' Shows, for each cluster, the percentage of participants with each binary
-#' feature (for example, a marker beyond a clinical cutoff, a diagnosis, or a
-#' medication), alongside the whole cohort for reference. Use it to describe
-#' phenotypes in clinical terms ("share with albuminuria") rather than by
-#' means or z-scores, or to compare outcome prevalence across phenotypes.
-#'
-#' @param data A data frame.
-#' @param ClusterVar Name of the cluster column in `data`.
-#' @param variables Binary variables to show (factor, character, logical, or
-#'   0/1 numeric).
-#' @param positive Value counted as present for factor and character
-#'   variables. Default `"Yes"`. Logical `TRUE` and numeric `1` are always
-#'   counted as present.
-#' @param Relabel Logical; if `TRUE` (default), rows use variable labels.
-#' @param show_cohort Logical; if `TRUE` (default), add a column for all
-#'   participants with a cluster.
-#' @param digits Decimal places for the cell percentages. Default `0`.
-#' @param title Plot title.
-#'
-#' @details
-#' Percentages use participants with a non-missing value for that feature
-#' within each cluster, so features measured in only some participants or
-#' cycles are summarized over those who have them. Cells are shaded by
-#' prevalence; the cell text gives the percentage and, in parentheses, the
-#' number of participants with a value.
-#'
-#' @return A ggplot object. The underlying summary is attached as the
-#'   `"prevalence"` attribute.
-#'
-#' @examples
-#' df <- data.frame(
-#'   Cluster = rep(c("A", "B"), each = 50),
-#'   high_bp = rep(c("Yes", "No", "Yes", "No"), times = c(40, 10, 5, 45)),
-#'   anemia = rep(c(TRUE, FALSE, TRUE, FALSE), times = c(5, 45, 20, 30))
-#' )
-#' attr(df$high_bp, "label") <- "Systolic BP >= 130 mmHg"
-#' attr(df$anemia, "label") <- "Anemia"
-#' PlotClusterPrevalence(df, "Cluster", c("high_bp", "anemia"))
-#' @details
-#' Categorical input safeguards apply to `ClusterVar`.
-#' Numeric columns are converted locally to factors, with a warning, only when
-#' all observed values are finite whole-number codes and there are at most 10
-#' distinct non-missing values. Other numeric inputs error: explicitly convert
-#' the column to a factor first if categorical treatment is intended (for
-#' example, `df_All$cohort <- factor(df_All$cohort)`). Few unique values alone
-#' do not establish categorical meaning. Factors, character columns, and logical
-#' columns are accepted; more than 10 observed categories warn and continue.
-#' Entirely missing or unsupported columns error. Caller data are unchanged,
-#' and existing restrictions on the required number of groups still apply.
-#' @export
-PlotClusterPrevalence <- function(data, ClusterVar, variables, positive = "Yes",
-    Relabel = TRUE, show_cohort = TRUE, digits = 0,
-    title = "Prevalence by cluster") {
-  if (!is.data.frame(data)) stop("data must be a data frame.")
-  missing_vars <- setdiff(c(ClusterVar, variables), names(data))
-  if (length(missing_vars)) {
-    stop("Variables not found in data: ", paste(missing_vars, collapse = ", "))
-  }
-
-  data <- ScidrPrepareCategorical(data, ClusterVar, "ClusterVar")
-
-  IsPresent <- function(x) {
-    if (is.logical(x)) return(x)
-    if (is.numeric(x)) return(ifelse(is.na(x), NA, x == 1))
-    x <- as.character(x)
-    ifelse(is.na(x), NA, x == positive)
-  }
-  labels <- vapply(variables, function(v) {
-    label <- attr(data[[v]], "label", exact = TRUE)
-    if (Relabel && !is.null(label) && nzchar(label)) as.character(label)[1] else v
-  }, character(1))
-
-  clustered <- data[!is.na(data[[ClusterVar]]), , drop = FALSE]
-  cluster <- as.character(clustered[[ClusterVar]])
-  cluster_levels <- if (is.factor(clustered[[ClusterVar]])) {
-    levels(droplevels(clustered[[ClusterVar]]))
-  } else {
-    sort(unique(cluster))
-  }
-
-  summary <- dplyr::bind_rows(lapply(variables, function(v) {
-    present <- IsPresent(clustered[[v]])
-    groups <- c(if (show_cohort) "All", cluster_levels)
-    dplyr::bind_rows(lapply(groups, function(g) {
-      keep <- if (g == "All") rep(TRUE, length(present)) else cluster == g
-      observed <- present[keep & !is.na(present)]
-      dplyr::tibble(Variable = v, Label = labels[[v]], Cluster = g,
-        n = length(observed),
-        Prevalence = if (length(observed)) mean(observed) else NA_real_)
+#' Internal categorical prevalence heatmap for PlotClusterComposition
+#' @param data Input person table.
+#' @param variables Categorical variable names.
+#' @param cluster Row-aligned numbered cluster assignments.
+#' @param positive Optional category to retain; NULL shows every category.
+#' @param show_cohort Add the whole-cohort reference column.
+#' @param digits Number of displayed percentage decimals.
+#' @return A ggplot with a prevalence attribute: Variable, Label, Value,
+#'   Cluster, N (non-missing denominator), Prevalence, PresentN and Text.
+#' @noRd
+.ClusterCompositionHeatmap <- function(data, variables, cluster, positive, show_cohort, digits) {
+  if (!is.data.frame(data) || any(!variables %in% names(data))) stop("Variables not found in data.", call. = FALSE)
+  if (length(cluster) != nrow(data)) stop("cluster must align with data rows.", call. = FALSE)
+  if (length(show_cohort) != 1L || !is.logical(show_cohort) || is.na(show_cohort)) stop("show_cohort must be TRUE or FALSE.")
+  if (!is.numeric(digits) || length(digits) != 1L || !is.finite(digits) || digits != floor(digits) || digits < 0 || digits > 8)
+    stop("digits must be an integer from zero to eight.")
+  if (!is.null(positive) && (length(positive) != 1L || is.na(positive))) stop("positive must be one non-missing category or NULL.")
+  cluster <- ScidrPrepareCategorical(data.frame(cluster = cluster), "cluster", "cluster")$cluster
+  levels <- if (is.factor(cluster)) levels(droplevels(cluster)) else as.character(sort(unique(stats::na.omit(cluster))))
+  keep <- !is.na(cluster)
+  group <- as.character(cluster[keep])
+  summary <- dplyr::bind_rows(lapply(variables, function(variable) {
+    values <- as.character(data[[variable]][keep])
+    category_positive <- if (is.logical(data[[variable]])) "TRUE" else
+      if (is.numeric(data[[variable]]) && all(stats::na.omit(data[[variable]]) %in% c(0, 1))) "1" else as.character(positive)
+    categories <- if (is.null(positive)) sort(unique(stats::na.omit(values))) else category_positive
+    label <- .ClusterVariableLabel(data, variable)
+    dplyr::bind_rows(lapply(categories, function(category) {
+      dplyr::bind_rows(lapply(c(if (show_cohort) "All", levels), function(level) {
+        observed <- values[(if (level == "All") rep(TRUE, length(values)) else group == level) & !is.na(values)]
+        tibble::tibble(Variable = variable, Label = label, Value = category, Cluster = level,
+          N = as.integer(length(observed)), PresentN = as.integer(sum(observed == category)),
+          Prevalence = if (length(observed)) mean(observed == category) else NA_real_)
+      }))
     }))
   }))
-  summary$Cluster <- factor(summary$Cluster,
-    levels = c(if (show_cohort) "All", cluster_levels))
-  summary$Label <- factor(summary$Label, levels = rev(unique(labels)))
-  summary$Text <- ifelse(is.na(summary$Prevalence), "",
-    paste0(formatC(100 * summary$Prevalence, format = "f", digits = digits),
-      "%\n(", summary$n, ")"))
-
-  low_high <- unname(.SciDataColorValues(1))
-  plot <- ggplot2::ggplot(summary, ggplot2::aes(x = .data$Cluster, y = .data$Label,
-      fill = 100 * .data$Prevalence)) +
-    ggplot2::geom_tile(colour = "white", linewidth = 0.6) +
-    ggplot2::geom_text(ggplot2::aes(label = .data$Text,
-      colour = .data$Prevalence > 0.55), size = 3, lineheight = 0.9,
-      show.legend = FALSE) +
-    ggplot2::scale_fill_gradient(low = "white", high = low_high, limits = c(0, 100),
-      na.value = "grey92", name = "% of cluster") +
-    ggplot2::scale_colour_manual(values = c(`TRUE` = "white", `FALSE` = "black"),
-      na.value = "black") +
-    ggplot2::theme_minimal() +
-    ggplot2::theme(panel.grid = ggplot2::element_blank()) +
-    ggplot2::labs(title = title, x = NULL, y = NULL)
-  if (show_cohort) {
-    plot <- plot + ggplot2::geom_vline(xintercept = 1.5, colour = "grey40")
-  }
+  if (!nrow(summary)) return(NULL)
+  summary$Cluster <- factor(summary$Cluster, levels = c(if (show_cohort) "All", levels))
+  summary$Row <- paste(summary$Label, summary$Value, sep = ": ")
+  summary$Row <- factor(summary$Row, levels = rev(unique(summary$Row)))
+  summary$Text <- ifelse(is.na(summary$Prevalence), "", paste0(
+    formatC(100 * summary$Prevalence, format = "f", digits = digits), "%\n(", summary$N, ")"))
+  plot <- ggplot2::ggplot(summary, ggplot2::aes(x = .data$Cluster, y = .data$Row, fill = .data$Prevalence)) +
+    ggplot2::geom_tile(colour = "white") +
+    ggplot2::geom_text(ggplot2::aes(label = .data$Text, colour = .data$Prevalence > .55), size = 3, show.legend = FALSE) +
+    ggplot2::scale_fill_gradient(low = "white", high = unname(.SciDataColorValues(1)), limits = c(0, 1),
+      labels = scales::label_percent(), na.value = "grey92", name = "Prevalence") +
+    ggplot2::scale_colour_manual(values = c(`TRUE` = "white", `FALSE` = "black"), na.value = "black") +
+    ggplot2::theme_bw() + ggplot2::theme(panel.grid = ggplot2::element_blank()) +
+    ggplot2::labs(title = "Category prevalence by cluster", x = NULL, y = NULL)
+  if (show_cohort) plot <- plot + ggplot2::geom_vline(xintercept = 1.5, colour = "grey40")
   attr(plot, "prevalence") <- summary
   plot
 }

@@ -198,7 +198,7 @@ ScidrAnomalyFinish <- function(setup, results, cells, intervals, call, type, set
     Metadata = list(Call = call, RequestedVariables = setup$requested_variables,
       Variables = setup$variables, DateConversions = setup$date_conversions, Labels = setup$labels, Relabel = setup$Relabel,
       IDVariable = setup$id_var, TimeVariable = setup$time_var, StrataVariables = setup$stratify_by,
-      Covariates = setup$covariates, Seed = setup$seed, Methods = setup$methods,
+      Covariates = setup$covariates, seed = setup$seed, Methods = setup$methods,
       Thresholds = setup$thresholds, Settings = settings, PackageVersions = versions,
       ScoreDefinitions = c(dates = "Maximum excess beyond empirical fences divided by max(IQR, 1 day); native flags", conditional = "Native flags; no general record score",
         missingness = "Observed fraction in the learned comparison group for a blank field, leaving the participant out; not error probability",
@@ -444,7 +444,7 @@ ScidrAnomalyRecords <- function(n, method, groups, thresholds) {
 #' @export
 DetectDataAnomalies <- function(data, variables = NULL, id_var = NULL,
     stratify_by = NULL, methods = c("conditional", "isolation", "dates", "missingness"), thresholds = NULL,
-    method_args = list(), Relabel = TRUE, seed = 2024, date_pairs = NULL,
+    method_args = list(), Relabel = TRUE, seed = 23492L, date_pairs = NULL,
     explain_isolation = TRUE, explanation_args = list(), codebook = NULL,
     time_types = NULL, time_units = NULL, time_formats = NULL,
     flag_percentile = 0.99) {

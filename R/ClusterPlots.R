@@ -6,17 +6,17 @@
 #' by [CreateClusterModel_SOM_MClust()]:
 #'
 #' \itemize{
-#'   \item `fit_plot` reviews candidate solutions across the search grid.
-#'   \item `ModelInfo$plots` describes the structure of the selected solution.
-#'   \item `ModelInfo$FitDiagnostics$plots` describes how well individual
+#'   \item `plots$fit_plot` reviews candidate solutions across the search grid.
+#'   \item `plots` describes the structure of the selected solution.
+#'   \item `plots` also describes how well individual
 #'     training cases sit inside that structure.
-#'   \item `ProbFit$plots` describes membership confidence.
+#'   \item `ModelFit$plots` describes membership confidence.
 #'   \item `Stability$plots` describes 90% subsample reproducibility.
 #'   \item `ProjectionFit$plots` describes how projected cases compare with the
 #'     frozen training reference.
 #' }
 #'
-#' There is deliberately no flat `plots` list: a figure lives next to the table
+#' Candidate review is in `plots$fit_plot`; a figure lives next to the table
 #' it summarises so that the object stays self-describing.
 #' @keywords internal
 #' @name ClusterPlots
@@ -45,23 +45,18 @@ NULL
   gsub("A[hH][pP]", "AHP", labels)
 }
 
-# Preferred direction of each fit metric whose direction does not depend on the
-# backend. BIC is deliberately absent: mclust reports 2 logLik - penalty
-# (higher is better), whereas tidyLPA and poLCA report -2 logLik + penalty
-# (lower is better). ICL is higher-is-better on both mclust::icl() and
-# tidyLPA's icl_default() (-BIC + 2 sum(log max z)), even when the BIC beside it
-# is on the lower-is-better scale. Pipelines record the direction they scored
-# BIC with in attr(fit_table, "MetricDirection").
+# Reported information criteria use -2 log-likelihood plus penalties;
+# backend objects retain their original conventions.
 .ClusterMetricDirections <- c(
-  AIC = "lower", AWE = "lower", CAIC = "lower", CLC = "lower", KIC = "lower",
-  SABIC = "lower", ICL = "higher", LogLik = "higher", Entropy = "higher",
+  BIC = "lower", AIC = "lower", AWE = "lower", CAIC = "lower", CLC = "lower", KIC = "lower",
+  SABIC = "lower", ICL = "lower", LogLik = "higher", Entropy = "higher",
   WSS = "lower", Silhouette = "higher", CalinskiHarabasz = "higher",
   Persistence = "higher", MeanMembershipProbability = "higher",
   NoiseProportion = "lower", AverageSilhouette = "higher",
   MeanMedoidDistance = "lower", MinClusterN = "higher", MinClassN = "higher",
   SizeBalance = "higher", ReproducibilityScore = "higher",
   MaxUncertainty = "lower", PosteriorMean = "higher",
-  PropLowPosterior = "lower", StabilityARI_Mean = "higher",
+  StabilityARI_Mean = "higher",
   StabilityARI_P05 = "higher", StabilityARI_NonBoundary = "higher",
   StabilityARI_NonBoundary_P05 = "higher",
   BoundaryParticipantProportion = "lower",
@@ -73,7 +68,7 @@ NULL
 .ClusterMetricDisplayNames <- c(
   BoundaryPct = "Boundary %",
   StabilityARI_Mean = "Mean ARI across refits",
-  BLRTPValue = "Bootstrap likelihood-ratio test p-value (−log10 scale)")
+  BLRTPValue = "Bootstrap likelihood-ratio test p-value (\u2212log10 scale)")
 
 .ClusterMetricDisplay <- function(metrics) {
   metrics <- as.character(metrics)
@@ -83,15 +78,15 @@ NULL
   labels
 }
 
-# What each candidate review shows by default. SOM + Mclust shows the criteria
-# used to choose k (AIC, BIC, entropy, boundary % and mean ARI); ICL stays in
-# the table because the composite index does not use it and, on SOM nodes, it
-# only adds a classification penalty to BIC. Other pipelines keep the generic
-# list.
-.SOMReviewMetrics <- c("AIC", "BIC", "Entropy", "BoundaryPct",
-  "StabilityARI_Mean", "BLRTPValue")
+# SOM review includes selection criteria and display-only diagnostics.
+# ICL and LogLik do not enter the composite index. Other pipelines keep
+# their generic review metrics.
+.SOMReviewMetrics <- c("BIC", "AIC", "ICL", "LogLik", "Entropy", "BoundaryPct",
+  "MeanMembershipProb", "MinClusterMeanMembershipProb", "MinProfileParticipantN", "StabilityARI_Mean",
+  # Plotted only when mixture_bootstrap_n > 0; otherwise the column is all NA and dropped
+  "BLRTPValue")
 .ClusterGenericReviewMetrics <- c(
-  "BIC", "ICL", "AIC", "Entropy", "WSS", "Silhouette",
+  "BIC", "ICL", "AIC", "LogLik", "Entropy", "WSS", "Silhouette",
   "CalinskiHarabasz", "Persistence", "MeanMembershipProbability",
   "NoiseProportion", "AverageSilhouette", "MeanMedoidDistance",
   "MinClusterN", "MinClassN", "SizeBalance", "ReproducibilityScore",
@@ -120,7 +115,7 @@ NULL
         is.data.frame(x$ModelInfo_MClust$fit_table)) {
       return(x$ModelInfo_MClust$fit_table)
     }
-    for (slot in c("ModelInfo", "ModelInfo_MClust")) {
+    for (slot in unique(c(.ClusterNativeInfo(x), "ModelInfo", grep("^ModelInfo_", names(x), value = TRUE)))) {
       if (is.data.frame(x[[slot]]$fit_table)) return(x[[slot]]$fit_table)
     }
   }
@@ -254,7 +249,7 @@ NULL
 #'   df_Training, paste0("Var", 1:12), method = "finalize",
 #'   final_k = 4, final_model = 1
 #' )
-#' PlotClusterDiagnostic(model$ProbFit$individual, "PosteriorMax")
+#' PlotClusterDiagnostic(model$DataWithClusters, "MembershipProbability")
 #' }
 #' @export
 PlotClusterDiagnostic <- function(individual, value, title = NULL,
@@ -295,8 +290,7 @@ PlotClusterDiagnostic <- function(individual, value, title = NULL,
       ggplot2::theme_bw() +
       ggplot2::labs(
         title = paste(prefix, tolower(value_label)),
-        subtitle = if (is.null(cutoff) || !is.finite(cutoff)) NULL else
-          "Dashed line marks the frozen training high-distance cutoff",
+
         x = value_label, y = "Count"),
     vertical = TRUE)
   list(distance_hist = p_hist)
@@ -342,7 +336,7 @@ PlotClusterDiagnostic <- function(individual, value, title = NULL,
 #' @param ClusterVar Cluster column name.
 #' @param centroids Optional data frame of centroid coordinates in the same two
 #'   columns, overlaid as crosses.
-#' @param title,subtitle,xlab,ylab Plot annotations.
+#' @param title,xlab,ylab Plot annotations.
 #' @param noise_label Cluster value treated as noise, or `NULL` to disable.
 #' @return A `ggplot` object.
 #' @examples
@@ -356,7 +350,7 @@ PlotClusterDiagnostic <- function(individual, value, title = NULL,
 #' }
 #' @export
 PlotClusterMap <- function(data, x, y, ClusterVar = "Cluster",
-    centroids = NULL, title = "Cluster review map", subtitle = NULL,
+    centroids = NULL, title = "Cluster review map",
     xlab = NULL, ylab = NULL, noise_label = 0L) {
   df_Plot <- data
   df_Plot$.ClusterDisplay <- .ClusterFactor(df_Plot[[ClusterVar]], noise_label)
@@ -372,7 +366,7 @@ PlotClusterMap <- function(data, x, y, ClusterVar = "Cluster",
     .ClusterColourScale(df_Plot$.ClusterDisplay) +
     ggplot2::theme_bw() +
     ggplot2::labs(
-      title = title, subtitle = subtitle, color = "Cluster",
+      title = title,  color = "Cluster",
       x = if (is.null(xlab)) .ClusterVariableLabel(data, x) else xlab,
       y = if (is.null(ylab)) .ClusterVariableLabel(data, y) else ylab)
   if (!is.null(centroids) && nrow(centroids)) {
@@ -383,12 +377,6 @@ PlotClusterMap <- function(data, x, y, ClusterVar = "Cluster",
       inherit.aes = FALSE, shape = 4, size = 4, stroke = 1.2, color = "black")
   }
   plot
-}
-
-#' @rdname PlotClusterMap
-#' @export
-PlotClusterAssignment <- function(data, x, y, ClusterVar = "Cluster") {
-  PlotClusterMap(data, x, y, ClusterVar, title = "Cluster assignment")
 }
 
 # A frozen PCA gives every numeric method the same kind of two-dimensional
@@ -433,9 +421,7 @@ PlotClusterAssignment <- function(data, x, y, ClusterVar = "Cluster") {
     coordinates, "ReviewDimension1", "ReviewDimension2", "Cluster",
     centroids = centroid_coordinates,
     title = paste(prefix, "cluster review map"),
-    subtitle = paste0(
-      "Training-frozen principal-component review space",
-      if (is.null(centroid_coordinates)) "" else "; black crosses mark centres"),
+
     xlab = axis_labels[[1]], ylab = axis_labels[[2]],
     noise_label = noise_label)
 }
@@ -448,6 +434,9 @@ PlotClusterAssignment <- function(data, x, y, ClusterVar = "Cluster") {
 #' @param silhouette A `cluster::silhouette()` object or a matrix with
 #'   `cluster`, `neighbor`, and `sil_width` columns.
 #' @param title Plot title.
+#' @details Silhouette bars are sorted within clusters; the dashed line is the
+#'   mean silhouette width. Confidence figures show a curve only when enough
+#'   distinct probabilities exist; near-constant values are shown as points.
 #' @param observation_unit Label for the observations represented by bars;
 #'   defaults to `"Participant"`. Use `"SOM node"` for node clustering.
 #' @return A `ggplot` object, or `NULL` when silhouette widths are unavailable.
@@ -458,7 +447,7 @@ PlotClusterAssignment <- function(data, x, y, ClusterVar = "Cluster") {
 #' model <- CreateClusterModel_KMeans(
 #'   df_Training, paste0("Var", 1:12), method = "finalize", final_k = 4
 #' )
-#' model$ModelInfo$plots$silhouette
+#' model$plots$silhouette
 #' }
 #' @export
 PlotClusterSilhouette <- function(silhouette, title = "Silhouette profile",
@@ -493,11 +482,7 @@ PlotClusterSilhouette <- function(silhouette, title = "Silhouette profile",
       axis.ticks.y = ggplot2::element_blank()) +
     ggplot2::labs(
       title = title,
-      subtitle = paste0(
-        "Average width ", sprintf("%.2f", average_width),
-        " (dashed); per cluster ",
-        paste(sprintf("%s: %.2f", cluster_means$Cluster, cluster_means$MeanWidth),
-              collapse = ", ")),
+
       x = observation_unit, y = "Silhouette width", fill = "Cluster")
 }
 
@@ -537,7 +522,7 @@ PlotClusterSilhouette <- function(silhouette, title = "Silhouette profile",
 #' model <- CreateClusterModel_KMeans(
 #'   df_Training, paste0("Var", 1:12), method = "finalize", final_k = 4
 #' )
-#' model$ModelInfo$plots$centre_heatmap
+#' model$plots$centre_heatmap
 #' }
 #' @export
 PlotClusterCentreHeatmap <- function(centers, variable_labels = NULL,
@@ -591,31 +576,6 @@ PlotClusterCentreProfile <- function(centers, variable_labels = NULL,
       title = title, x = "Variable", y = value_label, color = "Cluster")
 }
 
-#' Plot labelled numeric profiles by cluster
-#' @inheritParams PlotClusterBoxplot
-#' @return A `ggplot` object.
-#' @examples
-#' \donttest{
-#' data(SimulatedPhenotypeData)
-#' df_Training <- dplyr::filter(SimulatedPhenotypeData, .data$Cohort == "Training")
-#' model <- CreateClusterModel_KMeans(
-#'   df_Training, paste0("Var", 1:12), method = "finalize", final_k = 4
-#' )
-#' PlotClusterProfiles(model$DataWithClusters, "Cluster", paste0("Var", 1:12))
-#' }
-#' @export
-PlotClusterProfiles <- function(data, ClusterVar, variables, codebook = NULL) {
-  df_Profiles <- dplyr::filter(data, !is.na(.data[[ClusterVar]]))
-  if (!nrow(df_Profiles)) return(NULL)
-  # Cluster assignments are declared categories, including numeric cluster IDs.
-  df_Profiles[[ClusterVar]] <- factor(df_Profiles[[ClusterVar]])
-  PlotClusterBoxplot(
-    data = df_Profiles,
-    ClusterVar = ClusterVar, variables = variables, codebook = codebook,
-    FillTitle = "Measure") +
-    ggplot2::labs(title = "Numeric cluster profiles")
-}
-
 #' Plot categorical composition by cluster
 #' @param data Data frame containing the categorical variables.
 #' @param variables Categorical variable names.
@@ -623,7 +583,18 @@ PlotClusterProfiles <- function(data, ClusterVar, variables, codebook = NULL) {
 #' @param facet_by Whether stacked-bar facets represent categorical variables
 #'   (the default) or clusters.
 #' @param style Either `"stacked"` for composition bars or `"enrichment"` for
-#'   a cluster-first heatmap of percentage-point differences from the cohort.
+#'   a cluster-first heatmap of percentage-point differences from the cohort,
+#'   or "heatmap" for category prevalence (including a cohort reference).
+#' @param positive For heatmap only, retain one category (for example "Yes",
+#'   TRUE or 1); logical and binary numeric variables always use TRUE and 1
+#'   when selecting positive categories. NULL shows every observed category.
+#' @param show_cohort For heatmap, include the whole clustered cohort (default TRUE).
+#' @param digits Decimal places for heatmap percentages (default 0).
+#' @details Heatmap prevalence uses the non-missing denominator per variable
+#'   and cluster; cell text shows percentage and denominator. The prevalence
+#'   attribute retains Variable, Label, Value, Cluster, N, PresentN and Prevalence.
+#'   Enrichment colours show percentage-point differences from the cohort;
+#'   text shows within-cluster percentages. Noise 0 remains a numbered label.
 #' @return A `ggplot` object, or `NULL` when no categorical variables are given.
 #' @examples
 #' \donttest{
@@ -633,14 +604,16 @@ PlotClusterProfiles <- function(data, ClusterVar, variables, codebook = NULL) {
 #'   df_Training, c("Var1", "Var2", "CatVar1", "CatVar2"),
 #'   method = "finalize", final_k = 4
 #' )
-#' model$ModelInfo$plots$categorical_composition
+#' model$plots$categorical_composition
 #' }
 #' @export
 PlotClusterComposition <- function(data, variables, cluster,
-    facet_by = c("variable", "cluster"), style = c("stacked", "enrichment")) {
+    facet_by = c("variable", "cluster"), style = c("stacked", "enrichment", "heatmap"), positive = NULL,
+    show_cohort = TRUE, digits = 0L) {
   if (!length(variables)) return(NULL)
   facet_by <- match.arg(facet_by)
   style <- match.arg(style)
+  if (style == "heatmap") return(.ClusterCompositionHeatmap(data, variables, cluster, positive, show_cohort, digits))
   df_Categorical <- dplyr::bind_rows(lapply(variables, function(variable) {
     dplyr::tibble(
       Cluster = .ClusterFactor(cluster, NULL),
@@ -683,7 +656,7 @@ PlotClusterComposition <- function(data, variables, cluster,
       ggplot2::theme_bw() +
       ggplot2::theme(axis.text.x = ggplot2::element_blank(), axis.ticks.x = ggplot2::element_blank()) +
       ggplot2::labs(title = "Categorical features enriched within each cluster",
-        subtitle = "Tile colour = percentage-point difference from the full cohort; text = within-cluster percentage",
+
         x = NULL, y = NULL, fill = "Difference from cohort"))
   }
   facet_formula <- if (facet_by == "variable") ~Variable else ~Cluster
@@ -709,7 +682,7 @@ PlotClusterComposition <- function(data, variables, cluster,
 #' clusters: one panel per criterion, one line per model family, with each
 #' panel labelled by its preferred direction. A clustering model's own
 #' `fit_plot` is this figure, so `PlotClusterFitReview(model)` and
-#' `model$fit_plot` show the same thing.
+#' `model$plots$fit_plot` show the same thing.
 #' @param fit_table Candidate-model fit table, or a fitted model from a
 #'   `CreateClusterModel_*()` function (its candidate fit table is used).
 #' @param x Candidate-count column name. Defaults to `"Classes"`, or to
@@ -725,35 +698,51 @@ PlotClusterComposition <- function(data, variables, cluster,
 #'   `c(BIC = "lower")`. It overrides the directions recorded by the
 #'   clustering pipeline in `attr(fit_table, "MetricDirection")` and the
 #'   package defaults.
+#' @param ncol Number of panel columns (default 1, one metric per row). Use 2
+#'   for slides or other wide, short spaces.
+#' @param base_size Base font size passed to [ggplot2::theme_bw()] (default 11).
 #' @details
-#' **Default panels.** For [CreateClusterModel_SOM_MClust()] the panels are
-#' the criteria used to choose k and the covariance model: AIC, BIC, entropy,
-#' boundary % (`BoundaryPct`, the share of participants flagged as boundary
-#' participants under soft assignment, shown as a percentage), mean ARI
-#' across stability refits (`StabilityARI_Mean`, when stability was run) and,
-#' when tidyLPA bootstraps were requested, the bootstrap likelihood-ratio test
-#' p-value on a \eqn{-\log_{10}}{-log10} scale with a dashed line at p = 0.05. ICL is
-#' kept in the fit table but not plotted by default: the composite index does
-#' not use it, and on SOM nodes it is BIC plus a classification penalty, so
-#' it repeats what BIC and entropy show. Other pipelines show their own
-#' decision metrics. Pass `metrics` to choose panels yourself.
+#' SOM mixture reviews show the smallest cluster as a percentage of people,
+#' without point labels. Metric directions and marker meanings are described below.
+#' Panels form one column with a shared x scale. The ordinary ggplot carries
+#' `attr(plot, "recommended_height")` in inches: max(4, 1.5 times the panel
+#' count plus 1.5). Use that value for Quarto fig-height or ggsave height;
+#' device and viewer sizes are never changed automatically. Ineligible
+#' candidates remain faded, small clusters use open markers, and membership
+#' means and lowest-cluster means use solid and dashed lines. Recommended
+#' remains in the fit table without any ring, highlight or plot label.
+#'
+#' **Default panels.** SOM + Mclust shows BIC, AIC, ICL and LogLik fitted to
+#' nodes, node entropy, person-level boundary percentage, mean and lowest-cluster
+#' mean membership probabilities, smallest-cluster participant count, and mean
+#' ARI when stability ran. BoundaryPct stays a 0-1 share in the table and is
+#' displayed as a percentage. Membership lines are solid/dashed. Other pipelines
+#' show their own decision metrics. Pass metrics to choose panels yourself.
 #'
 #' **Directions.** Each panel is labelled with the metric's preferred
 #' direction, such as "BIC (lower is better)". Directions that do not depend on
-#' the backend are built in (for example AIC lower, ICL and Entropy higher).
-#' BIC's direction does: mclust reports it on a higher-is-better scale, while
-#' tidyLPA (used by [CreateClusterModel_SOM_MClust()]) and poLCA report it on a
-#' lower-is-better scale. Fit tables returned by the package's clustering
-#' pipelines record the direction they used; for other tables, supply it via
-#' `metric_direction`, otherwise the BIC panel is shown without a direction.
-#' ICL is higher-is-better on both mclust's and tidyLPA's scale, so in a
-#' tidyLPA fit table BIC and ICL point in opposite directions.
+#' the backend are built in: AIC, BIC and ICL are lower-is-better; LogLik and
+#' Entropy are higher-is-better. Reported mixture criteria use
+#' AIC = -2 LogLik + 2p, BIC = -2 LogLik + p log(n), and
+#' ICL = BIC + 2 times classification entropy, where classification entropy
+#' is minus the sum of log maximum posterior probabilities. This reverses
+#' mclust's BIC and ICL signs, without changing candidate preferences.
+#' For SOM mixtures, n is the number of fitted nodes; occupancy-weighted fits
+#' instead use total occupancy, weighted LogLik and weighted classification entropy.
+#' AHP directions are recorded in the table; `metric_direction` overrides them.
+#'
+#' Plots have no subtitles or captions. Membership lines are solid for the
+#' mean and dashed for the lowest cluster mean. BIC/AIC/ICL and LogLik use SOM
+#' nodes in SOM mixture plots. Open smallest-cluster markers flag a small
+#' cluster for review; faded points are ineligible. These displays do not
+#' alter the recommendation.
 #'
 #' **Marked candidates.** The candidate recommended by the composite (AHP)
-#' index is ringed on every panel. For SOM + Mclust, point shape shows mixture
+#' index is retained in the table but is not highlighted in the plot. For SOM + Mclust, point shape shows mixture
 #' support: candidates with fewer SOM nodes than mixture parameters
-#' ("over-parameterized") and candidates excluded by `min_cluster_prop`
-#' ("ineligible") cannot be recommended.
+#' ("over-parameterized") or failing the model-support eligibility criteria
+#' cannot be recommended. min_cluster_prop only marks small clusters; it does
+#' not exclude a candidate or affect the recommendation.
 #'
 #' **What the criteria describe.** For SOM + Mclust with the default
 #' `node_weighting = "uniform"`, AIC, BIC and ICL describe the mixture fitted
@@ -772,9 +761,17 @@ PlotClusterComposition <- function(data, variables, cluster,
 #' }
 #' @export
 PlotClusterFitReview <- function(fit_table, x = "Classes", metrics = NULL,
-    group = NULL, title = "Candidate model review", metric_direction = NULL) {
+    group = NULL, title = "Candidate model review", metric_direction = NULL,
+    ncol = 1, base_size = 11) {
+  if (!is.numeric(ncol) || length(ncol) != 1L || !is.finite(ncol) || ncol < 1) stop("ncol must be a positive integer.")
+  if (!is.numeric(base_size) || length(base_size) != 1L || !is.finite(base_size) || base_size <= 0) stop("base_size must be a positive number.")
   fit_table <- .ClusterFitTableFrom(fit_table)
-  if (missing(x) && !x %in% names(fit_table) && "MinPts" %in% names(fit_table)) {
+  if (is.null(metrics) && .IsSOMMixtureFitTable(fit_table) &&
+      all(c("MeanMembershipProb", "MinClusterMeanMembershipProb") %in% names(fit_table))) {
+    return(.SOMCandidateFitPlot(fit_table, ncol = ncol, base_size = base_size))
+  }
+  # HDBSCAN tables also carry Classes (the number found), but candidates are indexed by MinPts
+  if (missing(x) && "MinPts" %in% names(fit_table)) {
     x <- "MinPts"
   }
   if (!x %in% names(fit_table)) {
@@ -848,25 +845,14 @@ PlotClusterFitReview <- function(fit_table, x = "Classes", metrics = NULL,
     mapping <- utils::modifyList(mapping, ggplot2::aes(shape = .data$SupportStatus))
   }
 
-  plot <- ggplot2::ggplot(df_Long, mapping) + ggplot2::geom_point()
-  if (nrow(fit_table) > 1) plot <- plot + ggplot2::geom_line()
-  captions <- character()
-  if (nrow(fit_table) > 1 && "Recommended" %in% names(df_Long) &&
-      any(df_Long$Recommended %in% TRUE)) {
-    plot <- plot + ggplot2::geom_point(
-      data = df_Long[df_Long$Recommended %in% TRUE, , drop = FALSE],
-      ggplot2::aes(x = .data[[x]], y = .data$PlotValue), inherit.aes = FALSE,
-      shape = 21, size = 4.5, stroke = 0.8, colour = "black", fill = NA)
-    captions <- c(captions, "Ringed: candidate recommended by the composite (AHP) index")
-  }
-  if (has_support_status && any(df_Long$SupportStatus %in% "over-parameterized")) {
-    captions <- c(captions,
-      "Cross: more mixture parameters than SOM nodes, so it cannot be recommended")
-  }
-  if (has_support_status && any(df_Long$SupportStatus %in% "ineligible")) {
-    captions <- c(captions,
-      "Star: smallest cluster below min_cluster_prop, so it cannot be recommended")
-  }
+  df_Long$Alpha <- if ("Eligible" %in% names(df_Long)) ifelse(df_Long$Eligible %in% TRUE, 1, .25) else 1
+  # HDBSCAN epsilon values often give identical results; without a nudge the
+  # lines sit exactly on top of each other and only the last one shows
+  position <- if (identical(group, "Epsilon")) ggplot2::position_dodge(width = .3) else "identity"
+  plot <- ggplot2::ggplot(df_Long, mapping) +
+    ggplot2::geom_point(ggplot2::aes(alpha = .data$Alpha), position = position) +
+    ggplot2::scale_alpha_identity()
+  if (nrow(fit_table) > 1) plot <- plot + ggplot2::geom_line(position = position)
   if ("BLRTPValue" %in% metrics) {
     plot <- plot + ggplot2::geom_hline(
       data = data.frame(Metric = factor("BLRTPValue", levels = metrics),
@@ -889,19 +875,21 @@ PlotClusterFitReview <- function(fit_table, x = "Classes", metrics = NULL,
         "over-parameterized" = 4, "ineligible" = 8),
       name = "SOM mixture support", drop = FALSE)
   }
-  plot +
+  plot <- plot +
     ggplot2::facet_wrap(
-      ~Metric, scales = "free_y", ncol = 1,
+      ~Metric, scales = "free_y", ncol = ncol,
       labeller = ggplot2::labeller(Metric = function(values)
         .ClusterMetricDirectionLabel(values, fit_table, metric_direction))) +
-    ggplot2::theme_bw() +
-    ggplot2::theme(legend.position = "top", legend.box = "vertical",
-      plot.caption = ggplot2::element_text(hjust = 0)) +
+    ggplot2::theme_bw(base_size = base_size) +
+    ggplot2::theme(legend.position = "top", legend.box = "vertical") +
     ggplot2::labs(
       title = title,
       x = if (identical(x, "Classes")) "Number of clusters" else .ClusterMetricLabel(x),
-      y = "Fit metric",
-      caption = if (length(captions)) paste(captions, collapse = "\n") else NULL)
+      y = "Fit metric")
+  if (identical(group, "Epsilon")) plot <- plot + ggplot2::labs(
+    caption = "Epsilon lines are nudged apart; overlapping values mean epsilon made no difference.")
+  attr(plot, "recommended_height") <- max(4, 1.5 * ceiling(length(metrics) / ncol) + 1.5)
+  plot
 }
 
 # A single-metric raw candidate curve. Used for the elbow, silhouette, BIC,
@@ -1039,28 +1027,6 @@ PlotClusterFitReview <- function(fit_table, x = "Classes", metrics = NULL,
 
 # Every projection is triaged the same way the SOM pipeline triages it: distance
 # beyond the frozen training cutoff, low membership confidence, or both.
-.ClusterProjectionFitClass <- function(distance, confidence, distance_cutoff,
-    confidence_threshold, higher_confidence_is_better = TRUE) {
-  poor_distance <- !is.na(distance) & is.finite(distance_cutoff) &
-    distance > distance_cutoff
-  uncertain <- if (is.null(confidence) || !is.finite(confidence_threshold)) {
-    rep(FALSE, length(distance))
-  } else if (higher_confidence_is_better) {
-    !is.na(confidence) & confidence < confidence_threshold
-  } else {
-    !is.na(confidence) & confidence > confidence_threshold
-  }
-  fit_class <- dplyr::case_when(
-    is.na(distance) ~ NA_character_,
-    poor_distance & uncertain ~ "Potential novel phenotype",
-    poor_distance ~ "Poor fit to training structure",
-    uncertain ~ "Uncertain membership",
-    TRUE ~ "Good fit")
-  factor(fit_class, levels = c(
-    "Good fit", "Uncertain membership", "Poor fit to training structure",
-    "Potential novel phenotype"))
-}
-
 .ClusterFitClassPlot <- function(fit_class) {
   df_Class <- dplyr::tibble(FitClass = fit_class)
   df_Class <- dplyr::filter(df_Class, !is.na(.data$FitClass))
@@ -1079,6 +1045,9 @@ PlotClusterFitReview <- function(fit_table, x = "Classes", metrics = NULL,
     ggplot2::scale_fill_manual(values = c(
       "Good fit" = "#2F9E44",
       "Uncertain membership" = "#F59F00",
+      "Unusual profile" = "#E9A03B", "Outlier" = "#E8590C",
+      "Member of candidate new group" = "#C92A2A",
+      "Not mapped (incomplete data)" = "grey65",
       "Poor fit to training structure" = "#E8590C",
       "Potential novel phenotype" = "#C92A2A"), drop = FALSE) +
     ggplot2::guides(fill = "none") +

@@ -14,11 +14,11 @@
 #' MCA, or SOM), and the selected clustering method are refit. Most pipelines
 #' compare assignments for sampled participants. SOM + Mclust instead maps the
 #' complete reference cohort onto every refit and compares the resulting full
-#' participant partition. `Stability$settings$comparison_scope` records the
+#' participant partition. `Specification$stability$comparison_scope` records the
 #' policy used. It is an internal sensitivity analysis, not
 #' independent-cohort validation.
 #'
-#' `Stability$settings` records the analysis provenance:
+#' `Specification$stability` records the analysis provenance:
 #' \itemize{
 #'   \item `resamples`: requested number of 90% subsample refits.
 #'   \item `seed`: seed used to derive reproducible sampling and model seeds.
@@ -110,7 +110,7 @@
 #' explains a non-available result; `matrix` is the pairwise probability that
 #' two complete reference participants are assigned together across successful
 #' subsample refits; and `.row_id` maps matrix rows and columns to the same
-#' identifiers returned in `DataWithClusters` and `ProbFit$individual`. Higher
+#' identifiers returned in `DataWithClusters` and `DataWithClusters`. Higher
 #' matrix values mean more consistent pairwise co-membership.
 #' Where more than one candidate is summarized, entries are named by its
 #' `Model_Classes` key. The matrix is diagnostic only and is never used for

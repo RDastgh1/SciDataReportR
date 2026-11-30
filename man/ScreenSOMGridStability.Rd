@@ -12,11 +12,11 @@ ScreenSOMGridStability(
   grid_candidates = NULL,
   topologies = c("hexagonal", "rectangular"),
   node_weighting = c("uniform", "occupancy"),
-  min_participants_per_node = 10,
   screen_scope = c("map", "joint"),
   screen_resamples = 3L,
-  seed_som = 934521L,
-  seed_stability = 934522L,
+  seed = 23492L,
+  seed_som = seed,
+  seed_stability = as.integer((as.double(seed) + 1)\%\%.Machine$integer.max),
   stability_cores = NULL,
   pair_sample = 10000L,
   neighborhood_sample = 500L,
@@ -48,15 +48,13 @@ family. User-supplied candidates are retained unchanged.}
 
 \item{node_weighting}{Node-mixture definitions. Ignored in \code{"map"} scope.}
 
-\item{min_participants_per_node}{Target complete participants per SOM node
-for automatic candidates. Default \code{10}; anchors and user grids remain in
-the review table even when they do not meet this map-health target.}
-
 \item{screen_scope}{\code{"map"} (default) for k-informed, Mclust-free SOM screening or
 \code{"joint"} for the earlier grid-by-k Mclust workflow.}
 
 \item{screen_resamples}{Map refits per candidate. The map default is 3;
 the explicit joint workflow retains its prior default of 10.}
+
+\item{seed}{Root random seed, default 23492L.}
 
 \item{seed_som}{Fixed SOM initialization seed used for every refit of a
 candidate design.}

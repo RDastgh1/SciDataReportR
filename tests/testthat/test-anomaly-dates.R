@@ -130,7 +130,7 @@ test_that("existing methods use local numeric date copies", {
   expect_true(all(r$Results$Status == "evaluated"))
   skip_if_not_installed("isotree")
   r <- DetectDataAnomalies(df_Data, c("Birth", "Visit"), methods = "isolation", method_args = list(isolation = list(ntrees = 20)))
-  fit <- isotree::isolation.forest(x, seed = 2024, nthreads = 1, ntrees = 20)
+  fit <- isotree::isolation.forest(x, seed = 23492L, nthreads = 1, ntrees = 20)
   expect_equal(r$Results$Score, as.numeric(predict(fit, x, type = "score")))
 })
 

@@ -9,7 +9,7 @@ PlotContinuousDistributions(
   variables = NULL,
   Fill = NULL,
   Relabel = TRUE,
-  FacetLabelStyle = c("both", "label_only", "variable_only", "auto"),
+  FacetLabelStyle = c("auto", "both", "label_only", "variable_only"),
   ncol = 3,
   Ordinal = lifecycle::deprecated(),
   TreatOrdinalAs = "Categorical",
@@ -26,7 +26,8 @@ PlotContinuousDistributions(
 
 \item{Relabel}{Logical; use variable labels when available.}
 
-\item{FacetLabelStyle}{One of "both", "label_only", "variable_only", "auto".}
+\item{FacetLabelStyle}{One of "auto" (default: the label when the variable
+has one, otherwise the name), "both", "label_only", "variable_only".}
 
 \item{ncol}{Number of columns in the facet grid.}
 

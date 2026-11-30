@@ -58,7 +58,7 @@
     stop(caller, "() needs a model from CreateClusterModel_SOM_MClust().", call. = FALSE)
   }
   som_grid <- object$ModelInfo_SOM$som_grid
-  node_df <- object$ProbFit$node
+  node_df <- if (inherits(object, "Project_SOMClust")) object$ProjectionFit$node else object$ModelFit$node
   if (is.null(som_grid$pts) || !is.data.frame(node_df) ||
       !all(c("NodeID", "Cluster") %in% names(node_df))) {
     stop(caller, "() needs a model from CreateClusterModel_SOM_MClust().", call. = FALSE)
@@ -67,7 +67,7 @@
   nodes <- seq_len(nrow(pts))
   node_df <- node_df[match(nodes, node_df$NodeID), , drop = FALSE]
   node_n <- if ("NodeN" %in% names(node_df)) node_df$NodeN else
-    tabulate(object$ProbFit$individual$SOM_Node, length(nodes))
+    tabulate((if (inherits(object, "Project_SOMClust")) object$DataWithClusters else object$DataWithClusters)$SOM_Node, length(nodes))
   list(pts = pts, topo = if (is.null(som_grid$topo)) "hexagonal" else som_grid$topo,
     node_df = node_df, clusters = node_df$Cluster, node_n = node_n,
     codes = as.matrix(object$ModelInfo_SOM$som_codes))
@@ -93,7 +93,7 @@
 #'   `ExplainSOMAssignment(model, row)$nodes$NodeID`.
 #' @param title Plot title. `NULL` uses a title that names `fill`.
 #' @details Node IDs follow kohonen's numbering, row by row from the bottom
-#'   left of the map; they match `ProbFit$node$NodeID` and the participant
+#'   left of the map; they match `ModelFit$node$NodeID` and the participant
 #'   column `SOM_Node`. Nodes with no training participants are grey in the
 #'   boundary map. High U-matrix values mark places where neighbouring
 #'   prototypes differ most; when they line up with cluster borders, the
@@ -112,6 +112,10 @@
 #' PlotSOMMap(model, fill = "Boundary")
 #' PlotSOMMap(model, fill = "Var1")
 #' }
+#' @details Grey boundary-map nodes have no mapped training people. Cluster 0
+#'   is density-method noise. The map is a grid display, not a distance-preserving
+#'   projection of people. There are no
+#'   subtitles or captions.
 #' @export
 PlotSOMMap <- function(object, fill = "Cluster", borders = TRUE,
     highlight_nodes = NULL, title = NULL) {
@@ -136,7 +140,6 @@ PlotSOMMap <- function(object, fill = "Cluster", borders = TRUE,
 
   adjacent <- .SOMGridAdjacency(parts$pts)
   df_Shapes <- .SOMNodeShapes(parts$pts, parts$topo)
-  caption <- NULL
   if (fill == "Cluster") {
     values <- .ClusterFactor(parts$clusters)
     fill_scale <- ggplot2::scale_fill_manual(
@@ -148,7 +151,7 @@ PlotSOMMap <- function(object, fill = "Cluster", borders = TRUE,
     fill_scale <- ggplot2::scale_fill_viridis_c(name = "Participants")
     default_title <- "Participants per SOM node"
   } else if (fill == "Boundary") {
-    individual <- object$ProbFit$individual
+    individual <- if (inherits(object, "Project_SOMClust")) object$DataWithClusters else object$DataWithClusters
     flagged <- !is.na(individual$SOM_Node) & !is.na(individual$Flag_BoundaryParticipant)
     values <- rep(NA_real_, n_nodes)
     shares <- tapply(as.numeric(individual$Flag_BoundaryParticipant[flagged]),
@@ -157,7 +160,6 @@ PlotSOMMap <- function(object, fill = "Cluster", borders = TRUE,
     fill_scale <- ggplot2::scale_fill_viridis_c(name = "Boundary\nparticipants",
       limits = c(0, 1), labels = scales::label_percent(), na.value = "grey85")
     default_title <- "Boundary participants per SOM node"
-    if (anyNA(values)) caption <- "Grey: no training participants on the node"
   } else if (fill == "UMatrix") {
     u_matrix <- object$ModelInfo_SOM$diagnostics$u_matrix
     values <- if (is.data.frame(u_matrix) && nrow(u_matrix) == n_nodes) {
@@ -207,12 +209,11 @@ PlotSOMMap <- function(object, fill = "Cluster", borders = TRUE,
       ggplot2::geom_polygon(data = df_Highlight, highlight_aes, inherit.aes = FALSE,
         fill = NA, colour = "black", linewidth = 1)
   }
-  plot +
+  .ClusterCleanPlotLabels(plot +
     ggplot2::coord_equal() +
     ggplot2::theme_void() +
     ggplot2::theme(plot.margin = ggplot2::margin(8, 8, 8, 8)) +
-    ggplot2::labs(title = if (is.null(title)) default_title else title,
-      caption = caption)
+    ggplot2::labs(title = if (is.null(title)) default_title else title))
 }
 
 # Scale rows with the model's frozen training preprocessing, as ProjectCluster()
@@ -220,7 +221,7 @@ PlotSOMMap <- function(object, fill = "Cluster", borders = TRUE,
 .SOMScaledRows <- function(object, data) {
   z_vars <- object$ZScoreVars
   if (is.null(z_vars)) z_vars <- paste0("Z_", object$vars_used)
-  if (identical(object$ZScoreType, "PreZScored")) {
+  if (identical(object$Specification$preprocessing$ZScoreType, "PreZScored")) {
     missing_vars <- setdiff(z_vars, names(data))
     if (length(missing_vars)) {
       stop("data is missing required pre-zscored columns: ",
@@ -275,7 +276,7 @@ PlotSOMMap <- function(object, fill = "Cluster", borders = TRUE,
 #'       `Cluster` under the model's `assignment` rule.}
 #'     \item{nodes}{One row per explained row and nearest node: `Row`, `Rank`,
 #'       `NodeID`, `Distance`, `Weight`, the node's cluster (`NodeCluster`),
-#'       `NodeN`, and the node's Mclust probabilities `Prob_*`.}
+#'       `NodeN`, and the node's Mclust probabilities `NodeProb_*`.}
 #'     \item{settings}{The assignment settings used.}
 #'   }
 #'   Printing it writes the explanation out. Pass `nodes$NodeID` to
@@ -295,7 +296,7 @@ PlotSOMMap <- function(object, fill = "Cluster", borders = TRUE,
 #' @export
 ExplainSOMAssignment <- function(object, row, data = NULL) {
   parts <- .SOMMapModelParts(object, "ExplainSOMAssignment")
-  prob_cols <- grep("^prob_[0-9]+$", names(parts$node_df), value = TRUE)
+  prob_cols <- grep("^NodeProb_[0-9]+$", names(parts$node_df), value = TRUE)
   if (!length(prob_cols) || is.null(object$ModelInfo_SOM$som_model)) {
     stop("ExplainSOMAssignment() needs a model from CreateClusterModel_SOM_MClust().",
       call. = FALSE)
@@ -350,7 +351,7 @@ ExplainSOMAssignment <- function(object, row, data = NULL) {
     out <- tibble::tibble(Row = row[[i]], Rank = seq_along(ids), NodeID = ids,
       Distance = soft$distance[i, ], Weight = soft$weights[i, ],
       NodeCluster = parts$clusters[ids], NodeN = parts$node_n[ids])
-    for (j in seq_along(prob_cols)) out[[paste0("Prob_", j)]] <- node_prob[ids, j]
+    for (j in seq_along(prob_cols)) out[[paste0("NodeProb_", j)]] <- node_prob[ids, j]
     out
   }))
   structure(list(person = person, nodes = nodes, settings = settings),
@@ -372,12 +373,12 @@ print.SOMAssignmentExplanation <- function(x, digits = 2, ...) {
       p$Row, p$SOM_Node, p$Cluster_Hard, p$NodeN, if (isTRUE(p$NodeN == 1)) "" else "s",
       p$SOM_Distance))
     nodes <- x$nodes[x$nodes$Row == p$Row, , drop = FALSE]
-    prob_cols <- grep("^Prob_", names(nodes), value = TRUE)
+    prob_cols <- grep("^NodeProb_", names(nodes), value = TRUE)
     shown <- data.frame(Rank = nodes$Rank, Node = nodes$NodeID,
       Distance = round(nodes$Distance, digits), Weight = round(nodes$Weight, digits),
       Cluster = nodes$NodeCluster, Participants = nodes$NodeN)
     for (column in prob_cols) {
-      shown[[paste0("P(", sub("^Prob_", "", column), ")")]] <- round(nodes[[column]], digits)
+      shown[[paste0("P(", sub("^NodeProb_", "", column), ")")]] <- round(nodes[[column]], digits)
     }
     print(shown, row.names = FALSE)
     probabilities <- unlist(p[soft_cols])

@@ -90,7 +90,8 @@
 #'   \item{pcaresults}{The PCA result object. In `"classic"` mode this is a
 #'   `psych::principal()` result after `psych::fa.sort()`. In `"omics"` mode
 #'   with `"prcomp"` or `"irlba"`, this is a harmonized list containing loadings,
-#'   scores, variance information, backend, mode, and rotation.}
+#'   scores, scoring weights (matching ProjectPCA), variance information,
+#'   backend, mode, and rotation.}
 #'   \item{LoadingTable}{A data frame of component loadings with raw variable
 #'   names, labels, and duplicate-safe plot labels.}
 #'   \item{Scores}{A data frame of component scores aligned to the original row
@@ -161,6 +162,7 @@
 #' PCA_grouped$Lollipop
 #'
 #' @param Data \strong{Deprecated} (since 19.15.0). Use \code{data} instead.
+#' @param seed Random seed for imputation, default 23492L.
 #' @export
 CreatePCAObject <- function(data,
     VarsToReduce,
@@ -186,6 +188,7 @@ CreatePCAObject <- function(data,
     ImputeRowsWithAllMissing = FALSE,
     SuppressWarnings = FALSE,
     imputeMethod = lifecycle::deprecated(),
+    seed = 23492L,
     Data = lifecycle::deprecated()) {
   # Deprecated argument shims (SciDataReportR 19.15.0)
   if (lifecycle::is_present(Data)) {
@@ -548,7 +551,7 @@ CreatePCAObject <- function(data,
           )
         }
 
-        set.seed(123456)
+        set.seed(seed)
 
         original_names <- colnames(DataForPCA)
         safe_names <- make.names(original_names, unique = TRUE)
@@ -937,6 +940,8 @@ CreatePCAObject <- function(data,
 
       fit <- list(
         values = fit_raw$sdev^2,
+        weights = structure(fit_raw$rotation[loading_row_order, component_order, drop = FALSE],
+          dimnames = dimnames(loadings_final)),
         loadings = loadings_final,
         scores = scores,
         Vaccounted = rbind(
@@ -952,6 +957,8 @@ CreatePCAObject <- function(data,
         call = match.call()
       )
 
+      if (rotate == "varimax") fit$weights <- structure((fit_raw$rotation %*% rotated$rotmat)[loading_row_order, component_order, drop = FALSE],
+        dimnames = dimnames(loadings_final))
       class(fit) <- c("SciDataReportR_pca", "list")
     }
   }

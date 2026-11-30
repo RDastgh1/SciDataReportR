@@ -21,7 +21,7 @@ test_that("common benchmark projects every complete participant from shared draw
   )
   benchmark <- suppressWarnings(CompareClusterMethodStability(
     SampleData, variables = vars_Clustering, candidates = candidates,
-    stability_resamples = 2L, stability_seed = 6001L, stability_cores = 1L
+    stability_resamples = 2L, seed_stability = 6001L, stability_cores = 1L
   ))
   n_complete <- sum(stats::complete.cases(SampleData[, vars_Clustering, drop = FALSE]))
   expect_true(all(benchmark$replicates$ParticipantsCompared == n_complete))
@@ -32,7 +32,7 @@ test_that("common benchmark projects every complete participant from shared draw
 
   repeated <- suppressWarnings(CompareClusterMethodStability(
     SampleData, variables = vars_Clustering, candidates = candidates,
-    stability_resamples = 2L, stability_seed = 6001L, stability_cores = 1L
+    stability_resamples = 2L, seed_stability = 6001L, stability_cores = 1L
   ))
   expect_identical(benchmark$subsamples, repeated$subsamples)
   expect_identical(benchmark$replicates, repeated$replicates)
@@ -45,17 +45,21 @@ test_that("ARI ignores cluster label permutations", {
 })
 
 test_that("all-noise HDBSCAN candidates are not phenotype candidates", {
+  testthat::local_mocked_bindings(.NativeCrossFit = function(...) stop("benchmark must not calibrate"),
+    .package = "SciDataReportR")
   skip_if_not_installed("dbscan")
   data("SampleData", package = "SciDataReportR")
   candidates <- dplyr::tibble(CandidateID = "all_noise", Method = "hdbscan",
     MinPts = 300L, Epsilon = 0)
   benchmark <- suppressWarnings(CompareClusterMethodStability(
     SampleData, variables = c("age", "AXL", "Adiponectin"), candidates = candidates,
-    stability_resamples = 1L, stability_seed = 6002L, stability_cores = 1L
+    stability_resamples = 1L, seed_stability = 6002L, stability_cores = 1L
   ))
   expect_identical(benchmark$decision_table$Eligibility, "not_applicable")
   expect_true(is.na(benchmark$decision_table$StabilityRank))
-  expect_true(all(benchmark$replicates$Status == "not_applicable"))
+  expect_true("Status" %in% names(benchmark$replicates))
+  expect_equal(nrow(benchmark$replicates), 1L)
+  expect_identical(benchmark$replicates$Status, "not_applicable")
 })
 
 test_that("Ward plus RF records its surrogate projection provenance", {
@@ -65,7 +69,7 @@ test_that("Ward plus RF records its surrogate projection provenance", {
     Classes = 2L, WardN = 50L, RF_Trees = 20L)
   benchmark <- suppressWarnings(CompareClusterMethodStability(
     SampleData, variables = c("age", "AXL", "Adiponectin"), candidates = candidates,
-    stability_resamples = 1L, stability_seed = 6004L, stability_cores = 1L
+    stability_resamples = 1L, seed_stability = 6004L, stability_cores = 1L
   ))
   native <- benchmark$decision_table$NativeMetrics[[1]]
   expect_true(all(c("WardN", "WardSeed", "RFSeed", "ProjectionPolicy") %in% names(native)))
@@ -81,7 +85,7 @@ test_that("benchmark confirmation retains exactly selected settings", {
     Classes = 2L, Model = 1L)
   benchmark <- suppressWarnings(CompareClusterMethodStability(
     SampleData, variables = c("age", "AXL", "Adiponectin"), candidates = candidates,
-    stability_resamples = 1L, stability_seed = 6003L, stability_cores = 1L
+    stability_resamples = 1L, seed_stability = 6003L, stability_cores = 1L
   ))
   confirmed <- suppressWarnings(ConfirmClusterMethodStability(benchmark,
     candidates = "mclust_2", confirm_resamples = 2L))
@@ -104,7 +108,7 @@ test_that("benchmark defaults SOM candidates to standard soft-3 projection", {
     SOM_YDim = 3L, SOM_Topology = "hexagonal")
   benchmark <- suppressWarnings(CompareClusterMethodStability(
     SampleData, variables = c("age", "AXL", "Adiponectin"), candidates = candidates,
-    stability_resamples = 1L, stability_seed = 6006L, stability_cores = 1L,
+    stability_resamples = 1L, seed_stability = 6006L, stability_cores = 1L,
     keep_models = TRUE
   ))
   expect_identical(benchmark$models$som_standard$Specification$projection$assignment,
@@ -118,7 +122,7 @@ test_that("benchmark screen drops full models but retains worker audit", {
   candidates <- dplyr::tibble(CandidateID = "km", Method = "kmeans", Classes = 2L)
   benchmark <- CompareClusterMethodStability(SampleData,
     variables = c("age", "AXL", "Adiponectin"), candidates = candidates,
-    stability_resamples = 1L, stability_seed = 6010L, stability_cores = 1L)
+    stability_resamples = 1L, seed_stability = 6010L, stability_cores = 1L)
   expect_length(benchmark$models, 0L)
   expect_true(all(c("ResolvedWorkers", "WorkerPolicy") %in% names(benchmark$decision_table)))
   expect_true(all(c("bytes_per_worker", "safe_memory_budget_bytes") %in%
@@ -137,11 +141,11 @@ test_that("benchmark stability is deterministic in serial and parallel", {
     Classes = 2L, Model = 1L)
   serial <- suppressWarnings(CompareClusterMethodStability(
     SampleData, variables = c("age", "AXL", "Adiponectin"), candidates = candidates,
-    stability_resamples = 2L, stability_seed = 6005L, stability_cores = 1L
+    stability_resamples = 2L, seed_stability = 6005L, stability_cores = 1L
   ))
   parallel <- suppressWarnings(CompareClusterMethodStability(
     SampleData, variables = c("age", "AXL", "Adiponectin"), candidates = candidates,
-    stability_resamples = 2L, stability_seed = 6005L, stability_cores = 2L
+    stability_resamples = 2L, seed_stability = 6005L, stability_cores = 2L
   ))
   expect_identical(serial$subsamples, parallel$subsamples)
   expect_identical(serial$replicates, parallel$replicates)

@@ -46,6 +46,7 @@
 #'
 #' # Variable loadings across MCA dimensions
 #' mca$Lollipop
+#' @param seed Random seed for imputation, default 23492L.
 #' @export
 #'
 CreateMCAObject <- function(data,
@@ -58,6 +59,7 @@ CreateMCAObject <- function(data,
     Ordinal = FALSE,
     numComponents = NULL,
     ImputeMissing = FALSE,
+    seed = 23492L,
     Data = lifecycle::deprecated()) {
   # Deprecated argument shims (SciDataReportR 19.15.0)
   if (lifecycle::is_present(Data)) {
@@ -83,7 +85,7 @@ CreateMCAObject <- function(data,
   # Handle missing data using missRanger for imputation if necessary
   if (ImputeMissing && sum(is.na(DataSubset)) > 0) {
     requireNamespace("missRanger", quietly = TRUE)
-    set.seed(123456)
+    set.seed(seed)
     colnames(DataSubset) <- make.names(VarsToReduce)  # Ensure valid column names
     DataSubset <- missRanger::missRanger(DataSubset, num.trees = 100)
     colnames(DataSubset) <- VarsToReduce  # Restore original column names

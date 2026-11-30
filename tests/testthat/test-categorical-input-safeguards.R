@@ -108,7 +108,7 @@ test_that("categorical public entry points reject accidental continuous groups e
     PlotSplitViolin = function() PlotSplitViolin(df_Test, "marker", "group"),
     PlotSpiderChart = function() PlotSpiderChart(df_Test, "marker", group_var = "group"),
     PlotClusterBoxplot = function() PlotClusterBoxplot(df_Test, ClusterVar = "group", variables = "marker"),
-    PlotClusterPrevalence = function() PlotClusterPrevalence(df_Test, "group", "other"),
+    PlotClusterComposition = function() PlotClusterComposition(df_Test, "other", df_Test$group, style = "heatmap"),
     PlotSplitCorrelationHeatmap = function() PlotSplitCorrelationHeatmap(df_Test, "marker", "marker", split_var = "group"),
     PlotCorrelationComparisons = function() PlotCorrelationComparisons(df_Test, "marker", "marker", group_var = "group"),
     Plot2GroupStats = function() Plot2GroupStats(df_Test, variables = "marker", group_var = "group"),
@@ -128,7 +128,8 @@ test_that("categorical public entry points reject accidental continuous groups e
     DiagnosticLikelihoodRatioTableStratum = function() DiagnosticLikelihoodRatioTable(df_Test, "other", "other", stratify_by = "group")
   )
   for (name in names(Calls)) {
-    expect_error(Calls[[name]](), "explicitly convert `group` to a factor", info = name)
+    expect_error(Calls[[name]](),
+      if (name == "PlotClusterComposition") "explicitly convert `cluster` to a factor" else "explicitly convert `group` to a factor", info = name)
   }
 })
 

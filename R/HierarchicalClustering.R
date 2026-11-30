@@ -148,7 +148,8 @@
 #' @param ZScoreType Frozen numeric preprocessing; defaults to center and scale.
 #' @param ClusterVariableName Name of the appended cluster column.
 #' @param stability_resamples Number of full-pipeline 90% participant subsample refits.
-#' @param seed_stability Seed for participant subsampling.
+#' @param seed Root seed, default 23492L. Participant subsampling uses seed + 1,
+#'   modulo the largest R integer; derived seeds are in Specification$seeds.
 #' @param stability_progress Whether to print stability progress.
 #' @param stability_cores Worker count, or `NULL` for the shared memory-aware policy.
 #' @inheritSection cluster-stability-output Stability output
@@ -156,8 +157,8 @@
 #'   `ModelInfo_Hierarchical`, `fit_plot`, `Preprocessing`, `Specification`,
 #'   and `Stability`. `ModelInfo` contains the tree, fit table, medoids,
 #'   silhouette, profile plots, dendrogram, and frozen distance diagnostics.
-#'   Finalized models also contain `DataWithClusters` and `ProbFit`.
-#'   `ProbFit` holds distances and margins, not posterior probabilities.
+#'   Finalized models also contain `DataWithClusters` and `ModelFit`.
+#'   `ModelFit` holds distances and margins, not posterior probabilities.
 #' @details Training labels always come from the dendrogram cut. Training
 #'   `AssignmentMargin` compares the assigned medoid against the closest other
 #'   medoid and can be negative. `Flag_ProjectionDisagreement` identifies cases
@@ -172,12 +173,24 @@
 #'   df_Example, c("x", "y"), method = "finalize", final_k = 2)
 #' projected <- ProjectCluster(model, df_Example)
 #' projected$ProjectionFit$summary
+#' @inheritSection cluster-native-output Native output scheme
+#' @param k Selected cluster count for finalize, accepted directly from Specification$selected; do not also supply final_k.
 #' @export
-CreateClusterModel_Hierarchical <- function(data, variables = NULL,
+#' @param crossfit_folds Balanced held-out novelty folds (default 5L). Only the
+#'   selected returned model is calibrated; each fold refits the finalized
+#'   specification and preprocessing without re-selection. Candidate, stability
+#'   and benchmark refits do not recursively calibrate.
+CreateClusterModel_Hierarchical <- function (data, variables = NULL, method = c("exploratory", "finalize"), k_range = 2:10, final_k = NULL,
+    linkage = "ward.D2", distance = "euclidean", ZScoreType = NULL, ClusterVariableName = "Cluster",
+    stability_resamples = 0L, seed = 23492L, stability_progress = FALSE, stability_cores = NULL,
+    k = NULL, crossfit_folds = 5L)
+.ClusterRunModel(match.call(expand.dots = FALSE), .CreateClusterModel_Hierarchical, environment())
+
+.CreateClusterModel_Hierarchical <- function(data, variables = NULL,
     method = c("exploratory", "finalize"), k_range = 2:10, final_k = NULL,
     linkage = "ward.D2", distance = "euclidean", ZScoreType = NULL,
     ClusterVariableName = "Cluster", stability_resamples = 0L,
-    seed_stability = 93422L, stability_progress = FALSE, stability_cores = NULL) {
+    seed_stability = 23492L, stability_progress = FALSE, stability_cores = NULL) {
   supplied <- list(k_range = !missing(k_range), final_k = !missing(final_k))
   method <- .ClusterMethod(method)
   .ValidateClusterLifecycle(method, supplied["k_range"], supplied["final_k"])
@@ -198,10 +211,10 @@ CreateClusterModel_Hierarchical <- function(data, variables = NULL,
       reference <- rep(NA_integer_, nrow(prep$data))
       reference[prep$complete_rows] <- fitted$fits[[i]]$cluster
       .ClusterSubsampleStability(prep$data, reference, function(boot, model_seed) {
-        refitted <- CreateClusterModel_Hierarchical(boot, prep$variables,
+        refitted <- .CreateClusterModel_Hierarchical(boot, prep$variables,
           method = "finalize", final_k = k, linkage = linkage, distance = distance,
           ZScoreType = scaling, stability_resamples = 0L)
-        dplyr::select(refitted$ProbFit$individual, dplyr::all_of(c(".row_id", "Cluster")))
+        dplyr::select(refitted$DataWithClusters, dplyr::all_of(c(".row_id", "Cluster")))
       }, stability_resamples, seed_stability + k, list(Classes = k),
       progress = stability_progress, stability_cores = stability_cores,
       memory_method = "hierarchical", memory_variables = prep$variables)
@@ -226,13 +239,13 @@ CreateClusterModel_Hierarchical <- function(data, variables = NULL,
     ReviewSpace = .ClusterReviewSpace(X))
   base <- .ClusterOutput(prep, best$cluster, ClusterVariableName, individual, ModelInfo, Stability)
   ModelInfo$FitDiagnostics <- .ClusterFitDiagnostics(
-    base$ProbFit$individual, "DistanceToMedoid", "Distance to assigned medoid")
+    base$DataWithClusters, "DistanceToMedoid", "Distance to assigned medoid")
   ModelInfo$FitDiagnostics$projection_agreement <- mean(!df_Fit$Flag_ProjectionDisagreement)
   ModelInfo$FitDiagnostics$training_distances <- df_Fit$DistanceToMedoid
   ModelInfo$plots <- .HierarchicalPlots(fitted, selected, rows, labels, .ClusterCentreScaleLabel(scaling))
-  ModelInfo$plots$profiles <- PlotClusterProfiles(base$DataWithClusters, ClusterVariableName, prep$variables)
+  ModelInfo$plots$profiles <- PlotClusterBoxplot(dplyr::mutate(base$DataWithClusters, dplyr::across(dplyr::all_of(ClusterVariableName), factor)), ClusterVariableName, prep$variables)
   base$ModelInfo <- ModelInfo
-  base$ProbFit <- .ClusterProbFit(base$ProbFit$individual, "AssignmentMargin",
+  base$ModelFit <- .ClusterModelFit(base$DataWithClusters, "AssignmentMargin",
     "Distance margin to the closest other medoid", bounded = FALSE)
   out <- c(list(method = method, vars_used = prep$variables,
     ClusterVariableName = ClusterVariableName,
@@ -254,8 +267,6 @@ CreateClusterModel_Hierarchical <- function(data, variables = NULL,
       if (any(is.finite(x))) max(x[is.finite(x)]) else NA_real_
     }, numeric(1)))
   if (method == "exploratory") {
-    out$DataWithClusters <- NULL
-    out$ProbFit <- NULL
   }
   class(out) <- c("Pipeline_Hierarchical", class(out))
   out
@@ -263,9 +274,13 @@ CreateClusterModel_Hierarchical <- function(data, variables = NULL,
 
 #' @noRd
 #' @export
-ProjectCluster.Pipeline_Hierarchical <- function(object, data,
+ProjectCluster.Pipeline_Hierarchical <- function (object, data, ClusterVariableName = object$ClusterVariableName, seed = 23492L, unusual_alpha = 0.01, outlier_alpha = 0.001, ...) {
+  .ProjectClusterNoExtraArgs(...)
+  .ClusterRunProjection(match.call(expand.dots = FALSE), .ProjectCluster.Pipeline_Hierarchical, environment())
+}
+
+.ProjectCluster.Pipeline_Hierarchical <- function(object, data,
     ClusterVariableName = object$ClusterVariableName, ...) {
-  if (object$method != "finalize") stop("ProjectCluster() requires a finalized hierarchical model.")
   prep <- .ProjectClusterNumeric(object, data)
   X <- prep$X[prep$complete_rows, , drop = FALSE]
   if (any(!is.finite(X))) stop("Projection inputs must be finite after preprocessing.")
@@ -280,10 +295,10 @@ ProjectCluster.Pipeline_Hierarchical <- function(object, data,
   cluster <- individual$NearestMedoidCluster
   base <- .ClusterOutput(prep, cluster[prep$complete_rows], ClusterVariableName,
     individual, object$ModelInfo)
-  fit <- .ClusterProjectionFit(base$ProbFit$individual,
+  fit <- .ClusterProjectionFit(base$DataWithClusters,
     object$ModelInfo$FitDiagnostics$distance_reference,
     "DistanceToMedoid", "Distance to assigned medoid",
-    confidence_var = "AssignmentMargin", confidence_threshold = 0)
+    confidence_var = "AssignmentMargin")
   fit$policy$assignment <- "nearest frozen training medoid; approximate assignment"
   fit$policy$margin <- "distance to nearest other medoid minus assigned-medoid distance; not a probability"
   fit$policy$training_projection_agreement <- object$ModelInfo$FitDiagnostics$projection_agreement
@@ -291,8 +306,6 @@ ProjectCluster.Pipeline_Hierarchical <- function(object, data,
   fit$individual$DistancePercentileTrain <- vapply(individual$DistanceToMedoid, function(x) {
     if (is.finite(x)) mean(training_distances <= x) else NA_real_
   }, numeric(1))
-  fit$individual$Flag_HighDistance <- ifelse(is.na(individual$DistanceToMedoid), NA,
-    individual$DistanceToMedoid > fit$policy$high_distance_cutoff)
   ranges <- object$Specification$support$training_ranges
   fit$out_of_support <- dplyr::bind_rows(lapply(seq_len(nrow(ranges)), function(i) {
     values <- prep$data[[ranges$Variable[[i]]]]
@@ -304,11 +317,10 @@ ProjectCluster.Pipeline_Hierarchical <- function(object, data,
   })) %>% dplyr::filter(.data$BelowTrainingRange > 0 | .data$AboveTrainingRange > 0)
   fit$plots$separation_map <- .ClusterSeparationMap(object$ModelInfo$ReviewSpace,
     X, cluster[prep$complete_rows], object$ModelInfo$medoids, prefix = "Projected")
-  base$ProbFit <- .ClusterProbFit(fit$individual, "AssignmentMargin",
+  base$ModelFit <- .ClusterModelFit(fit$individual, "AssignmentMargin",
     "Distance margin to the closest other medoid", prefix = "Projected", bounded = FALSE)
-  base$DataWithClusters$Projection_Fit_Class <- fit$fit_class
   out <- c(list(vars_used = object$vars_used, ClusterVariableName = ClusterVariableName,
-    Preprocessing = object$Preprocessing, Specification = object$Specification,
+    Preprocessing = object$Specification$preprocessing, Specification = object$Specification,
     ProjectionFit = fit), base)
   out$ModelInfo_Hierarchical <- object$ModelInfo
   class(out) <- c("Project_Hierarchical", class(out))
@@ -321,17 +333,18 @@ ProjectCluster.Pipeline_Hierarchical <- function(object, data,
 #'   profiles with equal weight. Participants inherit their best-matching node's
 #'   dendrogram label. New participants map to the frozen SOM without refitting.
 #' @inheritParams CreateClusterModel_Hierarchical
-#' @param seed_som Seed for SOM training.
+#' @param seed Root SOM seed (default 23492L); cross-fit and stability use seed + 2 and seed + 1. Derived seeds are stored in Specification.
 #' @param ... Additional SOM controls passed to [CreateClusterModel_SOM_MClust()],
 #'   including `som_xdim`, `som_ydim`, `som_epochs`, `ZScoreType`, and `Relabel`.
-#'   Assignment is always hard and node weighting is always uniform.
+#'   Assignment is always hard and node weighting is always uniform. Unknown
+#'   forwarded argument names error.
 #' @inheritSection cluster-stability-output Stability output
 #' @return A `Pipeline_SOM_Hierarchical` object with the shared SOM outputs,
 #'   `ModelInfo_Hierarchical`, and `ModelInfo` containing the node dendrogram,
 #'   candidate fit table, medoids, profiles, silhouette, and cluster sizes.
 #'   Candidate `MinClusterN` counts nodes; `MinParticipantN` counts people.
 #'   `cluster_sizes` reports both for the selected cut, including empty nodes.
-#'   Finalized objects retain `DataWithClusters`, `ProbFit`, and SOM distance
+#'   Finalized objects retain `DataWithClusters`, `ModelFit`, and SOM distance
 #'   diagnostics. Probability fields inherited from the SOM infrastructure are
 #'   missing because hierarchical clustering has no posterior probabilities.
 #' @details Node occupancy is reported, not used to weight the dendrogram.
@@ -351,11 +364,19 @@ ProjectCluster.Pipeline_Hierarchical <- function(object, data,
 #' projected <- ProjectCluster(model, SimulatedPhenotypeData)
 #' projected$ProjectionFit$summary
 #' }
+#' @inheritParams CreateClusterModel_SOM_MClust
 #' @export
-CreateClusterModel_SOM_Hierarchical <- function(data, variables = NULL,
+CreateClusterModel_SOM_Hierarchical <- function (data, variables = NULL, method = c("exploratory", "finalize"), k_range = 2:10, final_k = NULL,
+    linkage = "ward.D2", distance = "euclidean", ClusterVariableName = "Cluster", seed = 23492L,
+    som_xdim = NULL, som_ydim = NULL, map_from = NULL, grid_screen_args = list(),
+    stability_resamples = 0L, stability_progress = FALSE, stability_cores = NULL,
+    ...)
+.ClusterRunModel(match.call(expand.dots = FALSE), .CreateClusterModel_SOM_Hierarchical, environment())
+
+.CreateClusterModel_SOM_Hierarchical <- function(data, variables = NULL,
     method = c("exploratory", "finalize"), k_range = 2:10, final_k = NULL,
     linkage = "ward.D2", distance = "euclidean",
-    ClusterVariableName = "Cluster", seed_som = 934521L,
+    ClusterVariableName = "Cluster", seed_som = 23492L,
     stability_resamples = 0L, seed_stability = seed_som + 1L,
     stability_progress = FALSE, stability_cores = NULL, ...) {
   supplied <- list(k_range = !missing(k_range), final_k = !missing(final_k))
@@ -385,15 +406,15 @@ CreateClusterModel_SOM_Hierarchical <- function(data, variables = NULL,
       best_fit_name = paste0("hierarchical_k_", fitted$settings$ks[[selected]]),
       fit_plot = PlotClusterFitReview(review$fit_table))
   }
-  som <- do.call(CreateClusterModel_SOM_MClust, c(list(
+  som <- do.call(.CreateClusterModel_SOM_MClust, c(list(
     data = data, variables = variables, method = "exploratory",
     k_range = if (method == "finalize") final_k else k_range,
     ClusterVariableName = ClusterVariableName, seed_som = seed_som,
     assignment = "hard", node_weighting = "uniform", stability_resamples = 0L,
     .NodeClusterFn = ClusterSOMNodes), som_args))
   best <- fitted$fits[[selected]]
-  occupancy <- tabulate(som$ProbFit$individual$SOM_Node, nrow(som$ModelInfo_SOM$som_codes))
-  som$ProbFit$node$NodeN <- occupancy
+  occupancy <- tabulate(som$DataWithClusters$SOM_Node, nrow(som$ModelInfo_SOM$som_codes))
+  som$ModelFit$node$NodeN <- occupancy
   rows <- review$fit_table
   rows$MinParticipantN <- vapply(fitted$fits, function(fit) {
     min(vapply(split(occupancy, fit$cluster), sum, numeric(1)))
@@ -403,17 +424,17 @@ CreateClusterModel_SOM_Hierarchical <- function(data, variables = NULL,
     refit_args <- som_args
     refit_args$.compute_crossfit <- FALSE
     refit_args$map_from <- NULL
-    refit_args$som_xdim <- som$ModelInfo_SOM$som_grid_info$som_xdim_used
-    refit_args$som_ydim <- som$ModelInfo_SOM$som_grid_info$som_ydim_used
+    refit_args$som_xdim <- som$Specification$preprocessing$SOM$som_xdim_used
+    refit_args$som_ydim <- som$Specification$preprocessing$SOM$som_ydim_used
     stabilities <- lapply(seq_along(fitted$fits), function(i) {
       k <- fitted$settings$ks[[i]]
-      reference <- fitted$fits[[i]]$cluster[som$ProbFit$individual$SOM_Node]
+      reference <- fitted$fits[[i]]$cluster[som$DataWithClusters$SOM_Node]
       .ClusterSubsampleStability(data, reference, function(boot, model_seed) {
-        refitted <- do.call(CreateClusterModel_SOM_Hierarchical, c(list(
+        refitted <- do.call(.CreateClusterModel_SOM_Hierarchical, c(list(
           data = boot, variables = variables, method = "finalize", final_k = k,
           linkage = linkage, distance = distance, seed_som = model_seed,
           stability_resamples = 0L), refit_args))
-        dplyr::select(refitted$ProbFit$individual, dplyr::all_of(c(".row_id", "Cluster")))
+        dplyr::select(refitted$DataWithClusters, dplyr::all_of(c(".row_id", "Cluster")))
       }, stability_resamples, seed_stability + k, list(Classes = k),
       progress = stability_progress, stability_cores = stability_cores,
       memory_method = "som_hierarchical", som_nodes = length(occupancy),
@@ -445,12 +466,12 @@ CreateClusterModel_SOM_Hierarchical <- function(data, variables = NULL,
     plots = .HierarchicalPlots(fitted, selected, rows, labels, "Node prototype mean"))
   ModelInfo$plots$silhouette <- PlotClusterSilhouette(best$silhouette,
     title = NULL, observation_unit = "SOM node")
-  ModelInfo$plots$profiles <- PlotClusterProfiles(som$DataWithClusters,
+  ModelInfo$plots$profiles <- PlotClusterBoxplot(dplyr::mutate(som$DataWithClusters, dplyr::across(dplyr::all_of(ClusterVariableName), factor)),
     ClusterVariableName, som$vars_used)
   som$ModelInfo <- ModelInfo
   som$ModelInfo_Hierarchical <- ModelInfo
   som$ModelInfo_MClust <- NULL
-  som$fit_plot <- PlotClusterFitReview(rows)
+  som$plots$fit_plot <- PlotClusterFitReview(rows)
   som$Stability <- Stability
   som$method <- method
   som$Specification$method <- "SOM + Hierarchical"
@@ -460,21 +481,18 @@ CreateClusterModel_SOM_Hierarchical <- function(data, variables = NULL,
   som$Specification$projection$assignment <- "hard"
   som$Specification$support$node_clustering <- "equal-weight SOM nodes; frozen node dendrogram labels"
   som$Specification$seeds$seed_stability <- seed_stability
-  som$ProbFit$individual <- .SOMHardClusterFitClass(som$ProbFit$individual)
-  som$ModelInfo_SOM$SOMFit$table <- som$ProbFit$individual
-  som$ModelInfo$FitDiagnostics$table <- som$ProbFit$individual
-  som$ModelInfo_Hierarchical$FitDiagnostics$table <- som$ProbFit$individual
+  som$DataWithClusters <- .SOMHardClusterFitClass(som$DataWithClusters)
+  som$DataWithClusters <- som$DataWithClusters
+  som$ModelInfo$FitDiagnostics$table <- som$DataWithClusters
+  som$ModelInfo_Hierarchical$FitDiagnostics$table <- som$DataWithClusters
   for (column in c("NodeDistanceToMedoid", "NodeAssignmentMargin", "NodeFlag_ProjectionDisagreement")) {
     source <- sub("^Node", "", column)
-    som$ProbFit$individual[[column]] <- node_fit[[source]][som$ProbFit$individual$SOM_Node]
+    som$DataWithClusters[[column]] <- node_fit[[source]][som$DataWithClusters$SOM_Node]
   }
-  som$ProbFit$plots <- .ClusterConfidencePlots(som$ProbFit$individual,
+  som$ModelFit$plots <- .ClusterConfidencePlots(som$DataWithClusters,
     "NodeAssignmentMargin", "SOM node margin to the closest other cluster medoid",
     prefix = "Training", bounded = FALSE)
   if (method == "exploratory") {
-    som$DataWithClusters <- NULL
-    som$ProbFit <- NULL
-    som$ProjectionFit <- NULL
   }
   class(som) <- c("Pipeline_SOM_Hierarchical", class(som))
   som
@@ -483,29 +501,33 @@ CreateClusterModel_SOM_Hierarchical <- function(data, variables = NULL,
 # Hard node clustering provides no membership posterior. Classify map fit
 # from novelty alone rather than treating absent probabilities as uncertainty.
 .SOMHardClusterFitClass <- function(individual) {
-  individual$FitClass <- .SOMFitClass(!is.na(individual$SOM_Distance),
-    individual$Flag_Outlier, individual$Flag_NewGroupMember)
+  individual$FitClass <- .SOMFitClass(!is.na(individual$SOM_Node),
+    if (is.null(individual[["Flag_Outlier"]])) individual[["DistanceFit"]] %in% "Outlier" else individual$Flag_Outlier,
+    individual[["Flag_NewGroupMember"]], unusual = individual[["DistanceFit"]] %in% c("Unusual", "Outlier"))
   individual
 }
 
 # Copy a hard-label SOM projection's FitClass into every projected table and
 # refresh the fit-class summaries that mention membership.
 .SOMHardProjectionFitClass <- function(projected, individual) {
-  projected$ProjectionFit$individual <- individual
+  for (column in names(individual)) projected$DataWithClusters[[column]] <- individual[[column]]
   projected$ProjectionFit$fit_class <- individual$FitClass
-  projected$ProbFit$individual$FitClass <- individual$FitClass
   projected$DataWithClusters$FitClass <- individual$FitClass
   projected$ProjectionFit$plots$projection_fit_class_bar <- .ClusterFitClassPlot(individual$FitClass)
-  projected$ProjectionFit$by_cluster$prop_uncertain <- NULL
+  projected$ProjectionFit$by_cluster$PropUncertain <- NULL
   projected$ProjectionFit$policy$low_probability_threshold <- NULL
   projected
 }
 
 #' @noRd
 #' @export
-ProjectCluster.Pipeline_SOM_Hierarchical <- function(object, data,
+ProjectCluster.Pipeline_SOM_Hierarchical <- function (object, data, ClusterVariableName = object$ClusterVariableName, unusual_alpha = 0.01, outlier_alpha = 0.001, group_screen_alpha = 0.05, novel_group_min_n = 10L, novel_group_min_screens = 2L, novel_group_min_overlap = 0.5, benchmark_resamples = 500L, seed = 23492L, ...) {
+  .ProjectClusterNoExtraArgs(...)
+  .ClusterRunProjection(match.call(expand.dots = FALSE), .ProjectCluster.Pipeline_SOM_Hierarchical, environment())
+}
+
+.ProjectCluster.Pipeline_SOM_Hierarchical <- function(object, data,
     ClusterVariableName = object$ClusterVariableName, ...) {
-  if (object$method != "finalize") stop("ProjectCluster() requires a finalized SOM hierarchical model.")
   projected <- ProjectCluster.Pipeline_SOM_MClust(object, data,
     ClusterVariableName = ClusterVariableName, ...)
   # Preserve all frozen-map fit flags, range checks, residuals, and summaries.
@@ -514,16 +536,15 @@ ProjectCluster.Pipeline_SOM_Hierarchical <- function(object, data,
   projected$ProjectionFit$policy$membership_probability <- "unavailable; hierarchical labels have no posterior probabilities"
   projected$ProjectionFit$policy$low_probability_threshold <- NULL
   projected <- .SOMHardProjectionFitClass(projected,
-    .SOMHardClusterFitClass(projected$ProjectionFit$individual))
+    .SOMHardClusterFitClass(projected$DataWithClusters))
   projected$ModelInfo_MClust <- NULL
   node_fit <- object$ModelInfo_Hierarchical$node_fit
-  node <- projected$ProjectionFit$individual$SOM_Node
+  node <- projected$DataWithClusters$SOM_Node
   for (column in c("DistanceToMedoid", "AssignmentMargin", "Flag_ProjectionDisagreement")) {
     name <- paste0("Node", column)
-    projected$ProjectionFit$individual[[name]] <- node_fit[[column]][node]
-    projected$ProbFit$individual[[name]] <- node_fit[[column]][node]
+    projected$DataWithClusters[[name]] <- node_fit[[column]][node]
   }
-  projected$ProbFit$plots <- .ClusterConfidencePlots(projected$ProbFit$individual,
+  projected$ModelFit$plots <- .ClusterConfidencePlots(projected$DataWithClusters,
     "NodeAssignmentMargin", "SOM node margin to the closest other cluster medoid",
     prefix = "Projected", bounded = FALSE)
   projected$ModelInfo <- object$ModelInfo_Hierarchical

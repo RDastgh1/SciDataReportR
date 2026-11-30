@@ -9,7 +9,10 @@ PlotClusterComposition(
   variables,
   cluster,
   facet_by = c("variable", "cluster"),
-  style = c("stacked", "enrichment")
+  style = c("stacked", "enrichment", "heatmap"),
+  positive = NULL,
+  show_cohort = TRUE,
+  digits = 0L
 )
 }
 \arguments{
@@ -23,13 +26,29 @@ PlotClusterComposition(
 (the default) or clusters.}
 
 \item{style}{Either \code{"stacked"} for composition bars or \code{"enrichment"} for
-a cluster-first heatmap of percentage-point differences from the cohort.}
+a cluster-first heatmap of percentage-point differences from the cohort,
+or "heatmap" for category prevalence (including a cohort reference).}
+
+\item{positive}{For heatmap only, retain one category (for example "Yes",
+TRUE or 1); logical and binary numeric variables always use TRUE and 1
+when selecting positive categories. NULL shows every observed category.}
+
+\item{show_cohort}{For heatmap, include the whole clustered cohort (default TRUE).}
+
+\item{digits}{Decimal places for heatmap percentages (default 0).}
 }
 \value{
 A \code{ggplot} object, or \code{NULL} when no categorical variables are given.
 }
 \description{
 Plot categorical composition by cluster
+}
+\details{
+Heatmap prevalence uses the non-missing denominator per variable
+and cluster; cell text shows percentage and denominator. The prevalence
+attribute retains Variable, Label, Value, Cluster, N, PresentN and Prevalence.
+Enrichment colours show percentage-point differences from the cohort;
+text shows within-cluster percentages. Noise 0 remains a numbered label.
 }
 \examples{
 \donttest{
@@ -39,6 +58,6 @@ model <- CreateClusterModel_Gower_PAM(
   df_Training, c("Var1", "Var2", "CatVar1", "CatVar2"),
   method = "finalize", final_k = 4
 )
-model$ModelInfo$plots$categorical_composition
+model$plots$categorical_composition
 }
 }

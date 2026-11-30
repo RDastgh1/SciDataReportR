@@ -22,6 +22,14 @@ Use this map to choose a workflow from the analytical goal. Read `api-reference.
 
 ## EDA and descriptive reporting
 
+For continuous longitudinal measurements aligned to referent time zero, use
+`InterpolateLongitudinalData()` with `variables = vars_toInterpolate`. It returns
+participant/target estimates, variable-specific support diagnostics, summaries,
+metadata, and built-in QC plots. Check `Diagnostics` before merging: visit
+proximity alone does not establish measurement support. No extrapolation is
+performed. `monoH.FC` is the default, with an independent segment-extrema audit
+that also detects overshoot near turning points in nonmonotone data.
+
 | Goal | Prefer | Prerequisite and downstream flow |
 | --- | --- | --- |
 | Assess missingness | `PlotMissingData()` | Run after codebook-based recoding. |

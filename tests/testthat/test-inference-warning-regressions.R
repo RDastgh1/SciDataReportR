@@ -55,11 +55,11 @@ test_that("latent class estimates survive the upstream standard-error matrix def
     }, .package = "poLCA")
     expect_no_warning(result <- CreateClusterModel_LatentClass(df_Test,
       method = "finalize", final_k = 2, nrep = 1, seed = 437))
-    expect_equal(result$ModelInfo$lca_model$llik, reference$llik)
-    expect_equal(result$ModelInfo$lca_model$posterior, reference$posterior)
-    expect_false(result$ModelInfo$StandardErrors$Available)
-    expect_match(result$ModelInfo$StandardErrors$Reason, "data length differs", fixed = TRUE)
-    expect_true(all(is.na(result$ModelInfo$lca_model$probs.se)))
+    expect_equal(ClusterTestInfo(result)$lca_model$llik, reference$llik)
+    expect_equal(ClusterTestInfo(result)$lca_model$posterior, reference$posterior)
+    expect_false(ClusterTestInfo(result)$StandardErrors$Available)
+    expect_match(ClusterTestInfo(result)$StandardErrors$Reason, "data length differs", fixed = TRUE)
+    expect_true(all(is.na(ClusterTestInfo(result)$lca_model$probs.se)))
   })
 })
 

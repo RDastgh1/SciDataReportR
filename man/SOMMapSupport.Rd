@@ -4,14 +4,7 @@
 \alias{SOMMapSupport}
 \title{Review SOM map support before fitting a SOM + Mclust model}
 \usage{
-SOMMapSupport(
-  n,
-  p,
-  k_range,
-  models,
-  min_nodes_per_parameter = 3,
-  min_participants_per_node = 10
-)
+SOMMapSupport(n, p, k_range, models, model_min_nodes_per_parameter = 3)
 }
 \arguments{
 \item{n}{Number of complete training participants.}
@@ -22,12 +15,8 @@ SOMMapSupport(
 
 \item{models}{TidyLPA Mclust model IDs (1, 2, 3, or 6).}
 
-\item{min_nodes_per_parameter}{Target SOM nodes per estimated mixture
+\item{model_min_nodes_per_parameter}{Target SOM nodes per estimated mixture
 parameter. Default \code{3}.}
-
-\item{min_participants_per_node}{Target complete training participants per
-SOM node. Default \code{10}; this is an engineering map-health target, not a
-universal statistical threshold.}
 }
 \value{
 A tibble with one row per model/k candidate and common map-sizing
@@ -38,9 +27,9 @@ diagnostics. \code{SupportStatus} is \code{"supported"}, \code{"under-supported"
 \ifelse{html}{\href{https://lifecycle.r-lib.org/articles/stages.html#superseded}{\figure{lifecycle-superseded.svg}{options: alt='[Superseded]'}}}{\strong{[Superseded]}}
 
 Calculates the competing SOM-node support and participant
-occupancy constraints for a planned SOM + Mclust search. Mclust is fit to
+diagnostics for a planned SOM + Mclust search. Mclust is fit to
 SOM node prototypes, so its effective sample size is the number of nodes;
-participant count instead limits how sparse a map should become.
+participant counts are descriptive and no longer impose an occupancy cap.
 
 This k- and model-informed sizing is no longer used by
 \code{\link[=CreateClusterModel_SOM_MClust]{CreateClusterModel_SOM_MClust()}}, which now chooses the grid from the map

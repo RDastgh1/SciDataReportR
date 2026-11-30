@@ -30,7 +30,7 @@
 #' - The returned \code{DataWithClusters} has exactly the original rows and
 #'   columns plus canonical-cluster and hard/soft confidence columns; rows not
 #'   used in SOM/LPA get NA for every assignment diagnostic.
-#' - The returned \code{ProbFit$individual} is also full length, preserving
+#' - The returned \code{DataWithClusters} is also full length, preserving
 #'   one row per input row with NA posterior probabilities for rows excluded
 #'   from SOM/LPA.
 #'
@@ -83,17 +83,24 @@
 #' @param som_xdim,som_ydim Optional integers for SOM grid dimensions. If NULL
 #'   (and no \code{map_from}), the grid is chosen from the map alone by
 #'   [ScreenSOMGrid()] before any mixture is fitted, so no value of k and no
-#'   covariance model influences it: a floor of 10 nodes per clustering
-#'   variable, a ceiling from sparse nodes, measurement noise and a cap of 30
-#'   nodes per variable, and the 5 * sqrt(n) target moved into that range. The
+#'   covariance model influences it: a floor of 3 nodes per clustering
+#'   variable and a ceiling from sparse nodes, measurement noise and the node
+#'   cap. The nominal 30-nodes-per-variable cap is raised to include the target;
+#'   only an explicit max_nodes can reduce it below the target. The 5 * sqrt(n)
+#'   target is moved into that range. The
 #'   screen is returned in \code{ModelInfo_SOM$grid_screen}; review it with
 #'   \code{plot()} and override the choice by supplying both dimensions.
 #'   Explicit dimensions are never resized; a warning is given when they fall
-#'   below the 10-nodes-per-variable floor.
-#' @param grid_screen_args Optional named list of settings passed to the
-#'   automatic grid screen (see [ScreenSOMGrid()] and [SelectSOMGrid()]), e.g.
-#'   \code{list(jitter_sd = 0.3, max_nodes = 400, refits = 3)}. Ignored when
-#'   dimensions or \code{map_from} are supplied.
+#'   below the 3-nodes-per-variable floor.
+#' @param grid_screen_args Named automatic-screen overrides: sides = NULL;
+#'   refits = NULL (5, or 3 above 5000 complete people); jitter_sd = 0.25;
+#'   reliability = NULL; noise_sd = NULL (measurement noise defaults to 0.25
+#'   independently of jitter; reliability gives sqrt(1 - reliability));
+#'   min_nodes_per_variable = 3; max_nodes_per_variable = 30; max_nodes = NULL;
+#'   max_one_person_prop = 0.10; max_empty_prop = 0.05; low_density_n = 3L; pair_sample = 20000L; trust_sample = 1000L; trust_k = 10L;
+#'   select = "target"; progress = FALSE; cores = 1L (inherits stability_cores
+#'   when supplied). Seed, topology, neighbourhood and epochs come from the
+#'   model. Ignored with explicit dimensions or map_from.
 #' @param map_from Optional exploratory `Pipeline_SOM_MClust` object. In a
 #'   finalized fit, reuse only its resolved dimensions, topology, neighbourhood,
 #'   and SOM seed. Clustering-variable names and order must match. Training
@@ -126,11 +133,15 @@
 #' @param boundary_margin_threshold Minimum difference between the largest and
 #'   second-largest soft class probabilities before a participant is flagged as
 #'   a boundary participant. Default `0.20`.
+#' @param cluster_order How finalized clusters are numbered: \code{"model"}
+#'   (default) keeps the mixture's own order, which matches earlier versions;
+#'   \code{"size"} renumbers them largest first (by map nodes) so numbering
+#'   does not depend on the mixture's arbitrary component order. Mixture
+#'   parameters in \code{ModelInfo_MClust} keep the mixture's order;
+#'   \code{ModelInfo_MClust$cluster_order} maps one to the other.
 #' @param boundary_entropy_threshold Maximum normalized soft-membership entropy
 #'   before a participant is flagged as a boundary participant. Default
 #'   `0.60`. A flag is set if either boundary criterion is met.
-#' @param seed_som,seed_mixture Integer seeds for SOM and LPA steps
-#'   (defaults 934521 and 93421).
 #' @param Relabel Logical; if TRUE (default), aweSOM plots are relabeled
 #'   using variable labels from the *original* \code{df} (via Hmisc or
 #'   sjlabelled when available) by stripping the Z-score prefix.
@@ -141,78 +152,37 @@
 #'   infer them from \code{variables} or by detecting columns starting with
 #'   \code{ZScorePrefix}.
 #' @param id_var Optional character scalar. If provided and present in \code{df},
-#'   this column is carried into \code{ProbFit$individual} for convenience.
-#' @param mixture_progress Logical; if TRUE, print short progress messages while
-#'   fitting model/profile combinations.
-#' @param mixture_em_itmax Integer; maximum number of EM iterations passed to
-#'   \code{mclust::emControl()}. Use NULL to leave mclust defaults unchanged.
-#' @param mixture_em_tol Numeric; EM convergence tolerance passed to
-#'   \code{mclust::emControl()}. Use NULL to leave mclust defaults unchanged.
-#' @param mixture_drop_zero_sd Logical; if TRUE, remove SOM code dimensions with
-#'   near-zero standard deviation before LPA.
-#' @param mixture_zero_sd_tol Numeric tolerance used when \code{mixture_drop_zero_sd = TRUE}.
-#' @param mixture_bootstrap_n Bootstrap resamples tidyLPA runs for each candidate
-#'   fit: a bootstrap likelihood-ratio test (BLRT) against k - 1 profiles and
-#'   MclustBootstrap. Default \code{0} skips them, which removes most of the
-#'   fitting time; \code{BLRTStatistic} and \code{BLRTPValue} are then
-#'   \code{NA}. Set to, e.g., \code{100} to report the BLRT. Stability refits
-#'   never run them.
-#' @param mixture_timeout_seconds Optional timeout in seconds for individual LPA
-#'   fits. Use NULL to disable timeouts.
-#' @param skip_model_after_n_failures Optional integer; skip a model family
-#'   after this many failures.
-#' @param slow_fit_seconds Optional runtime threshold used to flag slow LPA
-#'   fits in diagnostics.
-#' @param candidate_min_nodes_per_cluster Optional minimum average SOM nodes per cluster.
-#'   Default \code{10}. The grid is fixed before k is considered, so candidate
-#'   profile counts with fewer nodes per cluster than this on the chosen map
-#'   are still fitted but trigger one warning listing them. Use NULL to turn
-#'   the warning off.
-#' @param min_nodes_per_parameter Deprecated; only labels fit-table support. Positive number of SOM nodes per
-#'   estimated free Gaussian-mixture parameter used to label candidates in the
-#'   fit table (\code{SupportStatus}). Default \code{3}. It no longer sizes the
-#'   map; candidates with fewer nodes than parameters are marked ineligible.
-#' @param min_participants_per_node Number of complete participants per node
-#'   used only for the \code{OccupancyCompliant} column of the fit table.
-#'   Default \code{10}. It no longer sizes the map; sparse nodes are handled by
-#'   the grid screen.
+#'   this column is carried into \code{DataWithClusters} for convenience.
+#' @param model_min_nodes_per_cluster Optional warning threshold for average
+#'   SOM nodes per requested cluster. NULL (default) disables this check.
+#' @param model_min_nodes_per_parameter Positive node-to-parameter eligibility
+#'   threshold (default 3). A candidate with fewer than this times its free
+#'   mixture parameters in fitted nodes is ineligible on the chosen grid.
 #' @param mixture_min_node_people Minimum number of training participants a SOM node
 #'   must hold to enter the node-level mixture fit. Default \code{0} fits every
 #'   node. Use \code{1} to leave empty nodes out, so unoccupied map regions do
 #'   not count as observations in AIC/BIC. Nodes left out are classified
 #'   afterwards by the fitted mixture model, so every node still carries a
 #'   phenotype and posterior probabilities for projection.
-#' @param min_cluster_prop Optional minimum share of training participants
-#'   (0-1) in a candidate's smallest profile. Candidates below it are marked
-#'   \code{Eligible = FALSE} in the fit table and are not recommended. Use it
-#'   to keep only phenotypes large enough to describe and interpret.
-#' @param criteria_weights Optional `Boundary` weights favour fewer boundary
-#'   participants; Boundary is excluded from default weights. Weights for the composite rank index. \code{NULL}
-#'   (default) weights the criteria equally. A named non-negative vector over
-#'   \code{"AIC"}, \code{"BIC"}, \code{"Entropy"}, and
-#'   \code{"Reproducibility"} sets weights directly. A square reciprocal
-#'   pairwise-comparison matrix with those row and column names derives
-#'   Analytic Hierarchy Process weights from its principal eigenvector and
-#'   reports Saaty's consistency ratio (warning above 0.10).
-#'   \code{"Reproducibility"} requires \code{stability_resamples > 0}.
+#' @param min_cluster_prop Smallest-cluster share used only for Flag_SmallCluster
+#'   (default 0.05). It never affects eligibility, AHP or recommendation. Five
+#'   percent can still represent many people in a large sample.
+#' @param criteria_weights Composite selection weights. NULL gives equal weights
+#'   over AIC, BIC and Entropy, adding Reproducibility when stability runs.
+#'   Accepted criteria are AIC, BIC, Entropy, Reproducibility, Posterior and
+#'   Boundary. Posterior and Boundary are opt-in; Boundary favors fewer boundary
+#'   people. Supply a named non-negative vector with positive total, or a square
+#'   positive reciprocal pairwise matrix with matching criterion row/column
+#'   names. The matrix's principal eigenvector supplies AHP weights; Saaty's
+#'   consistency ratio warns above 0.10. Reproducibility requires positive
+#'   stability_resamples.
 #' @param crossfit_folds Balanced distance-calibration folds (default 5). Must be
 #'   an integer from 2 through the complete training count. Only the returned
 #'   model is calibrated; candidate, grid-screen and stability fits are excluded.
-#' @param seed_crossfit Independent cross-fitting seed (default 934523);
-#'   calibration preserves the caller's random stream.
-#' @param .compute_crossfit Internal switch to suppress calibration in refits.
-#' @param novelty_alpha Per-person outlier threshold (default 0.01).
-#'   Training flags rank cross-fitted distances against the other training
-#'   people: about 1% are flagged by construction, subject to sample size and
-#'   ties. This describes calibration, not evidence of external novelty.
-#' @param group_screen_alpha Per-person unusual-profile screen (default 0.05).
-#'   Must be at least `novelty_alpha`, so every outlier is unusual.
-#' @param novelty_fdr Removed. Use `novelty_alpha` for per-person outliers.
-#' @param far_distance_quantile,high_dist_quantile,low_prob_threshold Removed
-#'   distance/probability novelty thresholds. Passing any of these errors with
-#'   guidance to `novelty_alpha` and `clear_membership_threshold`.
-#' @param clear_membership_threshold Numeric posterior probability threshold used to
-#'   flag uncertain phenotype membership. Default is \code{0.70}.
+#'   Each fold refits a map with the same grid size, topology and epochs on the
+#'   remaining people, initialized from those rows only. Held-out distances
+#'   calibrate NoveltyP, training novelty ranks and no-shift ranges; held-out
+#'   residuals supply the variable-drift reference.
 #' @param stability_type `subsample` (default), `seed`, or both. Seed refits
 #'   retain every participant, vary SOM and mixture seeds from seed_stability,
 #'   and keep the grid fixed. With both types, AHP reproducibility is the mean
@@ -237,11 +207,10 @@
 #'   composite index without reproducibility (eligible candidates first); the
 #'   others keep \code{NA} stability and are not recommended. Use it to screen
 #'   a large candidate grid, e.g. \code{stability_top_n = 5}.
-#' @param seed_stability Integer seed for participant subsampling.
-#' @param stability_fractions Unique participant-retention fractions for an
-#'   opt-in deletion-stability curve. The default, \code{0.90}, preserves the
-#'   ordinary 90% refit screen. Each fraction refits the complete pipeline and
-#'   projects the full reference cohort before all-participant ARI is scored.
+#' @param stability_fractions Shares retained in subsample stability refits,
+#'   drawn without replacement (default 0.90 retains 90% and leaves out 10%).
+#'   Used only when stability_resamples > 0 and subsample stability is requested;
+#'   seed-only refits retain all complete people.
 #' @param stability_progress Logical; if TRUE, print subsample progress messages.
 #' @param stability_cores Number of workers for stability refits. `NULL` uses
 #'   a conservative estimate based on CPU, refit count, and memory: the smaller
@@ -254,11 +223,12 @@
 #' mclust backend. AIC, AWE, BIC, CAIC, CLC, KIC, and SABIC are
 #' likelihood/information criteria on tidyLPA's -2 log-likelihood scale, for
 #' which lower values are preferred when comparing candidate fits estimated on
-#' the same data. ICL follows mclust's convention instead (\code{-BIC} plus
-#' twice the summed log maximum posterior, matching \code{mclust::icl()}), so
-#' higher ICL values are preferred: ICL and BIC point in opposite directions,
-#' and [PlotClusterFitReview()] labels each panel with its preferred
-#' direction. ICL is reported for review only and is not part of the composite
+#' the same data. AIC = -2 LogLik + 2p, BIC = -2 LogLik + p log(nodes),
+#' and ICL = BIC + 2 times node classification entropy, where p is the
+#' mixture parameter count and classification entropy is minus the summed
+#' log maximum node posterior probability. ICL is the negative of mclust's
+#' criterion, so all three are lower-is-better; LogLik is higher-is-better.
+#' ICL and LogLik are reported for review only and are not part of the composite
 #' index. Entropy summarizes classification separation (higher is better).
 #' With the default \code{node_weighting = "uniform"}, these criteria describe
 #' the mixture fitted to the SOM nodes, so the sample size in BIC is the
@@ -320,7 +290,7 @@
 #'         \code{criteria_weights} supplies them, either directly or as an
 #'         Analytic Hierarchy Process pairwise-comparison matrix.
 #'   \item Recommending the highest-scoring candidate among those marked
-#'         \code{Eligible} (see \code{min_cluster_prop}).
+#'         \code{Eligible} by model_min_nodes_per_parameter.
 #' }
 #' The chosen weights, their method, and any consistency ratio are returned in
 #' \code{ModelInfo_MClust$AHP}.
@@ -336,7 +306,7 @@
 #' [ExplainSOMAssignment()] shows this calculation for chosen participants. `SoftEntropy` is the
 #' normalized entropy of that participant-level probability vector
 #' (entropy divided by \code{log(k)}) and `SoftMargin` is the largest minus
-#' second-largest probability. `prob_*` columns describe a SOM node's Mclust
+#' second-largest probability. `NodeProb_*` columns describe a SOM node's Mclus
 #' posterior, whereas `SoftProb_*` columns describe a participant's
 #' proximity-weighted membership. Boundary flags are confidence diagnostics
 #' only: they do not remove, relabel, or suppress a participant during
@@ -347,7 +317,7 @@
 #' fit indices are identical. Both modes return a single participant class;
 #' NodeN counts complete training participants on the closest node, and
 #' Flag_OnePersonNode is NodeN == 1 (missing for incomplete rows). Both are
-#' returned in ProbFit$individual and DataWithClusters. Probabilities measure
+#' returned in DataWithClusters and DataWithClusters. Probabilities measure
 #' ambiguity between clusters; distance to node measures fit to the map.
 #' soft mode takes the largest `SoftProb_*`. Hard and soft classes can therefore
 #' agree even when their probability vectors differ, especially when nearby
@@ -388,7 +358,7 @@
 #' to assess whether the candidate solution represents coherent, interpretable
 #' phenotype patterns. Inspect \code{SOMFit$node_occupancy} for empty or sparse
 #' cells, and the SOM-distance plots for clusters with systematically poor map
-#' representation. The posterior-probability plots in \code{ProbFit$plots}
+#' representation. The posterior-probability plots in \code{ModelFit$plots}
 #' identify uncertain node- or individual-level assignments.
 #'
 #' If these diagnostics suggest a weak solution, reconsider the variables, SOM
@@ -427,7 +397,7 @@
 #'     \item \code{DataWithClusters}: original \code{df} with canonical
 #'           cluster, hard/soft assignment, soft membership, and boundary
 #'           diagnostic columns appended
-#'     \item \code{ProbFit$individual$SOM_Distance_CrossFit}: held-out Euclidean
+#'     \item \code{DataWithClusters$SOM_Distance_CrossFit}: held-out Euclidean
 #'       distances from independent fold maps. Incomplete rows remain NA.
 #'       \code{SOM_Distance_Training} retains in-sample distances.
 #'       ProjectionReference$selected_reference identifies the training default.
@@ -437,25 +407,14 @@
 #'       median_sq_residual, the median squared residual per variable),
 #'       and no_shift_benchmark
 #'       (Fold, N, ReferenceN, DistanceShift, DistanceDistribution): descriptive
-#'       fold-versus-remainder effects, not independent experiments.
-#'     \item \code{ProbFit$individual$SOM_Distance_LOO}: distance after removing
-#'       each complete person from their own node mean, allowing the nearest
-#'       other node instead. No map refit. ProjectionReference$loo_distances
-#'       stores these distances with SOM_Node and Cluster for the optional
-#'       LOO reference. \code{ProbFit$individual} also
-#'       holds each training person's \code{NoveltyP}, \code{Flag_Unusual},
-#'       \code{Flag_BeyondTraining} (strictly beyond the selected reference maximum),
-#'       \code{Flag_Outlier}, \code{MembershipProbability} and \code{FitClass}
-#'       (Good fit, Uncertain membership, Outlier).
-#'       ProjectionReference$cluster_profiles stores mean training z-score
-#'       vectors by assigned cluster for group profile comparisons.
-#'     \item \code{ProbFit$individual$prob_assigned}: probability of the reported
-#'       numbered Cluster, using its SoftProb_* under soft assignment.
-#'       \code{node_prob_assigned} separately retains the node's posterior.
-#'     \item \code{ProbFit$boundary_summary}: BoundaryReason, N and Share
-#'       among complete participants. \code{ProbFit$boundary_threshold_grid}
-#'       gives margin, entropy and BoundaryPct for 15 threshold combinations.
-#'       Defaults 0.20 / 0.60 are review conventions, not estimates.
+#'       fold-versus-remainder diagnostics only, not no-shift ranges. Projection
+#'       computes size-matched bootstrap ranges without map-training uncertainty.
+#'     \item \code{ModelFit$boundary_summary}: BoundaryReason, N and Share
+#'       among complete participants. \code{ModelFit$boundary_threshold_grid}
+#'       gives Margin, Entropy and BoundaryPct for 15 threshold combinations.
+#'       BoundaryPct is a 0-1 share, displayed as percent only. The original 15
+#'       rows and order are preserved; an absent model-threshold pair is appended
+#'       once. Defaults 0.20 / 0.60 are review conventions, not estimates.
 #'     \item \code{ModelInfo_SOM$diagnostics}: map_quality (one-row tibble
 #'       of quantization error, variance captured, topographic error and sparse
 #'       node counts/shares), u_matrix (NodeID and U), and border_alignment
@@ -469,7 +428,7 @@
 #'           [PlotClusterFitReview()]: AIC, BIC, entropy and boundary % against
 #'           k by model family, plus mean ARI across refits when stability is
 #'           run and the BLRT p-value when bootstraps are requested. The
-#'           recommended candidate is ringed and ineligible candidates are
+#'           recommendation remains in the table and ineligible candidates are
 #'           marked.
 #'     \item \code{ModelInfo_SOM}: list with \code{som_model},
 #'           \code{som_codes}, \code{som_grid}, \code{som_grid_info},
@@ -477,17 +436,17 @@
 #'           chosen automatically, otherwise NULL), \code{training_variable_summary},
 #'           \code{SOMFit} (distance diagnostics, baselines, and per-cluster
 #'           flags), \code{plots} (aweSOM plots)
-#'     \item \code{ModelInfo_MClust}: list with \code{lpa_models},
+#'     \item \code{ModelInfo_MClust}: list with \code{mixture_models},
 #'           \code{fit_table}, \code{AHP} information, and \code{diagnostics}
 #'           for LPA warnings, failures, runtimes, and preprocessing
-#'     \item \code{ModelInfo_MClust$Stability}: subsample replicate, cluster
+#'     \item \code{Stability}: subsample replicate, cluster
 #'           recovery, and summary tables when \code{stability_resamples > 0}
-#'     \item \code{ProbFit}: list with \code{node} (one row per SOM node:
-#'           its prototype, Mclust posterior probabilities \code{prob_*},
+#'     \item \code{ModelFit}: list with \code{node} (one row per SOM node:
+#'           its prototype, Mclust posterior probabilities \code{NodeProb_*},
 #'           \code{Cluster}, \code{NodeN} training participants, and
 #'           \code{Flag_BorderNode}, TRUE when a neighbouring node on the map
-#'           belongs to another cluster), \code{individual} (full-length
-#'           per-person mapping and probabilities), and probability plots.
+#'           belongs to another cluster), and probability plots.
+#'           Person-level mapping and probabilities are in DataWithClusters.
 #'           [PlotSOMMap()] draws the node table on the map.
 #'   }
 #'
@@ -507,18 +466,63 @@
 #' Akogul S, Erisoglu M. An approach for determining the number of clusters in
 #' a model-based cluster analysis. \emph{Entropy}. 2017;19:452.
 #'
-#' @param df \strong{Deprecated} (since 19.15.0). Use \code{data} instead.
-#' @param id_col \strong{Deprecated} (since 19.15.0). Use \code{id_var} instead.
-#' @param .CandidatePairs Internal. A data frame of \code{Model} and
-#'   \code{Classes} pairs restricting the exploratory grid; used by stability
-#'   refits so each resample fits only the shortlisted candidates.
-#' @param .NodeClusterFn Internal. A function taking the SOM node prototype matrix and
-#'   returning a list with a \code{node_cluster} integer vector (one label per
-#'   SOM node) and, optionally, \code{fit_table}, \code{ahp_best_row},
-#'   \code{recommendation}, \code{best_fit_name}, and \code{fit_plot}. When
-#'   supplied, the SOM node prototypes are clustered by that function and the
-#'   latent-profile grid is not fitted. Used by
-#'   [CreateClusterModel_SOM_HDBSCAN()]; not part of the user-facing API.
+#' @section SOM person-level columns:
+#' The following fields are aligned by .row_id. Node-level probabilities are
+#' copied from the best-matching node; `SoftProb_*` blend the nearest nodes.
+#' Under soft assignment Cluster is the maximum `SoftProb_*` cluster. Under hard
+#' assignment Cluster is the node's cluster, while `SoftProb_*`, entropy, margin
+#' and boundary diagnostics remain the same blended person-level diagnostics.
+#' \describe{
+#' \item{.row_id}{Person-level unique internal row identifier, preserving input order.}
+#' \item{ID column}{Person-level original identifier specified by id_var, retained unchanged.}
+#' \item{SOM_Node}{Person-level best-matching SOM node; NA when unmapped.}
+#' \item{Cluster}{Person-level reported numbered cluster, using the saved assignment policy.}
+#' \item{NodeCluster}{Node-level cluster of the person's best-matching node.}
+#' \item{Cluster_Hard}{Node-level numbered cluster inherited from that node.}
+#' \item{Cluster_Soft}{Person-level maximum-probability `SoftProb_*` cluster.}
+#' \item{NodeProb_1...k}{Node-level Mclust probabilities of the best-matching node.}
+#' \item{NodeProbMax}{Node-level largest `NodeProb_*` value.}
+#' \item{NodeUncertainty}{Node-level one minus NodeProbMax.}
+#' \item{NodeProbAssigned}{Node-level probability for the person's reported Cluster.}
+#' \item{SoftProb_1...k}{Person-level probabilities blended over saved soft_n_nodes nearest nodes.}
+#' \item{MembershipProbability}{Person-level probability of reported Cluster: `SoftProb_*` in soft mode, node posterior in hard mode.}
+#' \item{SoftEntropy}{Person-level entropy of `SoftProb_*`, normalized to 0-1.}
+#' \item{SoftMargin}{Person-level largest minus second-largest `SoftProb_*` probability.}
+#' \item{Flag_BoundaryParticipant}{Person-level margin below or entropy above the saved thresholds.}
+#' \item{BoundaryReason}{Person-level low_margin, high_entropy or both; NA when not a boundary.}
+#' \item{NodeN}{Node-level count of complete training people assigned to the node.}
+#' \item{Flag_OnePersonNode}{Node-level indication that NodeN equals one.}
+#' \item{Flag_NodeDisagreement}{Person-level reported Cluster differs from NodeCluster.}
+#' \item{SOM_Distance}{Projected person-level distance to the frozen full map; absent from training, which uses SOM_Distance_CrossFit.}
+#' \item{SOM_Distance_Training}{Person-level distance to the full training map, retained for map diagnostics.}
+#' \item{SOM_Distance_CrossFit}{Person-level held-out fold-map distance, available in training.}
+#' \item{SOMDist_z_overall}{Person-level standardized distance against cross-fitted training distances.}
+#' \item{SOMDist_percentile_train}{Person-level distance percentile in the cross-fitted training reference.}
+#' \item{train_mean_dist}{Person-level lookup of the cross-fitted mean distance for reported Cluster.}
+#' \item{train_sd_dist}{Person-level lookup of the cross-fitted distance SD for reported Cluster.}
+#' \item{train_p90}{Person-level lookup of the cross-fitted 90th distance percentile for reported Cluster.}
+#' \item{train_p95}{Person-level lookup of the cross-fitted 95th distance percentile for reported Cluster.}
+#' \item{train_p99}{Person-level lookup of the cross-fitted 99th distance percentile for reported Cluster.}
+#' \item{NoveltyP}{Person-level conformal distance P value against cross-fitted training distances.}
+#' \item{NoveltyQ}{Person-level BH-adjusted NoveltyP in projection, informational only.}
+#' \item{Flag_NewGroupMember}{Person-level membership of a recurring candidate group, in projection.}
+#' \item{Flag_OutsideTrainingRange}{Person-level indication of an observed input value outside training bounds.}
+#' \item{DistanceFit}{Person-level Typical, Unusual or Outlier from cross-fitted NoveltyP at 0.01/0.001, with the minimum-tail fallback below finite-reference resolution. NA when unmapped.}
+#' \item{Membership}{Person-level Clear or Uncertain from the saved boundary flag; Not assessed for probability-free workflows. NA when unmapped.}
+#' \item{FitClass}{Person-level priority: Not mapped, candidate-group member, Outlier, Unusual profile, Uncertain membership, Good fit.}
+#' \item{FitSummary}{Plain-language Membership and DistanceFit together, e.g. "Clear member, far from map"; neither answer hides the other.}
+#' \item{Top_Distance_Variable}{Person-level variable name contributing most to full-map squared distance.}
+#' \item{Top_Distance_Label}{Person-level frozen training label of Top_Distance_Variable.}
+#' \item{Top_Distance_Share}{Person-level fraction of full-map squared distance contributed by that variable.}
+#' \item{Resid_*}{Person-level signed standardized-variable residuals, with NA rows for unmapped people.}
+#' }
+#' FitClass is Not mapped (incomplete data) for unmapped people. Good fit requires
+#' Typical distance and Clear or Not assessed membership. Candidate-group
+#' Probability-free SOM workflows omit Uncertain membership. Training requires
+#' enough complete people for fitting and cross-fitting; all-incomplete training
+#' cannot fit a map. Projection has no minimum cohort size, but cohort tests,
+#' ranges and groups are uninformative for very small cohorts.
+#'
 #' @examples
 #' \donttest{
 #' data("SimulatedPhenotypeData")
@@ -549,9 +553,9 @@
 #'   som_xdim = 5,
 #'   som_ydim = 5,
 #'   stability_resamples = 2,
-#'   seed_stability = 20260805,
+#'   seed = 20260805,
 #'   Relabel = FALSE,
-#'   candidate_min_nodes_per_cluster = NULL
+#'   model_min_nodes_per_cluster = NULL
 #' )
 #'
 #' # Every candidate solution
@@ -565,33 +569,90 @@
 #'
 #' review$ModelInfo_MClust$AHP$recommendation
 #' ShowFitTable(review$Stability$summary, height = "260px")
-#' review$fit_plot
-#' review$fit_plot
+#' review$plots$fit_plot
+#' review$plots$fit_plot
 #'
 #' # Refit the chosen solution to get the projectable model
 #' model <- CreateClusterModel_SOM_MClust(
 #'   data = df_Training, variables = vars_Numeric, method = "finalize",
 #'   final_k = 4, final_model = 1, som_xdim = 5, som_ydim = 5,
 #'   stability_resamples = 2, Relabel = FALSE,
-#'   candidate_min_nodes_per_cluster = NULL
+#'   model_min_nodes_per_cluster = NULL
 #' )
 #' ShowFitTable(model$ModelInfo_MClust$fit_table, height = "160px")
 #' }
-#' @param seed_lpa Deprecated alias for `seed_mixture`.
-#' @param stability_seed Deprecated alias for `seed_stability`.
-#' @param lpa_em_itmax Deprecated alias for `mixture_em_itmax`.
-#' @param lpa_em_tol Deprecated alias for `mixture_em_tol`.
-#' @param lpa_timeout_seconds Deprecated alias for `mixture_timeout_seconds`.
-#' @param lpa_progress Deprecated alias for `mixture_progress`.
-#' @param lpa_bootstrap_n Deprecated alias for `mixture_bootstrap_n`.
-#' @param lpa_drop_zero_sd Deprecated alias for `mixture_drop_zero_sd`.
-#' @param lpa_zero_sd_tol Deprecated alias for `mixture_zero_sd_tol`.
-#' @param lpa_min_node_n Deprecated alias for `mixture_min_node_people`.
-#' @param min_nodes_per_cluster Deprecated alias for `candidate_min_nodes_per_cluster`.
+#' @param seed Integer root seed (default 23492L), saved only in
+#'   Specification$seed. Derived SOM, mixture, cross-fit and stability seeds
+#'   are stored only in Specification$seeds: seed, seed - 841100, seed + 2,
+#'   and seed + 1, reduced modulo the largest R integer. map_from retains
+#'   its saved SOM seed.
+#' @param mixture_control Named list of engine overrides: mixture_progress = FALSE,
+#'   mixture_em_itmax = 1000L, mixture_em_tol = 1e-05,
+#'   mixture_weighted_starts = 10L, mixture_bootstrap_n = 0L,
+#'   mixture_timeout_seconds = 120, mixture_drop_zero_sd = TRUE,
+#'   mixture_zero_sd_tol = 1e-08, skip_model_after_n_failures = 2L,
+#'   slow_fit_seconds = 120. Unknown or duplicate names error. NULL timeou
+#'   disables it. mixture_weighted_starts is the number of seeded random starts
+#'   for occupancy-weighted mixtures; the highest log-likelihood fit is kept.
+#'   The resolved list is stored in Specification$mixture_control.
+#' @section Round 10 output names and types:
+#' Training DataWithClusters keeps SOM_Distance_CrossFit (held-out fold-map
+#' distance) and SOM_Distance_Training (in-sample full-map distance), without
+#' the SOM_Distance duplicate. Projection SOM_Distance is distance to the frozen
+#' full-data map. Original input row order is retained and row names are reset.
+#' Internal .row_id is visible in DataWithClusters only when id_var is absent;
+#' residual/reference tables retain row keys for joins, including duplicate user IDs.
+#' Top_Distance_Variable retains the variable name; Top_Distance_Label displays
+#' the frozen training label, falling back to the name. Specification$variable_labels
+#' stores that mapping for cohorts without labels.
+#'
+#' The fit table keeps integer MixtureParameters (mclust's actual free-parameter
+#' count) and MixtureNodes. Duplicate parameters, n and WeightedParameterCount,
+#' and opaque prob_min/prob_max are removed. EffectiveSampleSize remains the
+#' separately meaningful weighted observation count. Node cluster shares retain
+#' explicitly named proportion columns. EEE/VVV criteria now use the correct
+#' parameter count; this can change recommendations and requires refitting for
+#' previously saved candidate reviews. Projection never reselects an old model.
+#'
+#' ahp_sensitivity uses Scheme, readable Weights, exact named numeric WeightValues,
+#' TopModel, integer TopK and RecommendationRank. Schemes include Equal weights,
+#' AIC only and Without boundary %. Boundary grids use Margin, Entropy and
+#' BoundaryPct (a 0-1 share), preserving the 15 standard pairs in their original
+#' order and appending a nonstandard current pair once. Observed counts and
+#' generated node indices are integer; expected/averaged quantities remain numeric.
+#'
+#' @section Current output layout:
+#'   DataWithClusters is the only training assignment table; Stability occurs
+#'   only at the top level. ModelFit contains node and boundary diagnostics
+#'   and plots; it replaces ProbFit without an alias. Specification$candidate_grid
+#'   is removed: ModelInfo_MClust$fit_table is the candidate table.
+#'   Candidate plots are plots$fit_plot: ineligible points are faded, lines have
+#'   constant opacity, without recommendation highlighting. Mean membership is solid
+#'   and the lowest cluster mean dashed. Configuration
+#'   is in Specification. Training retains cross-fitted NoveltyP but no novelty
+#'   flags. Training DistanceFit and Membership combine into FitClass (Good fit, Uncertain membership, Unusual profile, Outlier, or Not mapped). Default ranks put about 1% in the Unusual/Outlier tail. Specification$distance_fit records thresholds and finite-reference fallback rules.
+#'   Projection chooses its own novelty thresholds; all probability diagnostics
+#'   and groups are under ProjectionFit, including ProjectionFit$groups.
+#'   NodePosteriorMean/NodePosteriorMedian summarize node posteriors. The display-only
+#'   MeanMembershipProb and MinClusterMeanMembershipProb summarize each complete
+#'   person's blended probability for their reported cluster, including hard assignment.
 #' @export
-CreateClusterModel_SOM_MClust <- function(data,
+CreateClusterModel_SOM_MClust <- function (data, variables = NULL, method = c("exploratory", "finalize"), k_range = 2:10, models = c(1,
+    2, 3, 6), final_k = NULL, final_model = NULL, ClusterVariableName = "Cluster", ZScoreType = c("Center and Scale",
+    "Center Only", "Scale Only", "ZScoreObj", "PreZScored"), ZScoreObject = NULL, som_xdim = NULL, som_ydim = NULL,
+    map_from = NULL, grid_screen_args = list(), som_topo = "hexagonal", som_neigh = "gaussian", som_epochs = 100L,
+    node_weighting = c("uniform", "occupancy"), assignment = c("soft", "hard"), soft_n_nodes = 3L, soft_kernel = c("inverse",
+        "gaussian"), soft_bandwidth = NULL, boundary_margin_threshold = 0.2, boundary_entropy_threshold = 0.6, cluster_order = c("model", "size"),
+    Relabel = TRUE, ZScorePrefix = "Z_", ZScoreVars = NULL, id_var = NULL, model_min_nodes_per_cluster = NULL,
+    model_min_nodes_per_parameter = 3, mixture_min_node_people = 0L, min_cluster_prop = 0.05, criteria_weights = NULL,
+    crossfit_folds = 5L, stability_resamples = 0L, stability_type = c("subsample", "seed"), stability_candidates = c("all",
+        "best_per_k"), stability_top_n = NULL, stability_fractions = 0.9, stability_progress = FALSE,
+    stability_cores = NULL, seed = 23492L, mixture_control = list())
+.ClusterRunModel(match.call(expand.dots = FALSE), .CreateClusterModel_SOM_MClust, environment())
+
+.CreateClusterModel_SOM_MClust <- function(data,
     variables = NULL,
-    method = c("exploratory", "finalize", "explore"),
+    method = c("exploratory", "finalize"),
     k_range = 2:10,
     models = c(1, 2, 3, 6),
     final_k = NULL,
@@ -613,135 +674,45 @@ CreateClusterModel_SOM_MClust <- function(data,
     soft_bandwidth = NULL,
     boundary_margin_threshold = 0.20,
     boundary_entropy_threshold = 0.60,
-    seed_som = 934521L,
-    seed_mixture = 93421L,
+    cluster_order = c("model", "size"),
+    seed_som = 23492L,
+    seed_mixture = 23492L,
     Relabel = TRUE,
     ZScorePrefix = "Z_",
     ZScoreVars = NULL,
     id_var = NULL,
     mixture_progress = FALSE,
-    mixture_em_itmax = 100L,
+    mixture_em_itmax = 1000L,
     mixture_em_tol = 1e-05,
+    mixture_weighted_starts = 10L,
     mixture_bootstrap_n = 0L,
     mixture_timeout_seconds = 120,
     mixture_drop_zero_sd = TRUE,
     mixture_zero_sd_tol = 1e-08,
     skip_model_after_n_failures = 2L,
     slow_fit_seconds = 120,
-    candidate_min_nodes_per_cluster = 10,
-    min_nodes_per_parameter = 3,
-    min_participants_per_node = 10,
+    model_min_nodes_per_cluster = NULL,
+    model_min_nodes_per_parameter = 3,
     mixture_min_node_people = 0L,
-    min_cluster_prop = NULL,
+    min_cluster_prop = 0.05,
     criteria_weights = NULL,
     crossfit_folds = 5L,
-    seed_crossfit = 934523L,
+    seed_crossfit = 23492L,
     .compute_crossfit = TRUE,
-    novelty_alpha = 0.01,
-    group_screen_alpha = 0.05,
-    novelty_fdr = lifecycle::deprecated(),
-    clear_membership_threshold = 0.7,
     stability_resamples = 0L,
     stability_type = c("subsample", "seed"),
     stability_candidates = c("all", "best_per_k"),
     stability_top_n = NULL,
-    seed_stability = 934522L,
+    seed_stability = 23492L,
     stability_fractions = 0.90,
     stability_progress = FALSE,
     stability_cores = NULL,
-    df = lifecycle::deprecated(),
-    id_col = lifecycle::deprecated(),
     .NodeClusterFn = NULL,
-    .CandidatePairs = NULL,
-    seed_lpa = lifecycle::deprecated(),
-    stability_seed = lifecycle::deprecated(),
-    lpa_em_itmax = lifecycle::deprecated(),
-    lpa_em_tol = lifecycle::deprecated(),
-    lpa_timeout_seconds = lifecycle::deprecated(),
-    lpa_progress = lifecycle::deprecated(),
-    lpa_bootstrap_n = lifecycle::deprecated(),
-    lpa_drop_zero_sd = lifecycle::deprecated(),
-    lpa_zero_sd_tol = lifecycle::deprecated(),
-    lpa_min_node_n = lifecycle::deprecated(),
-    min_nodes_per_cluster = lifecycle::deprecated(),
-    far_distance_quantile = lifecycle::deprecated(),
-    high_dist_quantile = lifecycle::deprecated(),
-    low_prob_threshold = lifecycle::deprecated()) {
-  .SOMRetiredThresholds(c(
-    if (!missing(far_distance_quantile)) "far_distance_quantile",
-    if (!missing(high_dist_quantile)) "high_dist_quantile",
-    if (!missing(low_prob_threshold)) "low_prob_threshold"))
-  if (!missing(novelty_fdr)) {
-    stop("novelty_fdr was removed; use novelty_alpha for per-person outliers.", call. = FALSE)
-  }
-  if (lifecycle::is_present(seed_lpa)) {
-    lifecycle::deprecate_warn("21.18.0", "CreateClusterModel_SOM_MClust(seed_lpa)", "CreateClusterModel_SOM_MClust(seed_mixture)")
-    seed_mixture <- seed_lpa
-  }
-  if (lifecycle::is_present(stability_seed)) {
-    lifecycle::deprecate_warn("21.18.0", "CreateClusterModel_SOM_MClust(stability_seed)", "CreateClusterModel_SOM_MClust(seed_stability)")
-    seed_stability <- stability_seed
-  }
-  if (lifecycle::is_present(lpa_em_itmax)) {
-    lifecycle::deprecate_warn("21.18.0", "CreateClusterModel_SOM_MClust(lpa_em_itmax)", "CreateClusterModel_SOM_MClust(mixture_em_itmax)")
-    mixture_em_itmax <- lpa_em_itmax
-  }
-  if (lifecycle::is_present(lpa_em_tol)) {
-    lifecycle::deprecate_warn("21.18.0", "CreateClusterModel_SOM_MClust(lpa_em_tol)", "CreateClusterModel_SOM_MClust(mixture_em_tol)")
-    mixture_em_tol <- lpa_em_tol
-  }
-  if (lifecycle::is_present(lpa_timeout_seconds)) {
-    lifecycle::deprecate_warn("21.18.0", "CreateClusterModel_SOM_MClust(lpa_timeout_seconds)", "CreateClusterModel_SOM_MClust(mixture_timeout_seconds)")
-    mixture_timeout_seconds <- lpa_timeout_seconds
-  }
-  if (lifecycle::is_present(lpa_progress)) {
-    lifecycle::deprecate_warn("21.18.0", "CreateClusterModel_SOM_MClust(lpa_progress)", "CreateClusterModel_SOM_MClust(mixture_progress)")
-    mixture_progress <- lpa_progress
-  }
-  if (lifecycle::is_present(lpa_bootstrap_n)) {
-    lifecycle::deprecate_warn("21.18.0", "CreateClusterModel_SOM_MClust(lpa_bootstrap_n)", "CreateClusterModel_SOM_MClust(mixture_bootstrap_n)")
-    mixture_bootstrap_n <- lpa_bootstrap_n
-  }
-  if (lifecycle::is_present(lpa_drop_zero_sd)) {
-    lifecycle::deprecate_warn("21.18.0", "CreateClusterModel_SOM_MClust(lpa_drop_zero_sd)", "CreateClusterModel_SOM_MClust(mixture_drop_zero_sd)")
-    mixture_drop_zero_sd <- lpa_drop_zero_sd
-  }
-  if (lifecycle::is_present(lpa_zero_sd_tol)) {
-    lifecycle::deprecate_warn("21.18.0", "CreateClusterModel_SOM_MClust(lpa_zero_sd_tol)", "CreateClusterModel_SOM_MClust(mixture_zero_sd_tol)")
-    mixture_zero_sd_tol <- lpa_zero_sd_tol
-  }
-  if (lifecycle::is_present(lpa_min_node_n)) {
-    lifecycle::deprecate_warn("21.18.0", "CreateClusterModel_SOM_MClust(lpa_min_node_n)", "CreateClusterModel_SOM_MClust(mixture_min_node_people)")
-    mixture_min_node_people <- lpa_min_node_n
-  }
-  if (lifecycle::is_present(min_nodes_per_cluster)) {
-    lifecycle::deprecate_warn("21.18.0", "CreateClusterModel_SOM_MClust(min_nodes_per_cluster)", "CreateClusterModel_SOM_MClust(candidate_min_nodes_per_cluster)")
-    candidate_min_nodes_per_cluster <- min_nodes_per_cluster
-  }
-
-  if (!missing(min_nodes_per_parameter)) {
-    lifecycle::deprecate_warn("21.18.0", "CreateClusterModel_SOM_MClust(min_nodes_per_parameter)",
-      details = "This argument only labels map support; eligibility always requires at least one node per mixture parameter.")
-  }
-  if (!missing(min_participants_per_node)) {
-    lifecycle::deprecate_warn("21.18.0", "CreateClusterModel_SOM_MClust(min_participants_per_node)",
-      details = "This argument only labels map support and no longer sizes the grid.")
-  }
+    .CandidatePairs = NULL) {
   if (!is.null(.CandidatePairs)) .CandidatePairs$Model <- .ResolveMclustModels(.CandidatePairs$Model, ".CandidatePairs$Model")
   supplied <- list(k_range = !missing(k_range), models = !missing(models),
     final_k = !missing(final_k), final_model = !missing(final_model))
-  # Deprecated argument shims (SciDataReportR 19.15.0)
-  if (lifecycle::is_present(df)) {
-    lifecycle::deprecate_warn("19.15.0", "CreateClusterModel_SOM_MClust(df)", "CreateClusterModel_SOM_MClust(data)")
-    data <- df
-  }
-  if (!missing(data)) df <- data
-  if (lifecycle::is_present(id_col)) {
-    lifecycle::deprecate_warn("19.15.0", "CreateClusterModel_SOM_MClust(id_col)", "CreateClusterModel_SOM_MClust(id_var)")
-    id_var <- id_col
-  }
-  id_col <- id_var
-
+  df <- data
 
   method     <- .ClusterMethod(method)
   .ValidateClusterLifecycle(method, supplied[c("k_range", "models")],
@@ -757,6 +728,7 @@ CreateClusterModel_SOM_MClust <- function(data,
   }
   node_weighting <- match.arg(node_weighting)
   assignment <- match.arg(assignment)
+  cluster_order <- match.arg(cluster_order)
   soft_kernel <- match.arg(soft_kernel)
   soft_bandwidth_requested <- soft_bandwidth
   if (!is.null(soft_bandwidth) && (!is.numeric(soft_bandwidth) || length(soft_bandwidth) != 1L ||
@@ -820,6 +792,11 @@ CreateClusterModel_SOM_MClust <- function(data,
       is.na(mixture_bootstrap_n) || mixture_bootstrap_n < 0) {
     stop("mixture_bootstrap_n must be a single non-negative integer.")
   }
+  if (!is.numeric(mixture_weighted_starts) || length(mixture_weighted_starts) != 1L ||
+      !is.finite(mixture_weighted_starts) || mixture_weighted_starts < 1L ||
+      mixture_weighted_starts != floor(mixture_weighted_starts)) {
+    stop("mixture_weighted_starts must be a positive integer.")
+  }
   if (!is.logical(mixture_drop_zero_sd) || length(mixture_drop_zero_sd) != 1) {
     stop("mixture_drop_zero_sd must be TRUE or FALSE.")
   }
@@ -850,11 +827,11 @@ CreateClusterModel_SOM_MClust <- function(data,
       (!is.numeric(slow_fit_seconds) || length(slow_fit_seconds) != 1 || slow_fit_seconds <= 0)) {
     stop("slow_fit_seconds must be NULL or a single positive numeric value.")
   }
-  if (!is.null(candidate_min_nodes_per_cluster) &&
-      (!is.numeric(candidate_min_nodes_per_cluster) ||
-       length(candidate_min_nodes_per_cluster) != 1 ||
-       candidate_min_nodes_per_cluster <= 0)) {
-    stop("candidate_min_nodes_per_cluster must be NULL or a single positive numeric value.")
+  if (!is.null(model_min_nodes_per_cluster) &&
+      (!is.numeric(model_min_nodes_per_cluster) ||
+       length(model_min_nodes_per_cluster) != 1 ||
+       model_min_nodes_per_cluster <= 0)) {
+    stop("model_min_nodes_per_cluster must be NULL or a single positive numeric value.")
   }
   # The screen must train the same map as the pipeline, so seed and map design come from the main arguments
   if (is.list(grid_screen_args) && is.null(grid_screen_args$cores) && !is.null(stability_cores)) {
@@ -867,33 +844,17 @@ CreateClusterModel_SOM_MClust <- function(data,
     stop("grid_screen_args must be a named list of grid-screen settings: ",
       paste(allowed_screen_args, collapse = ", "), ".")
   }
-  for (argument in c("novelty_alpha", "group_screen_alpha")) {
-    value <- get(argument)
-    if (!is.numeric(value) || length(value) != 1L || is.na(value) || value <= 0 || value >= 1) {
-      stop(argument, " must be a single numeric value between 0 and 1.")
-    }
-  }
-  if (novelty_alpha > group_screen_alpha) {
-    stop("novelty_alpha must be <= group_screen_alpha.", call. = FALSE)
-  }
-  if (!is.numeric(clear_membership_threshold) || length(clear_membership_threshold) != 1 ||
-      is.na(clear_membership_threshold) || clear_membership_threshold < 0 || clear_membership_threshold > 1) {
-    stop("clear_membership_threshold must be a single numeric value between 0 and 1.")
-  }
+
   if (!is.numeric(mixture_min_node_people) || length(mixture_min_node_people) != 1 ||
       is.na(mixture_min_node_people) || mixture_min_node_people < 0) {
     stop("mixture_min_node_people must be a single non-negative number.")
   }
-  if (!is.numeric(min_nodes_per_parameter) || length(min_nodes_per_parameter) != 1L ||
-      is.na(min_nodes_per_parameter) || !is.finite(min_nodes_per_parameter) ||
-      min_nodes_per_parameter <= 0) {
-    stop("min_nodes_per_parameter must be a single positive finite number.")
+  if (!is.numeric(model_min_nodes_per_parameter) || length(model_min_nodes_per_parameter) != 1L ||
+      is.na(model_min_nodes_per_parameter) || !is.finite(model_min_nodes_per_parameter) ||
+      model_min_nodes_per_parameter <= 0) {
+    stop("model_min_nodes_per_parameter must be a single positive finite number.")
   }
-  if (!is.numeric(min_participants_per_node) || length(min_participants_per_node) != 1L ||
-      is.na(min_participants_per_node) || !is.finite(min_participants_per_node) ||
-      min_participants_per_node <= 0) {
-    stop("min_participants_per_node must be a single positive finite number.")
-  }
+
   if (node_weighting == "occupancy" && mixture_min_node_people < 1L) {
     mixture_min_node_people <- 1L
   }
@@ -922,7 +883,7 @@ CreateClusterModel_SOM_MClust <- function(data,
       if (!is.null(variables) && !identical(variables, map_from$vars_used)) {
         stop("map_from must use the same clustering variables in the same order as the finalization data.")
       }
-      map_info <- map_from$ModelInfo_SOM$som_grid_info
+      map_info <- map_from$Specification$preprocessing$SOM
       source_grid <- map_from$ModelInfo_SOM$som_grid
       if (is.null(map_info) || is.null(source_grid)) {
         stop("map_from does not contain a reusable SOM grid specification.")
@@ -931,7 +892,7 @@ CreateClusterModel_SOM_MClust <- function(data,
       som_ydim <- map_info$som_ydim_used
       som_topo <- source_grid$topo
       som_neigh <- as.character(source_grid$neighbourhood.fct)
-      seed_som <- map_from$ModelInfo_SOM$training$seed
+      seed_som <- map_from$Specification$seeds$seed_som
       map_from <- NULL
     }
     stable_model <- Recall(
@@ -950,23 +911,20 @@ CreateClusterModel_SOM_MClust <- function(data,
       boundary_entropy_threshold = boundary_entropy_threshold,
       seed_som = seed_som, seed_mixture = seed_mixture,
       Relabel = Relabel, mixture_progress = mixture_progress,
-      mixture_em_itmax = mixture_em_itmax, mixture_em_tol = mixture_em_tol,
+      mixture_em_itmax = mixture_em_itmax, mixture_em_tol = mixture_em_tol, mixture_weighted_starts = mixture_weighted_starts,
       mixture_bootstrap_n = mixture_bootstrap_n,
       mixture_timeout_seconds = mixture_timeout_seconds,
       mixture_drop_zero_sd = mixture_drop_zero_sd,
       mixture_zero_sd_tol = mixture_zero_sd_tol,
       skip_model_after_n_failures = skip_model_after_n_failures,
       slow_fit_seconds = slow_fit_seconds,
-      candidate_min_nodes_per_cluster = candidate_min_nodes_per_cluster,
-      min_nodes_per_parameter = min_nodes_per_parameter,
-      min_participants_per_node = min_participants_per_node,
+      model_min_nodes_per_cluster = model_min_nodes_per_cluster,
+      model_min_nodes_per_parameter = model_min_nodes_per_parameter,
       mixture_min_node_people = mixture_min_node_people,
       min_cluster_prop = min_cluster_prop,
       criteria_weights = criteria_weights,
       crossfit_folds = crossfit_folds, seed_crossfit = seed_crossfit,
       .compute_crossfit = .compute_crossfit,
-      novelty_alpha = novelty_alpha, group_screen_alpha = group_screen_alpha,
-      clear_membership_threshold = clear_membership_threshold,
       stability_resamples = stability_resamples, stability_type = stability_type,
       stability_candidates = stability_candidates,
       stability_top_n = stability_top_n,
@@ -988,7 +946,6 @@ CreateClusterModel_SOM_MClust <- function(data,
       ahp_index = fit_table$ahp_index,
       ahp_best_row = fit_table[1, ],
       recommendation = recommendation_txt)
-    stable_model$ModelInfo <- stable_model$ModelInfo_MClust
     stable_model$Specification$candidate_grid <- fit_table
     stable_model$Specification$selected <- list(k = final_k, model = final_model)
     return(stable_model)
@@ -998,9 +955,9 @@ CreateClusterModel_SOM_MClust <- function(data,
 
   df_scidr <- .AddClusterRowID(df, "df")
 
-  if (!is.null(id_col)) {
-    if (!id_col %in% names(df_scidr)) {
-      stop("id_col '", id_col, "' was provided but is not in df.")
+  if (!is.null(id_var)) {
+    if (!id_var %in% names(df_scidr)) {
+      stop("id_var '", id_var, "' was provided but is not in df.")
     }
   }
 
@@ -1083,13 +1040,13 @@ CreateClusterModel_SOM_MClust <- function(data,
 
 
   if (!is.null(map_from)) {
-    if (method != "finalize" || !inherits(map_from, "Pipeline_SOM_MClust")) {
+    if ((method != "finalize" && is.null(.NodeClusterFn)) || !inherits(map_from, "Pipeline_SOM_MClust")) {
       stop("map_from must be an exploratory Pipeline_SOM_MClust object used with method = 'finalize'.")
     }
     if (!identical(vars_used, map_from$vars_used)) {
       stop("map_from must use the same clustering variables in the same order as the finalization data.")
     }
-    map_info <- map_from$ModelInfo_SOM$som_grid_info
+    map_info <- map_from$Specification$preprocessing$SOM
     source_grid <- map_from$ModelInfo_SOM$som_grid
     if (is.null(map_info) || is.null(source_grid)) {
       stop("map_from does not contain a reusable SOM grid specification.")
@@ -1102,12 +1059,15 @@ CreateClusterModel_SOM_MClust <- function(data,
     som_ydim <- map_info$som_ydim_used
     som_topo <- source_grid$topo
     som_neigh <- as.character(source_grid$neighbourhood.fct)
-    seed_som <- map_from$ModelInfo_SOM$training$seed
+    seed_som <- map_from$Specification$seeds$seed_som
   } else if (method == "finalize" && is.null(som_xdim) && is.null(som_ydim)) {
     message("No grid size or map_from supplied: the grid is chosen by the map-only screen (ScreenSOMGrid()). ",
       "It does not depend on final_k or final_model, so the same data and seed give the same grid as exploration; ",
       "supply map_from to reuse the exploratory map design exactly.")
   }
+
+  original_data <- df_scidr
+  df_scidr <- .SOMFiniteData(df_scidr, if (ZScoreType == "PreZScored") ZScoreVars_used else vars_used)
 
   # Training variable summary ---------------------------------------------
 
@@ -1147,6 +1107,7 @@ CreateClusterModel_SOM_MClust <- function(data,
   if (ZScoreType == "PreZScored") {
 
     z_df <- df_scidr[, ZScoreVars_used, drop = FALSE]
+    z_df <- .SOMFiniteData(z_df, names(z_df))
     complete_rows <- stats::complete.cases(z_df)
     if (!any(complete_rows)) {
       stop("No complete rows in pre-zscored columns; cannot fit SOM.")
@@ -1171,6 +1132,7 @@ CreateClusterModel_SOM_MClust <- function(data,
     ZScoreObject_used <- z_res
 
     z_df <- ZScoreObject_used$ZScores
+    z_df <- .SOMFiniteData(z_df, names(z_df))
     complete_rows <- stats::complete.cases(z_df)
     if (!any(complete_rows)) {
       stop("No complete rows after Z-score step; cannot fit SOM.")
@@ -1194,6 +1156,7 @@ CreateClusterModel_SOM_MClust <- function(data,
     )
 
     z_df <- ZScoreObject_used$ZScores
+    z_df <- .SOMFiniteData(z_df, names(z_df))
     complete_rows <- stats::complete.cases(z_df)
     if (!any(complete_rows)) {
       stop("No complete rows after Z-score step; cannot fit SOM.")
@@ -1201,6 +1164,13 @@ CreateClusterModel_SOM_MClust <- function(data,
 
     zmat <- as.matrix(z_df[complete_rows, , drop = FALSE])
     ZScoreVars_used <- names(z_df)
+  }
+  direction_check <- .CheckDirectionMatrix(zmat)
+  if (any(direction_check$Flag_Reversed)) {
+    warning("These variables correlate negatively with most others and may point the opposite way ",
+      "(higher = worse while the rest are higher = better, or vice versa): ",
+      paste(sub(paste0("^", ZScorePrefix), "", direction_check$Variable[direction_check$Flag_Reversed]), collapse = ", "),
+      ". Check their direction before clustering; see CheckVariableDirection().", call. = FALSE)
   }
 
   # SOM fitting ------------------------------------------------------------
@@ -1296,7 +1266,7 @@ CreateClusterModel_SOM_MClust <- function(data,
     }
     message(sprintf("SOM grid chosen automatically: %d x %d. %s ", som_xdim, som_ydim,
       grid_screen$selection$reason),
-      "Review with plot(<model>$ModelInfo_SOM$grid_screen); supply som_xdim and som_ydim to override.")
+      "Review <model>$ModelInfo_SOM$grid_screen$plots$screen; supply som_xdim and som_ydim to override.")
   }
   som_fit_for_grid <- FitSOMForGrid(som_xdim, som_ydim)
 
@@ -1317,14 +1287,14 @@ CreateClusterModel_SOM_MClust <- function(data,
   # Parameter support is reported for the requested candidates; it no longer sizes the map.
   max_mixture_parameters <- requested_parameters(mixture_dimension)
   parameter_floor_nodes <- if (is.na(max_mixture_parameters)) NA_real_ else
-    min_nodes_per_parameter * max_mixture_parameters
+    model_min_nodes_per_parameter * max_mixture_parameters
   parameter_floor_side <- if (is.na(parameter_floor_nodes)) NA_integer_ else
     as.integer(ceiling(sqrt(parameter_floor_nodes)))
   if (!automatic_dimensions && is.null(map_from) &&
-      som_xdim * som_ydim < 10 * ncol(zmat)) {
-    warning(sprintf(paste0("Explicit SOM dimensions (%d x %d = %d nodes) are below the floor of 10 nodes per ",
+      som_xdim * som_ydim < 3 * ncol(zmat)) {
+    warning(sprintf(paste0("Explicit SOM dimensions (%d x %d = %d nodes) are below the floor of 3 nodes per ",
       "clustering variable (%d nodes for %d variables); diagnostics are retained for review."),
-      som_xdim, som_ydim, som_xdim * som_ydim, 10L * ncol(zmat), ncol(zmat)), call. = FALSE)
+      som_xdim, som_ydim, som_xdim * som_ydim, 3L * ncol(zmat), ncol(zmat)), call. = FALSE)
   }
   stability_core_settings <- .ResolveClusterStabilityCores(
     stability_cores, stability_resamples, n = n_complete,
@@ -1364,7 +1334,7 @@ CreateClusterModel_SOM_MClust <- function(data,
 
   CircPlot  <- aweSOM::aweSOMplot(som = som_model, type = "Circular", palvar = "viridis")
   LinePlot  <- aweSOM::aweSOMplot(som = som_model, type = "Line",     palvar = "viridis")
-  CloudPlot <- aweSOM::aweSOMplot(som = som_model, type = "Cloud")
+  CloudPlot <- aweSOM::aweSOMplot(som = som_model, type = "Cloud", cloudSeed = seed_som)
 
   if (Relabel) {
     relabel_fun <- function(w) {
@@ -1439,7 +1409,8 @@ CreateClusterModel_SOM_MClust <- function(data,
           return(.FitWeightedSOMMclust(
             X, weights = lpa_node_weights, k = k, model = model,
             itmax = if (is.null(mixture_em_itmax)) 100L else mixture_em_itmax,
-            tol = if (is.null(mixture_em_tol)) 1e-05 else mixture_em_tol))
+            tol = if (is.null(mixture_em_tol)) 1e-05 else mixture_em_tol,
+            starts = mixture_weighted_starts, seed = seed_mixture))
         }
         if (is.null(lpa_control)) {
           .FitTidyLPAMclust(X, k, model, nboot = mixture_bootstrap_n)
@@ -1614,18 +1585,17 @@ CreateClusterModel_SOM_MClust <- function(data,
     get_profile_assignments <- function(lpa_fit) {
       get_node_posteriors(lpa_fit)$cluster
     }
-    candidate_max_prob <- function(fit_name) {
-      node_max <- apply(get_node_posteriors(lpa_models_all[[fit_name]])$prob, 1, max)
+    candidate_NodeProbMax <- function(fit_name) {
+      node_max <- apply(get_node_posteriors(mixture_models_all[[fit_name]])$prob, 1, max)
       out <- rep(NA_real_, nrow(df_scidr))
       out[complete_rows] <- node_max[som_model$unit.classif]
       out
     }
-    PosteriorSummary <- function(max_prob) {
-      max_prob <- max_prob[complete_rows]
+    PosteriorSummary <- function(NodeProbMax) {
+      NodeProbMax <- NodeProbMax[complete_rows]
       dplyr::tibble(
-        PosteriorMean = mean(max_prob, na.rm = TRUE),
-        PosteriorMedian = stats::median(max_prob, na.rm = TRUE),
-        PropLowPosterior = mean(max_prob < clear_membership_threshold, na.rm = TRUE))
+        NodePosteriorMean = mean(NodeProbMax, na.rm = TRUE),
+        NodePosteriorMedian = stats::median(NodeProbMax, na.rm = TRUE))
     }
     # Participants per profile, from training node occupancy.
     profile_participant_sizes <- function(node_cluster, k) {
@@ -1643,12 +1613,11 @@ CreateClusterModel_SOM_MClust <- function(data,
           MixtureParameters = mixture_parameters,
           MixtureNodes = nrow(X),
           ParticipantsPerNode = n_complete / (som_xdim * som_ydim),
-          OccupancyCompliant = .data$ParticipantsPerNode >= min_participants_per_node,
           NodesPerParameter = .data$MixtureNodes / .data$MixtureParameters,
           Overparameterized = .data$NodesPerParameter < 1,
           SupportStatus = dplyr::case_when(
             .data$Overparameterized ~ "over-parameterized",
-            .data$NodesPerParameter < min_nodes_per_parameter ~ "under-supported",
+            .data$NodesPerParameter < model_min_nodes_per_parameter ~ "under-supported",
             TRUE ~ "supported")
         )
     }
@@ -1683,7 +1652,7 @@ CreateClusterModel_SOM_MClust <- function(data,
     Stability <- NULL
     if (method == "exploratory") {
 
-      lpa_models <- list()
+      mixture_models <- list()
       fit_rows   <- list()
       diag_rows  <- list()
 
@@ -1698,7 +1667,7 @@ CreateClusterModel_SOM_MClust <- function(data,
       }
 
       total_fits <- nrow(model_grid)
-      .WarnSOMNodesPerCluster(nrow(X), unique(model_grid$Classes), candidate_min_nodes_per_cluster)
+      .WarnSOMNodesPerCluster(nrow(X), unique(model_grid$Classes), model_min_nodes_per_cluster)
       model_problem_counts <- stats::setNames(rep(0L, length(unique(models))), unique(models))
 
       for (i in seq_len(total_fits)) {
@@ -1759,7 +1728,7 @@ CreateClusterModel_SOM_MClust <- function(data,
         }
 
         if (!is.null(fit_res$fit) && !is.null(fit_res$fit_info)) {
-          lpa_models[[fit_name]] <- fit_res$fit
+          mixture_models[[fit_name]] <- fit_res$fit
           fit_rows[[fit_name]]   <- fit_res$fit_info
         }
       }
@@ -1784,11 +1753,11 @@ CreateClusterModel_SOM_MClust <- function(data,
           Classes = as.integer(Classes)
         )
 
-      lpa_models_all <- lpa_models
+      mixture_models_all <- mixture_models
       candidate_assignment <- lapply(seq_len(nrow(fit_table)), function(i) {
         fit_name <- paste0("model_", fit_table$Model[i], "_class_", fit_table$Classes[i])
         .SOMCandidateAssignmentSummary(zmat, som_codes,
-          .SOMNodePosteriorTable(get_node_posteriors(lpa_models_all[[fit_name]])),
+          .SOMNodePosteriorTable(get_node_posteriors(mixture_models_all[[fit_name]])),
           som_model$unit.classif, assignment,
           n_nodes = soft_n_nodes, soft_kernel = soft_kernel, soft_bandwidth = soft_bandwidth,
           margin_threshold = boundary_margin_threshold,
@@ -1796,9 +1765,13 @@ CreateClusterModel_SOM_MClust <- function(data,
       })
       fit_table$BoundaryPct <- vapply(candidate_assignment, `[[`, numeric(1), "boundary")
       fit_table$ClusterSizes <- vapply(candidate_assignment, `[[`, character(1), "sizes")
+      fit_table$MeanMembershipProb <- vapply(candidate_assignment, `[[`, numeric(1), "mean_membership")
+      fit_table$MinClusterMeanMembershipProb <- vapply(candidate_assignment, `[[`, numeric(1), "min_membership")
+      fit_table$MinProfileParticipantN <- vapply(candidate_assignment, `[[`, numeric(1), "min_n")
+      fit_table$MinProfileParticipantProportion <- vapply(candidate_assignment, `[[`, numeric(1), "min_prop")
 
-      profile_sizes <- dplyr::bind_rows(lapply(names(lpa_models), function(fit_name) {
-        assignment <- get_profile_assignments(lpa_models[[fit_name]])
+      profile_sizes <- dplyr::bind_rows(lapply(names(mixture_models), function(fit_name) {
+        assignment <- get_profile_assignments(mixture_models[[fit_name]])
         n_classes <- as.integer(sub("^.*_class_([0-9]+)$", "\\1", fit_name))
         counts <- tabulate(assignment, nbins = n_classes)
         participants <- profile_participant_sizes(assignment, n_classes)
@@ -1808,10 +1781,10 @@ CreateClusterModel_SOM_MClust <- function(data,
           MinProfileNodeN = min(counts), MaxProfileNodeN = max(counts),
           MinProfileNodeProportion = min(counts) / length(assignment),
           MaxProfileNodeProportion = max(counts) / length(assignment),
-          MinProfileParticipantN = participants$min_n,
-          MinProfileParticipantProportion = participants$min_prop
+          NodeProfileParticipantN = participants$min_n,
+          NodeProfileParticipantProportion = participants$min_prop
         ) %>%
-          dplyr::bind_cols(PosteriorSummary(candidate_max_prob(fit_name)))
+          dplyr::bind_cols(PosteriorSummary(candidate_NodeProbMax(fit_name)))
       }))
       fit_table <- fit_table %>%
         dplyr::rename_with(~ c(n_min = "MinProfileNodeProportion",
@@ -1837,7 +1810,7 @@ CreateClusterModel_SOM_MClust <- function(data,
 
         # Shortlist: stability is estimated only for the top candidates by the
         # composite index without reproducibility, among eligible candidates.
-        candidate_names <- names(lpa_models)
+        candidate_names <- names(mixture_models)
         if (stability_candidates == "best_per_k" ||
             (!is.null(stability_top_n) && stability_top_n < length(candidate_names))) {
           fit_weights <- composite_weights$weights
@@ -1852,8 +1825,7 @@ CreateClusterModel_SOM_MClust <- function(data,
             Entropy = scale_for_ahp(fit_table$Entropy),
             Boundary = scale_for_ahp(fit_table$BoundaryPct, higher_is_better = FALSE))[, names(fit_weights), drop = FALSE] %*%
             (fit_weights / sum(fit_weights)))
-          eligible <- if (is.null(min_cluster_prop)) rep(TRUE, nrow(fit_table)) else
-            fit_table$MinProfileParticipantProportion >= min_cluster_prop
+          eligible <- vapply(seq_len(nrow(fit_table)), function(i) nrow(X) >= model_min_nodes_per_parameter * .SOMMclustParameterCount(fit_table$Model[i], ncol(X), fit_table$Classes[i]), logical(1))
           ranked <- order(!eligible, -preliminary)
           # best_per_k keeps the highest-ranked candidate at each k, so
           # stability is compared across k rather than within the top fits
@@ -1870,11 +1842,8 @@ CreateClusterModel_SOM_MClust <- function(data,
           fit_name = candidate_names,
           Model = as.integer(sub("^model_([0-9]+)_class_.*$", "\\1", candidate_names)),
           Classes = as.integer(sub("^.*_class_([0-9]+)$", "\\1", candidate_names)))
-        # Core participants are retained as a descriptive diagnostic only.
-        reference_core <- lapply(stats::setNames(candidate_names, candidate_names),
-          function(fit_name) candidate_max_prob(fit_name)[reference_rows] >= clear_membership_threshold)
         reference_node_posteriors <- lapply(stats::setNames(candidate_names, candidate_names),
-          function(fit_name) get_node_posteriors(lpa_models[[fit_name]]))
+          function(fit_name) get_node_posteriors(mixture_models[[fit_name]]))
         reference_soft <- lapply(candidate_names, function(fit_name) {
           .SOMSoftProjection(zmat, som_codes,
             .SOMNodePosteriorTable(reference_node_posteriors[[fit_name]]),
@@ -1908,7 +1877,7 @@ CreateClusterModel_SOM_MClust <- function(data,
         # Capture the in-memory constructor. This matters during development:
         # multisession workers otherwise resolve an older installed namespace
         # instead of the version loaded by devtools::load_all().
-        refit_constructor <- CreateClusterModel_SOM_MClust
+        refit_constructor <- .CreateClusterModel_SOM_MClust
         resample_results <- .ClusterParallelMap(seq_len(nrow(stability_tasks)), function(task_index) {
           retained_fraction <- stability_tasks$Fraction[[task_index]]
           replicate <- stability_tasks$Replicate[[task_index]]
@@ -1950,21 +1919,18 @@ CreateClusterModel_SOM_MClust <- function(data,
               ZScoreVars = ZScoreVars_used,
               mixture_progress = FALSE,
               mixture_em_itmax = mixture_em_itmax,
-              mixture_em_tol = mixture_em_tol,
+              mixture_em_tol = mixture_em_tol, mixture_weighted_starts = mixture_weighted_starts,
               mixture_bootstrap_n = 0L,
               mixture_timeout_seconds = mixture_timeout_seconds,
               mixture_drop_zero_sd = mixture_drop_zero_sd,
               mixture_zero_sd_tol = mixture_zero_sd_tol,
               skip_model_after_n_failures = NULL,
               slow_fit_seconds = slow_fit_seconds,
-              candidate_min_nodes_per_cluster = NULL,
-              min_nodes_per_parameter = min_nodes_per_parameter,
-              min_participants_per_node = min_participants_per_node,
+              model_min_nodes_per_cluster = NULL,
+              model_min_nodes_per_parameter = model_min_nodes_per_parameter,
               mixture_min_node_people = mixture_min_node_people,
               .compute_crossfit = FALSE,
-              novelty_alpha = novelty_alpha, group_screen_alpha = group_screen_alpha,
-              clear_membership_threshold = clear_membership_threshold,
-              stability_resamples = 0L,
+                      stability_resamples = 0L,
               .CandidatePairs = candidate_info[c("Model", "Classes")]
             )),
             error = function(e) e
@@ -2039,7 +2005,6 @@ CreateClusterModel_SOM_MClust <- function(data,
             comparison <- dplyr::tibble(
               .row_id = df_scidr$.row_id[reference_rows],
               ReferenceCluster = reference_assignment,
-              Core = reference_core[[fit_name]],
               NonBoundary = !reference_boundary[[fit_name]]) %>%
               dplyr::inner_join(
                 dplyr::tibble(
@@ -2064,17 +2029,6 @@ CreateClusterModel_SOM_MClust <- function(data,
                 Replicate = replicate,
                 RetainedFraction = retained_fraction
               )
-            core <- valid & comparison$Core %in% TRUE
-            ari_core <- if (sum(core) > 1) {
-              mclust::adjustedRandIndex(
-                comparison$ReferenceCluster[core], comparison$RefitCluster[core])
-            } else {
-              NA_real_
-            }
-            jaccard_core <- cluster_jaccard(
-              comparison$ReferenceCluster[core], comparison$RefitCluster[core]) %>%
-              dplyr::mutate(Model = candidate_model, Classes = candidate_k,
-                Replicate = replicate, RetainedFraction = retained_fraction)
             non_boundary <- valid & comparison$NonBoundary %in% TRUE
             ari_non_boundary <- if (sum(non_boundary) > 1) {
               mclust::adjustedRandIndex(
@@ -2114,14 +2068,12 @@ CreateClusterModel_SOM_MClust <- function(data,
                 RetainedFraction = retained_fraction, RetainedParticipants = length(subsample_rows),
                 ModelSeed = model_seed, Status = "success", ARI = ari,
                 ParticipantsCompared = sum(valid),
-                ARI_Core = ari_core, CoreProportion = mean(core[valid]),
                 ARI_NonBoundary = ari_non_boundary,
                 NonBoundaryProportion = mean(non_boundary[valid]),
                 VI = partition_metrics[["VI"]], NMI = partition_metrics[["NMI"]],
                 FowlkesMallows = partition_metrics[["FowlkesMallows"]],
                 Error = NA_character_),
               recovery = jaccard,
-              recovery_core = jaccard_core,
               recovery_non_boundary = jaccard_non_boundary,
               co_membership_by_cluster = DecorateStabilityDiagnostic(co_membership$by_cluster),
               co_membership_between_clusters = DecorateStabilityDiagnostic(co_membership$between_clusters),
@@ -2142,8 +2094,8 @@ CreateClusterModel_SOM_MClust <- function(data,
         # descriptive measures explicitly unavailable rather than failing the
         # complete stability run.
         panel_numeric_fields <- c(
-          "RetainedFraction", "RetainedParticipants", "ARI", "ARI_Core",
-          "ARI_NonBoundary", "CoreProportion", "NonBoundaryProportion",
+          "RetainedFraction", "RetainedParticipants", "ARI",
+          "ARI_NonBoundary", "NonBoundaryProportion",
           "ParticipantsCompared", "VI", "NMI", "FowlkesMallows"
         )
         replicate_rows <- lapply(replicate_rows, function(df_replicate) {
@@ -2158,7 +2110,6 @@ CreateClusterModel_SOM_MClust <- function(data,
           df_replicate
         })
         cluster_rows <- Filter(Negate(is.null), lapply(candidate_results_all, `[[`, "recovery"))
-        cluster_core_rows <- Filter(Negate(is.null), lapply(candidate_results_all, `[[`, "recovery_core"))
         cluster_non_boundary_rows <- Filter(Negate(is.null), lapply(candidate_results_all, `[[`, "recovery_non_boundary"))
         co_membership_rows <- Filter(Negate(is.null), lapply(candidate_results_all, `[[`, "co_membership_by_cluster"))
         co_membership_between_rows <- Filter(Negate(is.null), lapply(candidate_results_all, `[[`, "co_membership_between_clusters"))
@@ -2197,28 +2148,6 @@ CreateClusterModel_SOM_MClust <- function(data,
           min_jaccard <- if (nrow(cluster_summary) > 0) min(cluster_summary$MeanJaccard) else NA_real_
           reproducibility_all <- mean_ari
 
-          core_summary <- if (length(cluster_core_rows) > 0) {
-            dplyr::bind_rows(cluster_core_rows) %>%
-              dplyr::filter(Model == candidate_model, Classes == candidate_k,
-                .data$RetainedFraction == summary_fraction) %>%
-              dplyr::group_by(Cluster) %>%
-              dplyr::summarise(MeanJaccard = mean(Jaccard, na.rm = TRUE), .groups = "drop")
-          } else {
-            dplyr::tibble(Cluster = integer(), MeanJaccard = numeric())
-          }
-          mean_ari_core <- if ("ARI_Core" %in% names(candidate_replicates)) {
-            mean(candidate_replicates$ARI_Core, na.rm = TRUE)
-          } else {
-            NA_real_
-          }
-          if (is.nan(mean_ari_core)) mean_ari_core <- NA_real_
-          mean_jaccard_core <- if (nrow(core_summary) > 0) mean(core_summary$MeanJaccard) else NA_real_
-          min_jaccard_core <- if (nrow(core_summary) > 0) min(core_summary$MeanJaccard) else NA_real_
-          core_proportion <- if ("CoreProportion" %in% names(candidate_replicates)) {
-            mean(candidate_replicates$CoreProportion, na.rm = TRUE)
-          } else {
-            NA_real_
-          }
           non_boundary_summary <- if (length(cluster_non_boundary_rows) > 0) {
             dplyr::bind_rows(cluster_non_boundary_rows) %>%
               dplyr::filter(Model == candidate_model, Classes == candidate_k,
@@ -2245,10 +2174,6 @@ CreateClusterModel_SOM_MClust <- function(data,
             StabilityARI_Mean = mean_ari,
             StabilityJaccard_Mean = mean_jaccard,
             StabilityJaccard_Min = min_jaccard,
-            StabilityCoreProportion = core_proportion,
-            StabilityARI_Core = mean_ari_core,
-            StabilityJaccard_CoreMean = mean_jaccard_core,
-            StabilityJaccard_CoreMin = min_jaccard_core,
             StabilityNonBoundaryProportion = non_boundary_proportion,
             StabilityARI_NonBoundary = mean_ari_non_boundary,
             StabilityJaccard_NonBoundaryMean = mean_jaccard_non_boundary,
@@ -2299,6 +2224,18 @@ CreateClusterModel_SOM_MClust <- function(data,
           dplyr::mutate(diagnostics[[i]]$participant_inclusion,
             Model = as.integer(key[[1]]), Classes = as.integer(key[[2]]))
         }))
+        if (nrow(participant_inclusion)) {
+          inclusion_key <- paste(participant_inclusion$Model, participant_inclusion$Classes)
+          participant_inclusion <- dplyr::bind_rows(lapply(unique(inclusion_key), function(key) {
+            df_Inclusion <- participant_inclusion[inclusion_key == key, , drop = FALSE]
+            model_number <- df_Inclusion$Model[1]
+            cluster_number <- df_Inclusion$Classes[1]
+            df_Inclusion <- .SOMAlignPeople(df_Inclusion, original_data, id_var)
+            df_Inclusion$Model <- model_number
+            df_Inclusion$Classes <- cluster_number
+            df_Inclusion
+          }))
+        }
         cluster_inclusion <- dplyr::bind_rows(lapply(seq_along(diagnostics), function(i) {
           key <- strsplit(diagnostic_keys[[i]], "_", fixed = TRUE)[[1]]
           dplyr::mutate(diagnostics[[i]]$cluster_inclusion,
@@ -2445,7 +2382,7 @@ CreateClusterModel_SOM_MClust <- function(data,
       # weights by default; criteria_weights supplies explicit weights or an
       # AHP pairwise-comparison matrix.
       fit_table$Boundary_scaled <- scale_for_ahp(fit_table$BoundaryPct, higher_is_better = FALSE)
-      fit_table$Posterior_scaled <- scale_for_ahp(fit_table$PosteriorMean)
+      fit_table$Posterior_scaled <- scale_for_ahp(fit_table$NodePosteriorMean)
       criteria_used <- c("AIC", "BIC", "Entropy",
         if (stability_resamples > 0) "Reproducibility",
         if (!is.null(composite_weights$weights) &&
@@ -2476,11 +2413,8 @@ CreateClusterModel_SOM_MClust <- function(data,
         warning("The following SOM mixture candidates have fewer mixture nodes than free parameters and are ineligible for recommendation: ",
           paste(overparameterized, collapse = "; "), call. = FALSE)
       }
-      fit_table$Eligible <- !fit_table$Overparameterized & if (is.null(min_cluster_prop)) {
-        TRUE
-      } else {
-        fit_table$MinProfileParticipantProportion >= min_cluster_prop
-      }
+      fit_table$Eligible <- fit_table$NodesPerParameter >= model_min_nodes_per_parameter
+      fit_table$Flag_SmallCluster <- if (is.null(min_cluster_prop)) FALSE else fit_table$MinProfileParticipantProportion < min_cluster_prop
 
       if (all(is.na(fit_table$ahp_index))) {
         stop("LPA models were estimated, but the composite rank index could not be computed because fit indices are missing.")
@@ -2496,13 +2430,39 @@ CreateClusterModel_SOM_MClust <- function(data,
       best_idx     <- eligible_rows[which.max(fit_table$ahp_index[eligible_rows])]
       fit_table$Recommended <- FALSE
       if (recommended) fit_table$Recommended[[best_idx]] <- TRUE
-      node_assignments <- lapply(lpa_models, get_profile_assignments)
+      if (recommended && "StabilityARI_Mean" %in% names(fit_table) &&
+          isTRUE(fit_table$StabilityARI_Mean[[best_idx]] < 0.6)) {
+        warning("The recommended candidate (Model ", fit_table$Model[[best_idx]], ", k = ",
+          fit_table$Classes[[best_idx]], ") has mean stability ARI ",
+          sprintf("%.2f", fit_table$StabilityARI_Mean[[best_idx]]),
+          " (< 0.6): its clusters change substantially between subsamples.", call. = FALSE)
+      }
+      # Entropy rewards fewer, cleaner clusters and can outvote AIC/BIC on its
+      # own. Re-pick without it; if the pick changes, say so.
+      if (recommended && "Entropy" %in% names(weights_used) && length(weights_used) > 1L) {
+        w_no <- weights_used[names(weights_used) != "Entropy"]
+        w_no <- w_no / sum(w_no)
+        index_no <- as.numeric(as.matrix(fit_table[paste0(names(w_no), "_scaled")]) %*% w_no)
+        alt_rows <- eligible_rows[!is.na(index_no[eligible_rows])]
+        if (length(alt_rows)) {
+          alt_idx <- alt_rows[which.max(index_no[alt_rows])]
+          if (alt_idx != best_idx) {
+            fit_table$EntropyDecides <- FALSE
+            fit_table$EntropyDecides[[best_idx]] <- TRUE
+            warning("Entropy decides the recommendation: Model ", fit_table$Model[[best_idx]],
+              ", k = ", fit_table$Classes[[best_idx]], " is picked, but without Entropy Model ",
+              fit_table$Model[[alt_idx]], ", k = ", fit_table$Classes[[alt_idx]],
+              " would be. Entropy favours fewer clusters; review both.", call. = FALSE)
+          }
+        }
+      }
+      node_assignments <- lapply(mixture_models, get_profile_assignments)
       ahp_best_row <- if (recommended) fit_table[best_idx, ] else fit_table[0, , drop = FALSE]
       best_model   <- as.integer(fit_table$Model[[best_idx]])
       best_k       <- as.integer(fit_table$Classes[[best_idx]])
       best_name    <- paste0("model_", best_model, "_class_", best_k)
       best_fit_name <- best_name
-      best_lpa     <- lpa_models[[best_name]]
+      best_lpa     <- mixture_models[[best_name]]
 
       weight_txt <- if (is.null(composite_weights$weights)) {
         "equal weights"
@@ -2553,12 +2513,12 @@ CreateClusterModel_SOM_MClust <- function(data,
         )
       }
 
-      lpa_models <- fit_res$fit
-      best_lpa   <- lpa_models
+      mixture_models <- fit_res$fit
+      best_lpa   <- mixture_models
       node_assignments <- stats::setNames(
         list(get_profile_assignments(best_lpa)),
         paste0("model_", final_model, "_class_", final_k))
-      lpa_models_all <- stats::setNames(list(best_lpa), names(node_assignments))
+      mixture_models_all <- stats::setNames(list(best_lpa), names(node_assignments))
       best_fit_name <- paste0("model_", final_model, "_class_", final_k)
 
       fit_table <- as.data.frame(fit_res$fit_info) %>%
@@ -2595,13 +2555,13 @@ CreateClusterModel_SOM_MClust <- function(data,
           MinProfileNodeN = min(counts), MaxProfileNodeN = max(counts),
           MinProfileNodeProportion = min(counts) / length(best_node_assignment),
           MaxProfileNodeProportion = max(counts) / length(best_node_assignment),
-          MinProfileParticipantN = participants$min_n,
-          MinProfileParticipantProportion = participants$min_prop
+          NodeProfileParticipantN = participants$min_n,
+          NodeProfileParticipantProportion = participants$min_prop
         ) %>%
-        dplyr::bind_cols(PosteriorSummary(candidate_max_prob(best_fit_name)))
+        dplyr::bind_cols(PosteriorSummary(candidate_NodeProbMax(best_fit_name)))
     }
     if (!all(c("MixtureParameters", "MixtureNodes", "ParticipantsPerNode",
-        "OccupancyCompliant", "NodesPerParameter", "Overparameterized",
+        "NodesPerParameter", "Overparameterized",
         "SupportStatus") %in% names(fit_table))) {
       fit_table <- AddMixtureSupport(fit_table)
       overparameterized <- fit_table %>% dplyr::filter(.data$Overparameterized)
@@ -2611,8 +2571,19 @@ CreateClusterModel_SOM_MClust <- function(data,
       }
     }
     if (!"Eligible" %in% names(fit_table)) {
-      fit_table$Eligible <- !fit_table$Overparameterized
+      fit_table$Eligible <- fit_table$NodesPerParameter >= model_min_nodes_per_parameter
     }
+    if (!"MeanMembershipProb" %in% names(fit_table)) {
+      candidate <- .SOMCandidateAssignmentSummary(zmat, som_codes,
+        .SOMNodePosteriorTable(get_node_posteriors(best_lpa)), som_model$unit.classif, assignment,
+        n_nodes = soft_n_nodes, soft_kernel = soft_kernel, soft_bandwidth = soft_bandwidth,
+        margin_threshold = boundary_margin_threshold, entropy_threshold = boundary_entropy_threshold)
+      fit_table$MeanMembershipProb <- candidate$mean_membership
+      fit_table$MinClusterMeanMembershipProb <- candidate$min_membership
+      fit_table$MinProfileParticipantN <- candidate$min_n
+      fit_table$MinProfileParticipantProportion <- candidate$min_prop
+    }
+    fit_table$Flag_SmallCluster <- if (is.null(min_cluster_prop)) FALSE else fit_table$MinProfileParticipantProportion < min_cluster_prop
     if (method == "finalize") {
       fit_table$Recommended <- isTRUE(fit_table$Eligible[[1]])
       if (!isTRUE(fit_table$Eligible[[1]])) {
@@ -2635,7 +2606,7 @@ CreateClusterModel_SOM_MClust <- function(data,
       candidate_assignment <- lapply(seq_len(nrow(fit_table)), function(i) {
         fit_name <- paste0("model_", fit_table$Model[i], "_class_", fit_table$Classes[i])
         .SOMCandidateAssignmentSummary(zmat, som_codes,
-          .SOMNodePosteriorTable(get_node_posteriors(lpa_models_all[[fit_name]])),
+          .SOMNodePosteriorTable(get_node_posteriors(mixture_models_all[[fit_name]])),
           som_model$unit.classif, assignment,
           n_nodes = soft_n_nodes, soft_kernel = soft_kernel, soft_bandwidth = soft_bandwidth,
           margin_threshold = boundary_margin_threshold,
@@ -2643,20 +2614,29 @@ CreateClusterModel_SOM_MClust <- function(data,
       })
       fit_table$BoundaryPct <- vapply(candidate_assignment, `[[`, numeric(1), "boundary")
       fit_table$ClusterSizes <- vapply(candidate_assignment, `[[`, character(1), "sizes")
+      fit_table$MeanMembershipProb <- vapply(candidate_assignment, `[[`, numeric(1), "mean_membership")
+      fit_table$MinClusterMeanMembershipProb <- vapply(candidate_assignment, `[[`, numeric(1), "min_membership")
+      fit_table$MinProfileParticipantN <- vapply(candidate_assignment, `[[`, numeric(1), "min_n")
+      fit_table$MinProfileParticipantProportion <- vapply(candidate_assignment, `[[`, numeric(1), "min_prop")
     }
     fit_table$ModelName <- unname(.MclustModelNames[as.character(fit_table$Model)])
     fit_table$ModelLabel <- unname(.MclustModelLabels[as.character(fit_table$Model)])
     # tidyLPA reports the information criteria on the -2 log-likelihood scale
-    # (lower is better) but ICL on mclust's scale (higher is better).
+    # (lower is better), including the sign-adjusted ICL.
     fit_table <- .SetClusterMetricDirection(fit_table,
-      higher = c("ICL", "Entropy"),
-      lower = c("AIC", "AWE", "BIC", "CAIC", "CLC", "KIC", "SABIC"))
+      higher = c("Entropy", "LogLik"),
+      lower = c("AIC", "AWE", "BIC", "ICL", "CAIC", "CLC", "KIC", "SABIC"))
     attr(fit_table, "ReviewMetrics") <- .SOMReviewMetrics
+
+    fit_table$NodeProfileParticipantN <- NULL
+    fit_table$NodeProfileParticipantProportion <- NULL
 
     # Fit plot ---------------------------------------------------------------
 
     # One review figure for every route to it: this is what
     # PlotClusterFitReview(model) draws.
+    fit_table <- .ClusterMixtureTable(fit_table)
+    ahp_best_row <- .ClusterMixtureTable(ahp_best_row)
     fit_plot <- PlotClusterFitReview(fit_table)
 
     # Node-level cluster and posteriors --------------------------------------
@@ -2665,8 +2645,11 @@ CreateClusterModel_SOM_MClust <- function(data,
     # tidyLPA::get_data.tidyLPA() dispatches through an unqualified generic in
     # tidyLPA 2.0.2, so get_node_posteriors() extracts the tidyProfile first.
     node_posteriors <- get_node_posteriors(best_lpa)
+    cluster_order_map <- .SOMClusterOrder(node_posteriors, cluster_order)
+    node_posteriors$prob <- node_posteriors$prob[, cluster_order_map$MixtureComponent, drop = FALSE]
+    node_posteriors$cluster <- match(node_posteriors$cluster, cluster_order_map$MixtureComponent)
     node_prob <- node_posteriors$prob
-    colnames(node_prob) <- paste0("prob_", seq_len(ncol(node_prob)))
+    colnames(node_prob) <- paste0("NodeProb_", seq_len(ncol(node_prob)))
 
     node_df <- dplyr::bind_cols(
       dplyr::tibble(model_number = as.integer(best_model),
@@ -2677,25 +2660,25 @@ CreateClusterModel_SOM_MClust <- function(data,
         Cluster = node_posteriors$cluster,
         NodeID = seq_len(nrow(som_codes)),
         NodeN = som_node_occupancy$n,
-        InLPAFit = seq_len(nrow(som_codes)) %in% lpa_nodes)
+        InMixtureFit = seq_len(nrow(som_codes)) %in% lpa_nodes)
     )
-    prob_cols_new <- grep("^prob_", names(node_df), value = TRUE)
+    prob_cols_new <- grep("^NodeProb_", names(node_df), value = TRUE)
 
     if (length(prob_cols_new) > 0) {
       node_df <- node_df %>%
         dplyr::rowwise() %>%
         dplyr::mutate(
-          max_prob      = max(dplyr::c_across(dplyr::all_of(prob_cols_new)), na.rm = TRUE),
-          prob_assigned = dplyr::c_across(dplyr::all_of(prob_cols_new))[Cluster],
-          uncertainty   = 1 - max_prob
+          NodeProbMax      = max(dplyr::c_across(dplyr::all_of(prob_cols_new)), na.rm = TRUE),
+          NodeProbAssigned = dplyr::c_across(dplyr::all_of(prob_cols_new))[Cluster],
+          NodeUncertainty   = 1 - NodeProbMax
         ) %>%
         dplyr::ungroup()
     } else {
       node_df <- node_df %>%
         dplyr::mutate(
-          max_prob      = NA_real_,
-          prob_assigned = NA_real_,
-          uncertainty   = NA_real_
+          NodeProbMax      = NA_real_,
+          NodeProbAssigned = NA_real_,
+          NodeUncertainty   = NA_real_
         )
     }
 
@@ -2725,12 +2708,12 @@ CreateClusterModel_SOM_MClust <- function(data,
     node_df <- dplyr::tibble(
       NodeID        = seq_len(nrow(som_codes)),
       Cluster       = as.integer(node_clustering$node_cluster),
-      max_prob      = NA_real_,
-      prob_assigned = NA_real_,
-      uncertainty   = NA_real_
+      NodeProbMax      = NA_real_,
+      NodeProbAssigned = NA_real_,
+      NodeUncertainty   = NA_real_
     )
 
-    lpa_models         <- NULL
+    mixture_models         <- NULL
     best_lpa           <- NULL
     node_assignments   <- NULL
     best_fit_name      <- if (is.null(node_clustering$best_fit_name)) {
@@ -2771,8 +2754,6 @@ CreateClusterModel_SOM_MClust <- function(data,
       seed_crossfit, vars_used, df_scidr$.row_id[complete_rows])
     individual_tbl$SOM_Distance_CrossFit[complete_rows] <- crossfit$distance
   }
-  individual_tbl$SOM_Distance_LOO <- NA_real_
-  individual_tbl$SOM_Distance_LOO[complete_rows] <- .SOMLeaveOneOutDistances(zmat, som_codes, som_model$unit.classif)
   individual_tbl$NodeN <- som_node_occupancy$n[match(individual_tbl$SOM_Node,
     seq_len(nrow(som_codes)))]
   individual_tbl$Flag_OnePersonNode <- individual_tbl$NodeN == 1L
@@ -2810,18 +2791,18 @@ CreateClusterModel_SOM_MClust <- function(data,
   individual_tbl <- individual_tbl %>%
     dplyr::left_join(som_residuals$top, by = ".row_id")
 
-  if (!is.null(id_col) && id_col %in% names(df_scidr)) {
-    individual_tbl[[id_col]] <- df_scidr[[id_col]]
+  if (!is.null(id_var) && id_var %in% names(df_scidr)) {
+    individual_tbl[[id_var]] <- df_scidr[[id_var]]
   }
 
   if (nrow(individual_tbl) != nrow(df_scidr)) {
-    stop("Internal row alignment error: ProbFit$individual does not match the number of rows in df.")
+    stop("Internal row alignment error: ModelFit$individual does not match the number of rows in df.")
   }
   attr(individual_tbl$.row_id, "label") <- "Row ID"
 
   # DataWithClusters: canonical label and assignment diagnostics ------------
 
-  DataWithClusters <- df_scidr
+  DataWithClusters <- original_data
 
   if (ClusterVariableName %in% names(DataWithClusters)) {
     message("Column '", ClusterVariableName, "' already exists and will be overwritten.")
@@ -2830,7 +2811,8 @@ CreateClusterModel_SOM_MClust <- function(data,
   DataWithClusters[[ClusterVariableName]] <- individual_tbl$Cluster
   projection_columns <- c("NodeN", "Flag_OnePersonNode", "Cluster_Hard", "Cluster_Soft", "SoftEntropy", "SoftMargin",
     "Flag_BoundaryParticipant", "BoundaryReason",
-    grep("^SoftProb_", names(individual_tbl), value = TRUE))
+    grep("^(SoftProb_|NodeProb_)", names(individual_tbl), value = TRUE),
+    "NodeProbMax", "NodeProbAssigned", "NodeUncertainty", "MembershipProbability", "SOM_Node")
   for (column in projection_columns) {
     if (column %in% names(individual_tbl)) {
       DataWithClusters[[column]] <- individual_tbl[[column]]
@@ -2840,10 +2822,8 @@ CreateClusterModel_SOM_MClust <- function(data,
   # SOMFit diagnostics and distance baselines (training) -------------------
 
   som_fit_tbl <- individual_tbl
-  selected_reference <- if (is.null(crossfit)) "loo" else "crossfit"
-  som_fit_tbl$SOM_Distance <- if (is.null(crossfit)) {
-    som_fit_tbl$SOM_Distance_LOO
-  } else som_fit_tbl$SOM_Distance_CrossFit
+  selected_reference <- "crossfit"
+  som_fit_tbl$SOM_Distance <- som_fit_tbl$SOM_Distance_CrossFit
   reference_summary <- .SOMDistanceSummary(som_fit_tbl)
   dist_train <- reference_summary$distance
   dist_summary <- reference_summary$summary
@@ -2854,9 +2834,8 @@ CreateClusterModel_SOM_MClust <- function(data,
   overall_p95 <- dist_summary["p95"]
 
   # Training novelty ranks the selected held-out reference distances.
-  training_novelty <- .SOMNoveltyColumns(.SOMTrainingConformalP(som_fit_tbl$SOM_Distance),
-    novelty_alpha, group_screen_alpha)
-  som_fit_tbl$MembershipProbability <- som_fit_tbl$max_prob
+  training_novelty <- .SOMTrainingConformalP(som_fit_tbl$SOM_Distance)
+  som_fit_tbl$MembershipProbability <- som_fit_tbl$NodeProbMax
   soft_columns <- grep("^SoftProb_", names(som_fit_tbl), value = TRUE)
   if (assignment == "soft" && length(soft_columns)) {
     som_fit_tbl$MembershipProbability <- apply(as.matrix(som_fit_tbl[, soft_columns]), 1,
@@ -2872,14 +2851,15 @@ CreateClusterModel_SOM_MClust <- function(data,
       SOMDist_percentile_train = vapply(.data$SOM_Distance, function(x) {
         if (is.na(x) || length(dist_train) == 0) NA_real_ else mean(dist_train <= x, na.rm = TRUE)
       }, numeric(1)),
-      NoveltyP = training_novelty$NoveltyP,
-      Flag_Unusual = training_novelty$Flag_Unusual,
-      Flag_BeyondTraining = ifelse(is.finite(.data$SOM_Distance), .data$SOM_Distance > max(dist_train), NA),
-      Flag_Outlier = training_novelty$Flag_Outlier
+      NoveltyP = training_novelty
     )
-  som_fit_tbl$FitClass <- .SOMFitClass(!is.na(som_fit_tbl$SOM_Distance), som_fit_tbl$Flag_Outlier,
-    FALSE, !is.na(som_fit_tbl$MembershipProbability) &
-      som_fit_tbl$MembershipProbability >= clear_membership_threshold)
+  som_fit_tbl$FitClass <- .SOMFitClass(!is.na(som_fit_tbl$SOM_Node), rep(FALSE, nrow(som_fit_tbl)),
+    FALSE, if (length(soft_columns)) som_fit_tbl$Flag_BoundaryParticipant else NULL)
+  training_policy <- .SOMDistancePolicy(sum(is.finite(som_fit_tbl$SOM_Distance)), training = TRUE, inform = FALSE)
+  som_fit_tbl <- .SOMPersonFit(som_fit_tbl, training_policy, is.null(.NodeClusterFn), training = TRUE)
+  for (column in c("MembershipProbability", "SoftEntropy", "SoftMargin", "Flag_BoundaryParticipant",
+      "BoundaryReason", "DistanceFit", "Membership", "FitClass", "NoveltyP",
+      soft_columns)) DataWithClusters[[column]] <- som_fit_tbl[[column]]
 
   som_fit_non_na <- som_fit_tbl[!is.na(som_fit_tbl$SOM_Distance), ]
 
@@ -2899,14 +2879,13 @@ CreateClusterModel_SOM_MClust <- function(data,
     selected_reference = selected_reference,
     crossfit = if (is.null(crossfit)) NULL else list(
       folds = crossfit_folds, seed = seed_crossfit,
-      distances = tibble::tibble(.row_id = df_scidr$.row_id[complete_rows],
-        fold = crossfit$fold, SOM_Distance_CrossFit = crossfit$distance),
-      residuals = crossfit$residuals$residuals,
+      distances = .SOMAlignPeople(tibble::tibble(.row_id = df_scidr$.row_id[complete_rows],
+        fold = crossfit$fold, SOM_Distance_CrossFit = crossfit$distance), original_data, id_var),
+      residuals = .SOMAlignPeople(crossfit$residuals$residuals, original_data, id_var),
       no_shift_benchmark = .SOMCrossFitBenchmark(crossfit$distance, crossfit$fold),
       variable_contribution = .SOMVariableContribution(crossfit$residuals, vars_used, df_scidr)),
     cluster_profiles = lapply(split(seq_len(nrow(zmat)), individual_tbl$Cluster[complete_rows]),
       function(idx) colMeans(zmat[idx, , drop = FALSE])),
-    loo_distances = individual_tbl[, c("SOM_Node", "Cluster", "SOM_Distance_LOO")],
     training_variable_summary = training_variable_summary,
     distance_reference = list(
       mean = overall_mean,
@@ -2914,16 +2893,11 @@ CreateClusterModel_SOM_MClust <- function(data,
       sd = overall_sd,
       p90 = as.numeric(stats::quantile(dist_train, 0.90, na.rm = TRUE)),
       p95 = as.numeric(stats::quantile(dist_train, 0.95, na.rm = TRUE)),
-      p99 = as.numeric(stats::quantile(dist_train, 0.99, na.rm = TRUE)),
-      novelty_alpha = novelty_alpha
+      p99 = as.numeric(stats::quantile(dist_train, 0.99, na.rm = TRUE))
     ),
     node_occupancy = som_node_occupancy,
     distance_scale = "euclidean",
     variable_contribution = som_variable_contribution,
-    projection_thresholds = list(
-      novelty_alpha = novelty_alpha, group_screen_alpha = group_screen_alpha,
-      clear_membership_threshold = clear_membership_threshold
-    ),
     MapHealth = list(
       n_training = nrow(df_scidr), n_complete = sum(complete_rows),
       n_excluded = sum(!complete_rows), prop_excluded = mean(!complete_rows),
@@ -2935,7 +2909,6 @@ CreateClusterModel_SOM_MClust <- function(data,
   )
 
   ProjectionReference$distance_reference <- .ClusterMetadataAliases(ProjectionReference$distance_reference)
-  ProjectionReference$projection_thresholds <- .ClusterMetadataAliases(ProjectionReference$projection_thresholds)
   SOMFit <- list(
     train_quant_error = train_quant_err,
     distance_summary  = dist_summary,
@@ -2946,7 +2919,7 @@ CreateClusterModel_SOM_MClust <- function(data,
     node_occupancy    = som_node_occupancy,
     occupancy_summary = som_occupancy_summary,
     variable_contribution = som_variable_contribution,
-    residuals         = som_residuals$residuals,
+    residuals         = .SOMAlignPeople(som_residuals$residuals, original_data, id_var),
     table             = som_fit_tbl,
     plots             = list(distance_hist = p_dist_hist)
   )
@@ -2969,15 +2942,13 @@ CreateClusterModel_SOM_MClust <- function(data,
       GridDesignPolicy = grid_design_policy,
       GridDesignK = grid_design_k,
       TargetNodesPerProfile = grid_nodes_per_profile,
-      MinNodesPerParameter = min_nodes_per_parameter,
-      MinParticipantsPerNode = min_participants_per_node,
+      MinNodesPerParameter = model_min_nodes_per_parameter,
       MixtureDimension = mixture_dimension,
       MaxMixtureParameters = max_mixture_parameters,
       ParameterFloorNodes = parameter_floor_nodes,
       ParameterFloorSide = parameter_floor_side,
       OccupancyCeilingSide = occupancy_ceiling_side,
       ParticipantsPerNode = n_complete / (som_xdim * som_ydim),
-      OccupancyCompliant = n_complete / (som_xdim * som_ydim) >= min_participants_per_node,
       BindingConstraint = binding_constraint,
       MapFrom = !is.null(map_from),
       SizingIterations = sizing_iterations,
@@ -2997,60 +2968,50 @@ CreateClusterModel_SOM_MClust <- function(data,
     plots     = som_plots
   )
 
-  # ProbFit diagnostics (probabilities) ------------------------------------
+  # ModelFit diagnostics (probabilities) ------------------------------------
 
   node_non_na <- node_df
 
   # A node clustering that carries no posterior probabilities has nothing for
   # these two densities to show, and geom_density() on an all-NA column fails
   # at draw time rather than returning an empty panel.
-  has_posterior <- any(is.finite(node_df$prob_assigned))
+  has_posterior <- any(is.finite(node_df$NodeProbAssigned))
 
   node_ProbAssignedDensity <- if (!has_posterior) NULL else ggplot2::ggplot(
     node_non_na,
-    ggplot2::aes(x = prob_assigned)
+    ggplot2::aes(x = NodeProbAssigned)
   ) +
     ggplot2::geom_density(fill = "grey40", alpha = 0.7) +
     ggplot2::facet_wrap(~Cluster, scales = "free_y", nrow = 1) +
     ggplot2::theme_bw() +
     ggplot2::scale_x_continuous(limits = c(0, 1)) +
     ggplot2::labs(
-      title = "Density of node prob_assigned by class",
-      x     = "prob_assigned",
+      title = "Density of node NodeProbAssigned by class",
+      x     = "NodeProbAssigned",
       y     = "Density"
     )
 
-  indiv_non_na <- som_fit_tbl[!is.na(som_fit_tbl$max_prob), ]
+  indiv_non_na <- som_fit_tbl[!is.na(som_fit_tbl$NodeProbMax), ]
   indiv_non_na$Cluster <- factor(indiv_non_na$Cluster)
 
   individual_ProbAssignedDensity <- if (!has_posterior) NULL else ggplot2::ggplot(
     indiv_non_na,
-    ggplot2::aes(x = prob_assigned)
+    ggplot2::aes(x = MembershipProbability)
   ) +
     ggplot2::geom_density(fill = "darkblue", alpha = 0.7) +
     ggplot2::facet_wrap(~Cluster, scales = "free_y", nrow = 1) +
     ggplot2::theme_bw() +
     ggplot2::scale_x_continuous(limits = c(0, 1)) +
     ggplot2::labs(
-      title = "Density of prob_assigned by class (training)",
+      title = "Density of MembershipProbability by class (training)",
       x     = "Posterior probability for assigned class",
       y     = "Density"
     )
 
-  boundary_reason <- factor(ifelse(is.na(individual_tbl$BoundaryReason[complete_rows]),
-    "not boundary", c(low_margin = "margin only", high_entropy = "entropy only",
-      both = "both")[individual_tbl$BoundaryReason[complete_rows]]),
-    levels = c("margin only", "entropy only", "both", "not boundary"))
-  boundary_summary <- tibble::tibble(BoundaryReason = levels(boundary_reason),
-    N = as.integer(table(boundary_reason))) %>%
-    dplyr::mutate(Share = N / sum(N))
-  boundary_threshold_grid <- expand.grid(margin = c(.10, .15, .20, .25, .30),
-    entropy = c(.50, .60, .70)) %>% dplyr::as_tibble()
-  boundary_threshold_grid$BoundaryPct <- vapply(seq_len(nrow(boundary_threshold_grid)), function(i) {
-    mean(individual_tbl$SoftMargin[complete_rows] < boundary_threshold_grid$margin[i] |
-      individual_tbl$SoftEntropy[complete_rows] > boundary_threshold_grid$entropy[i])
-  }, numeric(1))
-  ProbFit <- list(
+  boundary_tables <- .SOMBoundaryTables(individual_tbl, boundary_margin_threshold, boundary_entropy_threshold)
+  boundary_summary <- boundary_tables$boundary_summary
+  boundary_threshold_grid <- boundary_tables$boundary_threshold_grid
+  ModelFit <- list(
     boundary_summary = boundary_summary,
     boundary_threshold_grid = boundary_threshold_grid,
     node       = node_df,
@@ -3070,8 +3031,7 @@ CreateClusterModel_SOM_MClust <- function(data,
     n_lpa_variables_original = ncol(som_codes),
     n_lpa_variables_used     = ncol(X),
     n_lpa_nodes_used         = length(lpa_nodes),
-    min_nodes_per_parameter  = min_nodes_per_parameter,
-    min_participants_per_node = min_participants_per_node,
+    model_min_nodes_per_parameter  = model_min_nodes_per_parameter,
     max_mixture_parameters   = max_mixture_parameters,
     parameter_floor_nodes    = parameter_floor_nodes,
       mixture_min_node_people           = mixture_min_node_people,
@@ -3086,16 +3046,18 @@ CreateClusterModel_SOM_MClust <- function(data,
     mixture_timeout_seconds      = mixture_timeout_seconds,
     skip_model_after_n_failures = skip_model_after_n_failures,
     slow_fit_seconds         = slow_fit_seconds,
-    candidate_min_nodes_per_cluster    = candidate_min_nodes_per_cluster
+    model_min_nodes_per_cluster    = model_min_nodes_per_cluster
   )
 
   lpa_preprocess <- .ClusterMetadataAliases(lpa_preprocess)
   ModelInfo_MClust <- list(
-    lpa_models    = lpa_models,
+    mixture_models    = mixture_models,
+    cluster_order = if (exists("cluster_order_map")) cluster_order_map else NULL,
+    criterion_basis = "BIC, AIC, ICL and LogLik are computed on the SOM node prototypes, not on participants; compare them only between candidates on the same map, never with a participant-level Mclust fit.",
     node_weighting = node_weighting,
     node_assignments = node_assignments,
-    candidate_node_posteriors = if (exists("lpa_models_all")) {
-      lapply(lpa_models_all, get_node_posteriors)
+    candidate_node_posteriors = if (exists("mixture_models_all")) {
+      lapply(mixture_models_all, get_node_posteriors)
     } else {
       NULL
     },
@@ -3123,6 +3085,8 @@ CreateClusterModel_SOM_MClust <- function(data,
 
   if (!is.null(Stability)) Stability$plots <- .ClusterStabilityPlots(Stability)
 
+  for (column in names(som_fit_tbl)) DataWithClusters[[column]] <- som_fit_tbl[[column]]
+  rownames(DataWithClusters) <- NULL
   out <- list(
     method           = method,
     vars_used        = vars_used,
@@ -3132,12 +3096,12 @@ CreateClusterModel_SOM_MClust <- function(data,
     id_var           = id_var,
     ClusterVariableName      = ClusterVariableName,
     DataWithClusters = DataWithClusters,
-    fit_plot         = fit_plot,
-    ModelInfo        = ModelInfo_MClust,
+    plots            = list(fit_plot = fit_plot),
     ModelInfo_SOM    = ModelInfo_SOM,
     ModelInfo_MClust = ModelInfo_MClust,
-    ProbFit          = ProbFit,
-    Stability        = Stability
+    ModelFit          = ModelFit,
+    Stability        = Stability,
+    DirectionCheck   = direction_check
   )
 
   out$Specification <- .ClusterSpecification(
@@ -3149,7 +3113,8 @@ CreateClusterModel_SOM_MClust <- function(data,
       ZScoreVars = ZScoreVars_used, SOM = ModelInfo_SOM$som_grid_info,
       SOMTraining = ModelInfo_SOM$training, node_weighting = node_weighting),
     ModelInfo_MClust$fit_table,
-    list(k = final_k, model = final_model), complete_rows,
+    if (is.null(.NodeClusterFn)) list(k = best_k, model = best_model) else
+      list(k = final_k, model = final_model), complete_rows,
     list(distance_metric = "Euclidean distance (Z-score units) to frozen SOM best-matching unit"))
   out$Specification$projection <- list(assignment = assignment, soft_n_nodes = soft_n_nodes, soft_kernel = soft_kernel, soft_bandwidth = soft_bandwidth,
     boundary_margin_threshold = boundary_margin_threshold,
@@ -3157,8 +3122,7 @@ CreateClusterModel_SOM_MClust <- function(data,
   out$Specification$stability <- if (is.null(Stability)) NULL else Stability$settings
   out$Specification$selection <- list(criteria_weights = composite_weights,
     min_cluster_prop = min_cluster_prop, mixture_min_node_people = mixture_min_node_people,
-    min_nodes_per_parameter = min_nodes_per_parameter,
-    min_participants_per_node = min_participants_per_node,
+    model_min_nodes_per_parameter = model_min_nodes_per_parameter,
     map_from = !is.null(map_from))
 
   out$Specification$selection <- .ClusterMetadataAliases(out$Specification$selection)
@@ -3203,13 +3167,17 @@ CreateSOMClusterModel <- function(...) {
   } else node_table$Cluster[match(bmu, node_table$NodeID)]
   sizes <- sort(tabulate(clusters, nbins = ncol(projected$probability)),
     decreasing = TRUE)
-  list(boundary = mean(projected$boundary), sizes = paste(sizes, collapse = " / "))
+  membership <- projected$probability[cbind(seq_along(clusters), clusters)]
+  cluster_means <- tapply(membership, clusters, mean)
+  list(boundary = mean(projected$boundary), sizes = paste(sizes, collapse = " / "),
+    mean_membership = mean(membership), min_membership = min(cluster_means),
+    min_n = min(sizes), min_prop = min(sizes) / sum(sizes))
 }
 
 # Compare recommendations using the same z-score direction and eligibility rule.
 .SOMAHPWeightSensitivity <- function(df_Fits, user_weights, recommendation) {
   raw_criteria <- c(AIC = "AIC", BIC = "BIC", Entropy = "Entropy",
-    Reproducibility = "ReproducibilityScore", Posterior = "PosteriorMean", Boundary = "BoundaryPct")
+    Reproducibility = "ReproducibilityScore", Posterior = "NodePosteriorMean", Boundary = "BoundaryPct")
   for (criterion in names(raw_criteria)) {
     column <- raw_criteria[[criterion]]
     scaled <- paste0(criterion, "_scaled")
@@ -3233,10 +3201,13 @@ CreateSOMClusterModel <- function(...) {
   schemes$without_Boundary <- base[names(base) != "Boundary"]
   schemes$with_Boundary <- c(base[names(base) != "Boundary"], Boundary = 1)
   dplyr::bind_rows(lapply(names(schemes), function(scheme) {
+    display <- switch(scheme, equal = "Equal weights", user = "User weights",
+      without_Boundary = "Without boundary %", with_Boundary = "With boundary %",
+      paste0(switch(sub("only_", "", scheme), Boundary = "Boundary %", Posterior = "Node posterior", sub("only_", "", scheme)), " only"))
     weights <- schemes[[scheme]]
     if (!length(weights) || sum(weights) <= 0) {
-      return(tibble::tibble(scheme = scheme, weights = list(weights),
-        top_model = NA_character_, top_k = NA_integer_, recommendation_rank = NA_integer_))
+      return(tibble::tibble(Scheme = display, Weights = "", WeightValues = list(weights),
+        TopModel = NA_character_, TopK = NA_integer_, RecommendationRank = NA_integer_))
     }
     weights <- weights / sum(weights)
     score <- as.numeric(as.matrix(df_Fits[paste0(names(weights), "_scaled")]) %*% weights)
@@ -3245,9 +3216,10 @@ CreateSOMClusterModel <- function(...) {
     ranked <- ranked[order(-score[ranked])]
     ids <- paste0("model_", df_Fits$Model, "_class_", df_Fits$Classes)
     top <- if (length(ranked)) ranked[1] else NA_integer_
-    tibble::tibble(scheme = scheme, weights = list(weights),
-      top_model = unname(.MclustModelNames[as.character(df_Fits$Model[top])]),
-      top_k = df_Fits$Classes[top], recommendation_rank = match(recommendation, ids[ranked]))
+    tibble::tibble(Scheme = display,
+      Weights = paste(sprintf("%s %.2f", names(weights), weights), collapse = ", "), WeightValues = list(weights),
+      TopModel = unname(.MclustModelNames[as.character(df_Fits$Model[top])]),
+      TopK = as.integer(df_Fits$Classes[top]), RecommendationRank = match(recommendation, ids[ranked]))
   }))
 }
 

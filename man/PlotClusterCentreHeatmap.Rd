@@ -51,6 +51,6 @@ df_Training <- dplyr::filter(SimulatedPhenotypeData, .data$Cohort == "Training")
 model <- CreateClusterModel_KMeans(
   df_Training, paste0("Var", 1:12), method = "finalize", final_k = 4
 )
-model$ModelInfo$plots$centre_heatmap
+model$plots$centre_heatmap
 }
 }

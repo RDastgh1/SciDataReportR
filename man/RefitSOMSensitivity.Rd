@@ -10,6 +10,7 @@ RefitSOMSensitivity(
   exclude_row_ids,
   exclusion_reason,
   stability_resamples = 30L,
+  seed = 23492L,
   ...
 )
 }
@@ -23,6 +24,8 @@ RefitSOMSensitivity(
 \item{exclusion_reason}{Human-readable reason recorded in provenance.}
 
 \item{stability_resamples}{Sensitivity-model refits, default 30.}
+
+\item{seed}{Root random seed for the refits, default 23492L.}
 
 \item{...}{Additional arguments passed to \code{\link[=CreateClusterModel_SOM_MClust]{CreateClusterModel_SOM_MClust()}}.}
 }

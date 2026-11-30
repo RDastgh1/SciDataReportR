@@ -22,7 +22,8 @@
 #'   planned SOM/Mclust, Mclust, K-means, HDBSCAN, and Ward-plus-random-forest
 #'   candidate set. See `DefaultClusterBenchmarkCandidates()`.
 #' @param stability_resamples Number of common 90% subsample refits. Defaults to
-#'   10 for screening.
+#'   10 for screening. `0` skips refits: each candidate is fitted once and its
+#'   native metrics are reported, with stability columns and ranks `NA`.
 #' @param seed_stability Seed used to generate the shared participant draws.
 #' @param stability_cores Optional number of parallel workers.
 #' @param subsample_fraction Proportion of complete reference participants
@@ -35,9 +36,11 @@
 #'   `replicates`, shared `subsamples`, `participant_inclusion`, and full-data
 #'   `models`. With `keep_models = FALSE`, `models` is an empty list.
 #' @param stability_seed Deprecated alias for `seed_stability`.
+#' @param seed Root random seed, default 23492L.
 #' @export
 CompareClusterMethodStability <- function(data, variables,
-    candidates = NULL, stability_resamples = 10L, seed_stability = 934522L,
+    candidates = NULL, stability_resamples = 10L, seed = 23492L,
+    seed_stability = seed,
     stability_cores = NULL, subsample_fraction = .90, keep_models = FALSE,
     stability_seed = lifecycle::deprecated()) {
   if (lifecycle::is_present(stability_seed)) {
@@ -51,9 +54,12 @@ CompareClusterMethodStability <- function(data, variables,
     stop("variables must identify one or more columns in data.")
   }
   if (!is.numeric(stability_resamples) || length(stability_resamples) != 1L ||
-      stability_resamples < 1L || stability_resamples != as.integer(stability_resamples)) {
-    stop("stability_resamples must be a positive integer.")
+      stability_resamples < 0L || stability_resamples != as.integer(stability_resamples)) {
+    stop("stability_resamples must be zero or a positive integer.")
   }
+  # Zero refits still fits every candidate once and reports its native metrics
+  # (cluster sizes, persistence, noise, membership); stability columns are NA.
+  if (stability_resamples == 0L) message("stability_resamples = 0: no refits; reporting full-data fits only.")
   if (!is.numeric(subsample_fraction) || length(subsample_fraction) != 1L ||
       !is.finite(subsample_fraction) || subsample_fraction <= 0 ||
       subsample_fraction >= 1) {
@@ -104,6 +110,11 @@ CompareClusterMethodStability <- function(data, variables,
     candidate_id <- candidate$CandidateID[[1]]
     ref <- reference[[candidate_id]]
     if (is.null(ref)) return(NULL)
+    if (stability_resamples == 0L) return(list(replicates = dplyr::tibble(
+      CandidateID = character(), Replicate = integer(), Status = character(), ARI = numeric(),
+      ParticipantsCompared = integer(), Error = character(), JaccardMean = numeric()),
+      assignments = list(), worker_settings = list(resolved = 1L, worker_policy = "no refits",
+        bytes_per_worker = NA_real_, estimated_total_bytes = NA_real_, safe_memory_budget_bytes = NA_real_)))
     memory_method <- .BenchmarkMemoryMethod(candidate$Method[[1]])
     som_nodes <- if (identical(candidate$Method[[1]], "som_mclust")) {
       as.integer(candidate$SOM_XDim[[1]] * candidate$SOM_YDim[[1]])
@@ -181,7 +192,7 @@ CompareClusterMethodStability <- function(data, variables,
         StabilityARI_Mean = .BenchmarkSafeMean(successful$ARI),
         StabilityARI_P05 = .BenchmarkSafeQuantile(successful$ARI, .05),
         StabilityJaccard_Mean = .BenchmarkSafeMean(successful$JaccardMean),
-        StabilitySuccessRate = mean(replicates$Status == "success"),
+        StabilitySuccessRate = if (nrow(replicates)) mean(replicates$Status == "success") else NA_real_,
         ResolvedWorkers = result$worker_settings$resolved,
         WorkerPolicy = result$worker_settings$worker_policy,
         EstimatedBytesPerWorker = result$worker_settings$bytes_per_worker,
@@ -232,9 +243,10 @@ CompareClusterMethodStability <- function(data, variables,
 #' @param confirm_resamples Number of common refits, default 30.
 #'
 #' @return A `ClusterMethodStabilityConfirmation` object.
+#' @param seed Root random seed for the refits, default 23492L.
 #' @export
 ConfirmClusterMethodStability <- function(benchmark, candidates = NULL,
-    confirm_resamples = 30L) {
+    confirm_resamples = 30L, seed = 23492L) {
   if (!inherits(benchmark, "ClusterMethodStabilityBenchmark")) {
     stop("benchmark must be returned by CompareClusterMethodStability().")
   }
@@ -256,7 +268,7 @@ ConfirmClusterMethodStability <- function(benchmark, candidates = NULL,
   confirmed <- CompareClusterMethodStability(benchmark$data, benchmark$variables,
     candidates = dplyr::select(table, dplyr::all_of(names(benchmark$candidates))),
     stability_resamples = confirm_resamples,
-    seed_stability = benchmark$settings$seed_stability,
+    seed = seed,
     stability_cores = if (identical(benchmark$settings$stability_cores, "automatic")) NULL else benchmark$settings$stability_cores,
     subsample_fraction = benchmark$settings$subsample_fraction,
     keep_models = TRUE)
@@ -341,16 +353,16 @@ DefaultClusterBenchmarkCandidates <- function() {
     som_xdim = candidate$SOM_XDim[[1]], som_ydim = candidate$SOM_YDim[[1]],
     som_topo = candidate$SOM_Topology[[1]], node_weighting = candidate$NodeWeighting[[1]],
     assignment = assignment, soft_n_nodes = soft_n_nodes, mixture_min_node_people = 1L,
-    seed_som = seed, Relabel = FALSE, stability_resamples = 0L))
+    seed = seed, Relabel = FALSE, stability_resamples = 0L))
   }
-  if (method == "mclust") return(CreateClusterModel_MClust(data, variables,
+  if (method == "mclust") return(.WithoutNativeCalibration(CreateClusterModel_MClust(data, variables,
     method = "finalize", final_k = candidate$Classes[[1]], final_model = candidate$Model[[1]],
-    seed = seed, stability_resamples = 0L))
+    seed = seed, stability_resamples = 0L)))
   if (method == "kmeans") return(.FitBenchmarkKMeans(data, variables, candidate, seed))
-  if (method == "hdbscan") return(CreateClusterModel_HDBSCAN(data, variables,
+  if (method == "hdbscan") return(.WithoutNativeCalibration(CreateClusterModel_HDBSCAN(data, variables,
     method = "finalize", final_minPts = candidate$MinPts[[1]],
     final_cluster_selection_epsilon = candidate$Epsilon[[1]], seed = seed,
-    stability_resamples = 0L))
+    stability_resamples = 0L)))
   .FitWardRFSurrogate(data, variables, candidate, seed)
 }
 
@@ -363,7 +375,7 @@ DefaultClusterBenchmarkCandidates <- function() {
   set.seed(seed)
   fit <- stats::kmeans(X, centers = candidate$Classes[[1]], nstart = 50L)
   structure(list(vars_used = prep$variables,
-    Preprocessing = list(Scaling = prep$Scaling, ZScoreObject = prep$ZScoreObject),
+    Specification = list(preprocessing = list(Scaling = prep$Scaling, ZScoreObject = prep$ZScoreObject)),
     centers = fit$centers, fit = fit,
     native_metrics = dplyr::tibble(WSS = fit$tot.withinss,
       CalinskiHarabasz = (fit$betweenss / (length(fit$size) - 1L)) /
@@ -420,7 +432,7 @@ DefaultClusterBenchmarkCandidates <- function() {
   if (candidate$Method[[1]] == "kmeans" && inherits(model, "BenchmarkKMeans")) {
     return(.ProjectBenchmarkKMeans(model, data))
   }
-  projected <- ProjectCluster(model, data)$DataWithClusters
+  projected <- .WithoutNativeCalibration(ProjectCluster(model, data))$DataWithClusters
   df_scidr <- .AddClusterRowID(projected)
   dplyr::select(df_scidr, .data$.row_id, .data$Cluster)
 }
@@ -432,7 +444,7 @@ DefaultClusterBenchmarkCandidates <- function() {
   if (candidate$Method[[1]] == "kmeans" && inherits(model, "BenchmarkKMeans")) {
     return(model$native_metrics)
   }
-  table <- if (candidate$Method[[1]] == "som_mclust") model$ModelInfo_MClust$fit_table else model$ModelInfo$fit_table
+  table <- if (candidate$Method[[1]] == "som_mclust") model$ModelInfo_MClust$fit_table else model[[.ClusterNativeInfo(model) %||% "ModelInfo"]]$fit_table
   if (is.null(table) || !nrow(table)) return(dplyr::tibble())
   dplyr::select(table[1, , drop = FALSE], dplyr::any_of(c("AIC", "BIC", "Entropy",
     "WSS", "Silhouette", "CalinskiHarabasz", "Persistence", "NoiseProportion",

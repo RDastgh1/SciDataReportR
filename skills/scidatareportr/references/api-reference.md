@@ -2483,6 +2483,58 @@ InspectFile(
 
 **See also:** None documented.
 
+## `InterpolateLongitudinalData`
+
+**Purpose:** Interpolate continuous longitudinal measurements relative to a referent
+
+**Canonical usage**
+```r
+InterpolateLongitudinalData(
+  data,
+  id_var,
+  time_var,
+  variables,
+  target_times = c(3, 6, 9),
+  time_unit = "months",
+  method = "monoH.FC",
+  max_gap = NULL,
+  max_distance = NULL,
+  duplicate_times = "error",
+  bounds = NULL,
+  overshoot_action = "missing",
+  plots = TRUE,
+  plot_variables = NULL,
+  plot_participants = NULL
+)
+```
+
+**Description:** Estimate measurements at common target times independently for each participant and variable. Time must already be numeric and aligned to a referent of zero. No extrapolation or single-observation carrying is performed.
+
+**Deprecation status:** Current documented interface.
+
+**Related exported aliases:** None.
+
+**Arguments**
+- `data`: Longitudinal data frame, one row per participant/visit and one column per measurement. The input is not modified.
+- `id_var`: Character scalar naming the participant ID column.
+- `time_var`: Character scalar naming numeric time relative to zero.
+- `variables`: Unique character vector of continuous numeric columns.
+- `target_times`: Unique finite numeric target times. Default `c(3, 6, 9)`.
+- `time_unit`: Character scalar describing the supplied time unit. Default `"months"`. No conversion is performed.
+- `method`: One of `"monoH.FC"` (default), `"natural"`, `"fmm"`, or `"linear"`.
+- `max_gap`: Optional positive finite maximum bracketing interval width.
+- `max_distance`: Optional positive finite maximum distance from a target to each of its two supporting observations.
+- `duplicate_times`: Duplicate participant/time policy: `"error"` (default), `"mean"`, or `"median"`. Aggregation uses nonmissing values per variable.
+- `bounds`: Optional data frame with unique `Variable` entries and numeric `Lower` and `Upper` columns. Infinite limits are allowed, missing limits are not. Omitted variables are unrestricted.
+- `overshoot_action`: One of `"missing"` (default), `"flag"`, or `"clamp"`. Applies to estimated values when the supporting cubic segment exceeds its endpoint range or the target estimate violates supplied bounds. Observed values are only flagged, never changed. Clamping uses the intersection of the local endpoint range and variable bounds; an empty intersection returns missing. Segment violations can be flagged even when the target is in range.
+- `plots`: Logical; return built-in QC plots. No plots are saved.
+- `plot_variables`: Optional unique subset of `variables` for trajectories.
+- `plot_participants`: Optional unique participant IDs for trajectories. Both selectors must be supplied to generate trajectory pages.
+
+**Returns:** A list containing: describe itemInterpolatedDataOne row per participant/target, preserving participant first-appearance and target input order. Contains the original ID column, `TargetTime`, `ClosestVisitTime`, `VisitTimeDiff`, and measurement columns. itemDiagnosticsOne row per participant/target/variable. `Value` is the returned estimate; `RawEstimate` precedes bounds handling; `Adjustment` is Value minus RawEstimate. Status is observed, interpolated, or missing. Includes reasons, actual method, usable observation count, closest usable observation, supporting times/values, distances, gap, segment extrema, `LocalBoundsViolation`, and `VariableBoundsViolation`. Missing reasons are no_observations, insufficient_observations, outside_range, max_gap, max_distance, numerical_failure, bounds_violation, or incompatible_bounds. Observed bound violations use reason observed_bounds_violation. itemVariableSummaryCounts and percentages by variable/target, explicit participant denominators, missing-reason counts, flags, and gap summaries. itemMetadataSettings, labels, input dimensions, participant count, missing-time count, duplicate-key audit, and referent convention. itemPlotsEstimationStatus, VariableCoverage, GapDistribution, FlagSummary, and Trajectories (a named list of pages of six panels). Trajectory curves show only supported portions and are generated only for selected cases. Empty list when plots is FALSE.
+
+**See also:** None documented.
+
 ## `IQROutliers`
 
 **Purpose:** Detect outliers using the Tukey IQR rule and visualize results
@@ -3672,45 +3724,6 @@ PlotChiSqCovar(
 
 **See also:** None documented.
 
-## `PlotClusterAssignment`
-
-**Purpose:** Plot a two-dimensional cluster review map
-
-**Canonical usage**
-```r
-PlotClusterMap(
-  data,
-  x,
-  y,
-  ClusterVar = "Cluster",
-  centroids = NULL,
-  title = "Cluster review map",
-  subtitle = NULL,
-  xlab = NULL,
-  ylab = NULL,
-  noise_label = 0L
-)
-
-PlotClusterAssignment(data, x, y, ClusterVar = "Cluster")
-```
-
-**Description:** Cluster assignments in a two-dimensional review space. The space is frozen at training time and reused for projection so training and projected cases are directly comparable. It is a display space only and does not affect the clustering itself.
-
-**Deprecation status:** Current documented interface.
-
-**Related exported aliases:** `PlotClusterMap`
-
-**Arguments**
-- `data`: Data frame containing coordinates and a cluster column.
-- `x, y`: Coordinate variable names.
-- `ClusterVar`: Cluster column name.
-- `centroids`: Optional data frame of centroid coordinates in the same two columns, overlaid as crosses.
-- `title, subtitle, xlab, ylab`: Plot annotations.
-- `noise_label`: Cluster value treated as noise, or codeNULL to disable.
-
-**Returns:** A codeggplot object.
-
-**See also:** None documented.
 
 ## `PlotClusterBoxplot`
 
@@ -3947,57 +3960,30 @@ PlotClusterMap(
   ClusterVar = "Cluster",
   centroids = NULL,
   title = "Cluster review map",
-  subtitle = NULL,
   xlab = NULL,
   ylab = NULL,
   noise_label = 0L
 )
-
-PlotClusterAssignment(data, x, y, ClusterVar = "Cluster")
 ```
 
 **Description:** Cluster assignments in a two-dimensional review space. The space is frozen at training time and reused for projection so training and projected cases are directly comparable. It is a display space only and does not affect the clustering itself.
 
 **Deprecation status:** Current documented interface.
 
-**Related exported aliases:** `PlotClusterAssignment`
+**Related exported aliases:** None.
 
 **Arguments**
 - `data`: Data frame containing coordinates and a cluster column.
 - `x, y`: Coordinate variable names.
 - `ClusterVar`: Cluster column name.
 - `centroids`: Optional data frame of centroid coordinates in the same two columns, overlaid as crosses.
-- `title, subtitle, xlab, ylab`: Plot annotations.
+- `title, xlab, ylab`: Plot annotations.
 - `noise_label`: Cluster value treated as noise, or codeNULL to disable.
 
 **Returns:** A codeggplot object.
 
 **See also:** None documented.
 
-## `PlotClusterProfiles`
-
-**Purpose:** Plot labelled numeric profiles by cluster
-
-**Canonical usage**
-```r
-PlotClusterProfiles(data, ClusterVar, variables, codebook = NULL)
-```
-
-**Description:** Plot labelled numeric profiles by cluster
-
-**Deprecation status:** Current documented interface.
-
-**Related exported aliases:** None.
-
-**Arguments**
-- `data`: A data frame.
-- `ClusterVar`: Character string naming the cluster/grouping variable.
-- `variables`: Character vector of variable names to plot.
-- `codebook`: Optional codebook data frame with columns codeVariable and codeLabel.
-
-**Returns:** A codeggplot object.
-
-**See also:** None documented.
 
 ## `PlotClusterSilhouette`
 
@@ -6375,3 +6361,21 @@ windsorize(
 
 **See also:** None documented.
 
+
+
+## `ExportClusterProbabilities`
+
+**Purpose:** Common person-level membership weights from fitted clustering models or projections.
+
+```r
+ExportClusterProbabilities(object, format = c("wide", "long"), include = c("id", "cluster", "fit"))
+```
+
+Wide output uses the saved identifier (otherwise `.row_id`), integer `Cluster`,
+`Prob_*`, `MembershipProbability` and optional fit fields. Long uses candidate
+`Cluster`, `Probability`, `Assigned` and the identifier/fit fields when requested.
+SOM mixtures use person-level `SoftProb_*`; other probability models use `Prob_*`.
+Hard methods report 1/0 weights with a message and `hard_assignments` attribute.
+Noise weights are NA, with one Cluster 0 row in long format. Unmapped people have
+NA weights in wide and no long rows; `unmapped_n` records their count.
+See the help page for weighting examples and validation.

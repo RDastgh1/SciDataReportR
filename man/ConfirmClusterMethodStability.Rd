@@ -7,7 +7,8 @@
 ConfirmClusterMethodStability(
   benchmark,
   candidates = NULL,
-  confirm_resamples = 30L
+  confirm_resamples = 30L,
+  seed = 23492L
 )
 }
 \arguments{
@@ -17,6 +18,8 @@ ConfirmClusterMethodStability(
 confirms the ARI-leading eligible candidate within each method variant.}
 
 \item{confirm_resamples}{Number of common refits, default 30.}
+
+\item{seed}{Root random seed for the refits, default 23492L.}
 }
 \value{
 A \code{ClusterMethodStabilityConfirmation} object.

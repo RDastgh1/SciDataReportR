@@ -2,7 +2,6 @@
 % Please edit documentation in R/ClusterPlots.R
 \name{PlotClusterMap}
 \alias{PlotClusterMap}
-\alias{PlotClusterAssignment}
 \title{Plot a two-dimensional cluster review map}
 \usage{
 PlotClusterMap(
@@ -12,13 +11,10 @@ PlotClusterMap(
   ClusterVar = "Cluster",
   centroids = NULL,
   title = "Cluster review map",
-  subtitle = NULL,
   xlab = NULL,
   ylab = NULL,
   noise_label = 0L
 )
-
-PlotClusterAssignment(data, x, y, ClusterVar = "Cluster")
 }
 \arguments{
 \item{data}{Data frame containing coordinates and a cluster column.}
@@ -30,7 +26,7 @@ PlotClusterAssignment(data, x, y, ClusterVar = "Cluster")
 \item{centroids}{Optional data frame of centroid coordinates in the same two
 columns, overlaid as crosses.}
 
-\item{title, subtitle, xlab, ylab}{Plot annotations.}
+\item{title, xlab, ylab}{Plot annotations.}
 
 \item{noise_label}{Cluster value treated as noise, or \code{NULL} to disable.}
 }

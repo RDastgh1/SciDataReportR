@@ -27,6 +27,11 @@ The classic silhouette profile: one bar per observation, sorted
 within cluster, with the average silhouette width marked. Bars near zero or
 below sit closer to a neighbouring cluster than their own.
 }
+\details{
+Silhouette bars are sorted within clusters; the dashed line is the
+mean silhouette width. Confidence figures show a curve only when enough
+distinct probabilities exist; near-constant values are shown as points.
+}
 \examples{
 \donttest{
 data(SimulatedPhenotypeData)
@@ -34,6 +39,6 @@ df_Training <- dplyr::filter(SimulatedPhenotypeData, .data$Cohort == "Training")
 model <- CreateClusterModel_KMeans(
   df_Training, paste0("Var", 1:12), method = "finalize", final_k = 4
 )
-model$ModelInfo$plots$silhouette
+model$plots$silhouette
 }
 }

@@ -13,15 +13,14 @@ ProjectCluster(object, data, ...)
   object,
   data,
   ClusterVariableName = NULL,
-  novelty_alpha = 0.01,
-  novelty_fdr = lifecycle::deprecated(),
-  clear_membership_threshold = 0.7,
-  distance_reference = c("crossfit", "loo", "training"),
+  unusual_alpha = 0.01,
+  outlier_alpha = 0.001,
   group_screen_alpha = 0.05,
   novel_group_min_n = 10L,
-  novelty_permutations = lifecycle::deprecated(),
-  seed_novelty = 1L,
-  new_df = lifecycle::deprecated(),
+  novel_group_min_screens = 2L,
+  novel_group_min_overlap = 0.5,
+  benchmark_resamples = 500L,
+  seed = 23492L,
   ...
 )
 
@@ -40,23 +39,13 @@ ProjectSOMCluster(...)
 \code{object$ClusterVariableName}. If that column already exists in \code{data}
 it is overwritten (with a message).}
 
-\item{novelty_alpha}{Per-person outlier threshold (default 0.01):
-\code{Flag_Outlier} is \code{NoveltyP <= novelty_alpha}, independent of cohort size.
-Must be at most \code{group_screen_alpha}. Projected \code{NoveltyQ} is informational.}
+\item{unusual_alpha}{Person-level distance-fit threshold (default 0.01).
+DistanceFit is Typical above this cutoff, Unusual up to it, or Outlier
+below outlier_alpha. Independent of the new-group screen.}
 
-\item{novelty_fdr}{Removed. Passing this argument errors; use \code{novelty_alpha}.}
-
-\item{clear_membership_threshold}{Membership probability below which a
-person who is not an outlier is \code{Uncertain membership} (default
-0.70). Membership is not used to judge novelty.}
-
-\item{distance_reference}{SOM distance reference for the novelty
-p-values and distance diagnostics: \code{crossfit} (default), \code{loo}, or
-\code{training}. Cross-fitting trains independent fold maps; legacy models
-message a fallback to LOO (or training if LOO cannot be recovered).
-Residual drift uses matching cross-fitted summaries when available;
-LOO and training use training residuals, explicitly stated in policy.
-Variable drift includes mean and median squared-residual ratios.}
+\item{outlier_alpha}{Person-level outlier threshold (default 0.001), no larger
+than unusual_alpha. Below empirical resolution, uses the minimum NoveltyP
+tail instead, with a message and an explicit Specification rule.}
 
 \item{group_screen_alpha}{Per-person screen that feeds the group search
 (default 0.05): people with \code{NoveltyP <= group_screen_alpha} are
@@ -66,28 +55,34 @@ detected even when no member is an individual outlier.}
 \item{novel_group_min_n}{Minimum unusual people in a group for it to be a
 candidate new phenotype (default 10).}
 
-\item{novelty_permutations}{Removed. Group spread is descriptive and no
-longer tested; passing this argument errors.}
+\item{novel_group_min_screens}{Positive integer number of qualifying screen
+levels required for a candidate group, including its own (default 2).}
 
-\item{seed_novelty}{Seed for the Monte Carlo tests; the
-caller's random-number stream is left unchanged.}
+\item{novel_group_min_overlap}{Overlap required between qualifying groups:
+intersection divided by the smaller membership, in (0, 1] (default 0.5).}
 
-\item{new_df}{Deprecated alias for data, accepted by every method.}
+\item{benchmark_resamples}{Positive integer replacement draws for size-matched
+no-shift effect ranges (default 500); no maps or mixtures are refitted.}
+
+\item{seed}{Root projection seed (default 23492L). Novelty uses this seed and
+benchmark uses seed + 934523 (modulo the largest R integer). The
+caller's random stream is restored. Stored only in Specification$seed; derived seeds are only in Specification$seeds.}
 }
 \value{
 A method-specific projection result with the common \code{ProjectionFit}
-contract and \code{ProbFit} assignment table.
+contract. Projected node probabilities, probability plots and groups are
+in ProjectionFit. DataWithClusters is the only person-level table and
+retains every input row and all mapping diagnostics. There is no
+ProjectionFit$individual duplicate. ProjectionFit$summary is retained.
+id_var retains the model's identifier for probability exports.
 
 A list of class \code{"Project_SOMClust"} with components:
 \itemize{
 \item \code{vars_used}, \code{ClusterVariableName}
 \item \code{DataWithClusters}: \code{data} with only the requested
 cluster and projection-fit columns appended.
-\item \code{ProbFit}: list with \code{node} (training node-level
-posterior info), \code{individual} (projected cluster assignments
-and posterior-probability diagnostics), and probability plots.
 \item \code{ProjectionFit}: full-length map-fit diagnostics, cohort and
-cluster summaries, training-support violations, policy, and plots.
+cluster summaries, node probabilities, groups, training-support violations, policy, and plots.
 \item \code{ModelInfo_SOM}, \code{ModelInfo_MClust}: references to the
 original model objects for convenience.
 }
@@ -101,7 +96,7 @@ projector.
 Train once, project many: a reusable unsupervised clinical phenotyping
 framework that learns phenotype structure in a training cohort and projects
 new participants into the fixed phenotype space while quantifying membership
-uncertainty and projection fit. Given a fitted
+Uncertainty and projection fit. Given a fitted
 \code{CreateClusterModel_SOM_MClust()}
 object, project a new data frame onto:
 \itemize{
@@ -124,15 +119,16 @@ For each projected case, the function:
 \item person: \code{NoveltyP}, a conformal p-value (the share of
 training people at least as far from the map), \code{NoveltyQ}
 (Benjamini-Hochberg across the projected cohort) and
-\code{Flag_Outlier} (\code{NoveltyP <= novelty_alpha});
+\code{Flag_Outlier} (\code{NoveltyP <= outlier_alpha}, with the minimum-tail resolution fallback);
 \item cohort: \code{ProjectionFit$cohort_shift};
 \item group: \code{NoveltyGroups}, people who are unusual together.
 }
 \item Combines these with membership into \code{FitClass}.
 }
 
-Row alignment is preserved without adding internal identifier columns to
-either the projected data or public diagnostics.
+Person tables retain input order and the supplied ID column. DataWithClusters
+includes .row_id only when id_var is absent; residual/reference tables keep
+internal row keys for joins.
 
 Missing data:
 \itemize{
@@ -145,114 +141,445 @@ Compatibility wrapper for \code{\link[=ProjectCluster]{ProjectCluster()}}.
 
 Deprecated alias for \code{\link[=ProjectCluster]{ProjectCluster()}}.
 }
+\section{Reading projection plots}{
+
+Cluster plots have short titles without subtitles or captions. In the
+unusual-by-cluster plot, bars show the share below group_screen_alpha; the
+dashed line is its attainable chance share. The NoveltyP histogram is roughly
+flat for a cohort resembling training, with a spike near zero for unusually
+large scores; its dashed horizontal line is the uniform expected bin count
+and the red vertical line the group-screen threshold. SOM people are jittered
+inside their best-matching nodes. Density curves are omitted when probabilities
+are nearly constant. Structure-map point sizes encode boundary proximity.
+}
+
+\section{Round 10 diagnostic tables}{
+
+Diagnostic and group-table columns use PascalCase, including ProjMeanSqResidual,
+TrainMeanSqResidual, MedianSqResidualRatio, SqResidualRatio, ShareOfExcess,
+MeanProbability, N, and GroupScreenAlpha. Table keys such as variable_drift,
+by_cluster and cohort_shift stay unchanged. Person-level names such as
+SoftProb_* and user identifiers retain their established spellings.
+variable_drift retains Variable and Label. Labels and Top_Distance_Label
+come from training metadata even when projected columns carry no labels.
+Boundary grids use Margin, Entropy and BoundaryPct (a 0-1 share).
+DataWithClusters has reset row names and omits .row_id when the model has
+id_var; residual tables retain both internal keys and the supplied identifier.
+Generated SOM_Node and observed counts are integer; expected counts and
+shares remain numeric. Projection SOM_Distance is the frozen-map distance;
+training keeps SOM_Distance_CrossFit and SOM_Distance_Training instead.
+}
+
 \section{SOM + Mclust novelty}{
  three questions, answered separately:
 \describe{
 \item{Is this person outside the training data?}{Each projected person's
 distance to their best-matching node is compared with the training
-people's distances (cross-fitted by default). \code{NoveltyP} is the
+people's distances (cross-fitted). \code{NoveltyP} is the
 conformal p-value (1 + training people at least as far) / (n + 1),
 interpreted using held-out calibration rather than an exact finite-sample
 guarantee for the final full-data map. \code{NoveltyQ} is its
 Benjamini-Hochberg adjustment across the projected cohort, for information
-only. \code{Flag_Outlier} is \code{NoveltyP <= novelty_alpha} (default 0.01),
-independent of cohort size. \code{Flag_BeyondTraining} means strictly farther
-than every selected training reference distance and does not alter
-\code{FitClass}. Training flags rank cross-fitted distances: about 1\% are
-flagged by construction, limited by sample size and ties. Training
-output omits \code{NoveltyQ} and includes \code{Flag_Unusual}. Each outlier is
-unusual because \code{novelty_alpha <= group_screen_alpha} is required. \code{Top_Distance_Variable}
+only. DistanceFit separates Typical (NoveltyP > unusual_alpha),
+Unusual (outlier_alpha < NoveltyP <= unusual_alpha), and Outlier
+(NoveltyP <= outlier_alpha); defaults are 0.01 and 0.001 respectively.
+When an alpha is below 1 / (n_ref + 1), its rule uses the minimum-p
+tail: farther than every cross-fitted reference distance in projection.
+A message and Specification$projection$distance_fit record this fallback.
+Training uses held-out training ranks and records its rule under
+Specification$distance_fit. Membership is Clear or Uncertain according
+to the saved boundary flag; probability-free SOM workflows use Not assessed.
+DistanceFit and Membership are NA only for unmapped people.
+Flag_Outlier follows the distance rule. Flag_Unusual remains the
+group-screen indicator, not the Unusual distance label. Top_Distance_Variable
 and \code{Top_Distance_Share} name the variable that contributes most to
 the distance.}
 \item{Does the cohort as a whole differ from training?}{
 \code{ProjectionFit$cohort_shift} has one row per test (Test, Question,
 Statistic, StatisticName, Expected, P, EffectSize, EffectName,
-NoShiftLow, NoShiftHigh): a one-sided rank test that
+NoShiftLow, NoShiftHigh, NoShiftMedian, WithinNoShift, Reference): a one-sided rank test that
 projected distances are larger (statistic = probability that a
 projected person is farther than a training person; 0.5 = no shift), a
-Kolmogorov-Smirnov test of the distance distribution, a binomial test
+Kolmogorov-Smirnov test of the distance distribution, a beta-binomial test
 of the share with \code{NoveltyP <= group_screen_alpha}, and Monte Carlo
-two-sample chi-square tests of node occupancy and cluster prevalence.
-Both cohorts' counts are estimates. Cluster prevalence inference is
-approximate because the clusters were learned from training; interpret
-its divergence first. Effects are probability of superiority (ties
+two-sample chi-square testing of node occupancy. Both cohorts' counts
+are estimates. Cluster prevalence has no valid P value because the
+clusters were learned from training: P is NA, and its chi-square statistic,
+effect and range are descriptive only. Effects are probability of superiority (ties
 weighted one half), KS D, excess unusual share, and node/cluster
-Jensen--Shannon divergence. Cross-fit distance rows include the
-descriptive min/max fold-versus-remainder effects; these are dependent
-folds, not independent experiments or confidence intervals. Other
-references have no matched benchmark. \code{ProjectionFit$cohort_verdict}
-and the printed message lead with effects rather than P-values.}
+Jensen--Shannon divergence. EffectName distinguishes Node occupancy
+(Jensen-Shannon divergence) from Cluster prevalence (Jensen-Shannon
+divergence), including their summary row labels. All five rows include size-matched ranges;
+distance and occupancy effects use replacement samples. NoShiftLow and
+NoShiftHigh are 2.5th/97.5th percentiles for distance superiority and
+unusual-share excess; KS D and divergences use zero/95th percentile.
+NoShiftMedian is the resampled median, and WithinNoShift is inclusive
+range membership, except cluster prevalence has WithinNoShift = NA:
+its range excludes map and mixture training uncertainty and is too narrow.
+Reference identifies cross-fitting or the training count source.
+Ranges exclude map-training uncertainty. Fold tables are diagnostics only.
+For unusual share, let k = floor(group_screen_alpha * (n + 1)) for n
+reference people. Predictive draws use a Beta(k, n + 1 - k) rate then a
+binomial count; the excess test uses the matching upper tail. When k = 0,
+the limiting rate is zero: P = 1 for no unusual people and P = 0 otherwise.
+Models without cross-fitted distances must be refitted before projection.
+The printed verdict leads with people, then effects and their ranges;
+valid inferential p-values remain in the table, with NA for cluster prevalence.}
 \item{Do unusual people form a new group?}{People with
 \code{NoveltyP <= group_screen_alpha} are \code{Flag_Unusual}. For each map node
-and its neighbours, a one-sided binomial test compares the number of
+and its neighbours, a one-sided beta-binomial test compares the number of
 unusual projected people with that neighbourhood's own training rate
-(shrunk toward chance with ten pseudo-people, so no neighbourhood has
-an expected rate of zero);
+(beta shapes are training unusual count + 10 * chance rate and training
+non-unusual count + 10 * (1 - chance rate), allowing training-rate uncertainty);
 neighbourhoods significant at Holm-adjusted P < 0.05 are merged only
-through adjacent significant centre nodes. A group is a \code{Candidate}
-when it has at least \code{novel_group_min_n} unusual members (default 10).
-\code{Spread} is descriptive mean pairwise distance; no coherence veto is used.}
+through adjacent significant centre nodes. Each unusual person belongs to
+one group: lowest covering significant neighbourhood Holm P, then lowest
+group number. Minimum size is applied after ownership, without reassigning
+people from undersized groups. Qualifying groups must recur across
+novel_group_min_screens levels; overlap is the intersection divided by the
+smaller group's size. Spread remains descriptive.}
 }
-\code{NoveltyGroups} contains \code{groups} (Group, Nodes, N, Members row IDs,
-ShareOfUnusual, Clusters, NearestCluster, Spread, MeanZ,
-TrainingClusterMeanZ, DifferenceZ, Candidate, Label), \code{neighbourhood_tests},
-\code{overall_excess}, a one-line \code{verdict}, and \code{screen_sensitivity}.
-\code{screen_sensitivity} reports \code{group_screen_alpha}, \code{CandidateN}, \code{MemberN}
-(unique people), and \code{Members} at 0.01, 0.05 and 0.10, skipping levels below
-\code{novelty_alpha}, with no refits. Removed \code{novelty_permutations} errors;
-\code{CoherenceP} and \code{ReferenceSpread} are no longer returned. If no finite
-training cluster profile exists (for example an unlabelled SOM density map),
-nearest-cluster and profile-difference metadata are NA; this does not veto
-a candidate or stop screening.
+NoveltyGroups$groups reports selected-screen groups, including non-candidates.
+Clusters lists members' reported Cluster values; NodeClusters retains node
+labels. ScreensSupported lists qualifying matching screen levels and NScreens
+counts them. Candidate requires qualification at the selected level and enough
+screens. Non-recurring groups are labelled by screen count; undersized groups
+retain a below-minimum-size label. Empty groups are omitted.
+screen_sensitivity retains qualifying CandidateN/MemberN/Members and adds
+RecurringCandidateN/RecurringMemberN/RecurringMembers. Levels are 0.01, 0.05,
+0.10 plus group_screen_alpha, independently of the person-fit thresholds. Insufficient
+levels yield no candidates and an explanatory message.
+The novelty verdict leads with recurring member count and percent of complete
+people, then group count; summary adds NewGroupMemberN and NewGroupMemberShare.
 
-Per-person \code{FitClass} has levels Good fit, Uncertain membership (membership
-probability below \code{clear_membership_threshold}: between known clusters),
-Outlier, and Member of candidate new group, in increasing precedence.
-Membership probability is not used to judge novelty: a Gaussian mixture
-gives a confident label even to someone far from every cluster. Soft models
-judge clarity using max(SoftProb_*); hard models use max_prob. Hard-label
-SOM pipelines (K-means, hierarchical, HDBSCAN) have no membership
-probability and use Good fit, Outlier and Member of candidate new group.
+FitClass has the following priority, highest first: Not mapped (incomplete
+data), Member of candidate new group, Outlier, Unusual profile, Uncertain membership, Good fit.
+Good fit means Typical distance and Clear membership (or Not assessed).
+Uncertain membership means Typical distance and Flag_BoundaryParticipant is TRUE. Probability-free
+SOM workflows omit Uncertain membership. An outlier inside a candidate group
+is labelled as a group member: count outliers with Flag_Outlier, not FitClass.
 
-\code{ProbFit$individual} is full length and contains the assigned \code{Cluster},
-\code{SOM_Node}, node-derived \verb{prob_*}, \code{max_prob}, \code{node_prob_assigned},
-and \code{prob_assigned} (the probability of the reported numbered \code{Cluster},
-using its \verb{SoftProb_*} for soft assignments),
-\code{uncertainty}, the hard/soft assignment columns (\code{Cluster_Hard},
-\code{Cluster_Soft}, \verb{SoftProb_*}, \code{SoftEntropy}, \code{SoftMargin},
-\code{Flag_BoundaryParticipant}, \code{BoundaryReason}) and the novelty columns.
-\code{ProjectionFit$individual} adds \code{SOM_Distance}, \code{SOMDist_percentile_train},
-\code{Flag_OutsideTrainingRange} and \code{Flag_Unusual}.
+ProjectionFit$fit_table cross-tabulates DistanceFit (Typical, Unusual,
+Outlier, Not mapped, and Total) against Membership (Clear, Uncertain, Not assessed),
+plus row and column Total. Unmapped counts appear in the Not mapped row's
+Not assessed cell for this aggregate table only; person Membership stays NA.
+The grand total is input size; membership summary shares exclude unmapped people.
 
-\code{ProjectionFit$summary} is a metric/value table for cohort size,
-completeness, training and projected distance summaries,
-\code{phenotype_drift_index}, \code{outlier_n}, \code{outlier_share}, \code{unusual_share},
-\code{expected_unusual_share}, \code{cluster_occupancy_js_divergence} and
-\code{node_occupancy_js_divergence} (Jensen--Shannon divergences; 0 = identical), \code{one_person_node_share} and
-\code{rough_expected_rate_unfamiliar_profiles} (training share on one-person
-nodes; descriptive only). \code{ProjectionFit$by_cluster} summarizes distance,
-probability, outlier, unusual, new-group and uncertain shares by cluster.
+NoveltyP is an empirical (conformal) p-value for the null hypothesis that
+this person comes from the same population as training:
+(1 + count of cross-fitted training distances at least as large) / (n_ref + 1).
+Its intended null calibration is uniform, up to discrete resolution and
+conservative ties: NoveltyP <= 0.01 represents about 1\% of same-population
+people. This is one test per person with no multiplicity correction.
+The smallest projected value is 1 / (n_ref + 1). Cross-fitting calibrates
+against held-out maps, rather than giving an exact exchangeability guarantee
+for a final full-training map. Training ranks exclude the person's own
+distance and have resolution 1 / n_ref; default training tail labels are
+therefore rank-calibrated, not independent validation results.
+
+DataWithClusters is the only projected person table, retaining input rows,
+identifiers and covariates together with SOM_Node, SOM_Distance, NodeCluster,
+distance percentiles, probabilities, flags and FitClass. Projected node
+diagnostics and plots remain under ProjectionFit; ModelInfo_SOM and
+ModelInfo_MClust are retained.
+
+\code{ProjectionFit$summary} is a one-page snapshot with columns Metric (plain
+label), Value (character; probabilities and percentiles have three decimals,
+percentages one decimal), N (integer count when
+relevant), OutOf (integer denominator), and Note (character caveats). Rows are ordered as follows:
+\itemize{
+\item People projected, mapped, and not mapped (incomplete data): counts.
+\item DistanceFit Typical/Unusual/Outlier and Membership Clear/Uncertain/Not assessed: counts and shares of mapped people.
+\item Good fit, Member of candidate new group and Not mapped FitClass levels: share of all input people, with count and denominator.
+\item New-group screen (NoveltyP <= group_screen_alpha), beyond training, and new-group members:
+counts and shares of mapped people, including overlapping flags. The screen Note explains that it is only for groups and about 5\% are expected by chance at the default alpha.
+\item Candidate new groups: count of recurring candidate groups.
+\item Median NoveltyP and median distance percentile (0-1): mapped people.
+\item Cohort shift: one row per effect, preserving the full verdict text and
+the cluster-prevalence caveats in Note. Value contains only the effect
+and no-shift range; the full text also remains in cohort_verdict. Occupancy and prevalence labels include
+their distinct EffectName values.
+\item Excess residual contribution 1-3: variables with the largest
+ShareOfExcess and their percentage contributions. When the total
+ExcessSqResidual over variables is zero or negative, these are replaced
+by Value = none in row 1 and NA in rows 2-3, retaining all three row labels. Missing residual
+references remain unavailable rather than being interpreted as no drift.
+\item Each numbered cluster's projected share followed by its training
+share, with counts and mapped denominators.
+}
+Unavailable diagnostics are NA, including cohort diagnostics when nobody
+maps. Counts of mapped and unmapped people remain available. Singleton and
+two-person cohorts are supported; cohort inference and groups are uninformative.
+\code{ProjectionFit$by_cluster} summarizes distance, probability, outlier,
+unusual, new-group and uncertain shares by the reported numbered cluster.
 \code{ProjectionFit$out_of_support} records variables with projected values
 beyond the observed training range; these produce a warning but complete
 cases are still mapped.
 
-\code{ProjectionFit$variable_drift} includes \code{proj_median_sq_residual} and
-\code{train_median_sq_residual} (per-variable median squared residuals) and
-\code{median_sq_residual_ratio} (projected divided by reference median).
+Soft assignment always uses saved soft_n_nodes, soft_kernel, soft_bandwidth
+and boundary thresholds. Gaussian bandwidth is never estimated from projected
+people; missing legacy bandwidth is recovered from training where possible.
+Novelty distances, p-values, outliers, node occupancy and group membership use
+the nearest node and are independent of soft assignment settings. Cluster-
+stratified outputs always use the reported Cluster.
+
+SoftEntropy is entropy normalized to 0-1; SoftMargin is largest minus second
+largest soft probability. Flag_BoundaryParticipant is margin below, or entropy
+above, the saved thresholds; BoundaryReason records which condition holds.
+These fields, MembershipProbability and SoftProb_* persist in training and
+projected DataWithClusters, including outliers and group
+members. Unmapped result values are NA and FitClass is Not mapped (incomplete
+data). Hard mixture assignment still uses soft
+boundary flags for uncertainty; probability-free workflows do not assign
+Uncertain membership, but retain all six shared FitClass factor levels.
+ProjectionFit exposes projected boundary_summary (BoundaryReason,
+N, Share) and boundary_threshold_grid (Margin, Entropy, BoundaryPct). The grid
+keeps its 15 rows/order and appends the saved threshold pair only if absent.
+BoundaryPct and Share are 0-1 shares; percentages are display formatting only.
+by_cluster adds boundary_share, mean_entropy, median_entropy, mean_margin and
+median_margin. summary adds these metrics with training_ and projected_
+prefixes. Undefined probability diagnostics stay NA.
+
+\code{ProjectionFit$variable_drift} includes \code{ProjMedianSqResidual} and
+\code{TrainMedianSqResidual} (per-variable median squared residuals) and
+\code{MedianSqResidualRatio} (projected divided by reference median), leading
+ratios and sorted descending. Zero training medians yield NA, sorted last.
+Drift plots lead with the median; mean columns remain available.
 \code{ProjectionFit$policy$residual_reference} identifies the residual source,
-and \code{policy$no_shift_benchmark} states whether matched fold effects exist.
+and \code{policy$no_shift_benchmark} describes conditional size-matched resampling.
 
 \code{ProjectionFit$policy} records the novelty and probability settings.
-\code{by_cluster$mean_probability} and probability plots describe the reported
+\code{by_cluster$MeanProbability} and probability plots describe the reported
 Cluster; node probabilities remain separately available. Circular and Line
 widgets accept tibbles as well as data frames. Projection widget creation
 preserves the caller's random stream, including an initially absent seed.
 \code{ProjectionFit$plots} contains projected-distance, QQ, novelty p-value
 histogram (flat when the cohort resembles training), unusual share by
-cluster, frozen-grid and fit-class views. \code{ProbFit$plots$individual_ProbAssignedDensity}
+cluster, frozen-grid and fit-class views. \code{ProjectionFit$plots$individual_ProbAssignedDensity}
 uses a 0--1 density when assignment probabilities vary; when they are
 essentially constant, it uses an explicit spike/rug display instead of an
 uninformative empty density.
+}
+
+\section{Missing data and small projected cohorts}{
+
+Any missing or non-finite clustering value prevents mapping. Non-finite
+values generate a warning naming affected columns and are treated as missing
+before scaling/mapping. Original input values remain in DataWithClusters.
+Every exported person table, including residuals, retains all input rows,
+.row_id and the supplied ID. If no person maps, a full result is returned
+with unavailable cohort/group results and a message. A single person is
+allowed, but cohort tests, ranges and groups are uninformative for very
+small cohorts. Models without cross-fitted distances require a refit.
+}
+
+\section{SOM person-level columns}{
+
+The following fields are aligned by .row_id. Node-level probabilities are
+copied from the best-matching node; \verb{SoftProb_*} blend the nearest nodes.
+Under soft assignment Cluster is the maximum \verb{SoftProb_*} cluster. Under hard
+assignment Cluster is the node's cluster, while \verb{SoftProb_*}, entropy, margin
+and boundary diagnostics remain the same blended person-level diagnostics.
+\describe{
+\item{.row_id}{Person-level unique internal row identifier, preserving input order.}
+\item{ID column}{Person-level original identifier specified by id_var, retained unchanged.}
+\item{SOM_Node}{Person-level best-matching SOM node; NA when unmapped.}
+\item{Cluster}{Person-level reported numbered cluster, using the saved assignment policy.}
+\item{NodeCluster}{Node-level cluster of the person's best-matching node.}
+\item{Cluster_Hard}{Node-level numbered cluster inherited from that node.}
+\item{Cluster_Soft}{Person-level maximum-probability \verb{SoftProb_*} cluster.}
+\item{NodeProb_1...k}{Node-level Mclust probabilities of the best-matching node.}
+\item{NodeProbMax}{Node-level largest \verb{NodeProb_*} value.}
+\item{NodeUncertainty}{Node-level one minus NodeProbMax.}
+\item{NodeProbAssigned}{Node-level probability for the person's reported Cluster.}
+\item{SoftProb_1...k}{Person-level probabilities blended over saved soft_n_nodes nearest nodes.}
+\item{MembershipProbability}{Person-level probability of reported Cluster: \verb{SoftProb_*} in soft mode, node posterior in hard mode.}
+\item{SoftEntropy}{Person-level entropy of \verb{SoftProb_*}, normalized to 0-1.}
+\item{SoftMargin}{Person-level largest minus second-largest \verb{SoftProb_*} probability.}
+\item{Flag_BoundaryParticipant}{Person-level margin below or entropy above the saved thresholds.}
+\item{BoundaryReason}{Person-level low_margin, high_entropy or both; NA when not a boundary.}
+\item{NodeN}{Node-level count of complete training people assigned to the node.}
+\item{Flag_OnePersonNode}{Node-level indication that NodeN equals one.}
+\item{Flag_NodeDisagreement}{Person-level reported Cluster differs from NodeCluster.}
+\item{SOM_Distance}{Projected person-level distance to the frozen full map; absent from training, which uses SOM_Distance_CrossFit.}
+\item{SOM_Distance_Training}{Person-level distance to the full training map, retained for map diagnostics.}
+\item{SOM_Distance_CrossFit}{Person-level held-out fold-map distance, available in training.}
+\item{SOMDist_z_overall}{Person-level standardized distance against cross-fitted training distances.}
+\item{SOMDist_percentile_train}{Person-level distance percentile in the cross-fitted training reference.}
+\item{train_mean_dist}{Person-level lookup of the cross-fitted mean distance for reported Cluster.}
+\item{train_sd_dist}{Person-level lookup of the cross-fitted distance SD for reported Cluster.}
+\item{train_p90}{Person-level lookup of the cross-fitted 90th distance percentile for reported Cluster.}
+\item{train_p95}{Person-level lookup of the cross-fitted 95th distance percentile for reported Cluster.}
+\item{train_p99}{Person-level lookup of the cross-fitted 99th distance percentile for reported Cluster.}
+\item{NoveltyP}{Person-level conformal distance P value against cross-fitted training distances.}
+\item{NoveltyQ}{Person-level BH-adjusted NoveltyP in projection, informational only.}
+\item{Flag_NewGroupMember}{Person-level membership of a recurring candidate group, in projection.}
+\item{Flag_OutsideTrainingRange}{Person-level indication of an observed input value outside training bounds.}
+\item{DistanceFit}{Person-level Typical, Unusual or Outlier from cross-fitted NoveltyP at 0.01/0.001, with the minimum-tail fallback below finite-reference resolution. NA when unmapped.}
+\item{Membership}{Person-level Clear or Uncertain from the saved boundary flag; Not assessed for probability-free workflows. NA when unmapped.}
+\item{FitClass}{Person-level priority: Not mapped, candidate-group member, Outlier, Unusual profile, Uncertain membership, Good fit.}
+\item{FitSummary}{Plain-language Membership and DistanceFit together, e.g. "Clear member, far from map"; neither answer hides the other.}
+\item{Top_Distance_Variable}{Person-level variable name contributing most to full-map squared distance.}
+\item{Top_Distance_Label}{Person-level frozen training label of Top_Distance_Variable.}
+\item{Top_Distance_Share}{Person-level fraction of full-map squared distance contributed by that variable.}
+\item{Resid_*}{Person-level signed standardized-variable residuals, with NA rows for unmapped people.}
+}
+FitClass is Not mapped (incomplete data) for unmapped people. Good fit requires
+Typical distance and Clear or Not assessed membership. Candidate-group
+Probability-free SOM workflows omit Uncertain membership. Training requires
+enough complete people for fitting and cross-fitting; all-incomplete training
+cannot fit a map. Projection has no minimum cohort size, but cohort tests,
+ranges and groups are uninformative for very small cohorts.
+}
+
+\section{Native output scheme}{
+
+The nine non-SOM pipelines retain their existing clustering, preprocessing,
+probability and distance calculations; novelty now determines fit labels. Person-level results live in DataWithClusters, with integer Cluster
+(HDBSCAN noise is 0), input order preserved, and incomplete people retained.
+Native MCA training retains its existing treatment of missing categories:
+such a training row can remain assigned. Incomplete projected rows remain
+unmapped. This cleanup does not change that training/projection distinction.
+Probabilistic workflows (Mclust, PCA + Mclust, MCA + Mclust and latent class)
+provide MembershipProbability (largest assigned-class posterior), Prob_1,
+Prob_2, etc. (person-level class posteriors), Entropy (normalized to 0-1),
+Margin (largest minus second-largest posterior), Flag_BoundaryParticipant
+(Margin below boundary_margin_threshold OR Entropy above
+boundary_entropy_threshold) and BoundaryReason (low_margin, high_entropy,
+both, or NA for a non-boundary or unmapped person). Threshold defaults are
+0.2 and 0.6, stored in Specification$projection and frozen for projection.
+The boundary flag determines Membership, after distance/group precedence in FitClass.
+Redundant Uncertainty is removed from person tables; a non-redundant value
+is retained as ClassificationUncertainty. User inputs in hard workflows are
+retained rather than being mistaken for probability diagnostics. Latent-class fit
+diagnostics still measure 1 - MembershipProbability internally.
+Hard pipelines (k-means, PCA + k-means, Gower + PAM, hierarchical and HDBSCAN)
+have no class-posterior, entropy, margin or boundary columns. HDBSCAN's
+DensityMembershipStrength is its training density-support strength, not a
+posterior probability. AssignmentMargin in hard pipelines is a distance
+difference, not a probability margin.
+
+Native models now calibrate one selected returned specification by balanced
+cross-fitting (crossfit_folds = 5L) in exploratory and finalize modes.
+NoveltyP ranks held-out scores; projected scores use the full fitted model.
+Training ranks exclude self (resolution 1/n_ref); projections use
+(1 + count(reference >= score))/(n_ref+1). Ties are conservative. This is
+approximate held-out calibration, not an exact guarantee for a refitted full model.
+Score definitions are unchanged: mixture negative log density, latent-class
+negative log marginal likelihood, centroid/medoid/core distance, plus the
+training-standardized reconstruction term for PCA/MCA when available.
+Fold normalization uses fold-training rows only. The full normalization is
+frozen for projection. MCA's new scorer can use fitted missing modalities;
+NoveltyP_InSample keeps its original complete-input handling.
+
+DistanceFit is Typical above unusual_alpha = 0.01, Unusual down to
+outlier_alpha = 0.001, then Outlier. Thresholds below finite-reference
+resolution use the minimum NoveltyP tail with a message and an explicit rule
+in Specification. Membership follows Flag_BoundaryParticipant in probabilistic
+methods; hard methods use Not assessed. Combined FitClass priority is Not
+mapped, candidate-group member (unused natively), Outlier, Unusual profile,
+Uncertain membership, Good fit. Native posterior/distance candidate heuristics
+and percentile outlier policies have been removed. Cluster assignments,
+probabilities, entropy, margin and boundary flags are unchanged.
+
+ModelInfo_* ProjectionReference stores row-aligned crossfit scores and frozen
+full-model score normalization. Specification stores fold settings, seeds
+and covariance fallback deviations. Gaussian folds try VVV -> EEE -> EEI,
+or VVI -> EEI, at the same k. Terminal fit/scoring failure errors; no folds
+are silently dropped. All-noise HDBSCAN final models cannot calibrate without
+usable cores. Saved native models lacking the reference require a refit.
+The user's seed remains in Specification$seed; seed_crossfit is derived as
+seed + 2 modulo the largest R integer and stored under Specification$seeds.
+The added calibration phase restores the caller's random stream.
+}
+
+\section{In-sample novelty screen}{
+
+Projected DataWithClusters also retains the informational NoveltyP_InSample. It is (1 + number of finite training scores at least as
+large as the projected score) / (n + 1), with conservative ties and n finite
+reference scores. This separate column decides no flags or classes and
+performs no extra refitting; the cross-fitted NoveltyP above decides DistanceFit.
+
+Scores use the frozen model and preprocessing, with the direct exemplar
+self-match corrections below for training references. Gaussian mixtures use negative log mixture density over all
+components including mixing weights, not assigned-component Mahalanobis
+distance. Latent class uses negative log marginal response-pattern
+likelihood, summed over classes, not membership ambiguity. K-means uses
+distance to the nearest frozen centroid; hierarchical and Gower + PAM use
+distance to the nearest frozen medoid under the projection rule; HDBSCAN
+uses distance to the nearest frozen training core for projected people.
+HDBSCAN training references instead use the nearest core other than the
+scored person's own row; a lone core without another core has no finite
+reference score. Distinct duplicate people can legitimately retain zero
+distances. There is no clustering refit or cross-fitting.
+
+Hierarchical and Gower + PAM each have one medoid per cluster, so there is
+no other same-cluster medoid to use. Actual medoid rows are excluded from
+the reference at every medoid share (including large shares in small cohorts),
+rather than substituting a distant other-cluster medoid. Exclusion uses row
+identities/indices, not all zero distances: duplicate non-medoid people remain.
+Only 2 of 400 rows (0.5\%) are excluded in the simulation below. Singleton
+centroid rows in k-means and PCA + k-means are likewise excluded; ordinary
+centroid references and all four likelihood-based references are unchanged.
+Notes describe exclusions, and n counts the remaining finite reference scores.
+Projecting a training person back may include their own exemplar, so exact
+agreement with the leave-one-out reference rank is not expected for HDBSCAN.
+These self-match corrections affect only the informational reference; they
+do not set training distances, assignments or the cross-fitted fit decisions.
+
+PCA + Mclust, PCA + k-means and MCA + Mclust add squared reconstruction
+error from the retained subspace. The combined score is
+(main - training mean main) / training SD main +
+(error - training mean error) / training SD error. Both terms therefore
+have equal training-SD units; no projected-cohort moments are used.
+PCA error is the squared orthogonal residual in the frozen scaled input
+coordinates. MCA error is the squared residual of indicator row profiles,
+centered on training category masses and divided by their square roots,
+in the retained MCA subspace (chi-square geometry). If that MCA geometry
+is unavailable, both reference and projected scores use the main score
+alone, with an explanation in Note. Roundoff-sized reconstruction errors
+are zeroed. Each SD has a numerical floor sqrt(.Machine$double.eps) times
+max(1, training mean absolute value), including constant-error cases.
+
+The two added summary rows are Median NoveltyP (in-sample), rounded to three
+decimals, and Profiles with NoveltyP (in-sample) ≤ 0.01, with count N,
+percentage Value and scorable OutOf. The fixed 0.01 screen is informational;
+it decides no flags or classes and is not evidence of a new phenotype group.
+Missing inputs, non-finite scores (including zero-likelihood patterns), or
+absent finite references yield NA. No scorable people gives Value
+"unavailable" with the reason in Note. Fewer than 99 finite reference
+scores cannot yield a value at or below 0.01; Note states that limitation.
+An all-noise HDBSCAN informational screen remains unavailable (no cores);
+such a finalized model now errors because cross-fitted calibration is impossible.
+
+This in-sample reference is optimistically fitted and can be anti-conservative:
+the nominal 0.01 or 0.05 screen is not a calibrated false-positive rate.
+A fixed made-up one-population test (seed 23492; 600 people, 400 fitted and
+200 projected) observed these shares, with no tuning to the results:\tabular{lrr}{
+   Pipeline \tab At or below 0.01 \tab At or below 0.05 \cr
+   Mclust \tab 3.0\% \tab 5.5\% \cr
+   k-means \tab 1.5\% \tab 5.5\% \cr
+   PCA + Mclust \tab 1.0\% \tab 5.0\% \cr
+   PCA + k-means \tab 1.0\% \tab 4.5\% \cr
+   HDBSCAN \tab 2.5\% \tab 4.5\% \cr
+   Gower + PAM \tab 1.5\% \tab 5.0\% \cr
+   Latent class \tab 1.5\% \tab 7.5\% \cr
+   MCA + Mclust \tab 1.0\% \tab 3.5\% \cr
+   Hierarchical \tab 1.0\% \tab 5.0\% \cr
+}
+
+
+The simulation uses two equally likely groups, six correlated continuous
+variables, and six conditionally generated three-level items for the
+categorical workflows. It fixes two clusters/classes, covariance model 6
+for mixtures, three retained components for PCA/MCA, latent-class nrep 2,
+and HDBSCAN minPts 5 and epsilon 0; other settings use their defaults.
+HDBSCAN's former 100\% at 0.05 was a self-match artifact, corrected by the
+leave-one-out reference; it is now 4.5\% in this unchanged simulation. The
+fitted models remain in-sample, so this correction is not full calibration.
+These are one-realization diagnostics, not general performance estimates;
+some observed shares are below the nominal cutoff. These historical rates
+describe NoveltyP_InSample, not the cross-fitted decision-making NoveltyP.
 }
 
 \examples{
@@ -280,14 +607,14 @@ model <- CreateClusterModel_SOM_MClust(
   som_ydim = 5,
   stability_resamples = 2,
   Relabel = FALSE,
-  candidate_min_nodes_per_cluster = NULL
+  model_min_nodes_per_cluster = NULL
 )
 projected <- ProjectCluster(object = model, data = df_Projection)
-head(projected$ProbFit$individual)
+head(projected$DataWithClusters)
 projected$ProjectionFit$plots$projection_fit_class_bar
 projected$ProjectionFit$cohort_shift
-projected$NoveltyGroups$verdict
+projected$ProjectionFit$groups$verdic
 projected$ProjectionFit$plots$som_grid_map
-projected$ProbFit$plots$individual_ProbAssignedDensity
+projected$ProjectionFit$plots$individual_ProbAssignedDensity
 }
 }

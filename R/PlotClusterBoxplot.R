@@ -336,7 +336,10 @@ PlotClusterBoxplot <- function(data,
       cols = dplyr::all_of(Variables),
       names_to = "Variable",
       values_to = "Score"
-    )
+    ) %>%
+    # Unassigned people and missing scores carry nothing to draw; dropping them
+    # here keeps ggplot from warning about removed non-finite rows
+    dplyr::filter(!is.na(.data$.ClusterPlot), is.finite(.data$Score))
 
   # Apply labels
 

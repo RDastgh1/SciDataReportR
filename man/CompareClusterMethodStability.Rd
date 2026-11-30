@@ -9,7 +9,8 @@ CompareClusterMethodStability(
   variables,
   candidates = NULL,
   stability_resamples = 10L,
-  seed_stability = 934522L,
+  seed = 23492L,
+  seed_stability = seed,
   stability_cores = NULL,
   subsample_fraction = 0.9,
   keep_models = FALSE,
@@ -26,7 +27,10 @@ planned SOM/Mclust, Mclust, K-means, HDBSCAN, and Ward-plus-random-forest
 candidate set. See \code{DefaultClusterBenchmarkCandidates()}.}
 
 \item{stability_resamples}{Number of common 90\% subsample refits. Defaults to
-10 for screening.}
+10 for screening. \code{0} skips refits: each candidate is fitted once and its
+native metrics are reported, with stability columns and ranks \code{NA}.}
+
+\item{seed}{Root random seed, default 23492L.}
 
 \item{seed_stability}{Seed used to generate the shared participant draws.}
 

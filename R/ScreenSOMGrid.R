@@ -23,6 +23,16 @@
 #'       map is trained on everyone.
 #'   }
 #'
+#'   Trustworthiness measures whether the map's k = 10 nearest neighbours
+#'   are also neighbours in the data (Venna and Kaski; k is reduced for tiny samples).
+#'   Continuity measures whether the data's k = 10 nearest neighbours remain
+#'   neighbours on the map (Venna and Kaski; the same small-sample reduction applies).
+#'   Low-density nodes are occupied nodes with fewer than `low_density_n`
+#'   people, reported only, alongside empty nodes.
+#'   Neighbour kappa is agreement beyond chance between two refitted maps on
+#'   whether sampled pairs share or neighbour a node; it is reported only and
+#'   typically falls as map size grows.
+#'
 #'   The grid is then chosen by [SelectSOMGrid()].
 #'
 #' @param data A data frame.
@@ -42,11 +52,28 @@
 #'   rates. If all seed fits fail for a side, screening stops with the cause.
 #' @param refits Map refits per side for each perturbation (seed, and seed plus
 #'   jitter). Default `5`, or `3` when there are more than 5,000 participants.
-#' @param jitter_sd Noise standard deviation in z-score units, one value or one
-#'   per variable. It sets both the jitter used for stability and the noise
-#'   ceiling. When test-retest reliability is known, use
-#'   `sqrt(1 - reliability)` per variable. Default `0.25`.
-#' @param seed_som SOM seed. The first seed refit of each side is exactly the
+#' @param jitter_sd Stability-perturbation SD in z-score units, one value or
+#'   one per variable (default 0.25). Independent of measurement noise: changing
+#'   reliability or noise_sd alone does not change the refitted maps.
+#' @param reliability Optional measurement reliability in between zero and one, one value or
+#'   one per fitting variable, in fitting-variable order. The noise ceiling
+#'   uses noise_sd = sqrt(1 - reliability), in z-score units. Cannot be combined
+#'   with noise_sd. Values of 1 imply zero measurement noise.
+#' @param noise_sd Optional nonnegative measurement noise SD in z-score units,
+#'   one value or one per variable. If neither noise_sd nor reliability is
+#'   supplied, assume 0.25 per variable, independently of jitter_sd. Settings
+#'   retain noise_sd, reliability, noise_source, noise_description and the
+#'   Euclidean noise_distance = sqrt(sum(noise_sd^2)); the source is described in settings and this help page.
+#' @section Reading the screen plot:
+#' Grey shading marks the allowed grid interval; the dotted vertical line is
+#' the 5 * sqrt(n) target and the solid line the selected side. Dashed horizontal
+#' lines show the noise distance on map-error panels and sparsity limits on
+#' occupancy panels. Noise from reliability uses sqrt(1 - reliability) per
+#' variable, then sqrt(sum(noise_sd^2)); without supplied reliability/noise_sd,
+#' the level assumes noise SD 0.25 per variable. This is an assumption, not an
+#' estimated reliability. settings$noise_description names the actual source.
+#' Metric names are printed in their panels. No subtitles or captions are added.
+#' @param seed SOM seed, default 23492L. The first seed refit of each side is exactly the
 #'   map [CreateClusterModel_SOM_MClust()] trains with the same seed.
 #' @param som_topo,som_neigh,som_epochs SOM topology, neighbourhood function and
 #'   batch epochs, matching the pipeline defaults.
@@ -64,7 +91,10 @@
 #'   `table$SuccessRate_seed` and `table$SuccessRate_jitter` (shares fitted),
 #'   `refits` (one row per seed refit), `pairs` (one row per pair of refits),
 #'   `selection` (chosen side, floor, ceilings, reason, warnings) and
-#'   `settings`. Use `plot()` for the screening figure and
+#'   `settings` and `plots$screen`. The screening figure uses one column of
+#'   panels with a shared x axis and in-panel labels; its `recommended_height`
+#'   attribute gives a suggested height in inches (9 inches for five panels).
+#'   `plot()` returns the same figure. Use
 #'   [SOMGridDecisionTable()] for a formatted table.
 #'
 #' @references
@@ -91,19 +121,29 @@
 #' # Change a threshold without refitting any maps
 #' SelectSOMGrid(screen, max_one_person_prop = 0.05)
 #' }
+#' @section Output shares and plots:
+#' table$Nodes is integer. EmptyNodeShare, OnePersonNodeShare, LowDensityNodeShare
+#' and PeopleOnLowDensityShare are mean shares across refits, with corresponding
+#' _SD columns. They replace misleading *Nodes and PeopleOnLowDensity names.
+#' SmoothedEmptyNodeShare and SmoothedOnePersonNodeShare are weighted
+#' quasibinomial predictions of node shares versus log(people per node), with
+#' node count as the weight. Small nonzero predictions are expected; selection
+#' uses their full precision. SOMGridDecisionTable displays percentages to one
+#' decimal. The plot is available as $plots$screen, also at
+#' model$ModelInfo_SOM$grid_screen$plots$screen. Reselecting refreshes it.
 #' @export
 ScreenSOMGrid <- function(data, variables = NULL,
     ZScoreType = c("Center and Scale", "Center Only", "Scale Only", "ZScoreObj", "PreZScored"),
     ZScoreObject = NULL, ZScoreVars = NULL,
-    sides = NULL, refits = NULL, jitter_sd = 0.25, seed_som = 934521L,
+    sides = NULL, refits = NULL, jitter_sd = 0.25, seed = 23492L,
     som_topo = "hexagonal", som_neigh = "gaussian", som_epochs = 100L,
-    min_nodes_per_variable = 10, max_nodes_per_variable = 30, max_nodes = NULL,
+    min_nodes_per_variable = 3, max_nodes_per_variable = 30, max_nodes = NULL,
     max_one_person_prop = 0.10, max_empty_prop = 0.05, low_density_n = 3L,
     pair_sample = 20000L, trust_sample = 1000L, trust_k = 10L,
-    select = c("target", "largest_feasible"), progress = FALSE, cores = 1L) {
+    select = "target", progress = FALSE, cores = 1L, reliability = NULL, noise_sd = NULL) {
   if (!is.data.frame(data)) stop("data must be a data frame.")
   ZScoreType <- match.arg(ZScoreType)
-  select <- match.arg(select)
+  select <- match.arg(select, "target")
   .ValidateClusterStabilityCores(cores)
   if (is.null(variables)) variables <- names(data)[vapply(data, is.numeric, logical(1))]
   if (!is.character(variables) || !length(variables) || length(setdiff(variables, names(data)))) {
@@ -124,24 +164,25 @@ ScreenSOMGrid <- function(data, variables = NULL,
   }
   zmat <- zmat[stats::complete.cases(zmat), , drop = FALSE]
   .ScreenSOMGridMatrix(zmat, sides = sides, refits = refits, jitter_sd = jitter_sd,
-    seed_som = seed_som, som_topo = som_topo, som_neigh = som_neigh, som_epochs = som_epochs,
+    seed_som = seed, som_topo = som_topo, som_neigh = som_neigh, som_epochs = som_epochs,
     min_nodes_per_variable = min_nodes_per_variable, max_nodes_per_variable = max_nodes_per_variable,
     max_nodes = max_nodes, max_one_person_prop = max_one_person_prop, max_empty_prop = max_empty_prop,
     low_density_n = low_density_n, pair_sample = pair_sample, trust_sample = trust_sample,
-    trust_k = trust_k, select = select, progress = progress, cores = cores)
+    trust_k = trust_k, select = select, progress = progress, cores = cores,
+    reliability = reliability, noise_sd = noise_sd)
 }
 
 # Screen on an already preprocessed, complete matrix (used by the pipeline).
 .ScreenSOMGridMatrix <- function(zmat, sides = NULL, refits = NULL, jitter_sd = 0.25,
-    seed_som = 934521L, som_topo = "hexagonal", som_neigh = "gaussian", som_epochs = 100L,
-    min_nodes_per_variable = 10, max_nodes_per_variable = 30, max_nodes = NULL,
+    seed_som = 23492L, som_topo = "hexagonal", som_neigh = "gaussian", som_epochs = 100L,
+    min_nodes_per_variable = 3, max_nodes_per_variable = 30, max_nodes = NULL,
     max_one_person_prop = 0.10, max_empty_prop = 0.05, low_density_n = 3L,
     pair_sample = 20000L, trust_sample = 1000L, trust_k = 10L,
-    select = c("target", "largest_feasible"), progress = FALSE, cores = 1L) {
+    select = "target", progress = FALSE, cores = 1L, reliability = NULL, noise_sd = NULL) {
   if (!requireNamespace("kohonen", quietly = TRUE)) {
     stop("Package 'kohonen' is required for ScreenSOMGrid().")
   }
-  select <- match.arg(select)
+  select <- match.arg(select, "target")
   .ValidateClusterStabilityCores(cores)
   zmat <- as.matrix(zmat)
   n <- nrow(zmat)
@@ -151,6 +192,7 @@ ScreenSOMGrid <- function(data, variables = NULL,
       !length(jitter_sd) %in% c(1L, p)) {
     stop("jitter_sd must be one non-negative number or one per variable.")
   }
+  noise <- .SOMGridNoise(p, reliability, noise_sd)
   jitter_sd <- rep_len(jitter_sd, p)
   if (is.null(refits)) refits <- if (n > 5000L) 3L else 5L
   if (!is.numeric(refits) || length(refits) != 1L || refits < 2L) stop("refits must be at least 2.")
@@ -246,22 +288,24 @@ ScreenSOMGrid <- function(data, variables = NULL,
         .groups = "drop"), by = "Side") %>%
     dplyr::left_join(dplyr::bind_rows(per_Trust), by = "Side") %>%
     dplyr::left_join(success_rates, by = "Side") %>%
-    dplyr::mutate(Nodes = .data$Side^2, PeoplePerNode = n / .data$Nodes, .after = "Side") %>%
+    dplyr::mutate(Nodes = as.integer(.data$Side^2), PeoplePerNode = n / .data$Nodes, .after = "Side") %>%
     dplyr::rename_with(~ sub("_Mean$", "", .x)) %>%
     dplyr::mutate(
-      OnePersonSmooth = .SOMGridSmoothSparse(df_Refits, "OnePersonNodes", n, .data$Side),
-      EmptySmooth = .SOMGridSmoothSparse(df_Refits, "EmptyNodes", n, .data$Side))
+      SmoothedOnePersonNodeShare = .SOMGridSmoothSparse(df_Refits, "OnePersonNodeShare", n, .data$Side),
+      SmoothedEmptyNodeShare = .SOMGridSmoothSparse(df_Refits, "EmptyNodeShare", n, .data$Side))
 
   out <- list(table = df_Table, refits = df_Refits, pairs = df_Pairs,
     refit_status = df_Status,
     settings = list(n = n, p = p, variables = colnames(zmat), refits = refits, cores = cores, jitter_sd = jitter_sd,
       seed_som = seed_som, som_topo = som_topo, som_neigh = som_neigh, som_epochs = som_epochs,
       low_density_n = low_density_n, pair_sample = nrow(pairs), trust_sample = length(idx_Trust),
-      trust_k = trust_k))
+      trust_k = trust_k, noise_sd = noise$noise_sd, reliability = reliability,
+      noise_source = noise$source, noise_description = noise$description))
   class(out) <- "SOMGridScreen"
   SelectSOMGrid(out, min_nodes_per_variable = min_nodes_per_variable,
     max_nodes_per_variable = max_nodes_per_variable, max_nodes = max_nodes,
-    max_one_person_prop = max_one_person_prop, max_empty_prop = max_empty_prop, select = select)
+    max_one_person_prop = max_one_person_prop, max_empty_prop = max_empty_prop,
+    select = select)
 }
 
 #' Choose a SOM grid size from a grid screen
@@ -272,7 +316,7 @@ ScreenSOMGrid <- function(data, variables = NULL,
 #'
 #'   \enumerate{
 #'     \item Floor: `min_nodes_per_variable` nodes per clustering variable
-#'       (default 10), so the mixture step has enough nodes to estimate spread in
+#'       (default 3), so the mixture step has enough nodes to estimate spread in
 #'       every dimension.
 #'     \item Ceiling: the smallest of
 #'       \itemize{
@@ -283,12 +327,14 @@ ScreenSOMGrid <- function(data, variables = NULL,
 #'           below the expected distance between a person and a retest,
 #'           `sqrt(sum(noise_sd^2))`; larger maps only separate people by
 #'           differences smaller than measurement noise;
-#'         \item the cap: `max_nodes_per_variable` nodes per variable (default
-#'           30), or `max_nodes` if smaller.
+#'         \item the effective cap: the larger of `max_nodes_per_variable * p`
+#'           (default 30 nodes per variable) and the rounded target grid's node
+#'           count, limited by `max_nodes` only when explicitly supplied. The
+#'           per-variable cap can never block the 5 * sqrt(n) target.
 #'       }
 #'     \item Choice: the 5 * sqrt(n) target (Vesanto et al., 2000), moved into
-#'       the allowed range. If the floor is above the ceiling, the target is kept
-#'       between the two and a warning is given.
+#'       the allowed range. A floor above the ceiling errors; supply explicit
+#'       dimensions or revise the screen settings.
 #'   }
 #'
 #'   The chosen map is also checked: a warning is given if its topographic error
@@ -297,22 +343,36 @@ ScreenSOMGrid <- function(data, variables = NULL,
 #'
 #' @param x A `SOMGridScreen` object.
 #' @param min_nodes_per_variable Floor, in nodes per clustering variable.
-#' @param max_nodes_per_variable Cap, in nodes per clustering variable.
+#' @param max_nodes_per_variable Nominal cap in nodes per variable (default 30).
+#'   The effective cap is max(max_nodes_per_variable * p, target grid nodes),
+#'   so it never blocks the rounded 5 * sqrt(n) target. For n = 18000 and
+#'   p = 15, the 26 by 26 target is allowed despite 30 * 15 = 450.
+#'   An explicit max_nodes may still reduce that cap.
 #' @param max_nodes Optional absolute cap on the number of nodes.
 #' @param max_one_person_prop Largest allowed smoothed share of one-person nodes.
 #' @param max_empty_prop Largest allowed smoothed share of empty nodes.
-#' @param noise_sd Measurement noise SD in z-score units (one value or one per
-#'   variable) for the noise ceiling. Defaults to the jitter used in the screen.
-#' @param select `"target"` (default) moves the 5 * sqrt(n) target into the
-#'   allowed range; `"largest_feasible"` takes the top of the allowed range.
+#' @param noise_sd Measurement noise SD in z-score units (scalar or one per
+#'   variable). Mutually exclusive with reliability. NULL retains a screen's
+#'   resolved measurement noise, or assumes 0.25 per variable for older screens.
+#' @param reliability Optional reliability in between zero and one, scalar or one per variable.
+#'   Uses noise_sd = sqrt(1 - reliability) for the ceiling only, not refit jitter.
+#'   The source is recorded in settings; plot reference lines are described below.
+#' @param select Selection rule; only `"target"` is supported.
 #'
+#' @details Stability and sparsity only bound the range: optimizing either
+#'   favours the smallest map. The 5 * sqrt(n) target is clamped to the floor
+#'   and the minimum sparsity, noise, node-cap ceiling. A floor
+#'   above the ceiling errors. selection$ceilings reports every limit and
+#'   selection$ceiling_binding identifies the binding limit.
 #' @return The screen with updated `table` pass/fail columns and `selection`.
+#' @param seed Default 23492L; accepted for a consistent screen interface.
+#'   Selection uses the already fitted screen and is deterministic.
 #' @export
-SelectSOMGrid <- function(x, min_nodes_per_variable = 10, max_nodes_per_variable = 30,
+SelectSOMGrid <- function(x, min_nodes_per_variable = 3, max_nodes_per_variable = 30,
     max_nodes = NULL, max_one_person_prop = 0.10, max_empty_prop = 0.05,
-    noise_sd = x$settings$jitter_sd, select = c("target", "largest_feasible")) {
+    noise_sd = NULL, select = "target", seed = 23492L, reliability = NULL) {
   if (!inherits(x, "SOMGridScreen")) stop("x must be a SOMGridScreen object from ScreenSOMGrid().")
-  select <- match.arg(select)
+  select <- match.arg(select, "target")
   for (nm in c("min_nodes_per_variable", "max_nodes_per_variable", "max_one_person_prop", "max_empty_prop")) {
     v <- get(nm)
     if (!is.numeric(v) || length(v) != 1L || !is.finite(v) || v <= 0) stop(nm, " must be one positive number.")
@@ -323,39 +383,38 @@ SelectSOMGrid <- function(x, min_nodes_per_variable = 10, max_nodes_per_variable
   n <- x$settings$n
   p <- x$settings$p
   limits <- .SOMGridLimits(n, p, min_nodes_per_variable, max_nodes_per_variable, max_nodes)
-  noise_Distance <- sqrt(sum(rep_len(noise_sd, p)^2))
+  if (is.null(reliability) && is.null(noise_sd)) {
+    if (identical(x$settings$noise_source, "reliability")) reliability <- x$settings$reliability else
+      if (identical(x$settings$noise_source, "explicit")) noise_sd <- x$settings$noise_sd
+  }
+  noise <- .SOMGridNoise(p, reliability, noise_sd)
+  noise_Distance <- sqrt(sum(noise$noise_sd^2))
   df_Table <- x$table %>%
     dplyr::mutate(
       PassFloor = .data$Side >= limits$floor,
-      PassSparsity = .data$OnePersonSmooth <= max_one_person_prop & .data$EmptySmooth <= max_empty_prop,
+      PassSparsity = .data$SmoothedOnePersonNodeShare <= max_one_person_prop & .data$SmoothedEmptyNodeShare <= max_empty_prop,
       FinerThanNoise = .data$QuantizationError < noise_Distance,
       PassCap = .data$Side <= limits$cap)
 
   fail_Sparse <- df_Table$Side[!df_Table$PassSparsity]
   ceil_Sparse <- if (length(fail_Sparse)) min(fail_Sparse) - 1L else Inf
   ceil_Noise <- if (any(df_Table$FinerThanNoise)) min(df_Table$Side[df_Table$FinerThanNoise]) else Inf
-  ceilings <- c(sparsity = ceil_Sparse, noise = ceil_Noise, cap = limits$cap,
-    screened_range = max(df_Table$Side))
+  ceilings <- c(sparsity = ceil_Sparse, noise = ceil_Noise, cap = limits$cap)
   side_Ceiling <- as.integer(min(ceilings))
   binding <- names(ceilings)[which.min(ceilings)]
   lab <- c(sparsity = "sparsity", noise = "noise",
-    cap = sprintf("%g-nodes-per-variable cap", max_nodes_per_variable),
+    cap = sprintf("target-preserving %g-nodes-per-variable cap", max_nodes_per_variable),
     screened_range = "screened-range")[[binding]]
-  if (binding == "cap" && !is.null(max_nodes) && floor(sqrt(max_nodes)) < floor(sqrt(max_nodes_per_variable * p))) {
+  if (binding == "cap" && !is.null(max_nodes) && floor(sqrt(max_nodes)) < floor(sqrt(max(max_nodes_per_variable * p, limits$target^2)))) {
     lab <- sprintf("%g-node cap", max_nodes)
   }
 
   warn <- character()
   if (limits$floor > side_Ceiling) {
-    lo <- side_Ceiling
-    hi <- limits$floor
-    warn <- c(warn, sprintf(paste0("The variable floor (%d x %d, %g nodes per variable) is above the %s ceiling ",
-      "(%d x %d): the sample is small for %d variables. The 5 * sqrt(n) target is kept between the two."),
-      limits$floor, limits$floor, min_nodes_per_variable, lab, side_Ceiling, side_Ceiling, p))
-  } else {
-    lo <- limits$floor
-    hi <- side_Ceiling
+    stop(sprintf("No feasible grid: variable floor %d exceeds the %s ceiling %d; change screen limits or supply explicit dimensions.", limits$floor, lab, side_Ceiling), call. = FALSE)
   }
+  lo <- limits$floor
+  hi <- side_Ceiling
   side_Chosen <- as.integer(if (select == "target") min(max(limits$target, lo), hi) else hi)
   reason <- if (select == "largest_feasible") {
     sprintf("Largest side in the allowed range (%s ceiling).", lab)
@@ -392,10 +451,12 @@ SelectSOMGrid <- function(x, min_nodes_per_variable = 10, max_nodes_per_variable
   x$selection <- list(side = side_Chosen, floor = limits$floor, ceiling = side_Ceiling,
     ceiling_binding = binding, ceiling_label = lab, ceilings = ceilings, target = limits$target,
     allowed = c(lo, hi), rule = select, reason = reason, warnings = warn)
-  x$settings <- utils::modifyList(x$settings, list(noise_distance = noise_Distance,
+  x$settings <- utils::modifyList(x$settings, list(noise_distance = noise_Distance, noise_sd = noise$noise_sd,
+    reliability = reliability, noise_source = noise$source, noise_description = noise$description,
     min_nodes_per_variable = min_nodes_per_variable, max_nodes_per_variable = max_nodes_per_variable,
     max_nodes = max_nodes, max_one_person_prop = max_one_person_prop, max_empty_prop = max_empty_prop))
   for (w in warn) warning(w, call. = FALSE)
+  x$plots$screen <- plot(x)
   x
 }
 
@@ -409,7 +470,7 @@ print.SOMGridScreen <- function(x, ...) {
     s$allowed[[1]], s$allowed[[1]], s$allowed[[2]], s$allowed[[2]], x$settings$min_nodes_per_variable,
     s$ceiling_label, s$side, s$side, s$reason))
   if (length(s$warnings)) cat(paste0("! ", s$warnings, collapse = "\n"), "\n")
-  cat("See plot() and SOMGridDecisionTable(); change thresholds with SelectSOMGrid().\n")
+  cat("See $plots$screen, plot() and SOMGridDecisionTable(); change thresholds with SelectSOMGrid().\n")
   invisible(x)
 }
 
@@ -421,7 +482,7 @@ print.SOMGridScreen <- function(x, ...) {
 #' @export
 SOMGridDecisionTable <- function(x) {
   if (!inherits(x, "SOMGridScreen")) stop("x must be a SOMGridScreen object from ScreenSOMGrid().")
-  pct <- function(v) sprintf("%.0f%%", 100 * v)
+  pct <- function(v) sprintf("%.1f%%", 100 * v)
   tick <- function(v) ifelse(v, "\u2713", "\u2717")
   t <- x$table
   data.frame(
@@ -432,9 +493,9 @@ SOMGridDecisionTable <- function(x) {
     `Topographic error` = round(t$TopographicError, 2),
     Trustworthiness = round(t$Trustworthiness, 3),
     Continuity = round(t$Continuity, 3),
-    Empty = pct(t$EmptySmooth),
-    `One-person` = pct(t$OnePersonSmooth),
-    `Low-density` = pct(t$LowDensityNodes),
+    Empty = pct(t$SmoothedEmptyNodeShare),
+    `One-person` = pct(t$SmoothedOnePersonNodeShare),
+    `Low-density` = pct(t$LowDensityNodeShare),
     `Kappa jitter` = round(t$KappaJitter, 2),
     `Kappa seeds` = round(t$KappaSeed, 2),
     Floor = tick(t$PassFloor),
@@ -445,8 +506,15 @@ SOMGridDecisionTable <- function(x) {
     check.names = FALSE)
 }
 
+#' Plot a SOM grid screen
+#' @param x A `ScreenSOMGrid()` result.
+#' @param ncol Number of panel columns (default 1).
+#' @param base_size Base font size; labels scale with it (default 10).
+#' @param ... Unused.
+#' @return A ggplot.
 #' @export
-plot.SOMGridScreen <- function(x, ...) {
+plot.SOMGridScreen <- function(x, ncol = 1, base_size = 10, ...) {
+  rel <- base_size / 10
   pal <- unname(SciDataPalette()[c("Navy", "Orange", "Emerald", "Cranberry", "Plum")])
   s <- x$selection
   lev <- c("Resolution: variance captured", "Map error (dashed = noise level)",
@@ -457,8 +525,8 @@ plot.SOMGridScreen <- function(x, ...) {
   }
   df <- dplyr::bind_rows(
     long(x$refits, c(`Variance captured` = "VarianceCaptured", `Quantization error` = "QuantizationError",
-      `Topographic error` = "TopographicError", Empty = "EmptyNodes", `One person` = "OnePersonNodes",
-      `Low density` = "LowDensityNodes")),
+      `Topographic error` = "TopographicError", Empty = "EmptyNodeShare", `One person` = "OnePersonNodeShare",
+      `Low density` = "LowDensityNodeShare")),
     long(x$table, c(Trustworthiness = "Trustworthiness", Continuity = "Continuity")),
     long(x$pairs, c(`Across seeds` = "KappaSeed", `With jitter` = "KappaJitter"))) %>%
     dplyr::mutate(Panel = factor(dplyr::case_when(
@@ -483,12 +551,12 @@ plot.SOMGridScreen <- function(x, ...) {
   label_layer <- if (requireNamespace("ggrepel", quietly = TRUE)) {
     ggrepel::geom_text_repel(data = df_Lab, ggplot2::aes(label = .data$Measure, colour = I(.data$Colour)),
       hjust = 0, direction = "y", nudge_x = .04 * diff(rng) + .2, xlim = c(rng[2] + .2, NA),
-      size = 2.7, segment.colour = NA, min.segment.length = Inf, box.padding = .1)
+      size = 2.7 * rel, segment.colour = NA, min.segment.length = Inf, box.padding = .1)
   } else {
     ggplot2::geom_text(data = df_Lab, ggplot2::aes(label = .data$Measure, colour = I(.data$Colour)),
-      hjust = 0, nudge_x = .3, size = 2.7)
+      hjust = 0, nudge_x = .3, size = 2.7 * rel)
   }
-  ggplot2::ggplot(df_Mean, ggplot2::aes(.data$Side, .data$Mean, group = .data$Measure)) +
+  plot <- ggplot2::ggplot(df_Mean, ggplot2::aes(.data$Side, .data$Mean, group = .data$Measure)) +
     ggplot2::annotate("rect", xmin = s$allowed[[1]] - .5, xmax = s$allowed[[2]] + .5,
       ymin = -Inf, ymax = Inf, fill = "grey93") +
     ggplot2::geom_vline(xintercept = s$target, colour = "grey60", linetype = 3) +
@@ -498,31 +566,31 @@ plot.SOMGridScreen <- function(x, ...) {
     ggplot2::geom_line(ggplot2::aes(colour = I(.data$Colour)), linewidth = .8) +
     ggplot2::geom_point(ggplot2::aes(colour = I(.data$Colour)), size = 1.2) +
     label_layer +
-    ggplot2::facet_wrap(~Panel, scales = "free_y", ncol = 3) +
+    ggplot2::facet_wrap(~Panel, scales = "free_y", ncol = ncol) +
     ggplot2::scale_x_continuous(
       breaks = function(l) { b <- unique(round(pretty(rng, n = 5))); b[b >= rng[1] & b <= rng[2]] },
       labels = function(b) paste0(b, " x ", b),
       expand = ggplot2::expansion(add = c(.3, .3 + diff(rng) * .55))) +
-    ggplot2::labs(x = sprintf(
-      "Grid side. Shaded = allowed %d x %d to %d x %d (%s ceiling); dotted = 5 * sqrt(n) target %d x %d; solid = chosen %d x %d",
-      s$allowed[[1]], s$allowed[[1]], s$allowed[[2]], s$allowed[[2]], s$ceiling_label,
-      s$target, s$target, s$side, s$side), y = NULL) +
-    ggplot2::theme_minimal(base_size = 10) +
+    ggplot2::labs(x = "SOM grid size", y = NULL) +
+    ggplot2::theme_minimal(base_size = base_size) +
     ggplot2::theme(panel.grid.minor = ggplot2::element_blank(),
-      axis.text.x = ggplot2::element_text(size = 7), axis.title.x = ggplot2::element_text(size = 8))
+      axis.text.x = ggplot2::element_text(size = 7 * rel), axis.title.x = ggplot2::element_text(size = 8 * rel))
+  attr(plot, "recommended_height") <- 1.5 * ceiling(length(unique(df_Mean$Panel)) / ncol) + 1.5
+  plot
 }
 
 # ---- Internals ---------------------------------------------------------------------------------
 
 .SOMGridLimits <- function(n, p, min_nodes_per_variable, max_nodes_per_variable, max_nodes) {
-  cap <- floor(sqrt(max_nodes_per_variable * p))
+  target <- as.integer(max(2L, round(sqrt(5 * sqrt(n)))))
+  cap <- max(floor(sqrt(max_nodes_per_variable * p)), target)
   if (!is.null(max_nodes)) {
     if (!is.numeric(max_nodes) || length(max_nodes) != 1L || !is.finite(max_nodes) || max_nodes < 4) {
       stop("max_nodes must be NULL or one number of at least 4.")
     }
     cap <- min(cap, floor(sqrt(max_nodes)))
   }
-  list(target = as.integer(max(2L, round(sqrt(5 * sqrt(n))))),
+  list(target = target,
     floor = as.integer(max(2L, ceiling(sqrt(min_nodes_per_variable * p)))),
     cap = as.integer(max(2L, cap)))
 }
@@ -549,10 +617,10 @@ plot.SOMGridScreen <- function(x, ...) {
     QuantizationError = mean(sqrt(d_bmu)),
     VarianceCaptured = 1 - mean(d_bmu) / sum(apply(zmat, 2, stats::var)),
     TopographicError = mean(gd[cbind(bmu, ord[, 2])] > 1.01),
-    EmptyNodes = mean(hits == 0),
-    OnePersonNodes = mean(hits == 1),
-    LowDensityNodes = mean(hits > 0 & hits < low_density_n),
-    PeopleOnLowDensity = mean(hits[bmu] < low_density_n)))
+    EmptyNodeShare = mean(hits == 0),
+    OnePersonNodeShare = mean(hits == 1),
+    LowDensityNodeShare = mean(hits > 0 & hits < low_density_n),
+    PeopleOnLowDensityShare = mean(hits[bmu] < low_density_n)))
 }
 
 # Cohen's kappa on "same or adjacent node" for sampled pairs of people; kappa removes the chance agreement
@@ -605,4 +673,30 @@ plot.SOMGridScreen <- function(x, ...) {
       n_nodes, candidate_min_nodes_per_cluster, paste(low, collapse = ", ")), call. = FALSE)
   }
   invisible(low)
+}
+
+
+#' Resolve measurement noise independently of stability jitter
+#' @param p Number of fitting variables.
+#' @param reliability NULL, one reliability in between zero and one, or one per variable.
+#' @param noise_sd NULL, one nonnegative measurement SD, or one per variable.
+#' @return List with resolved noise_sd, source (assumed/explicit/reliability)
+#'   and description for screen settings.
+#' @noRd
+.SOMGridNoise <- function(p, reliability = NULL, noise_sd = NULL) {
+  if (!is.null(reliability) && !is.null(noise_sd)) stop("Supply reliability or noise_sd, not both.", call. = FALSE)
+  Validate <- function(values, name, upper = Inf) {
+    if (!is.numeric(values) || !length(values) %in% c(1L, p) || any(!is.finite(values)) ||
+        any(values < 0 | values > upper)) stop(name, " must be one finite value or one per variable, in ",
+          if (is.finite(upper)) "[0,1]." else "[0, Inf).", call. = FALSE)
+    rep_len(values, p)
+  }
+  if (!is.null(reliability)) {
+    sd <- sqrt(1 - Validate(reliability, "reliability", 1))
+    return(list(noise_sd = sd, source = "reliability",
+      description = "noise level from reliability: noise SD = sqrt(1 - reliability) per variable"))
+  }
+  if (!is.null(noise_sd)) return(list(noise_sd = Validate(noise_sd, "noise_sd"), source = "explicit",
+    description = "noise level from supplied measurement noise SD (z-score units)"))
+  list(noise_sd = rep(.25, p), source = "assumed", description = "assumed noise SD 0.25 per variable")
 }

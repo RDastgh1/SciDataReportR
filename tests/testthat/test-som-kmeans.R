@@ -50,19 +50,19 @@ test_that("SOM K-means freezes the map, node transform, and standard outputs", {
   df_Example$x[[4]] <- NA_real_
   model <- suppressWarnings(CreateClusterModel_SOM_KMeans(df_Example, c("x", "y"),
     method = "finalize", final_k = 3, som_xdim = 3, som_ydim = 3,
-    som_epochs = 10L, seed_som = 102L, seed_kmeans = 45L, Relabel = FALSE))
+    som_epochs = 10L, seed = 102L, Relabel = FALSE))
   expect_s3_class(model, "Pipeline_SOM_KMeans")
   expect_identical(model$ModelInfo, model$ModelInfo_KMeans)
-  expect_identical(model$Preprocessing$Whitening, model$ModelInfo$Whitening)
+  expect_identical(model$Specification$preprocessing$Whitening, model$ModelInfo$Whitening)
   expect_null(model$Specification$seeds$seed_mixture)
-  expect_equal(model$Specification$seeds$seed_kmeans, 45L)
-  expect_true(all(c("ModelInfo_SOM", "Preprocessing", "Specification", "ProbFit",
-    "fit_plot", "DataWithClusters") %in% names(model)))
+  expect_equal(model$Specification$seeds$seed_kmeans, .ClusterSeeds(102L, TRUE)$seed_mixture)
+  expect_true(all(c("ModelInfo_SOM", "Specification", "ModelFit",
+    "plots", "DataWithClusters") %in% names(model)))
   expect_equal(sum(model$ModelInfo$cluster_sizes$ParticipantN), 71L)
   expect_equal(sum(model$ModelInfo$cluster_sizes$NodeN), 9L)
   expect_true(is.na(model$DataWithClusters$Cluster[[4]]))
   expect_equal(model$DataWithClusters$Cluster,
-    unname(model$ModelInfo$node_cluster[model$ProbFit$individual$SOM_Node]))
+    unname(model$ModelInfo$node_cluster[model$DataWithClusters$SOM_Node]))
   codes <- model$ModelInfo_SOM$som_codes
   whitened <- .ApplySOMNodeWhitening(codes, model$ModelInfo$Whitening)
   set.seed(48L)
@@ -77,9 +77,9 @@ test_that("SOM K-means freezes the map, node transform, and standard outputs", {
   # Changing node clustering must not change the underlying SOM or BMUs.
   baseline <- suppressWarnings(CreateClusterModel_SOM_Hierarchical(df_Example, c("x", "y"),
     method = "finalize", final_k = 3, som_xdim = 3, som_ydim = 3,
-    som_epochs = 10L, seed_som = 102L, Relabel = FALSE))
+    som_epochs = 10L, seed = 102L, Relabel = FALSE))
   expect_equal(model$ModelInfo_SOM$som_codes, baseline$ModelInfo_SOM$som_codes)
-  expect_equal(model$ProbFit$individual$SOM_Node, baseline$ProbFit$individual$SOM_Node)
+  expect_equal(model$DataWithClusters$SOM_Node, baseline$DataWithClusters$SOM_Node)
   expect_equal(model$ModelInfo$plots$silhouette$labels$x, "SOM node")
   expect_equal(model$ModelInfo$plots$silhouette$labels$y, "Silhouette width")
   expect_equal(baseline$ModelInfo$plots$silhouette$labels$x, "SOM node")
@@ -93,23 +93,22 @@ test_that("SOM K-means freezes the map, node transform, and standard outputs", {
   projected <- suppressMessages(suppressWarnings(ProjectCluster(model, df_New)))
   expect_identical(model, original)
   expect_s3_class(projected, "Project_SOM_KMeans")
-  expect_equal(projected$ProbFit$individual$Cluster,
-    unname(model$ModelInfo$node_cluster[projected$ProbFit$individual$SOM_Node]))
+  expect_equal(projected$DataWithClusters$Cluster,
+    unname(model$ModelInfo$node_cluster[projected$DataWithClusters$SOM_Node]))
   expect_true(is.na(projected$DataWithClusters$Cluster[[2]]))
-  expect_equal(nrow(projected$ProjectionFit$individual), 4L)
+  expect_equal(nrow(projected$DataWithClusters), 4L)
   expect_true(all(c("SOM_Distance", "SOMDist_percentile_train", "Flag_Outlier",
     "DistanceToCentroid", "NodeDistanceToCentroid", "AssignmentMargin",
     "NodeAssignmentMargin", "Flag_ProjectionDisagreement") %in%
-    names(projected$ProjectionFit$individual)))
+    names(projected$DataWithClusters)))
   expect_true(nrow(projected$ProjectionFit$out_of_support) > 0L)
-  expect_true(all(is.na(projected$ProbFit$individual$max_prob)))
+  expect_true(all(is.na(projected$DataWithClusters$NodeProbMax)))
   expect_equal(projected$Specification$projection$membership_probability, "unavailable")
-  expect_equal(projected$ProjectionFit$centroid_fit$policy$high_distance_cutoff,
-    model$ModelInfo$FitDiagnostics$distance_reference$high_distance_cutoff)
+  expect_null(projected$ProjectionFit$centroid_fit$policy$high_distance_cutoff)
   X <- .SOMKMeansFeatures(model, df_New)
   for (i in c(1, 3, 4)) {
-    cluster <- projected$ProbFit$individual$Cluster[[i]]
-    expect_equal(projected$ProbFit$individual$DistanceToCentroid[[i]]^2,
+    cluster <- projected$DataWithClusters$Cluster[[i]]
+    expect_equal(projected$DataWithClusters$DistanceToCentroid[[i]]^2,
       unname(stats::mahalanobis(X[i, , drop = FALSE],
         model$ModelInfo$centers[cluster, ], model$ModelInfo$Whitening$covariance)))
   }
@@ -129,21 +128,21 @@ test_that("SOM K-means exploration and stability refit the full pipeline", {
   review <- suppressWarnings(CreateClusterModel_SOM_KMeans(df_Example, c("x", "y"),
     k_range = 2:3, som_xdim = 3, som_ydim = 3, som_epochs = 5L,
     stability_resamples = 2L, stability_cores = 1L, Relabel = FALSE))
-  expect_null(review$DataWithClusters)
-  expect_null(review$ProbFit)
+  expect_s3_class(review$DataWithClusters, "data.frame")
+  expect_null(review$ModelFit$individual)
   expect_equal(review$ModelInfo$fit_table$Classes, 2:3)
-  expect_error(ProjectCluster(review, df_Example), "finalized")
+  expect_s3_class(ProjectCluster(review, df_Example), "Project_SOM_KMeans")
   expect_equal(length(fitted_covariances), 5L)
   expect_false(isTRUE(all.equal(fitted_covariances[[1]], fitted_covariances[[2]])))
   expect_equal(nrow(review$Stability$replicates), 4L)
   expect_equal(nrow(review$Stability$failures), 0L)
-  expect_equal(review$Stability$settings$whitening, "refit_from_subsample_SOM_nodes")
-  expect_equal(review$Stability$settings$som_grid$policy, "fixed_to_reference_fit")
+  expect_equal(review$Specification$stability$whitening, "refit_from_subsample_SOM_nodes")
+  expect_equal(review$Specification$stability$som_grid$policy, "fixed_to_reference_fit")
   expect_error(CreateClusterModel_SOM_KMeans(df_Example, final_k = 3), "finalize")
   expect_error(CreateClusterModel_SOM_KMeans(df_Example, method = "finalize"), "final_k")
   expect_error(CreateClusterModel_SOM_KMeans(df_Example, nstart = 0), "nstart")
   expect_error(CreateClusterModel_SOM_KMeans(df_Example, assignment = "soft"), "managed")
-  expect_error(CreateClusterModel_SOM_KMeans(df_Example, mixture_bootstrap_n = 10), "managed")
+  expect_error(CreateClusterModel_SOM_KMeans(df_Example, mixture_bootstrap_n = 10), "Unknown.*mixture_bootstrap_n")
 })
 
 test_that("shared review labels describe training PCs and observation units", {

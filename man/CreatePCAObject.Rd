@@ -30,6 +30,7 @@ CreatePCAObject(
   ImputeRowsWithAllMissing = FALSE,
   SuppressWarnings = FALSE,
   imputeMethod = lifecycle::deprecated(),
+  seed = 23492L,
   Data = lifecycle::deprecated()
 )
 
@@ -121,6 +122,8 @@ instead. If supplied, it sets \code{ImputeMethod} and uses
 \code{MissingDataStrategy = "impute"} unless \code{MissingDataStrategy} was
 explicitly set.}
 
+\item{seed}{Random seed for imputation, default 23492L.}
+
 \item{Data}{\strong{Deprecated} (since 19.15.0). Use \code{data} instead.}
 
 \item{...}{Arguments passed to \code{\link[=CreatePCAObject]{CreatePCAObject()}}.}
@@ -132,7 +135,8 @@ A list with the following elements:
 \item{pcaresults}{The PCA result object. In \code{"classic"} mode this is a
 \code{psych::principal()} result after \code{psych::fa.sort()}. In \code{"omics"} mode
 with \code{"prcomp"} or \code{"irlba"}, this is a harmonized list containing loadings,
-scores, variance information, backend, mode, and rotation.}
+scores, scoring weights (matching ProjectPCA), variance information,
+backend, mode, and rotation.}
 \item{LoadingTable}{A data frame of component loadings with raw variable
 names, labels, and duplicate-safe plot labels.}
 \item{Scores}{A data frame of component scores aligned to the original row

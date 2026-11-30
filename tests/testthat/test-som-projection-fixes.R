@@ -2,27 +2,28 @@ test_that("assigned probabilities and summaries describe the reported cluster", 
   for (assignment in c("soft", "hard")) {
     model <- ProjectionTestModel(assignment)
     result <- suppressMessages(suppressWarnings(ProjectCluster(model, EmbeddedTestData("Projection"))))
-    for (individual in list(model$ProbFit$individual, result$ProjectionFit$individual,
-        result$ProbFit$individual)) {
-      expected <- model$ProbFit$node$prob_assigned[individual$SOM_Node]
-      expect_equal(individual$node_prob_assigned, expected)
+    for (individual in list(model$DataWithClusters, result$DataWithClusters,
+        result$DataWithClusters)) {
+      probability <- as.matrix(model$ModelFit$node[, grep("^NodeProb_[0-9]+$", names(model$ModelFit$node)), drop = FALSE])
+      expected <- probability[cbind(individual$SOM_Node, individual$Cluster)]
+      expect_equal(individual$NodeProbAssigned, expected)
       if (assignment == "soft") {
         columns <- grep("^SoftProb_", names(individual), value = TRUE)
         probability <- as.matrix(individual[, columns, drop = FALSE])
         expected <- probability[cbind(seq_len(nrow(individual)),
           match(paste0("SoftProb_", individual$Cluster), columns))]
       }
-      expect_equal(individual$prob_assigned, expected)
+      expect_equal(individual$MembershipProbability, expected)
     }
-    individual <- result$ProjectionFit$individual
+    individual <- result$DataWithClusters
     summary <- individual %>%
       dplyr::group_by(.data$Cluster) %>%
-      dplyr::summarise(mean_probability = mean(.data$prob_assigned), .groups = "drop")
-    expect_equal(result$ProjectionFit$by_cluster$mean_probability, summary$mean_probability)
-    plot <- result$ProbFit$plots$individual_ProbAssignedDensity
-    expect_equal(plot$data$prob_assigned, individual$prob_assigned)
+      dplyr::summarise(mean_probability = mean(.data$MembershipProbability), .groups = "drop")
+    expect_equal(result$ProjectionFit$by_cluster$MeanProbability, summary$mean_probability)
+    plot <- result$ProjectionFit$plots$individual_ProbAssignedDensity
+    expect_equal(plot$data$MembershipProbability, individual$MembershipProbability)
     if (assignment == "soft") {
-      expect_true(any(abs(individual$prob_assigned - individual$node_prob_assigned) > 1e-08))
+      expect_true(any(abs(individual$MembershipProbability - individual$NodeProbAssigned) > 1e-08))
     }
   }
 })
@@ -48,24 +49,18 @@ test_that("numeric tibble widgets match data frames and projection preserves RNG
   expect_false(exists(".Random.seed", envir = globalenv(), inherits = FALSE))
 })
 
-test_that("SOM arguments reject typos and share retired-threshold guidance", {
+test_that("SOM arguments reject typos and removed controls", {
   model <- ProjectionTestModel()
   df_Projection <- EmbeddedTestData("Projection")
-  expect_error(ProjectCluster(model, df_Projection, novlety_alpha = .01),
-    "Unknown SOM projection argument.*novlety_alpha")
+  expect_error(ProjectCluster(model, df_Projection, novlety_alpha = .01), "unused argument.*novlety_alpha")
   for (argument in c("far_distance_quantile", "high_dist_quantile", "low_prob_threshold")) {
     fit_error <- tryCatch(do.call(CreateClusterModel_SOM_MClust,
       c(list(data = EmbeddedTestData()), stats::setNames(list(.9), argument))), error = identity)
     projection_error <- tryCatch(do.call(ProjectCluster,
       c(list(model, df_Projection), stats::setNames(list(.9), argument))), error = identity)
     expect_s3_class(fit_error, "error")
-    expect_identical(conditionMessage(fit_error), conditionMessage(projection_error))
-    expect_match(conditionMessage(fit_error), "Use novelty_alpha")
+    expect_match(conditionMessage(projection_error), argument)
+    expect_match(conditionMessage(fit_error), argument)
   }
-  rlang::local_options(lifecycle_verbosity = "warning")
-  expect_warning(result <- withCallingHandlers(suppressMessages(ProjectCluster(model,
-    new_df = df_Projection)), warning = function(w) {
-      if (!inherits(w, "lifecycle_warning_deprecated")) invokeRestart("muffleWarning")
-    }), class = "lifecycle_warning_deprecated")
-  expect_equal(nrow(result$DataWithClusters), nrow(df_Projection))
+  expect_error(ProjectCluster(model, new_df = df_Projection), "unused argument.*new_df")
 })

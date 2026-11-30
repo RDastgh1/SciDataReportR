@@ -13,7 +13,7 @@ DetectDataAnomalies(
   thresholds = NULL,
   method_args = list(),
   Relabel = TRUE,
-  seed = 2024,
+  seed = 23492L,
   date_pairs = NULL,
   explain_isolation = TRUE,
   explanation_args = list(),

@@ -663,7 +663,7 @@ diagnostics before interpretation.
 
 ## 4.26 Describing clusters
 ```r
-PlotClusterProfiles(); PlotClusterCentreHeatmap(); PlotClusterCentreProfile()
+PlotClusterCentreHeatmap(); PlotClusterCentreProfile()
 PlotClusterComposition(); PlotClusterBoxplot(); PlotClusterMap()
 PlotSpiderChart()
 ```

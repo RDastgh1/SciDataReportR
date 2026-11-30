@@ -1,0 +1,170 @@
+ℹ Testing SciDataReportR
+clustering-phenotyping-vignette: .............
+clustering-pipelines: Registered S3 method overwritten by 'tidyLPA':
+  method    from   
+  print.LRT tidySEM
+....................................................................................................................................WW.............................................................................................................................WWWWno candidate new phenotype; no excess of unusual profiles
+....WWW..........WWWWWWW............WWWWno candidate new phenotype; no excess of unusual profiles
+...................WWWSOM grid chosen automatically: 7 x 7. The 5 * sqrt(n) target (7 x 7) lies inside the allowed range 4 x 4 to 8 x 8. Review with plot(<model>$ModelInfo_SOM$grid_screen); supply som_xdim and som_ydim to override.
+23.8% of complete participants are on one-person nodes. These people's node probabilities describe only themselves; certainty should come from the soft probabilities.
+WWW33.3% of complete participants are on one-person nodes. These people's node probabilities describe only themselves; certainty should come from the soft probabilities.
+...........WW............................................................
+clustering-stability-documentation: .............................................................................................................................................................................................................................
+create-som-cluster-model: WWSOM grid chosen automatically: 9 x 9. The 5 * sqrt(n) target (9 x 9) lies inside the allowed range 7 x 7 to 10 x 10. Review with plot(<model>$ModelInfo_SOM$grid_screen); supply som_xdim and som_ydim to override.
+...................................................W.WSOM grid chosen automatically: 9 x 9. The 5 * sqrt(n) target (9 x 9) lies inside the allowed range 7 x 7 to 10 x 10. Review with plot(<model>$ModelInfo_SOM$grid_screen); supply som_xdim and som_ydim to override.
+.......WWSOM grid chosen automatically: 9 x 9. The 5 * sqrt(n) target (9 x 9) lies inside the allowed range 7 x 7 to 10 x 10. Review with plot(<model>$ModelInfo_SOM$grid_screen); supply som_xdim and som_ydim to override.
+WWSOM grid chosen automatically: 9 x 9. The 5 * sqrt(n) target (9 x 9) lies inside the allowed range 7 x 7 to 10 x 10. Review with plot(<model>$ModelInfo_SOM$grid_screen); supply som_xdim and som_ydim to override.
+...................WWWSOM grid chosen automatically: 9 x 9. The 5 * sqrt(n) target (9 x 9) lies inside the allowed range 7 x 7 to 10 x 10. Review with plot(<model>$ModelInfo_SOM$grid_screen); supply som_xdim and som_ydim to override.
+.........W.no candidate new phenotype; no excess of unusual profiles
+..........no candidate new phenotype; no excess of unusual profiles
+..............................no candidate new phenotype; no excess of unusual profiles
+............W.........no candidate new phenotype; no excess of unusual profiles
+...no candidate new phenotype; no excess of unusual profiles
+...........................................WWWW......................
+hierarchical-clustering: .......................................................................
+projection-novelty: .............................................................
+projection-reference: .............Cross-fitted training distances are unavailable; using distance_reference = 'loo'.
+no candidate new phenotype; no excess of unusual profiles
+........................no candidate new phenotype; no excess of unusual profiles
+......
+screen-som-grid: ........................................................
+som-grid-stability: .....................................no candidate new phenotype; no excess of unusual profiles
+....S..........
+som-hard-soft-assignment: ...................no candidate new phenotype; no excess of unusual profiles
+........no candidate new phenotype; no excess of unusual profiles
+...no candidate new phenotype; no excess of unusual profiles
+....no candidate new phenotype; no excess of unusual profiles
+..
+som-kmeans: ...................................................................................................
+som-loo: .
+som-mclust-outputs: ............................................................................................
+som-projection-documentation: ..............
+som-review-outputs: ..................................................................
+
+══ Skipped ═════════════════════════════════════════════════════════════════════
+1. occupancy-weighted stability is deterministic in serial and parallel ('test-som-grid-stability.R:169:3') - Reason: Multisession workers load the installed package; this assertion runs after package installation.
+
+══ Warnings ════════════════════════════════════════════════════════════════════
+1. exploratory clustering models return AHP and deterministic stability ('test-clustering-pipelines.R:307:3') - The `stability_seed` argument of `CreateClusterModel_KMeans()` is deprecated as of SciDataReportR 21.18.0.
+i Please use the `seed_stability` argument instead.
+
+2. exploratory clustering models return AHP and deterministic stability ('test-clustering-pipelines.R:309:3') - The `stability_seed` argument of `CreateClusterModel_KMeans()` is deprecated as of SciDataReportR 21.18.0.
+i Please use the `seed_stability` argument instead.
+
+3. SOM HDBSCAN freezes node-level assignments for projection ('test-clustering-pipelines.R:435:3') - The `lpa_timeout_seconds` argument of `CreateClusterModel_SOM_MClust()` is deprecated as of SciDataReportR 21.18.0.
+i Please use the `mixture_timeout_seconds` argument instead.
+
+4. SOM HDBSCAN freezes node-level assignments for projection ('test-clustering-pipelines.R:435:3') - The `min_nodes_per_cluster` argument of `CreateClusterModel_SOM_MClust()` is deprecated as of SciDataReportR 21.18.0.
+i Please use the `candidate_min_nodes_per_cluster` argument instead.
+
+5. SOM HDBSCAN freezes node-level assignments for projection ('test-clustering-pipelines.R:435:3') - Explicit SOM dimensions (3 x 3 = 9 nodes) are below the floor of 10 nodes per clustering variable (40 nodes for 4 variables); diagnostics are retained for review.
+
+6. SOM HDBSCAN freezes node-level assignments for projection ('test-clustering-pipelines.R:441:3') - Unknown or uninitialised column: `NodeN`.
+
+7. SOM HDBSCAN exploratory models are not projectable ('test-clustering-pipelines.R:457:3') - The `lpa_timeout_seconds` argument of `CreateClusterModel_SOM_MClust()` is deprecated as of SciDataReportR 21.18.0.
+i Please use the `mixture_timeout_seconds` argument instead.
+
+8. SOM HDBSCAN exploratory models are not projectable ('test-clustering-pipelines.R:457:3') - The `min_nodes_per_cluster` argument of `CreateClusterModel_SOM_MClust()` is deprecated as of SciDataReportR 21.18.0.
+i Please use the `candidate_min_nodes_per_cluster` argument instead.
+
+9. SOM HDBSCAN exploratory models are not projectable ('test-clustering-pipelines.R:457:3') - Explicit SOM dimensions (3 x 3 = 9 nodes) are below the floor of 10 nodes per clustering variable (40 nodes for 4 variables); diagnostics are retained for review.
+
+10. SOM finalized models can report full-pipeline stability ('test-clustering-pipelines.R:508:3') - The `lpa_timeout_seconds` argument of `CreateClusterModel_SOM_MClust()` is deprecated as of SciDataReportR 21.18.0.
+i Please use the `mixture_timeout_seconds` argument instead.
+
+11. SOM finalized models can report full-pipeline stability ('test-clustering-pipelines.R:508:3') - The `min_nodes_per_cluster` argument of `CreateClusterModel_SOM_MClust()` is deprecated as of SciDataReportR 21.18.0.
+i Please use the `candidate_min_nodes_per_cluster` argument instead.
+
+12. SOM finalized models can report full-pipeline stability ('test-clustering-pipelines.R:508:3') - The `min_nodes_per_parameter` argument of `CreateClusterModel_SOM_MClust()` is deprecated as of SciDataReportR 21.18.0.
+i This argument only labels map support; eligibility always requires at least one node per mixture parameter.
+
+13. SOM finalized models can report full-pipeline stability ('test-clustering-pipelines.R:508:3') - The `min_participants_per_node` argument of `CreateClusterModel_SOM_MClust()` is deprecated as of SciDataReportR 21.18.0.
+i This argument only labels map support and no longer sizes the grid.
+
+14. SOM finalized models can report full-pipeline stability ('test-clustering-pipelines.R:508:3') - Explicit SOM dimensions (4 x 4 = 16 nodes) are below the floor of 10 nodes per clustering variable (60 nodes for 6 variables); diagnostics are retained for review.
+
+15. SOM finalized models can report full-pipeline stability ('test-clustering-pipelines.R:508:3') - The following SOM mixture candidates have fewer mixture nodes than free parameters and are ineligible for recommendation: Model 1, k = 3
+
+16. SOM finalized models can report full-pipeline stability ('test-clustering-pipelines.R:508:3') - No candidate is eligible for the composite recommendation; an internal fallback is retained only to construct the review object.
+
+17. SOM projection separates assignment certainty from frozen-map fit ('test-clustering-pipelines.R:543:3') - The `lpa_timeout_seconds` argument of `CreateClusterModel_SOM_MClust()` is deprecated as of SciDataReportR 21.18.0.
+i Please use the `mixture_timeout_seconds` argument instead.
+
+18. SOM projection separates assignment certainty from frozen-map fit ('test-clustering-pipelines.R:543:3') - The `min_nodes_per_cluster` argument of `CreateClusterModel_SOM_MClust()` is deprecated as of SciDataReportR 21.18.0.
+i Please use the `candidate_min_nodes_per_cluster` argument instead.
+
+19. SOM projection separates assignment certainty from frozen-map fit ('test-clustering-pipelines.R:543:3') - Explicit SOM dimensions (5 x 5 = 25 nodes) are below the floor of 10 nodes per clustering variable (120 nodes for 12 variables); diagnostics are retained for review.
+
+20. SOM projection separates assignment certainty from frozen-map fit ('test-clustering-pipelines.R:543:3') - The requested SOM mixture has fewer mixture nodes than free parameters and is marked ineligible.
+
+21. SOM plus HDBSCAN uses the same unique-participant stability contract ('test-clustering-pipelines.R:600:3') - The `lpa_timeout_seconds` argument of `CreateClusterModel_SOM_MClust()` is deprecated as of SciDataReportR 21.18.0.
+i Please use the `mixture_timeout_seconds` argument instead.
+
+22. SOM plus HDBSCAN uses the same unique-participant stability contract ('test-clustering-pipelines.R:600:3') - The `min_nodes_per_cluster` argument of `CreateClusterModel_SOM_MClust()` is deprecated as of SciDataReportR 21.18.0.
+i Please use the `candidate_min_nodes_per_cluster` argument instead.
+
+23. SOM plus HDBSCAN uses the same unique-participant stability contract ('test-clustering-pipelines.R:600:3') - The variable floor (8 x 8, 10 nodes per variable) is above the sparsity ceiling (4 x 4): the sample is small for 6 variables. The 5 * sqrt(n) target is kept between the two.
+
+24. SOM plus HDBSCAN uses the same unique-participant stability contract ('test-clustering-pipelines.R:600:3') - The `lpa_timeout_seconds` argument of `CreateClusterModel_SOM_MClust()` is deprecated as of SciDataReportR 21.18.0.
+i Please use the `mixture_timeout_seconds` argument instead.
+
+25. SOM plus HDBSCAN uses the same unique-participant stability contract ('test-clustering-pipelines.R:600:3') - The `min_nodes_per_cluster` argument of `CreateClusterModel_SOM_MClust()` is deprecated as of SciDataReportR 21.18.0.
+i Please use the `candidate_min_nodes_per_cluster` argument instead.
+
+26. SOM plus HDBSCAN uses the same unique-participant stability contract ('test-clustering-pipelines.R:600:3') - Explicit SOM dimensions (7 x 7 = 49 nodes) are below the floor of 10 nodes per clustering variable (60 nodes for 6 variables); diagnostics are retained for review.
+
+27. parallel stability refits preserve serial seeded results ('test-clustering-pipelines.R:647:3') - The `stability_seed` argument of `CreateClusterModel_KMeans()` is deprecated as of SciDataReportR 21.18.0.
+i Please use the `seed_stability` argument instead.
+
+28. parallel stability refits preserve serial seeded results ('test-clustering-pipelines.R:651:3') - The `stability_seed` argument of `CreateClusterModel_KMeans()` is deprecated as of SciDataReportR 21.18.0.
+i Please use the `seed_stability` argument instead.
+
+29. CreateClusterModel_SOM_MClust returns the complete model-review output set ('test-create-som-cluster-model.R:13:3') - The `lpa_timeout_seconds` argument of `CreateClusterModel_SOM_MClust()` is deprecated as of SciDataReportR 21.18.0.
+i Please use the `mixture_timeout_seconds` argument instead.
+
+30. CreateClusterModel_SOM_MClust returns the complete model-review output set ('test-create-som-cluster-model.R:13:3') - The `lpa_bootstrap_n` argument of `CreateClusterModel_SOM_MClust()` is deprecated as of SciDataReportR 21.18.0.
+i Please use the `mixture_bootstrap_n` argument instead.
+
+31. SOM Mclust lifecycle settings are mutually exclusive ('test-create-som-cluster-model.R:148:3') - The `lpa_timeout_seconds` argument of `CreateClusterModel_SOM_MClust()` is deprecated as of SciDataReportR 21.18.0.
+i Please use the `mixture_timeout_seconds` argument instead.
+
+32. CreateClusterModel_SOM_MClust handles a single exploratory candidate ('test-create-som-cluster-model.R:166:3') - The `lpa_timeout_seconds` argument of `CreateClusterModel_SOM_MClust()` is deprecated as of SciDataReportR 21.18.0.
+i Please use the `mixture_timeout_seconds` argument instead.
+
+33. CreateClusterModel_SOM_MClust adds deterministic subsample stability to fit review ('test-create-som-cluster-model.R:236:5') - The `stability_seed` argument of `CreateClusterModel_SOM_MClust()` is deprecated as of SciDataReportR 21.18.0.
+i Please use the `seed_stability` argument instead.
+
+34. CreateClusterModel_SOM_MClust adds deterministic subsample stability to fit review ('test-create-som-cluster-model.R:236:5') - The `lpa_timeout_seconds` argument of `CreateClusterModel_SOM_MClust()` is deprecated as of SciDataReportR 21.18.0.
+i Please use the `mixture_timeout_seconds` argument instead.
+
+35. CreateClusterModel_SOM_MClust adds deterministic subsample stability to fit review ('test-create-som-cluster-model.R:236:5') - The `stability_seed` argument of `CreateClusterModel_SOM_MClust()` is deprecated as of SciDataReportR 21.18.0.
+i Please use the `seed_stability` argument instead.
+
+36. CreateClusterModel_SOM_MClust adds deterministic subsample stability to fit review ('test-create-som-cluster-model.R:236:5') - The `lpa_timeout_seconds` argument of `CreateClusterModel_SOM_MClust()` is deprecated as of SciDataReportR 21.18.0.
+i Please use the `mixture_timeout_seconds` argument instead.
+
+37. SOM Mclust finalize with stability records the user-specified model ('test-create-som-cluster-model.R:296:3') - The `lpa_timeout_seconds` argument of `CreateClusterModel_SOM_MClust()` is deprecated as of SciDataReportR 21.18.0.
+i Please use the `mixture_timeout_seconds` argument instead.
+
+38. SOM Mclust finalize with stability records the user-specified model ('test-create-som-cluster-model.R:296:3') - The `min_nodes_per_parameter` argument of `CreateClusterModel_SOM_MClust()` is deprecated as of SciDataReportR 21.18.0.
+i This argument only labels map support; eligibility always requires at least one node per mixture parameter.
+
+39. SOM Mclust finalize with stability records the user-specified model ('test-create-som-cluster-model.R:296:3') - The `min_participants_per_node` argument of `CreateClusterModel_SOM_MClust()` is deprecated as of SciDataReportR 21.18.0.
+i This argument only labels map support and no longer sizes the grid.
+
+40. SOM Mclust finalize with stability records the user-specified model ('test-create-som-cluster-model.R:316:3') - Unknown or uninitialised column: `Projection_Fit_Class`.
+
+41. SOM Mclust skips tidyLPA bootstraps by default ('test-create-som-cluster-model.R:592:3') - The `lpa_bootstrap_n` argument of `CreateClusterModel_SOM_MClust()` is deprecated as of SciDataReportR 21.18.0.
+i Please use the `mixture_bootstrap_n` argument instead.
+
+42. SOM map support combines parameter and occupancy constraints ('test-create-som-cluster-model.R:772:3') - The `lpa_timeout_seconds` argument of `CreateClusterModel_SOM_MClust()` is deprecated as of SciDataReportR 21.18.0.
+i Please use the `mixture_timeout_seconds` argument instead.
+
+43. SOM map support combines parameter and occupancy constraints ('test-create-som-cluster-model.R:772:3') - The `min_nodes_per_cluster` argument of `CreateClusterModel_SOM_MClust()` is deprecated as of SciDataReportR 21.18.0.
+i Please use the `candidate_min_nodes_per_cluster` argument instead.
+
+44. SOM map support combines parameter and occupancy constraints ('test-create-som-cluster-model.R:772:3') - The following SOM mixture candidates have fewer mixture nodes than free parameters and are ineligible for recommendation: Model 1, k = 5
+
+45. SOM map support combines parameter and occupancy constraints ('test-create-som-cluster-model.R:772:3') - No candidate is eligible for the composite recommendation; an internal fallback is retained only to construct the review object.
+
+══ DONE ════════════════════════════════════════════════════════════════════════

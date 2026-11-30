@@ -132,7 +132,9 @@ Suggests:
     reactable,
     rmarkdown,
     survey,
-    survival
+    survival,
+    withr,
+    xml2
 Depends: 
     R (>= 4.1.0)
 LazyData: true

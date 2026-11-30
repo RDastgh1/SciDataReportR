@@ -2,27 +2,34 @@
 # Node-level columns that describe an individual's assignment: the node's
 # cluster and its posterior summaries, without the node's prototype vector.
 .SOMNodeAssignments <- function(node_df) {
-  dplyr::select(node_df, dplyr::any_of(c("NodeID", "Cluster", "max_prob",
-    "prob_assigned", "uncertainty")), dplyr::matches("^prob_[0-9]+$"))
+  dplyr::select(node_df, dplyr::any_of(c("NodeID", "Cluster", "NodeProbMax",
+    "NodeProbAssigned", "NodeUncertainty")), dplyr::matches("^NodeProb_[0-9]+$"))
 }
 
 #' Probability of the reported SOM cluster
 #' @param individual Row-aligned assignment table with reported `Cluster`.
 #' @param assignment Frozen assignment policy, `soft` or `hard`.
-#' @return The table with `node_prob_assigned` retaining the node's posterior
-#'   for its own cluster, and `prob_assigned` describing the reported cluster
-#'   using its `SoftProb_*` under soft assignment. Hard assignments retain the
-#'   node posterior; workflows without probabilities retain NA.
+#' @return The table with NodeProbAssigned from the node posterior for the
+#'   reported Cluster, and MembershipProbability from its SoftProb_* under soft
+#'   assignment or its node posterior under hard assignment.
 #' @noRd
 .SOMReportedProbability <- function(individual, assignment) {
-  individual$node_prob_assigned <- individual$prob_assigned
+  columns <- grep("^NodeProb_[0-9]+$", names(individual), value = TRUE)
+  individual$NodeProbAssigned <- NA_real_
+  individual$MembershipProbability <- NA_real_
+  if (length(columns)) {
+    index <- match(paste0("NodeProb_", individual$Cluster), columns)
+    probability <- as.matrix(individual[, columns, drop = FALSE])
+    individual$NodeProbAssigned <- probability[cbind(seq_len(nrow(individual)), index)]
+    individual$MembershipProbability <- individual$NodeProbAssigned
+  }
   if (assignment == "soft") {
     columns <- grep("^SoftProb_", names(individual), value = TRUE)
     if (length(columns)) {
       index <- match(paste0("SoftProb_", individual$Cluster), columns)
       probability <- as.matrix(individual[, columns, drop = FALSE])
-      individual$prob_assigned <- probability[cbind(seq_len(nrow(individual)), index)]
-    } else individual$prob_assigned <- NA_real_
+      individual$MembershipProbability <- probability[cbind(seq_len(nrow(individual)), index)]
+    }
   }
   individual
 }
@@ -31,7 +38,7 @@
     margin_threshold = 0.20, entropy_threshold = 0.60,
     soft_kernel = c("inverse", "gaussian"), soft_bandwidth = NULL) {
   soft_kernel <- match.arg(soft_kernel)
-  prob_cols <- grep("^prob_[0-9]+$", names(node_df), value = TRUE)
+  prob_cols <- grep("^NodeProb_[0-9]+$", names(node_df), value = TRUE)
   if (!length(prob_cols)) return(NULL)
   distance2 <- outer(rowSums(zmat^2), rowSums(som_codes^2), "+") - 2 * tcrossprod(zmat, som_codes)
   distance2 <- pmax(distance2, 0)
@@ -42,7 +49,7 @@
   zero_distance <- d2 <= sqrt(.Machine$double.eps)
   weights <- 1 / pmax(d2, 1e-12)
   if (soft_kernel == "gaussian") {
-    if (is.null(soft_bandwidth)) soft_bandwidth <- stats::median(sqrt(d2[, 1]))
+    if (is.null(soft_bandwidth)) stop("Gaussian soft_bandwidth must be frozen from training.")
     if (!is.finite(soft_bandwidth) || soft_bandwidth <= 0) soft_bandwidth <- 1
     # Subtract each row's minimum before exponentiation to avoid underflow.
     weights <- exp(-(d2 - apply(d2, 1, min)) / (2 * soft_bandwidth^2))
@@ -74,19 +81,19 @@
 # posterior probabilities rather than borrowing the exploratory winner.
 .SOMNodePosteriorTable <- function(node_posterior) {
   probability <- as.matrix(node_posterior$prob)
-  colnames(probability) <- paste0("prob_", seq_len(ncol(probability)))
+  colnames(probability) <- paste0("NodeProb_", seq_len(ncol(probability)))
   node_df <- dplyr::bind_cols(
     dplyr::tibble(NodeID = seq_len(nrow(probability)),
       Cluster = as.integer(node_posterior$cluster)),
     dplyr::as_tibble(probability)
   )
-  probability_columns <- grep("^prob_[0-9]+$", names(node_df), value = TRUE)
+  probability_columns <- grep("^NodeProb_[0-9]+$", names(node_df), value = TRUE)
   node_df %>%
     dplyr::rowwise() %>%
     dplyr::mutate(
-      max_prob = max(dplyr::c_across(dplyr::all_of(probability_columns)), na.rm = TRUE),
-      prob_assigned = dplyr::c_across(dplyr::all_of(probability_columns))[Cluster],
-      uncertainty = 1 - max_prob
+      NodeProbMax = max(dplyr::c_across(dplyr::all_of(probability_columns)), na.rm = TRUE),
+      NodeProbAssigned = dplyr::c_across(dplyr::all_of(probability_columns))[Cluster],
+      NodeUncertainty = 1 - NodeProbMax
     ) %>%
     dplyr::ungroup()
 }
@@ -203,10 +210,11 @@
 
 .SOMAssignedProbabilityPlot <- function(probability_data) {
   has_probability_spread <- nrow(probability_data) > 1L &&
-    diff(range(probability_data$prob_assigned)) > 1e-06
+    diff(range(probability_data$MembershipProbability)) > 1e-06 &&
+    all(table(probability_data$Cluster) >= 2L)
   if (has_probability_spread) {
     return(
-      ggplot2::ggplot(probability_data, ggplot2::aes(x = .data$prob_assigned)) +
+      ggplot2::ggplot(probability_data, ggplot2::aes(x = .data$MembershipProbability)) +
         ggplot2::geom_density(fill = "darkblue", alpha = 0.7) +
         ggplot2::facet_wrap(~Cluster, scales = "free_y", nrow = 1) +
         ggplot2::coord_cartesian(xlim = c(0, 1)) +
@@ -218,7 +226,7 @@
     )
   }
   ggplot2::ggplot(probability_data,
-    ggplot2::aes(x = .data$prob_assigned, y = .data$Cluster)) +
+    ggplot2::aes(x = .data$MembershipProbability, y = .data$Cluster)) +
     ggplot2::geom_rug(sides = "b", alpha = 0.65) +
     ggplot2::geom_point(alpha = 0.55,
       position = ggplot2::position_jitter(height = 0.08)) +
@@ -226,7 +234,7 @@
     ggplot2::theme_bw() +
     ggplot2::labs(
       title = "Assigned posterior probability by cluster",
-      subtitle = "Near-constant probabilities: a density cannot be estimated meaningfully",
+
       x = "Posterior probability for assigned cluster", y = "Cluster"
     )
 }
@@ -237,7 +245,7 @@
 #' Train once, project many: a reusable unsupervised clinical phenotyping
 #' framework that learns phenotype structure in a training cohort and projects
 #' new participants into the fixed phenotype space while quantifying membership
-#' uncertainty and projection fit. Given a fitted
+#' Uncertainty and projection fit. Given a fitted
 #' \code{CreateClusterModel_SOM_MClust()}
 #' object, project a new data frame onto:
 #' \itemize{
@@ -260,15 +268,16 @@
 #'       \item person: \code{NoveltyP}, a conformal p-value (the share of
 #'             training people at least as far from the map), \code{NoveltyQ}
 #'             (Benjamini-Hochberg across the projected cohort) and
-#'             \code{Flag_Outlier} (\code{NoveltyP <= novelty_alpha});
+#'             \code{Flag_Outlier} (\code{NoveltyP <= outlier_alpha}, with the minimum-tail resolution fallback);
 #'       \item cohort: \code{ProjectionFit$cohort_shift};
 #'       \item group: \code{NoveltyGroups}, people who are unusual together.
 #'     }
 #'   \item Combines these with membership into \code{FitClass}.
 #' }
 #'
-#' Row alignment is preserved without adding internal identifier columns to
-#' either the projected data or public diagnostics.
+#' Person tables retain input order and the supplied ID column. DataWithClusters
+#' includes .row_id only when id_var is absent; residual/reference tables keep
+#' internal row keys for joins.
 #'
 #' Missing data:
 #' \itemize{
@@ -282,32 +291,32 @@
 #' @param ClusterVariableName Optional name for the cluster column; defaults to
 #'   \code{object$ClusterVariableName}. If that column already exists in \code{data}
 #'   it is overwritten (with a message).
-#' @param novelty_alpha Per-person outlier threshold (default 0.01):
-#'   `Flag_Outlier` is `NoveltyP <= novelty_alpha`, independent of cohort size.
-#'   Must be at most `group_screen_alpha`. Projected `NoveltyQ` is informational.
-#' @param novelty_fdr Removed. Passing this argument errors; use `novelty_alpha`.
+#' @param seed Root projection seed (default 23492L). Novelty uses this seed and
+#'   benchmark uses seed + 934523 (modulo the largest R integer). The
+#'   caller's random stream is restored. Stored only in Specification$seed; derived seeds are only in Specification$seeds.
+#' @param unusual_alpha Person-level distance-fit threshold (default 0.01).
+#'   DistanceFit is Typical above this cutoff, Unusual up to it, or Outlier
+#'   below outlier_alpha. Independent of the new-group screen.
+#' @param outlier_alpha Person-level outlier threshold (default 0.001), no larger
+#'   than unusual_alpha. Below empirical resolution, uses the minimum NoveltyP
+#'   tail instead, with a message and an explicit Specification rule.
 #' @param group_screen_alpha Per-person screen that feeds the group search
 #'   (default 0.05): people with \code{NoveltyP <= group_screen_alpha} are
 #'   \code{Flag_Unusual}. Pooling weakly unusual people is how a group can be
 #'   detected even when no member is an individual outlier.
-#' @param novelty_permutations Removed. Group spread is descriptive and no
-#'   longer tested; passing this argument errors.
-#' @param seed_novelty Seed for the Monte Carlo tests; the
-#'   caller's random-number stream is left unchanged.
-#' @param clear_membership_threshold Membership probability below which a
-#'   person who is not an outlier is \code{Uncertain membership} (default
-#'   0.70). Membership is not used to judge novelty.
-#'
+#' @param novel_group_min_screens Positive integer number of qualifying screen
+#'   levels required for a candidate group, including its own (default 2).
+#' @param novel_group_min_overlap Overlap required between qualifying groups:
+#'   intersection divided by the smaller membership, in (0, 1] (default 0.5).
+#' @param benchmark_resamples Positive integer replacement draws for size-matched
+#'   no-shift effect ranges (default 500); no maps or mixtures are refitted.
 #' @return A list of class \code{"Project_SOMClust"} with components:
 #'   \itemize{
 #'     \item \code{vars_used}, \code{ClusterVariableName}
 #'     \item \code{DataWithClusters}: \code{data} with only the requested
 #'           cluster and projection-fit columns appended.
-#'     \item \code{ProbFit}: list with \code{node} (training node-level
-#'           posterior info), \code{individual} (projected cluster assignments
-#'           and posterior-probability diagnostics), and probability plots.
 #'     \item \code{ProjectionFit}: full-length map-fit diagnostics, cohort and
-#'           cluster summaries, training-support violations, policy, and plots.
+#'           cluster summaries, node probabilities, groups, training-support violations, policy, and plots.
 #'     \item \code{ModelInfo_SOM}, \code{ModelInfo_MClust}: references to the
 #'           original model objects for convenience.
 #'   }
@@ -327,31 +336,38 @@
 #'   som_ydim = 5,
 #'   stability_resamples = 2,
 #'   Relabel = FALSE,
-#'   candidate_min_nodes_per_cluster = NULL
+#'   model_min_nodes_per_cluster = NULL
 #' )
 #' projected <- ProjectCluster(object = model, data = df_Projection)
-#' head(projected$ProbFit$individual)
+#' head(projected$DataWithClusters)
 #' projected$ProjectionFit$plots$projection_fit_class_bar
 #' projected$ProjectionFit$cohort_shift
-#' projected$NoveltyGroups$verdict
+#' projected$ProjectionFit$groups$verdic
 #' projected$ProjectionFit$plots$som_grid_map
-#' projected$ProbFit$plots$individual_ProbAssignedDensity
+#' projected$ProjectionFit$plots$individual_ProbAssignedDensity
 #' }
 #' @rdname ProjectCluster
 #' @export
-ProjectCluster.Pipeline_SOM_MClust <- function(
+ProjectCluster.Pipeline_SOM_MClust <- function (object, data, ClusterVariableName = NULL, unusual_alpha = 0.01, outlier_alpha = 0.001, group_screen_alpha = 0.05,
+    novel_group_min_n = 10L, novel_group_min_screens = 2L, novel_group_min_overlap = 0.5, benchmark_resamples = 500L,
+    seed = 23492L, ...) {
+  .ProjectClusterNoExtraArgs(...)
+  .ClusterRunProjection(match.call(expand.dots = FALSE), .ProjectCluster.Pipeline_SOM_MClust, environment())
+}
+
+.ProjectCluster.Pipeline_SOM_MClust <- function(
     object,
     data,
     ClusterVariableName = NULL,
-    novelty_alpha = 0.01,
-    novelty_fdr = lifecycle::deprecated(),
-    clear_membership_threshold = 0.70,
-    distance_reference = c("crossfit", "loo", "training"),
+    unusual_alpha = 0.01, outlier_alpha = 0.001,
     group_screen_alpha = 0.05,
     novel_group_min_n = 10L,
-    novelty_permutations = lifecycle::deprecated(),
-    seed_novelty = 1L,
-    new_df = lifecycle::deprecated(), ...
+    novel_group_min_screens = 2L,
+    novel_group_min_overlap = .5,
+    benchmark_resamples = 500L,
+    seed_benchmark = 23492L,
+    seed_novelty = 23492L,
+    ...
 ) {
   had_seed <- exists(".Random.seed", envir = globalenv(), inherits = FALSE)
   if (had_seed) old_seed <- get(".Random.seed", envir = globalenv(), inherits = FALSE)
@@ -361,19 +377,7 @@ ProjectCluster.Pipeline_SOM_MClust <- function(
       rm(".Random.seed", envir = globalenv())
     }
   }, add = TRUE)
-  if (!missing(novelty_permutations)) {
-    stop("novelty_permutations was removed; group Spread is descriptive and no coherence test is used.", call. = FALSE)
-  }
-  if (!missing(novelty_fdr)) {
-    stop("novelty_fdr was removed; use novelty_alpha for per-person outliers.", call. = FALSE)
-  }
-  if (lifecycle::is_present(new_df)) {
-    lifecycle::deprecate_warn("21.18.0", "ProjectCluster(new_df)", "ProjectCluster(data)")
-    data <- new_df
-  }
   dots <- list(...)
-  retired <- intersect(names(dots), c("far_distance_quantile", "high_dist_quantile", "low_prob_threshold"))
-  .SOMRetiredThresholds(retired)
   if (length(dots)) {
     unknown <- names(dots)
     if (is.null(unknown)) unknown <- rep("<unnamed>", length(dots))
@@ -390,21 +394,19 @@ ProjectCluster.Pipeline_SOM_MClust <- function(
   }
 
 
-  for (argument in c("novelty_alpha", "group_screen_alpha")) {
+  for (argument in c("unusual_alpha", "outlier_alpha", "group_screen_alpha")) {
     value <- get(argument)
     if (!is.numeric(value) || length(value) != 1 || is.na(value) || value <= 0 || value >= 1) {
       stop(argument, " must be a single numeric value between 0 and 1.")
     }
   }
-  if (!is.numeric(clear_membership_threshold) || length(clear_membership_threshold) != 1 ||
-      is.na(clear_membership_threshold) || clear_membership_threshold < 0 || clear_membership_threshold > 1) {
-    stop("clear_membership_threshold must be a single numeric value between 0 and 1.")
-  }
 
-  if (novelty_alpha > group_screen_alpha) {
-    stop("novelty_alpha must be <= group_screen_alpha.", call. = FALSE)
-  }
-  distance_reference <- match.arg(distance_reference)
+
+  n_ref <- sum(is.finite(object$DataWithClusters$SOM_Distance_CrossFit))
+  distance_policy <- .SOMDistancePolicy(n_ref, unusual_alpha, outlier_alpha)
+  distance_reference <- "crossfit"
+  settings <- .SOMProjectionSettings(object)
+  .SOMRequireCrossFit(object)
   vars_used <- object$vars_used
   if (is.null(ClusterVariableName)) {
     ClusterVariableName <- object$ClusterVariableName
@@ -420,9 +422,18 @@ ProjectCluster.Pipeline_SOM_MClust <- function(
     )
   }
 
+  original_data <- .AddClusterRowID(data, "data")
+  data <- .SOMFiniteData(data, if (identical(object$Specification$preprocessing$ZScoreType, "PreZScored")) object$ZScoreVars else vars_used)
+  input_variables <- if (identical(object$Specification$preprocessing$ZScoreType, "PreZScored")) object$ZScoreVars else vars_used
+  if (!nrow(data) || !any(stats::complete.cases(data[, input_variables, drop = FALSE]))) {
+    return(.SOMUnmappedProjection(object, original_data, ClusterVariableName, settings,
+      unusual_alpha, outlier_alpha, group_screen_alpha, novel_group_min_n, novel_group_min_screens,
+      novel_group_min_overlap, benchmark_resamples, seed_benchmark, seed_novelty))
+  }
+
   training_variable_summary <- object$ModelInfo_SOM$ProjectionReference$training_variable_summary
   if (is.null(training_variable_summary)) {
-    training_variable_summary <- object$ModelInfo_SOM$training_variable_summary
+    training_variable_summary <- object$Specification$preprocessing$SOMTraining_variable_summary
   }
   if (!is.null(training_variable_summary)) {
     out_of_range_summary <- training_variable_summary %>%
@@ -475,7 +486,7 @@ ProjectCluster.Pipeline_SOM_MClust <- function(
 
   # Determine Z-score columns used in training -----------------------------
 
-  ZScoreType_train <- object$ZScoreType
+  ZScoreType_train <- object$Specification$preprocessing$ZScoreType
   ZScoreVars_used  <- object$ZScoreVars
 
   if (is.null(ZScoreVars_used)) {
@@ -500,9 +511,12 @@ ProjectCluster.Pipeline_SOM_MClust <- function(
            paste(names(z_df_new)[!is_num_z], collapse = ", "))
     }
 
+    z_df_new <- .SOMFiniteData(z_df_new, names(z_df_new))
     complete_rows <- stats::complete.cases(z_df_new)
     if (!any(complete_rows)) {
-      stop("No complete rows in data pre-zscored columns; cannot map to SOM.")
+      return(.SOMUnmappedProjection(object, original_data, ClusterVariableName, settings,
+        unusual_alpha, outlier_alpha, group_screen_alpha, novel_group_min_n, novel_group_min_screens,
+        novel_group_min_overlap, benchmark_resamples, seed_benchmark, seed_novelty))
     }
 
     if (!identical(names(z_df_new), ZScoreVars_used)) {
@@ -523,7 +537,7 @@ ProjectCluster.Pipeline_SOM_MClust <- function(
 
     Z_obj <- object$ZScoreObject
     if (is.null(Z_obj) || !"ZScoreObj" %in% class(Z_obj)) {
-      stop("object$ZScoreObject must be a valid ZScoreObj from CreateClusterModel_SOM_MClust().")
+      stop("object$ZScoreObject must be a valid ZScoreObj from .CreateClusterModel_SOM_MClust().")
     }
 
     z_proj <- SciDataReportR::ProjectZScore(
@@ -544,9 +558,12 @@ ProjectCluster.Pipeline_SOM_MClust <- function(
 
     z_df_new <- z_df_new[, ZScoreVars_used, drop = FALSE]
 
+    z_df_new <- .SOMFiniteData(z_df_new, names(z_df_new))
     complete_rows <- stats::complete.cases(z_df_new)
     if (!any(complete_rows)) {
-      stop("No complete rows in data after Z-score projection; cannot map to SOM.")
+      return(.SOMUnmappedProjection(object, original_data, ClusterVariableName, settings,
+        unusual_alpha, outlier_alpha, group_screen_alpha, novel_group_min_n, novel_group_min_screens,
+        novel_group_min_overlap, benchmark_resamples, seed_benchmark, seed_novelty))
     }
 
     zmat_new <- as.matrix(z_df_new[complete_rows, , drop = FALSE])
@@ -562,62 +579,18 @@ ProjectCluster.Pipeline_SOM_MClust <- function(
   overall_sd          <- SOMFit_train$overall_sd
   dist_by_cluster_tr  <- SOMFit_train$dist_by_cluster
 
-  training_individual <- object$ProbFit$individual
-  if (distance_reference == "crossfit" &&
-      (!"SOM_Distance_CrossFit" %in% names(training_individual) ||
-        !any(is.finite(training_individual$SOM_Distance_CrossFit)))) {
-    message("Cross-fitted training distances are unavailable; using distance_reference = 'loo'.")
-    distance_reference <- "loo"
-  }
-  if ("SOM_Distance_Training" %in% names(training_individual)) {
-    training_individual$SOM_Distance <- training_individual$SOM_Distance_Training
-  }
-  if (distance_reference == "loo") {
-    if (!"SOM_Distance_LOO" %in% names(training_individual)) {
-      recovered <- tryCatch({
-        z <- object$ZScoreObject$ZScores
-        if (is.null(z)) z <- object$ModelInfo_SOM$som_model$data[[1]]
-        if (is.null(z) && !is.null(object$DataWithClusters)) {
-          if (identical(object$ZScoreType, "PreZScored")) {
-            z <- object$DataWithClusters[, object$ZScoreVars, drop = FALSE]
-          } else {
-            z <- SciDataReportR::ProjectZScore(data = object$DataWithClusters,
-              variables = object$vars_used, parameters = object$ZScoreObject,
-              ParameterInputType = "ZScoreObj", names_prefix = "Z_")$ZScores
-          }
-        }
-        if (is.null(z)) stop("Training scores unavailable")
-        z <- as.matrix(z)
-        complete <- which(!is.na(training_individual$SOM_Node))
-        if (nrow(z) == nrow(training_individual)) z <- z[complete, , drop = FALSE]
-        if (nrow(z) != length(complete)) stop("Training scores not aligned")
-        result <- rep(NA_real_, nrow(training_individual))
-        result[complete] <- .SOMLeaveOneOutDistances(z, object$ModelInfo_SOM$som_codes,
-          training_individual$SOM_Node[complete])
-        if (!identical(object$ModelInfo_SOM$distance_scale, "euclidean")) result <- result^2
-        result
-      }, error = function(e) NULL)
-      if (is.null(recovered)) {
-        distance_reference <- "training"
-        message("LOO training distances cannot be recovered; using distance_reference = 'training'.")
-      } else training_individual$SOM_Distance_LOO <- recovered
-    }
-    if (distance_reference == "loo") training_individual$SOM_Distance <- training_individual$SOM_Distance_LOO
-  }
-  if (distance_reference == "crossfit") {
-    training_individual$SOM_Distance <- training_individual$SOM_Distance_CrossFit
-  }
+  training_individual <- .SOMTrainingDiagnostics(object, object$DataWithClusters, settings)
+  .SOMRequireCrossFit(object)
+  training_individual$SOM_Distance <- training_individual$SOM_Distance_CrossFit
   reference_summary <- .SOMDistanceSummary(training_individual)
   dist_summary_train <- reference_summary$summary
   overall_mean <- reference_summary$mean
   overall_sd <- reference_summary$sd
   dist_by_cluster_tr <- reference_summary$by_cluster
-  # Use held-out calibration by default. LOO updates a node mean but does not
-  # remove the person from map training; it remains a legacy approximation.
   train_dist <- training_individual$SOM_Distance[is.finite(training_individual$SOM_Distance)]
   chance_rate <- .SOMChanceRate(group_screen_alpha, length(train_dist))
   training_novelty <- .SOMNoveltyColumns(.SOMTrainingConformalP(training_individual$SOM_Distance),
-    novelty_alpha, group_screen_alpha)
+    distance_policy$outlier_cutoff, group_screen_alpha)
   training_individual$Flag_Unusual <- training_novelty$Flag_Unusual
   # Map new data to SOM ----------------------------------------------------
 
@@ -641,9 +614,9 @@ ProjectCluster.Pipeline_SOM_MClust <- function(
 
   # Node-level info from training -----------------------------------------
 
-  node_df <- object$ProbFit$node
+  node_df <- object$ModelFit$node
   if (is.null(node_df)) {
-    stop("object$ProbFit$node is missing; run CreateClusterModel_SOM_MClust() first.")
+    stop("object$ModelFit$node is missing; run .CreateClusterModel_SOM_MClust() first.")
   }
 
   # Individual table with distance flags -----------------------------------
@@ -658,11 +631,11 @@ ProjectCluster.Pipeline_SOM_MClust <- function(
   individual_tbl$NodeCluster <- individual_tbl$Cluster
 
   soft_projection <- .SOMSoftProjection(zmat_new, object$ModelInfo_SOM$som_codes, node_df,
-    n_nodes = object$Specification$projection$soft_n_nodes %||% 3L,
-    soft_kernel = object$Specification$projection$soft_kernel %||% "inverse",
-    soft_bandwidth = object$Specification$projection$soft_bandwidth,
-    margin_threshold = object$Specification$projection$boundary_margin_threshold %||% 0.20,
-    entropy_threshold = object$Specification$projection$boundary_entropy_threshold %||% 0.60)
+    n_nodes = settings$soft_n_nodes,
+    soft_kernel = settings$soft_kernel,
+    soft_bandwidth = settings$soft_bandwidth,
+    margin_threshold = settings$boundary_margin_threshold,
+    entropy_threshold = settings$boundary_entropy_threshold)
   individual_tbl$Cluster_Hard <- individual_tbl$Cluster
   individual_tbl$Cluster_Soft <- NA_integer_
   individual_tbl$SoftEntropy <- NA_real_
@@ -680,13 +653,13 @@ ProjectCluster.Pipeline_SOM_MClust <- function(
       individual_tbl[[paste0("SoftProb_", j)]][complete_rows] <- soft_projection$probability[, j]
     }
   }
-  projection_assignment <- object$Specification$projection$assignment %||% "hard"
+  projection_assignment <- settings$assignment
   individual_tbl$Cluster <- if (projection_assignment == "soft") individual_tbl$Cluster_Soft else individual_tbl$Cluster_Hard
-  node_n <- node_df$NodeN
-  if (is.null(node_n)) node_n <- tabulate(object$ProbFit$individual$SOM_Node, nrow(node_df))
+  node_n <- node_df[["NodeN"]]
+  if (is.null(node_n)) node_n <- tabulate(object$DataWithClusters$SOM_Node, nrow(node_df))
   individual_tbl$NodeN <- node_n[match(individual_tbl$SOM_Node, node_df$NodeID)]
   individual_tbl$Flag_OnePersonNode <- individual_tbl$NodeN == 1L
-  individual_tbl$MembershipProbability <- individual_tbl$max_prob
+  individual_tbl$MembershipProbability <- individual_tbl$NodeProbMax
   if (projection_assignment == "soft" && !is.null(soft_projection)) {
     individual_tbl$MembershipProbability[complete_rows] <- apply(soft_projection$probability, 1, max)
   }
@@ -717,42 +690,23 @@ ProjectCluster.Pipeline_SOM_MClust <- function(
 
   # Person-level flags use fixed p-value thresholds; Q is informational only.
   novelty_columns <- .SOMNoveltyColumns(.SOMConformalP(individual_tbl$SOM_Distance, train_dist),
-    novelty_alpha, group_screen_alpha)
+    distance_policy$outlier_cutoff, group_screen_alpha)
   for (column in names(novelty_columns)) individual_tbl[[column]] <- novelty_columns[[column]]
   individual_tbl$Flag_BeyondTraining <- ifelse(is.finite(individual_tbl$SOM_Distance),
     individual_tbl$SOM_Distance > max(train_dist), NA)
 
-  # Search the existing map at several unusual-profile thresholds, without refits.
-  novelty <- .SOMNoveltyGroups(individual_tbl, zmat_new, complete_rows, object,
-    novel_group_min_n, training_individual, chance_rate)
-  sensitivity_levels <- c(.01, .05, .10)
-  sensitivity_levels <- sensitivity_levels[sensitivity_levels >= novelty_alpha]
-  novelty$screen_sensitivity <- dplyr::bind_rows(
-    tibble::tibble(group_screen_alpha = numeric(), CandidateN = integer(),
-      MemberN = integer(), Members = list()),
-    lapply(sensitivity_levels, function(alpha) {
-    screened <- novelty
-    if (alpha != group_screen_alpha) {
-      df_Individual <- individual_tbl
-      df_Individual$Flag_Unusual <- df_Individual$NoveltyP <= alpha
-      df_Training <- training_individual
-      df_Training$Flag_Unusual <- .SOMTrainingConformalP(df_Training$SOM_Distance) <= alpha
-      screened <- .SOMNoveltyGroups(df_Individual, zmat_new, complete_rows,
-        object, novel_group_min_n, df_Training, .SOMChanceRate(alpha, length(train_dist)))
-    }
-    candidates <- screened$groups[screened$groups$Candidate, , drop = FALSE]
-    members <- sort(unique(individual_tbl$.row_id[
-      individual_tbl$.row_id %in% unlist(candidates$Members)]))
-    tibble::tibble(group_screen_alpha = alpha, CandidateN = nrow(candidates),
-      MemberN = length(members), Members = list(members))
-  }))
+  novelty <- .SOMScreenGroups(individual_tbl, zmat_new, complete_rows, object,
+    training_individual, group_screen_alpha, 0, novel_group_min_n,
+    novel_group_min_screens, novel_group_min_overlap)
   candidate_members <- unlist(novelty$groups$Members[novelty$groups$Candidate])
   individual_tbl$Flag_NewGroupMember <- ifelse(is.na(individual_tbl$SOM_Distance), NA,
     individual_tbl$.row_id %in% candidate_members)
-  clear <- !is.na(individual_tbl$MembershipProbability) &
-    individual_tbl$MembershipProbability >= clear_membership_threshold
+  boundary <- if (length(grep("^SoftProb_", names(individual_tbl)))) {
+    individual_tbl$Flag_BoundaryParticipant
+  } else NULL
   individual_tbl$FitClass <- .SOMFitClass(!is.na(individual_tbl$SOM_Distance),
-    individual_tbl$Flag_Outlier, individual_tbl$Flag_NewGroupMember, clear)
+    individual_tbl$Flag_Outlier, individual_tbl$Flag_NewGroupMember, boundary)
+  individual_tbl <- .SOMPersonFit(individual_tbl, distance_policy, !is.null(boundary))
   individual_tbl <- individual_tbl %>%
     dplyr::left_join(som_residuals$top, by = ".row_id")
   attr(individual_tbl$.row_id, "label") <- "Row ID"
@@ -762,16 +716,17 @@ ProjectCluster.Pipeline_SOM_MClust <- function(
 
   # DataWithClusters for projected data ------------------------------------
 
-  DataWithClusters <- new_df_scidr
+  DataWithClusters <- original_data
 
   if (ClusterVariableName %in% names(DataWithClusters)) {
     message("Column '", ClusterVariableName, "' already exists in data and will be overwritten.")
   }
 
   DataWithClusters[[ClusterVariableName]] <- individual_tbl$Cluster
-  projection_columns <- c("NodeN", "Flag_OnePersonNode", "FitClass", "NoveltyP", "NoveltyQ",
+  projection_columns <- c("NodeN", "Flag_OnePersonNode", "DistanceFit", "Membership", "FitClass", "NoveltyP", "NoveltyQ",
     "Flag_Outlier", "Flag_Unusual", "Flag_BeyondTraining", "Flag_NewGroupMember", "Cluster_Hard", "Cluster_Soft", "SoftEntropy", "SoftMargin",
-    "Flag_BoundaryParticipant", "BoundaryReason", grep("^SoftProb_", names(individual_tbl), value = TRUE))
+    "Flag_BoundaryParticipant", "BoundaryReason", "MembershipProbability", grep("^(SoftProb_|NodeProb_)", names(individual_tbl), value = TRUE),
+    "NodeProbMax", "NodeProbAssigned", "NodeUncertainty", "SOM_Node", "SOM_Distance")
   for (column in projection_columns) {
     if (column %in% names(individual_tbl)) DataWithClusters[[column]] <- individual_tbl[[column]]
   }
@@ -823,9 +778,9 @@ ProjectCluster.Pipeline_SOM_MClust <- function(
 
   # Cohort level: is the projected cohort farther from the map, or placed
   # differently on it, than training?
-  no_shift_benchmark <- if (distance_reference == "crossfit") {
-    object$ModelInfo_SOM$ProjectionReference$crossfit$no_shift_benchmark
-  } else NULL
+  no_shift_benchmark <- .SOMSizeMatchedBenchmark(training_individual$SOM_Distance,
+    training_individual$SOM_Node, training_individual$Cluster, nrow(somproj_non_na),
+    chance_rate, benchmark_resamples, seed_benchmark, group_screen_alpha = group_screen_alpha)
   cohort_shift <- .SOMCohortShift(train_dist, somproj_non_na$SOM_Distance,
     somproj_non_na$NoveltyP, group_screen_alpha,
     training_individual$SOM_Node[!is.na(training_individual$SOM_Node)],
@@ -834,13 +789,22 @@ ProjectCluster.Pipeline_SOM_MClust <- function(
     somproj_non_na$Cluster[!is.na(somproj_non_na$Cluster)], seed = seed_novelty,
     benchmark = no_shift_benchmark)
 
-  benchmark_text <- if (all(is.finite(c(cohort_shift$NoShiftLow[1], cohort_shift$NoShiftHigh[1])))) {
-    sprintf("fold no-shift range %.3f-%.3f", cohort_shift$NoShiftLow[1], cohort_shift$NoShiftHigh[1])
-  } else "no matched fold benchmark available"
-  cohort_verdict <- sprintf(paste0("Distance effect P(projected > training) = %.3f (%s); ",
-    "node divergence = %.3f; cluster divergence = %.3f (prevalence test approximate)"),
-    cohort_shift$EffectSize[1], benchmark_text, cohort_shift$EffectSize[4], cohort_shift$EffectSize[5])
-  message(cohort_verdict, "; ", novelty$verdict)
+  cohort_shift$WithinNoShift <- ifelse(is.finite(cohort_shift$EffectSize) &
+    is.finite(cohort_shift$NoShiftLow) & is.finite(cohort_shift$NoShiftHigh),
+    cohort_shift$EffectSize >= cohort_shift$NoShiftLow & cohort_shift$EffectSize <= cohort_shift$NoShiftHigh, NA)
+  cohort_shift$Reference <- c(rep(distance_reference, 3L), "training SOM_Node", "training reported Cluster")
+  cohort_shift$WithinNoShift[cohort_shift$Test == "Cluster prevalence"] <- NA
+  effect_text <- vapply(seq_len(nrow(cohort_shift)), function(i) {
+    row <- cohort_shift[i, ]
+    if (!all(is.finite(c(row$EffectSize, row$NoShiftLow, row$NoShiftHigh)))) {
+      return(paste0(row$Test, ": effect/range unavailable"))
+    }
+    sprintf("%s = %.3f [no-shift %.3f, %.3f]", row$Test,
+      row$EffectSize, row$NoShiftLow, row$NoShiftHigh)
+  }, character(1))
+  cohort_verdict <- paste(paste(effect_text, collapse = "; "),
+    "cluster prevalence has no valid P value: report effect and range descriptively; its range excludes map and mixture training uncertainty and is too narrow", sep = "; ")
+  message(novelty$verdict, "; ", cohort_verdict)
 
   # Prevalence drift: divergence between training and projected phenotype
   # proportions (0 = identical, 1 = disjoint).
@@ -851,18 +815,12 @@ ProjectCluster.Pipeline_SOM_MClust <- function(
     tabulate(match(somproj_non_na$Cluster, cluster_levels), length(cluster_levels)))
 
   # Which variables the frozen map represents less well in the projected cohort.
-  variable_reference <- object$ModelInfo_SOM$ProjectionReference$variable_contribution
-  residual_reference <- "training residuals (no matching residual reference for loo or training)"
-  if (distance_reference == "crossfit") {
-    crossfit_summary <- object$ModelInfo_SOM$ProjectionReference$crossfit$variable_contribution
-    if (!is.null(crossfit_summary)) {
-      variable_reference <- crossfit_summary
-      residual_reference <- "cross-fitted residuals"
-    } else residual_reference <- "training residuals (cross-fitted residual summary unavailable)"
-  }
-  variable_drift <- .SOMVariableContribution(som_residuals, vars_used, data)
+  variable_reference <- object$ModelInfo_SOM$ProjectionReference$crossfit$variable_contribution
+  residual_reference <- "cross-fitted residuals"
+  variable_drift <- .SOMVariableContribution(som_residuals, vars_used, object$DataWithClusters)
+  frozen_labels <- unname(object$Specification$variable_labels[variable_drift$Variable])
+  if (length(frozen_labels)) variable_drift$Label[!is.na(frozen_labels)] <- frozen_labels[!is.na(frozen_labels)]
   if (!is.null(variable_reference) && euclidean_distance) {
-    if (!"median_sq_residual" %in% names(variable_reference)) variable_reference$median_sq_residual <- NA_real_
     variable_drift <- variable_drift %>%
       dplyr::rename(proj_mean_residual = "mean_residual",
         proj_mean_sq_residual = "mean_sq_residual",
@@ -873,12 +831,13 @@ ProjectCluster.Pipeline_SOM_MClust <- function(
           train_mean_sq_residual = "mean_sq_residual",
           train_median_sq_residual = "median_sq_residual"), by = "Variable") %>%
       dplyr::mutate(
-        median_sq_residual_ratio = .data$proj_median_sq_residual / .data$train_median_sq_residual,
+        median_sq_residual_ratio = ifelse(.data$train_median_sq_residual > 0,
+          .data$proj_median_sq_residual / .data$train_median_sq_residual, NA_real_),
         sq_residual_ratio = .data$proj_mean_sq_residual / .data$train_mean_sq_residual,
         excess_sq_residual = .data$proj_mean_sq_residual - .data$train_mean_sq_residual,
         share_of_excess = pmax(.data$excess_sq_residual, 0) /
           sum(pmax(.data$excess_sq_residual, 0))) %>%
-      dplyr::arrange(dplyr::desc(.data$excess_sq_residual))
+      dplyr::arrange(dplyr::desc(.data$median_sq_residual_ratio))
   }
 
   ProjectionDiagnostics <- dplyr::tibble(
@@ -918,6 +877,16 @@ ProjectCluster.Pipeline_SOM_MClust <- function(
     )
   )
 
+  boundary_tables <- .SOMBoundaryTables(individual_tbl, settings$boundary_margin_threshold,
+    settings$boundary_entropy_threshold)
+  training_metrics <- .SOMBoundaryMetrics(training_individual)
+  projected_metrics <- .SOMBoundaryMetrics(individual_tbl)
+  ProjectionDiagnostics <- dplyr::bind_rows(ProjectionDiagnostics,
+    tibble::tibble(metric = c("NewGroupMemberN", "NewGroupMemberShare"),
+      value = c(sum(somproj_non_na$Flag_NewGroupMember), mean(somproj_non_na$Flag_NewGroupMember))),
+    tibble::tibble(metric = paste0("training_", names(training_metrics)), value = unname(training_metrics)),
+    tibble::tibble(metric = paste0("projected_", names(projected_metrics)), value = unname(projected_metrics)))
+
   distance_compare_tbl <- dplyr::bind_rows(
     training_individual %>%
       dplyr::filter(!is.na(.data$SOM_Distance)) %>%
@@ -942,11 +911,12 @@ ProjectCluster.Pipeline_SOM_MClust <- function(
     distance_compare_tbl,
     ggplot2::aes(x = SOM_Distance, fill = cohort)
   ) +
-    ggplot2::geom_density(alpha = 0.35) +
+    {if (nrow(somproj_non_na) < 2L) ggplot2::geom_rug() else ggplot2::geom_density(alpha = 0.35)} +
     .SciDataFillScale() +
     ggplot2::theme_bw() +
     ggplot2::labs(
-      title = "Training vs projected SOM distance",
+      title = sprintf("Distance to map: training (n=%d) vs projected (n=%d)",
+        sum(is.finite(train_dist)), nrow(somproj_non_na)),
       x = "Distance to BMU (Z-score units)",
       y = "Density",
       fill = "Cohort"
@@ -978,8 +948,8 @@ ProjectCluster.Pipeline_SOM_MClust <- function(
       n = dplyr::n(),
       mean_distance = mean(.data$SOM_Distance, na.rm = TRUE),
       median_distance = stats::median(.data$SOM_Distance, na.rm = TRUE),
-      mean_probability = mean(.data$prob_assigned, na.rm = TRUE),
-      median_probability = stats::median(.data$prob_assigned, na.rm = TRUE),
+      mean_probability = mean(.data$MembershipProbability, na.rm = TRUE),
+      median_probability = stats::median(.data$MembershipProbability, na.rm = TRUE),
       mean_distance_percentile = mean(.data$SOMDist_percentile_train, na.rm = TRUE),
       median_distance_percentile = stats::median(.data$SOMDist_percentile_train, na.rm = TRUE),
       median_novelty_p = stats::median(.data$NoveltyP, na.rm = TRUE),
@@ -990,6 +960,10 @@ ProjectCluster.Pipeline_SOM_MClust <- function(
       .groups = "drop"
     )
 
+  boundary_by_cluster <- .SOMBoundaryByCluster(somproj_non_na)
+  if (nrow(boundary_by_cluster)) cluster_fit_summary <- dplyr::left_join(cluster_fit_summary,
+    boundary_by_cluster, by = "Cluster")
+
   p_projection_fit_class <- .ClusterFitClassPlot(somproj_non_na$FitClass)
   p_novelty_p <- .SOMNoveltyPPlot(somproj_non_na$NoveltyP, group_screen_alpha)
   p_outlier_by_cluster <- ggplot2::ggplot(cluster_fit_summary,
@@ -998,20 +972,18 @@ ProjectCluster.Pipeline_SOM_MClust <- function(
     ggplot2::geom_hline(yintercept = chance_rate, linetype = "dashed") +
     ggplot2::theme_bw() +
     ggplot2::labs(title = "Unusual projected profiles by cluster",
-      subtitle = sprintf("Share with novelty p <= %s; dashed line = share expected by chance", group_screen_alpha),
+
       x = "Cluster", y = "Proportion")
 
-  p_variable_drift <- if ("sq_residual_ratio" %in% names(variable_drift)) {
+  p_variable_drift <- if ("median_sq_residual_ratio" %in% names(variable_drift)) {
     ggplot2::ggplot(variable_drift, ggplot2::aes(
-      x = .data$sq_residual_ratio,
-      y = stats::reorder(.data$Label, .data$sq_residual_ratio))) +
-      ggplot2::geom_col() +
+      x = .data$median_sq_residual_ratio,
+      y = stats::reorder(.data$Label, .data$median_sq_residual_ratio))) +
+      ggplot2::geom_col(na.rm = TRUE) +
       ggplot2::geom_vline(xintercept = 1, linetype = "dashed") +
       ggplot2::theme_bw() +
       ggplot2::labs(
-        title = "Map misfit by variable: projected vs training",
-        subtitle = "Mean squared residual from the best-matching unit; 1 = same as training",
-        x = "Projected / training mean squared residual", y = NULL)
+        x = "Projected / training median squared residual", y = NULL)
   } else {
     NULL
   }
@@ -1020,22 +992,25 @@ ProjectCluster.Pipeline_SOM_MClust <- function(
     individual = individual_tbl,
     summary = ProjectionDiagnostics,
     by_cluster = cluster_fit_summary,
+    boundary_summary = boundary_tables$boundary_summary,
+    boundary_threshold_grid = boundary_tables$boundary_threshold_grid,
     cohort_shift = cohort_shift,
     cohort_verdict = cohort_verdict,
     variable_drift = variable_drift,
-    residuals = som_residuals$residuals,
+    residuals = .SOMAlignPeople(som_residuals$residuals, original_data, object$id_var),
     out_of_support = out_of_range_summary %>%
       dplyr::filter(!is.na(.data$n_out_of_range), .data$n_out_of_range > 0),
     policy = list(
     novelty = paste0("Conformal p-value: share of training ",
-      switch(distance_reference, crossfit = "cross-fitted ", loo = "leave-one-out ", training = "in-sample "),
-      "distances at least as large; outliers by NoveltyP <= novelty_alpha; NoveltyQ informational only"),
+      "cross-fitted ",
+      "distances at least as large; distance fit by unusual_alpha and outlier_alpha with the finite-reference minimum-tail fallback; NoveltyQ informational only"),
     residual_reference = residual_reference,
-    no_shift_benchmark = if (is.null(no_shift_benchmark)) "unavailable for selected reference" else
-      "descriptive cross-fitted fold-versus-remainder effect ranges; dependent folds",
-    novelty_alpha = novelty_alpha,
+    no_shift_benchmark = "size-matched replacement samples; unusual share uses beta-binomial prediction; cluster prevalence has no valid P value (P = NA): report effect and range descriptively; its range excludes map and mixture training uncertainty and is too narrow (WithinNoShift = NA)",
+    unusual_alpha = unusual_alpha, outlier_alpha = outlier_alpha, distance_fit = distance_policy,
     group_screen_alpha = group_screen_alpha,
-    low_probability_threshold = clear_membership_threshold,
+    uncertainty = "Flag_BoundaryParticipant from saved soft settings",
+    boundary_margin_threshold = settings$boundary_margin_threshold,
+    boundary_entropy_threshold = settings$boundary_entropy_threshold,
     distance_metric = if (euclidean_distance) {
       "Euclidean distance (Z-score units) to frozen SOM best-matching unit"
     } else {
@@ -1053,30 +1028,29 @@ ProjectCluster.Pipeline_SOM_MClust <- function(
     )
   )
 
-  # ProbFit for projected cases --------------------------------------------
+  # ModelFit for projected cases --------------------------------------------
 
   probability_columns <- unique(c(
     "NodeN", "Flag_OnePersonNode", "FitClass", "NoveltyP", "NoveltyQ", "Flag_Outlier",
     "Flag_Unusual", "Flag_BeyondTraining",
     "Flag_NewGroupMember",
     ".row_id", object$id_var, "SOM_Node", "model_number", "classes_number",
-    grep("^prob_", names(individual_tbl), value = TRUE),
+    grep("^NodeProb_", names(individual_tbl), value = TRUE),
     "Cluster", "NodeCluster", "Flag_NodeDisagreement",
-    "max_prob", "prob_assigned", "node_prob_assigned", "uncertainty", "Cluster_Hard", "Cluster_Soft",
+    "NodeProbMax", "NodeProbAssigned", "NodeProbAssigned", "MembershipProbability", "NodeUncertainty", "Cluster_Hard", "Cluster_Soft",
     "SoftEntropy", "SoftMargin", "Flag_BoundaryParticipant", "BoundaryReason",
     grep("^SoftProb_", names(individual_tbl), value = TRUE)
   ))
   probability_individual <- individual_tbl[, intersect(
     probability_columns, names(individual_tbl)), drop = FALSE]
   probability_plot_data <- probability_individual %>%
-    dplyr::filter(!is.na(.data$Cluster), is.finite(.data$prob_assigned)) %>%
+    dplyr::filter(!is.na(.data$Cluster), is.finite(.data$MembershipProbability)) %>%
     dplyr::mutate(Cluster = factor(.data$Cluster))
   individual_ProbAssignedDensity <- .SOMAssignedProbabilityPlot(
     probability_plot_data)
 
-  ProbFit <- list(
+  ModelFit <- list(
     node       = node_df,
-    individual = probability_individual,
     plots      = list(
       individual_ProbAssignedDensity = individual_ProbAssignedDensity
     )
@@ -1095,7 +1069,7 @@ ProjectCluster.Pipeline_SOM_MClust <- function(
       dplyr::filter(assignment_data, !is.na(.data$SOM_X), !is.na(.data$SOM_Y)),
       "SOM_X", "SOM_Y", "Cluster",
       title = "Projected cases on the frozen SOM grid",
-      subtitle = "Points are jittered within their best-matching unit",
+
       xlab = "SOM x", ylab = "SOM y") +
       ggplot2::geom_jitter(width = 0.12, height = 0.12, alpha = 0.65)
   }
@@ -1118,10 +1092,10 @@ ProjectCluster.Pipeline_SOM_MClust <- function(
     ProjectionFit$plots$Cloud <- aweSOM::aweSOMplot(
       projection_som, type = "Cloud", data = projected_data,
       variables = c("None", vars_used), superclass = superclass,
-      cloudSeed = 93421L)
+      cloudSeed = seed_novelty)
   }
 
-  training_node_n <- tabulate(object$ProbFit$individual$SOM_Node, nrow(node_df))
+  training_node_n <- tabulate(object$DataWithClusters$SOM_Node, nrow(node_df))
   training_singleton_share <- sum(training_node_n == 1L) / sum(training_node_n)
   ProjectionFit$summary <- dplyr::bind_rows(ProjectionFit$summary,
     tibble::tibble(metric = c("one_person_node_share", "rough_expected_rate_unfamiliar_profiles"),
@@ -1131,20 +1105,21 @@ ProjectCluster.Pipeline_SOM_MClust <- function(
     vars_used        = vars_used,
     ClusterVariableName      = ClusterVariableName,
     DataWithClusters = DataWithClusters,
-    ProbFit          = ProbFit,
+    ModelFit          = ModelFit,
     ProjectionFit    = ProjectionFit,
-    ModelInfo        = object$ModelInfo_MClust,
     ModelInfo_SOM    = object$ModelInfo_SOM,
     ModelInfo_MClust = object$ModelInfo_MClust
   )
 
-  out$Specification <- list(projection = list(distance_reference = distance_reference,
-    novelty_alpha = novelty_alpha, group_screen_alpha = group_screen_alpha,
+  out$Specification <- list(projection = list(
+    unusual_alpha = unusual_alpha, outlier_alpha = outlier_alpha, distance_fit = distance_policy, group_screen_alpha = group_screen_alpha,
     chance_unusual_rate = chance_rate,
     seed_novelty = seed_novelty,
-    clear_membership_threshold = clear_membership_threshold,
+    benchmark_resamples = benchmark_resamples, seed_benchmark = seed_benchmark,
+    novel_group_min_screens = novel_group_min_screens, novel_group_min_overlap = novel_group_min_overlap,
     novel_group_min_n = novel_group_min_n,
-    membership_probability = if (projection_assignment == "soft") "max(SoftProb_*)" else "max_prob"))
+    membership_probability = if (projection_assignment == "soft") "max(SoftProb_*)" else "NodeProbMax"))
+  out$Specification$projection <- utils::modifyList(settings, out$Specification$projection)
   class(out) <- c("Project_SOMClust", class(out))
   out
 }
@@ -1166,18 +1141,6 @@ ProjectSOMCluster <- function(...) {
   ProjectCluster(...)
 }
 
-.SOMLeaveOneOutDistances <- function(zmat, codes, nodes) {
-  hits <- tabulate(nodes, nrow(codes))
-  vapply(seq_len(nrow(zmat)), function(i) {
-    node <- nodes[i]
-    other <- setdiff(seq_len(nrow(codes)), node)
-    alternative <- if (length(other)) min(sqrt(rowSums(sweep(codes[other, , drop = FALSE], 2, zmat[i, ], "-")^2))) else Inf
-    if (hits[node] == 1L) return(alternative)
-    adjusted <- (hits[node] * codes[node, ] - zmat[i, ]) / (hits[node] - 1L)
-    min(sqrt(sum((zmat[i, ] - adjusted)^2)), alternative)
-  }, numeric(1))
-}
-
 # Histogram of novelty p-values: roughly flat when the projected cohort looks
 # like training, piled up near 0 when it does not.
 .SOMNoveltyPPlot <- function(p, alpha) {
@@ -1189,6 +1152,6 @@ ProjectSOMCluster <- function(...) {
     ggplot2::coord_cartesian(xlim = c(0, 1)) +
     ggplot2::theme_bw() +
     ggplot2::labs(title = "Novelty p-values of projected participants",
-      subtitle = "Flat (dashed line) if the cohort resembles training; a spike near 0 means people far from the map",
+
       x = "Novelty p-value (share of training people at least as far from the map)", y = "Count")
 }

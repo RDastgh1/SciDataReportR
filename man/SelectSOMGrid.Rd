@@ -6,13 +6,15 @@
 \usage{
 SelectSOMGrid(
   x,
-  min_nodes_per_variable = 10,
+  min_nodes_per_variable = 3,
   max_nodes_per_variable = 30,
   max_nodes = NULL,
   max_one_person_prop = 0.1,
   max_empty_prop = 0.05,
-  noise_sd = x$settings$jitter_sd,
-  select = c("target", "largest_feasible")
+  noise_sd = NULL,
+  select = "target",
+  seed = 23492L,
+  reliability = NULL
 )
 }
 \arguments{
@@ -20,7 +22,11 @@ SelectSOMGrid(
 
 \item{min_nodes_per_variable}{Floor, in nodes per clustering variable.}
 
-\item{max_nodes_per_variable}{Cap, in nodes per clustering variable.}
+\item{max_nodes_per_variable}{Nominal cap in nodes per variable (default 30).
+The effective cap is max(max_nodes_per_variable * p, target grid nodes),
+so it never blocks the rounded 5 * sqrt(n) target. For n = 18000 and
+p = 15, the 26 by 26 target is allowed despite 30 * 15 = 450.
+An explicit max_nodes may still reduce that cap.}
 
 \item{max_nodes}{Optional absolute cap on the number of nodes.}
 
@@ -28,11 +34,18 @@ SelectSOMGrid(
 
 \item{max_empty_prop}{Largest allowed smoothed share of empty nodes.}
 
-\item{noise_sd}{Measurement noise SD in z-score units (one value or one per
-variable) for the noise ceiling. Defaults to the jitter used in the screen.}
+\item{noise_sd}{Measurement noise SD in z-score units (scalar or one per
+variable). Mutually exclusive with reliability. NULL retains a screen's
+resolved measurement noise, or assumes 0.25 per variable for older screens.}
 
-\item{select}{\code{"target"} (default) moves the 5 * sqrt(n) target into the
-allowed range; \code{"largest_feasible"} takes the top of the allowed range.}
+\item{select}{Selection rule; only \code{"target"} is supported.}
+
+\item{seed}{Default 23492L; accepted for a consistent screen interface.
+Selection uses the already fitted screen and is deterministic.}
+
+\item{reliability}{Optional reliability in between zero and one, scalar or one per variable.
+Uses noise_sd = sqrt(1 - reliability) for the ceiling only, not refit jitter.
+The source is recorded in settings; plot reference lines are described below.}
 }
 \value{
 The screen with updated \code{table} pass/fail columns and \code{selection}.
@@ -44,7 +57,7 @@ any maps.
 
 \enumerate{
 \item Floor: \code{min_nodes_per_variable} nodes per clustering variable
-(default 10), so the mixture step has enough nodes to estimate spread in
+(default 3), so the mixture step has enough nodes to estimate spread in
 every dimension.
 \item Ceiling: the smallest of
 \itemize{
@@ -55,15 +68,24 @@ share exceeds \code{max_empty_prop};
 below the expected distance between a person and a retest,
 \code{sqrt(sum(noise_sd^2))}; larger maps only separate people by
 differences smaller than measurement noise;
-\item the cap: \code{max_nodes_per_variable} nodes per variable (default
-30), or \code{max_nodes} if smaller.
+\item the effective cap: the larger of \code{max_nodes_per_variable * p}
+(default 30 nodes per variable) and the rounded target grid's node
+count, limited by \code{max_nodes} only when explicitly supplied. The
+per-variable cap can never block the 5 * sqrt(n) target.
 }
 \item Choice: the 5 * sqrt(n) target (Vesanto et al., 2000), moved into
-the allowed range. If the floor is above the ceiling, the target is kept
-between the two and a warning is given.
+the allowed range. A floor above the ceiling errors; supply explicit
+dimensions or revise the screen settings.
 }
 
 The chosen map is also checked: a warning is given if its topographic error
 is high compared with the other sides screened (a folded map), or if its
 trustworthiness is below 0.80.
+}
+\details{
+Stability and sparsity only bound the range: optimizing either
+favours the smallest map. The 5 * sqrt(n) target is clamped to the floor
+and the minimum sparsity, noise, node-cap ceiling. A floor
+above the ceiling errors. selection$ceilings reports every limit and
+selection$ceiling_binding identifies the binding limit.
 }

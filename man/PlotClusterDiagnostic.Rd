@@ -30,6 +30,6 @@ model <- CreateClusterModel_MClust(
   df_Training, paste0("Var", 1:12), method = "finalize",
   final_k = 4, final_model = 1
 )
-PlotClusterDiagnostic(model$ProbFit$individual, "PosteriorMax")
+PlotClusterDiagnostic(model$DataWithClusters, "MembershipProbability")
 }
 }

@@ -2,7 +2,7 @@ test_that("conformal novelty p-values match their definition", {
   reference <- c(1, 2, 3, 4)
   expect_equal(.SOMConformalP(c(0, 2, 2.5, 5, NA), reference), c(5, 4, 3, 1, NA) / 5)
   expect_equal(.SOMTrainingConformalP(c(1, 2, 3, 4)), c(4, 3, 2, 1) / 4)
-  columns <- .SOMNoveltyColumns(c(.001, .2, .9, NA), novelty_alpha = .01, group_screen_alpha = .05)
+  columns <- .SOMNoveltyColumns(c(.001, .2, .9, NA), outlier_alpha = .01, group_screen_alpha = .05)
   expect_equal(columns$NoveltyQ[1:3], stats::p.adjust(c(.001, .2, .9), "BH"))
   expect_identical(columns$Flag_Outlier, c(TRUE, FALSE, FALSE, NA))
   expect_identical(columns$Flag_Unusual, c(TRUE, FALSE, FALSE, NA))
@@ -10,42 +10,76 @@ test_that("conformal novelty p-values match their definition", {
 
 test_that("fit classes give group membership and outliers precedence over membership", {
   fit <- .SOMFitClass(c(TRUE, TRUE, TRUE, TRUE, FALSE), c(FALSE, FALSE, TRUE, TRUE, NA),
-    c(FALSE, FALSE, FALSE, TRUE, NA), clear = c(TRUE, FALSE, FALSE, FALSE, NA))
+    c(FALSE, FALSE, FALSE, TRUE, NA), boundary = c(FALSE, TRUE, FALSE, FALSE, NA))
   expect_identical(as.character(fit), c("Good fit", "Uncertain membership", "Outlier",
-    "Member of candidate new group", NA))
-  expect_identical(levels(.SOMFitClass(TRUE, FALSE)), .SOMHardFitClassLevels)
+    "Member of candidate new group", "Not mapped (incomplete data)"))
+  expect_identical(levels(.SOMFitClass(TRUE, FALSE)), .SOMFitClassLevels)
 })
 
 test_that("training people carry novelty columns on the projection scale", {
   model <- ProjectionTestModel()
-  df_Individual <- model$ProbFit$individual
-  expect_true(all(c("NoveltyP", "Flag_Unusual", "Flag_BeyondTraining", "Flag_Outlier", "MembershipProbability",
+  df_Individual <- model$DataWithClusters
+  expect_true(all(c("NoveltyP", "MembershipProbability",
     "FitClass") %in% names(df_Individual)))
   expect_false("NoveltyQ" %in% names(df_Individual))
   expect_equal(df_Individual$NoveltyP, .SOMTrainingConformalP(df_Individual$SOM_Distance_CrossFit))
-  expect_identical(levels(df_Individual$FitClass), .SOMFitClassLevels)
+  expect_setequal(levels(df_Individual$FitClass), SciDataReportR:::.SOMFitClassLevels)
   expect_null(model$ModelInfo_SOM$ProjectionReference$calibration)
 })
 
 test_that("the embedded projection cohort gives few outliers and no group or excess", {
   model <- ProjectionTestModel()
   result <- suppressWarnings(suppressMessages(ProjectCluster(model, EmbeddedTestData("Projection"))))
-  df_Individual <- result$ProjectionFit$individual
-  expect_identical(df_Individual$Flag_Outlier, df_Individual$NoveltyP <= .01)
+  df_Individual <- result$DataWithClusters
+  expect_identical(df_Individual$Flag_Outlier, df_Individual$NoveltyP <= result$Specification$projection$distance_fit$outlier_cutoff)
   expect_lte(mean(df_Individual$Flag_Outlier), .02)
   expect_true(all(df_Individual$Flag_Unusual[df_Individual$Flag_Outlier]))
-  expect_false(any(result$NoveltyGroups$groups$Candidate))
-  expect_false(result$NoveltyGroups$overall_excess$Excess)
+  expect_false(any(result$ProjectionFit$groups$groups$Candidate))
+  expect_false(result$ProjectionFit$groups$overall_excess$Excess)
   expect_identical(levels(df_Individual$FitClass), .SOMFitClassLevels)
   expect_identical(result$DataWithClusters$FitClass, df_Individual$FitClass)
   expect_false(any(c("Projection_Fit_Class", "FitClass_Legacy", "Flag_FarFromMap") %in%
     names(result$DataWithClusters)))
   shift <- result$ProjectionFit$cohort_shift
   expect_identical(shift$Test, c("Distance shift", "Distance distribution",
-    "Unusual-profile excess", "Node occupancy", "Cluster prevalence"))
+    "Excess share below group-screen alpha", "Node occupancy", "Cluster prevalence"))
   expect_gt(shift$P[shift$Test == "Node occupancy"], .05)
-  expect_gt(shift$P[shift$Test == "Cluster prevalence"], .05)
+  prevalence <- shift[shift$Test == "Cluster prevalence", ]
+  expect_identical(prevalence$P, NA_real_)
+  expect_true(all(is.finite(unlist(prevalence[c("EffectSize", "NoShiftLow",
+    "NoShiftHigh", "NoShiftMedian", "Statistic")], use.names = FALSE))))
+  expect_true(is.na(prevalence$WithinNoShift))
   expect_s3_class(result$ProjectionFit$plots$novelty_p_hist, "ggplot")
+})
+
+test_that("changed cluster proportions remain descriptive without a P value", {
+  ClusterShift <- function(projected_clusters) {
+    .SOMCohortShift(1:40, 1:40, rep(.5, 40), .05,
+      rep(1:2, 20), rep(1:2, 20), 2L, rep(1:2, each = 20), projected_clusters,
+      benchmark = tibble::tibble(NoShiftLow = rep(0, 5),
+        NoShiftHigh = rep(1, 5), NoShiftMedian = rep(.1, 5)))
+  }
+  set.seed(71)
+  before <- .Random.seed
+  balanced <- ClusterShift(rep(1:2, each = 20))
+  changed <- ClusterShift(c(rep(1L, 38), 2L, 2L))
+  expect_identical(.Random.seed, before)
+  expect_identical(changed$P[5], NA_real_)
+  expect_identical(balanced$P[5], NA_real_)
+  expect_gt(changed$EffectSize[5], balanced$EffectSize[5])
+  expect_gt(changed$Statistic[5], balanced$Statistic[5])
+  expect_identical(changed[1:4, ], balanced[1:4, ])
+  expect_type(changed$P, "double")
+  expect_identical(changed$Test, balanced$Test)
+  expect_match(changed$Question[5], "No valid P value")
+  expect_output(print(changed, width = Inf), "NA")
+  expect_equal(sum(is.na(changed$P)), 1L)
+  expect_true(all(is.finite(changed$P[1:4])))
+  expect_true(all(is.finite(unlist(changed[5, c("EffectSize", "NoShiftLow",
+    "NoShiftHigh", "NoShiftMedian", "Statistic")], use.names = FALSE))))
+  rm(".Random.seed", envir = globalenv())
+  expect_identical(ClusterShift(rep(1:2, each = 20)), balanced)
+  expect_false(exists(".Random.seed", envir = globalenv(), inherits = FALSE))
 })
 
 test_that("a planted extra cluster is found as a group and as outliers across seeds", {
@@ -63,11 +97,10 @@ test_that("a planted extra cluster is found as a group and as outliers across se
         rnorm(30, sd = .1 * sd_profile[[variable]])
     }
     result <- suppressWarnings(suppressMessages(ProjectCluster(model, df_Mixed)))
-    groups <- result$NoveltyGroups$groups
+    groups <- result$ProjectionFit$groups$groups
     members <- unique(unlist(groups$Members[groups$Candidate]))
-    df_Individual <- result$ProjectionFit$individual
-    expect_true(all(vapply(seq_len(nrow(groups)), function(i)
-      grepl(paste0("n=", groups$N[i]), groups$Label[i], fixed = TRUE), logical(1))))
+    df_Individual <- result$DataWithClusters
+    expect_true(all(groups$NScreens[groups$Candidate] >= 2L))
     expect_identical(df_Individual$Flag_NewGroupMember, df_Individual$.row_id %in% members)
     c(found = any(groups$Candidate), sensitivity = mean(101:130 %in% members),
       false_inclusion = mean(1:100 %in% members),
@@ -89,8 +122,8 @@ test_that("an extreme person's outlier flag is independent of cohort size", {
   df_Extreme[] <- lapply(df_Extreme, function(x) x + 100)
   alone <- suppressMessages(suppressWarnings(ProjectCluster(model, df_Extreme)))
   together <- suppressMessages(suppressWarnings(ProjectCluster(model, rbind(df_Extreme, df_Projection))))
-  one <- alone$ProjectionFit$individual
-  many <- together$ProjectionFit$individual
+  one <- alone$DataWithClusters
+  many <- together$DataWithClusters
   expect_true(one$Flag_Outlier)
   expect_true(one$Flag_BeyondTraining)
   expect_identical(one$Flag_Outlier, many$Flag_Outlier[1])
@@ -98,11 +131,11 @@ test_that("an extreme person's outlier flag is independent of cohort size", {
   expect_true(all(many$Flag_Unusual[many$Flag_Outlier]))
   expect_equal(many$NoveltyQ, stats::p.adjust(many$NoveltyP, "BH"))
   expect_error(ProjectCluster(model, df_Projection, novelty_alpha = .1,
-    group_screen_alpha = .05), "novelty_alpha must be <= group_screen_alpha")
-  expect_error(ProjectCluster(model, df_Projection, novelty_fdr = .1), "use novelty_alpha")
-  expect_error(CreateClusterModel_SOM_MClust(EmbeddedTestData(), novelty_fdr = .1), "use novelty_alpha")
+    group_screen_alpha = .05), "use unusual_alpha and outlier_alpha")
+  expect_error(ProjectCluster(model, df_Projection, novelty_fdr = .1), "novelty_fdr")
+  expect_error(CreateClusterModel_SOM_MClust(EmbeddedTestData(), novelty_fdr = .1), "novelty_fdr")
   expect_error(CreateClusterModel_SOM_MClust(EmbeddedTestData(), novelty_alpha = .1),
-    "novelty_alpha must be <= group_screen_alpha")
+    "unused argument")
 })
 
 
@@ -132,22 +165,27 @@ test_that("broad planted groups are candidates and screening sensitivity needs n
   df_Mixed <- rbind(df_Projection, df_Planted)
   df_Mixed$.row_id <- paste0("person_", seq_len(nrow(df_Mixed)))
   result <- suppressMessages(suppressWarnings(ProjectCluster(model, df_Mixed)))
-  groups <- result$NoveltyGroups$groups
+  groups <- result$ProjectionFit$groups$groups
   expect_true(any(groups$Candidate))
-  training_unusual <- model$ProbFit$individual$Flag_Unusual
+  training_unusual <- model$DataWithClusters$NoveltyP <= .05
   pool <- as.matrix(model$ZScoreObject$ZScores)[training_unusual, , drop = FALSE]
   expect_gt(max(groups$Spread[groups$Candidate]), .SOMMeanPairwiseDistance(pool))
   expect_false(any(c("CoherenceP", "ReferenceSpread") %in% names(groups)))
-  sensitivity <- result$NoveltyGroups$screen_sensitivity
-  expect_equal(sensitivity$group_screen_alpha, c(.01, .05, .10))
-  current <- sensitivity$group_screen_alpha == .05
-  expect_equal(sensitivity$CandidateN[current], sum(groups$Candidate))
-  expect_equal(sensitivity$MemberN[current], length(unique(unlist(groups$Members[groups$Candidate]))))
-  expect_setequal(sensitivity$Members[[which(current)]], unlist(groups$Members[groups$Candidate]))
+  sensitivity <- result$ProjectionFit$groups$screen_sensitivity
+  expect_equal(sensitivity$GroupScreenAlpha, c(.01, .05, .10))
+  expect_named(sensitivity, c("GroupScreenAlpha", "CandidateN", "MemberN", "Members",
+    "RecurringCandidateN", "RecurringMemberN", "RecurringMembers"))
+  expect_true(all(vapply(sensitivity[c("Members", "RecurringMembers")], is.list, logical(1))))
+  expect_true(all(is.finite(sensitivity$CandidateN)))
+  expect_true(all(is.finite(sensitivity$RecurringCandidateN)))
+  current <- sensitivity$GroupScreenAlpha == .05
+  expect_equal(sensitivity$RecurringCandidateN[current], sum(groups$Candidate))
+  expect_equal(sensitivity$RecurringMemberN[current], length(unique(unlist(groups$Members[groups$Candidate]))))
+  expect_setequal(sensitivity$RecurringMembers[[which(current)]], unlist(groups$Members[groups$Candidate]))
   strict <- suppressMessages(suppressWarnings(ProjectCluster(model, df_Projection,
-    novelty_alpha = .02)))
-  expect_equal(strict$NoveltyGroups$screen_sensitivity$group_screen_alpha, c(.05, .10))
+    unusual_alpha = .02)))
+  expect_equal(strict$ProjectionFit$groups$screen_sensitivity$GroupScreenAlpha, c(.01, .05, .10))
   expect_error(ProjectCluster(model, df_Projection, novelty_permutations = 19L),
-    "novelty_permutations was removed")
+    "novelty_permutations")
   expect_identical(formals(ProjectCluster.Pipeline_SOM_MClust)$novel_group_min_n, 10L)
 })

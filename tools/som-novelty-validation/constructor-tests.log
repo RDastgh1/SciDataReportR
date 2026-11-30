@@ -1,0 +1,64 @@
+ℹ Testing SciDataReportR
+create-som-cluster-model: WWSOM grid chosen automatically: 9 x 9. The 5 * sqrt(n) target (9 x 9) lies inside the allowed range 7 x 7 to 10 x 10. Review with plot(<model>$ModelInfo_SOM$grid_screen); supply som_xdim and som_ydim to override.
+...................................................W.WSOM grid chosen automatically: 9 x 9. The 5 * sqrt(n) target (9 x 9) lies inside the allowed range 7 x 7 to 10 x 10. Review with plot(<model>$ModelInfo_SOM$grid_screen); supply som_xdim and som_ydim to override.
+.......WWSOM grid chosen automatically: 9 x 9. The 5 * sqrt(n) target (9 x 9) lies inside the allowed range 7 x 7 to 10 x 10. Review with plot(<model>$ModelInfo_SOM$grid_screen); supply som_xdim and som_ydim to override.
+WWSOM grid chosen automatically: 9 x 9. The 5 * sqrt(n) target (9 x 9) lies inside the allowed range 7 x 7 to 10 x 10. Review with plot(<model>$ModelInfo_SOM$grid_screen); supply som_xdim and som_ydim to override.
+...................WWWSOM grid chosen automatically: 9 x 9. The 5 * sqrt(n) target (9 x 9) lies inside the allowed range 7 x 7 to 10 x 10. Review with plot(<model>$ModelInfo_SOM$grid_screen); supply som_xdim and som_ydim to override.
+.........W.no candidate new phenotype; no excess of unusual profiles
+..........no candidate new phenotype; no excess of unusual profiles
+..............................no candidate new phenotype; no excess of unusual profiles
+............W.........no candidate new phenotype; no excess of unusual profiles
+...no candidate new phenotype; no excess of unusual profiles
+...........................................WWWW......................
+
+══ Warnings ════════════════════════════════════════════════════════════════════
+1. CreateClusterModel_SOM_MClust returns the complete model-review output set ('test-create-som-cluster-model.R:13:3') - The `lpa_timeout_seconds` argument of `CreateClusterModel_SOM_MClust()` is deprecated as of SciDataReportR 21.18.0.
+i Please use the `mixture_timeout_seconds` argument instead.
+
+2. CreateClusterModel_SOM_MClust returns the complete model-review output set ('test-create-som-cluster-model.R:13:3') - The `lpa_bootstrap_n` argument of `CreateClusterModel_SOM_MClust()` is deprecated as of SciDataReportR 21.18.0.
+i Please use the `mixture_bootstrap_n` argument instead.
+
+3. SOM Mclust lifecycle settings are mutually exclusive ('test-create-som-cluster-model.R:148:3') - The `lpa_timeout_seconds` argument of `CreateClusterModel_SOM_MClust()` is deprecated as of SciDataReportR 21.18.0.
+i Please use the `mixture_timeout_seconds` argument instead.
+
+4. CreateClusterModel_SOM_MClust handles a single exploratory candidate ('test-create-som-cluster-model.R:166:3') - The `lpa_timeout_seconds` argument of `CreateClusterModel_SOM_MClust()` is deprecated as of SciDataReportR 21.18.0.
+i Please use the `mixture_timeout_seconds` argument instead.
+
+5. CreateClusterModel_SOM_MClust adds deterministic subsample stability to fit review ('test-create-som-cluster-model.R:236:5') - The `stability_seed` argument of `CreateClusterModel_SOM_MClust()` is deprecated as of SciDataReportR 21.18.0.
+i Please use the `seed_stability` argument instead.
+
+6. CreateClusterModel_SOM_MClust adds deterministic subsample stability to fit review ('test-create-som-cluster-model.R:236:5') - The `lpa_timeout_seconds` argument of `CreateClusterModel_SOM_MClust()` is deprecated as of SciDataReportR 21.18.0.
+i Please use the `mixture_timeout_seconds` argument instead.
+
+7. CreateClusterModel_SOM_MClust adds deterministic subsample stability to fit review ('test-create-som-cluster-model.R:236:5') - The `stability_seed` argument of `CreateClusterModel_SOM_MClust()` is deprecated as of SciDataReportR 21.18.0.
+i Please use the `seed_stability` argument instead.
+
+8. CreateClusterModel_SOM_MClust adds deterministic subsample stability to fit review ('test-create-som-cluster-model.R:236:5') - The `lpa_timeout_seconds` argument of `CreateClusterModel_SOM_MClust()` is deprecated as of SciDataReportR 21.18.0.
+i Please use the `mixture_timeout_seconds` argument instead.
+
+9. SOM Mclust finalize with stability records the user-specified model ('test-create-som-cluster-model.R:296:3') - The `lpa_timeout_seconds` argument of `CreateClusterModel_SOM_MClust()` is deprecated as of SciDataReportR 21.18.0.
+i Please use the `mixture_timeout_seconds` argument instead.
+
+10. SOM Mclust finalize with stability records the user-specified model ('test-create-som-cluster-model.R:296:3') - The `min_nodes_per_parameter` argument of `CreateClusterModel_SOM_MClust()` is deprecated as of SciDataReportR 21.18.0.
+i This argument only labels map support; eligibility always requires at least one node per mixture parameter.
+
+11. SOM Mclust finalize with stability records the user-specified model ('test-create-som-cluster-model.R:296:3') - The `min_participants_per_node` argument of `CreateClusterModel_SOM_MClust()` is deprecated as of SciDataReportR 21.18.0.
+i This argument only labels map support and no longer sizes the grid.
+
+12. SOM Mclust finalize with stability records the user-specified model ('test-create-som-cluster-model.R:316:3') - Unknown or uninitialised column: `Projection_Fit_Class`.
+
+13. SOM Mclust skips tidyLPA bootstraps by default ('test-create-som-cluster-model.R:592:3') - The `lpa_bootstrap_n` argument of `CreateClusterModel_SOM_MClust()` is deprecated as of SciDataReportR 21.18.0.
+i Please use the `mixture_bootstrap_n` argument instead.
+
+14. SOM map support combines parameter and occupancy constraints ('test-create-som-cluster-model.R:772:3') - The `lpa_timeout_seconds` argument of `CreateClusterModel_SOM_MClust()` is deprecated as of SciDataReportR 21.18.0.
+i Please use the `mixture_timeout_seconds` argument instead.
+
+15. SOM map support combines parameter and occupancy constraints ('test-create-som-cluster-model.R:772:3') - The `min_nodes_per_cluster` argument of `CreateClusterModel_SOM_MClust()` is deprecated as of SciDataReportR 21.18.0.
+i Please use the `candidate_min_nodes_per_cluster` argument instead.
+
+16. SOM map support combines parameter and occupancy constraints ('test-create-som-cluster-model.R:772:3') - The following SOM mixture candidates have fewer mixture nodes than free parameters and are ineligible for recommendation: Model 1, k = 5
+
+17. SOM map support combines parameter and occupancy constraints ('test-create-som-cluster-model.R:772:3') - No candidate is eligible for the composite recommendation; an internal fallback is retained only to construct the review object.
+
+══ DONE ════════════════════════════════════════════════════════════════════════
+Way to go!

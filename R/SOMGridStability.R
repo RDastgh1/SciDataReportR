@@ -27,9 +27,6 @@
 #'   family. User-supplied candidates are retained unchanged.
 #' @param topologies SOM topologies to screen.
 #' @param node_weighting Node-mixture definitions. Ignored in `"map"` scope.
-#' @param min_participants_per_node Target complete participants per SOM node
-#'   for automatic candidates. Default `10`; anchors and user grids remain in
-#'   the review table even when they do not meet this map-health target.
 #' @param screen_resamples Map refits per candidate. The map default is 3;
 #'   the explicit joint workflow retains its prior default of 10.
 #' @param seed_som Fixed SOM initialization seed used for every refit of a
@@ -48,6 +45,7 @@
 #'   table and per-refit `map_replicates`; joint scope returns the prior
 #'   grid-by-k Mclust decision table for [ConfirmSOMGridStability()].
 #' @param stability_seed Deprecated alias for `seed_stability`.
+#' @param seed Root random seed, default 23492L.
 #' @export
 ScreenSOMGridStability <- function(data,
     variables = NULL,
@@ -56,11 +54,11 @@ ScreenSOMGridStability <- function(data,
     grid_candidates = NULL,
     topologies = c("hexagonal", "rectangular"),
     node_weighting = c("uniform", "occupancy"),
-    min_participants_per_node = 10,
     screen_scope = c("map", "joint"),
     screen_resamples = 3L,
-    seed_som = 934521L,
-    seed_stability = 934522L,
+    seed = 23492L,
+    seed_som = seed,
+    seed_stability = as.integer((as.double(seed) + 1) %% .Machine$integer.max),
     stability_cores = NULL,
     pair_sample = 10000L,
     neighborhood_sample = 500L,
@@ -74,11 +72,7 @@ ScreenSOMGridStability <- function(data,
 
   resamples_was_missing <- missing(screen_resamples)
   screen_scope <- match.arg(screen_scope)
-  if (!is.numeric(min_participants_per_node) ||
-      length(min_participants_per_node) != 1L ||
-      !is.finite(min_participants_per_node) || min_participants_per_node <= 0) {
-    stop("min_participants_per_node must be a single positive finite number.")
-  }
+
   if (screen_scope == "joint") {
     if (resamples_was_missing) screen_resamples <- 10L
     return(.ScreenSOMGridJointStability(
@@ -87,7 +81,7 @@ ScreenSOMGridStability <- function(data,
       node_weighting = node_weighting, screen_resamples = screen_resamples,
       seed_som = seed_som, seed_stability = seed_stability,
       stability_cores = stability_cores,
-      min_participants_per_node = min_participants_per_node, ...))
+      ...))
   }
   .ScreenSOMMapStability(
     data = data, variables = variables, k_range = k_range,
@@ -97,7 +91,7 @@ ScreenSOMGridStability <- function(data,
     seed_som = seed_som, seed_stability = seed_stability,
     pair_sample = pair_sample, neighborhood_sample = neighborhood_sample,
     neighborhood_k = neighborhood_k,
-    min_participants_per_node = min_participants_per_node, ...)
+    ...)
 }
 
 #' Screen SOM map designs using participant-level cluster reproducibility
@@ -144,10 +138,9 @@ ScreenSOMGridStability <- function(data,
     topologies = c("hexagonal", "rectangular"),
     node_weighting = c("uniform", "occupancy"),
     screen_resamples = 10L,
-    seed_som = 934521L,
-    seed_stability = 934522L,
+    seed_som = 23492L,
+    seed_stability = 23492L,
     stability_cores = NULL,
-    min_participants_per_node = 10,
     ...) {
   if (!is.data.frame(data)) stop("data must be a data frame.")
   if (!is.numeric(screen_resamples) || length(screen_resamples) != 1L ||
@@ -177,8 +170,7 @@ ScreenSOMGridStability <- function(data,
   if (n_complete < 3L) stop("At least three complete participants are required.")
   grids <- .SOMGridCandidates(n_complete, grid_candidates,
     k_range = k_range, policy = "k_informed", models = models,
-    p = length(vars_complete),
-    min_participants_per_node = min_participants_per_node)
+    p = length(vars_complete))
   requested_parameter_count <- .SOMGridMaxParameters(models,
     max(as.integer(k_range)), length(vars_complete))
 
@@ -204,12 +196,12 @@ ScreenSOMGridStability <- function(data,
         som_xdim = grids$som_xdim[[grid_index]],
         som_ydim = grids$som_ydim[[grid_index]], som_topo = topology,
         node_weighting = weighting,
-        seed_som = seed_som, Relabel = FALSE,
+        seed_som = seed_som, seed_mixture = .ClusterSeeds(seed_som, TRUE)$seed_mixture,
+        Relabel = FALSE,
         stability_resamples = as.integer(screen_resamples),
         stability_candidates = "best_per_k",
-        seed_stability = seed_stability, stability_cores = stability_cores,
-        min_participants_per_node = min_participants_per_node), dots)
-      fitted <- tryCatch(do.call(CreateClusterModel_SOM_MClust, fit_args),
+        seed_stability = seed_stability, stability_cores = stability_cores), dots)
+      fitted <- tryCatch(do.call(.CreateClusterModel_SOM_MClust, fit_args),
         error = function(e) e)
       if (inherits(fitted, "error")) {
         row_index <- row_index + 1L
@@ -220,7 +212,6 @@ ScreenSOMGridStability <- function(data,
           SOM_YDim = grids$som_ydim[[grid_index]],
           NodeCount = grids$som_xdim[[grid_index]] * grids$som_ydim[[grid_index]],
           ParticipantsPerNode = n_complete / (grids$som_xdim[[grid_index]] * grids$som_ydim[[grid_index]]),
-          OccupancyCompliant = n_complete / (grids$som_xdim[[grid_index]] * grids$som_ydim[[grid_index]]) >= min_participants_per_node,
           MaxMixtureParameters = requested_parameter_count,
           MixtureDimension = length(vars_complete),
           NodesPerParameter_MaxRequestedModel =
@@ -252,7 +243,6 @@ ScreenSOMGridStability <- function(data,
           SOM_YDim = grids$som_ydim[[grid_index]],
           NodeCount = grids$som_xdim[[grid_index]] * grids$som_ydim[[grid_index]],
           ParticipantsPerNode = n_complete / .data$NodeCount,
-          OccupancyCompliant = .data$ParticipantsPerNode >= min_participants_per_node,
           MaxMixtureParameters = .SOMGridMaxParameters(models,
             max(as.integer(k_range)), lpa_preprocess$n_lpa_variables_used),
           MixtureDimension = lpa_preprocess$n_lpa_variables_used,
@@ -265,7 +255,7 @@ ScreenSOMGridStability <- function(data,
             .data$NodesPerParameter_MaxRequestedModel < 3 ~ "under-supported",
             TRUE ~ "supported"),
           FitSuccessRate = .data$StabilitySuccessRate,
-          EmptyNodes = occupancy$n_empty_nodes,
+          EmptyNodeShare = occupancy$n_empty_nodes,
           SingletonNodes = occupancy$n_singleton_nodes,
           NodeUtilization = (occupancy$n_nodes - occupancy$n_empty_nodes) /
             occupancy$n_nodes,
@@ -308,7 +298,6 @@ ScreenSOMGridStability <- function(data,
       projection_comparison = "refit projected to full reference cohort",
       ranking = "mean ARI",
       screen_scope = "joint",
-      min_participants_per_node = min_participants_per_node,
       stability_plateau = "within 0.02 mean ARI within topology, weighting, and k",
       automatic_selection = FALSE),
     data = data,
@@ -425,9 +414,8 @@ ScreenSOMGridStability <- function(data,
 .ScreenSOMMapStability <- function(data, variables = NULL, k_range = 2:10,
     models = c(1, 2, 3),
     grid_candidates = NULL, topologies = c("hexagonal", "rectangular"),
-    screen_resamples = 3L, seed_som = 934521L, seed_stability = 934522L,
+    screen_resamples = 3L, seed_som = 23492L, seed_stability = 23492L,
     pair_sample = 10000L, neighborhood_sample = 500L, neighborhood_k = 10L,
-    min_participants_per_node = 10,
     ...) {
   if (!is.data.frame(data)) stop("data must be a data frame.")
   if (!is.numeric(screen_resamples) || length(screen_resamples) != 1L ||
@@ -440,8 +428,7 @@ ScreenSOMGridStability <- function(data,
   if (length(reference_rows) < 3L) stop("At least three complete participants are required.")
   grids <- .SOMGridCandidates(length(reference_rows), grid_candidates,
     k_range = k_range, policy = "k_informed", models = models,
-    p = length(vars_complete),
-    min_participants_per_node = min_participants_per_node)
+    p = length(vars_complete))
   dots <- list(...)
   prohibited <- intersect(names(dots), c("data", "variables", "method", "k_range", "models",
     "som_xdim", "som_ydim", "som_topo", "seed_som", "stability_resamples",
@@ -459,10 +446,10 @@ ScreenSOMGridStability <- function(data,
       fit_args <- c(list(.compute_crossfit = FALSE, data = data, variables = variables, method = "exploratory",
         k_range = 2, models = 1, som_xdim = grids$som_xdim[[grid_index]],
         som_ydim = grids$som_ydim[[grid_index]], som_topo = topology,
-        seed_som = seed_som, Relabel = FALSE, stability_resamples = 0L,
-        min_participants_per_node = min_participants_per_node,
+        seed_som = seed_som, seed_mixture = .ClusterSeeds(seed_som, TRUE)$seed_mixture,
+        Relabel = FALSE, stability_resamples = 0L,
         .NodeClusterFn = .SOMMapOnlyNodeClustering), dots)
-      reference_model <- tryCatch(do.call(CreateClusterModel_SOM_MClust, fit_args), error = function(e) e)
+      reference_model <- tryCatch(do.call(.CreateClusterModel_SOM_MClust, fit_args), error = function(e) e)
       row_index <- row_index + 1L
       if (inherits(reference_model, "error")) {
         rows[[row_index]] <- dplyr::tibble(.ScreenRow = row_index, Topology = topology,
@@ -470,8 +457,6 @@ ScreenSOMGridStability <- function(data,
           NodeCount = grids$som_xdim[[grid_index]] * grids$som_ydim[[grid_index]],
           ParticipantsPerNode = length(reference_rows) /
             (grids$som_xdim[[grid_index]] * grids$som_ydim[[grid_index]]),
-          OccupancyCompliant = length(reference_rows) /
-            (grids$som_xdim[[grid_index]] * grids$som_ydim[[grid_index]]) >= min_participants_per_node,
           FitError = conditionMessage(reference_model))
         next
       }
@@ -481,7 +466,7 @@ ScreenSOMGridStability <- function(data,
         sampled_rows <- sort(sample(reference_rows, max(2L, floor(length(reference_rows) * .90)), replace = FALSE))
         refit_args <- fit_args
         refit_args$data <- df_scidr[sampled_rows, , drop = FALSE]
-        refit_model <- tryCatch(do.call(CreateClusterModel_SOM_MClust, refit_args), error = function(e) e)
+        refit_model <- tryCatch(do.call(.CreateClusterModel_SOM_MClust, refit_args), error = function(e) e)
         if (inherits(refit_model, "error")) return(list(status = "failed", error = conditionMessage(refit_model)))
         projection <- tryCatch(.SOMMapProjection(refit_model, data)[reference_rows, , drop = FALSE], error = function(e) e)
         if (inherits(projection, "error")) return(list(status = "failed", error = conditionMessage(projection)))
@@ -523,8 +508,6 @@ ScreenSOMGridStability <- function(data,
         NodeCount = grids$som_xdim[[grid_index]] * grids$som_ydim[[grid_index]],
         ParticipantsPerNode = length(reference_rows) /
           (grids$som_xdim[[grid_index]] * grids$som_ydim[[grid_index]]),
-        OccupancyCompliant = length(reference_rows) /
-          (grids$som_xdim[[grid_index]] * grids$som_ydim[[grid_index]]) >= min_participants_per_node,
         MaxMixtureParameters = max_mixture_parameters,
         MixtureDimension = mixture_dimension,
         NodesPerParameter_MaxRequestedModel = nodes_per_parameter,
@@ -538,7 +521,7 @@ ScreenSOMGridStability <- function(data,
         NeighborhoodOverlap_Mean = if (length(successes)) mean(vapply(successes, `[[`, numeric(1), "neighborhood"), na.rm = TRUE) else NA_real_,
         ProjectedDistance_Mean = if (length(successes)) mean(vapply(successes, `[[`, numeric(1), "distance_mean"), na.rm = TRUE) else NA_real_,
         ProjectedDistance_P95 = if (length(successes)) mean(vapply(successes, `[[`, numeric(1), "distance_p95"), na.rm = TRUE) else NA_real_,
-        EmptyNodes = occupancy$n_empty_nodes, SingletonNodes = occupancy$n_singleton_nodes,
+        EmptyNodeShare = occupancy$n_empty_nodes, SingletonNodes = occupancy$n_singleton_nodes,
         SingletonNodeProportion = occupancy$n_singleton_nodes / occupancy$n_nodes,
         NodeUtilization = (occupancy$n_nodes - occupancy$n_empty_nodes) / occupancy$n_nodes,
         SOMDistance_Mean = reference_model$ModelInfo_SOM$SOMFit$overall_mean,
@@ -557,8 +540,7 @@ ScreenSOMGridStability <- function(data,
     mclust_fitted = FALSE,
     grid_design_policy = "k_informed_10_20_30_nodes_per_maximum_requested_profile_plus_parameter_floor",
     grid_design_k = max(as.integer(k_range)),
-    min_nodes_per_parameter = 3,
-    min_participants_per_node = min_participants_per_node,
+    model_min_nodes_per_parameter = 3,
     map_stability_plateau = "within 0.02 topology preservation, 5% projected distance, and 5% singleton nodes",
     automatic_selection = FALSE), map_replicates = dplyr::bind_rows(replicate_rows),
     data = data, variables = variables, fit_arguments = dots,
@@ -569,8 +551,7 @@ ScreenSOMGridStability <- function(data,
 
 .SOMGridCandidates <- function(n_complete, grid_candidates = NULL,
     k_range = 2:10, policy = "k_informed",
-    models = c(1, 2, 3), p = NULL, min_nodes_per_parameter = 3,
-    min_participants_per_node = 10) {
+    models = c(1, 2, 3), p = NULL, model_min_nodes_per_parameter = 3) {
   policy <- match.arg(policy)
   if (is.null(grid_candidates)) {
     if (!is.numeric(k_range) || !length(k_range) || anyNA(k_range) ||
@@ -585,15 +566,13 @@ ScreenSOMGridStability <- function(data,
     parameter_floor_side <- integer()
     if (policy == "k_informed" && !is.null(p)) {
       max_parameters <- .SOMGridMaxParameters(models, max(as.integer(k_range)), p)
-      parameter_floor_side <- ceiling(sqrt(min_nodes_per_parameter * max_parameters))
+      parameter_floor_side <- ceiling(sqrt(model_min_nodes_per_parameter * max_parameters))
     }
     ## The fixed anchors are always shown. Generated ladder/floor candidates
     ## above the occupancy ceiling are excluded so an automatic screen cannot
     ## recommend a sparse map.
     anchors <- c(3L, 10L)
-    occupancy_ceiling_side <- floor(sqrt(n_complete / min_participants_per_node))
     generated <- c(sides, parameter_floor_side)
-    generated <- generated[generated <= occupancy_ceiling_side]
     sides <- sort(unique(as.integer(c(anchors, generated))))
     return(dplyr::tibble(som_xdim = sides, som_ydim = sides))
   }
@@ -667,17 +646,18 @@ ScreenSOMGridStability <- function(data,
 #'
 #' @return A `SOMGridStabilityConfirmation` object with a decision table and
 #'   named, projectable candidate models.
+#' @param seed Root random seed for the refits, default 23492L.
 #' @export
 ConfirmSOMGridStability <- function(screen,
     candidates,
     confirm_resamples = 30L,
     distance_percentile = 0.95,
-    inclusion_probability = 0.60) {
+    inclusion_probability = 0.60, seed = 23492L) {
   if (!inherits(screen, "SOMGridStabilityScreen")) {
     stop("screen must be returned by ScreenSOMGridStability().")
   }
   if (identical(screen$settings$screen_scope, "map")) {
-    stop("ConfirmSOMGridStability() confirms screen_scope = 'joint' rows. Choose a map from the map screen, then compare fixed-grid k values with CreateClusterModel_SOM_MClust().")
+    stop("ConfirmSOMGridStability() confirms screen_scope = 'joint' rows. Choose a map from the map screen, then compare fixed-grid k values with .CreateClusterModel_SOM_MClust().")
   }
   if (!is.numeric(confirm_resamples) || length(confirm_resamples) != 1L ||
       confirm_resamples < 1L) stop("confirm_resamples must be a positive integer.")
@@ -696,20 +676,24 @@ ConfirmSOMGridStability <- function(screen,
   for (i in seq_len(nrow(candidate_rows))) {
     candidate <- candidate_rows[i, , drop = FALSE]
     fit_args <- c(list(
-      .compute_crossfit = FALSE,
+      .compute_crossfit = TRUE,
       data = screen$data, variables = screen$variables, method = "finalize",
       final_k = candidate$Classes[[1]], final_model = candidate$Model[[1]],
       som_xdim = candidate$SOM_XDim[[1]], som_ydim = candidate$SOM_YDim[[1]],
-      som_topo = candidate$Topology[[1]], seed_som = screen$seed_som,
+      som_topo = candidate$Topology[[1]], seed_som = seed,
+      seed_mixture = .ClusterSeeds(seed, TRUE)$seed_mixture,
+      seed_crossfit = .ClusterSeeds(seed, TRUE)$seed_crossfit,
       node_weighting = candidate$NodeWeighting[[1]],
       Relabel = FALSE, stability_resamples = as.integer(confirm_resamples),
-      stability_candidates = "best_per_k", seed_stability = screen$seed_stability,
+      stability_candidates = "best_per_k", seed_stability = .ClusterSeeds(seed)$seed_stability,
       stability_cores = screen$stability_cores), screen$fit_arguments)
-    fitted <- do.call(CreateClusterModel_SOM_MClust, fit_args)
+    fitted <- do.call(.CreateClusterModel_SOM_MClust, fit_args)
+    fitted$Specification$seed <- seed
+    fitted$Specification$seeds <- .ClusterSeeds(seed, TRUE)
     fitted$Influence <- .SOMInfluenceReport(fitted, distance_percentile,
       inclusion_probability)
     name <- paste0("screen_", candidate$.ScreenRow[[1]])
-    models[[name]] <- fitted
+    models[[name]] <- .ClusterCompactModel(fitted)
     confirmed <- fitted$ModelInfo_MClust$fit_table %>%
       dplyr::filter(.data$Model == candidate$Model[[1]],
         .data$Classes == candidate$Classes[[1]]) %>%
@@ -745,7 +729,7 @@ ConfirmSOMGridStability <- function(screen,
   participant <- participant %>%
     dplyr::filter(.data$Model == selected$model, .data$Classes == selected$k) %>%
     dplyr::select(".row_id", "InclusionProbability", "SuccessfulRefits")
-  individual <- model$ProbFit$individual %>%
+  individual <- model$DataWithClusters %>%
     dplyr::select(dplyr::any_of(c(".row_id", "SOM_Distance",
       "SOMDist_percentile_train", "SOM_Node", "Cluster",
       "Top_Distance_Variable", "Top_Distance_Share")))
@@ -769,13 +753,15 @@ ConfirmSOMGridStability <- function(screen,
 #' @param ... Additional arguments passed to [CreateClusterModel_SOM_MClust()].
 #'
 #' @return A separate `Pipeline_SOM_MClust` sensitivity model.
+#' @param seed Root random seed for the refits, default 23492L.
 #' @export
 RefitSOMSensitivity <- function(object,
     data,
     exclude_row_ids,
     exclusion_reason,
-    stability_resamples = 30L,
+    stability_resamples = 30L, seed = 23492L,
     ...) {
+  object <- .ClusterWorkingModel(object)
   if (!inherits(object, "Pipeline_SOM_MClust")) {
     stop("object must be a Pipeline_SOM_MClust model.")
   }
@@ -793,14 +779,14 @@ RefitSOMSensitivity <- function(object,
   if (!nrow(sensitivity_data)) stop("The requested exclusion removes every participant.")
   grid <- object$ModelInfo_SOM$som_grid
   selected <- object$Specification$selected
-  fitted <- CreateClusterModel_SOM_MClust(
+  fitted <- .CreateClusterModel_SOM_MClust(
     data = sensitivity_data, variables = object$vars_used, method = "finalize",
     final_k = selected$k, final_model = selected$model,
     ClusterVariableName = object$ClusterVariableName,
-    ZScoreType = object$ZScoreType, ZScoreObject = object$ZScoreObject,
+    ZScoreType = object$Specification$preprocessing$ZScoreType, ZScoreObject = object$ZScoreObject,
     ZScoreVars = object$ZScoreVars,
-    som_xdim = object$ModelInfo_SOM$som_grid_info$som_xdim_used,
-    som_ydim = object$ModelInfo_SOM$som_grid_info$som_ydim_used,
+    som_xdim = object$Specification$preprocessing$SOM$som_xdim_used,
+    som_ydim = object$Specification$preprocessing$SOM$som_ydim_used,
     som_topo = as.character(grid$topo),
     som_neigh = as.character(grid$neighbourhood.fct),
     node_weighting = object$Specification$preprocessing$node_weighting,
@@ -808,8 +794,10 @@ RefitSOMSensitivity <- function(object,
     soft_n_nodes = object$Specification$projection$soft_n_nodes %||% 3L,
     boundary_margin_threshold = object$Specification$projection$boundary_margin_threshold %||% 0.20,
     boundary_entropy_threshold = object$Specification$projection$boundary_entropy_threshold %||% 0.60,
-    seed_som = object$Specification$seeds$seed_som,
-    seed_mixture = object$Specification$seeds$seed_mixture,
+    seed_som = .ClusterSeeds(seed, TRUE)$seed_som,
+    seed_mixture = .ClusterSeeds(seed, TRUE)$seed_mixture,
+    seed_crossfit = .ClusterSeeds(seed, TRUE)$seed_crossfit,
+    seed_stability = .ClusterSeeds(seed, TRUE)$seed_stability,
     Relabel = FALSE, stability_resamples = stability_resamples, ...)
   fitted$Sensitivity <- list(
     source_model = "user-specified SOM sensitivity refit",
@@ -817,5 +805,7 @@ RefitSOMSensitivity <- function(object,
     exclusion_reason = exclusion_reason,
     n_excluded = length(exclude_row_ids),
     original_specification = object$Specification)
-  fitted
+  fitted$Specification$seed <- seed
+  fitted$Specification$seeds <- .ClusterSeeds(seed, TRUE)
+  .ClusterCompactModel(fitted)
 }

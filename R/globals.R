@@ -271,7 +271,10 @@ utils::globalVariables(c(
   "label_star",
   "logp",
   "logp_FDR",
-  "max_prob",
+  "NodeProbMax",
+  "NodeProbAssigned",
+  "NodeUncertainty",
+  "MembershipProbability",
   "mod_group",
   "moderator",
   "n_above_training_max",
@@ -302,7 +305,6 @@ utils::globalVariables(c(
   "pct_positive",
   "percentage of variance",
   "predictor",
-  "prob_assigned",
   "prop",
   "prop_overall_high",
   "prop_poor_or_high_dist",
@@ -354,4 +356,11 @@ utils::globalVariables(c(
   "Participants", "PredictorIndex", "PredictorOrder", "RComparison", "RReference",
   "ResultLevel", "ReversalPattern", "Scope", "Sensitivity", "Specificity",
   "Stage", "StarLabel", "Stratum", "SupportStatus", "TestAvailable", "XOrder", "YOrder"
+))
+
+# Columns used in non-standard evaluation by plotting helpers
+utils::globalVariables(c(
+  "ComparisonLevel", "FillValue", "ModeratorValue", "Note", "P_adj",
+  "ReferenceLevel", "Stars", "XEnd", "XStart", "YEnd", "YStart",
+  "fit", "lower", "upper"
 ))

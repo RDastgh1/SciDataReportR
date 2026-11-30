@@ -7,7 +7,8 @@
 #' @param variables Character vector of column names to plot.
 #' @param Fill Optional column name for grouping.
 #' @param Relabel Logical; use variable labels when available.
-#' @param FacetLabelStyle One of "both", "label_only", "variable_only", "auto".
+#' @param FacetLabelStyle One of "auto" (default: the label when the variable
+#'   has one, otherwise the name), "both", "label_only", "variable_only".
 #' @param ncol Number of columns in the facet grid.
 #' @param TreatOrdinalAs How ordinal variables are handled. `"Continuous"`
 #' includes their numeric score; `"Exclude"` omits them. `"Both"` is not
@@ -55,7 +56,7 @@ PlotContinuousDistributions <- function(data,
     variables = NULL,
     Fill = NULL,
     Relabel = TRUE,
-    FacetLabelStyle = c("both", "label_only", "variable_only", "auto"),
+    FacetLabelStyle = c("auto", "both", "label_only", "variable_only"),
     ncol = 3,
     Ordinal = lifecycle::deprecated(),
     TreatOrdinalAs = "Categorical",

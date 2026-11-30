@@ -27,15 +27,16 @@ candidate gives.
 }
 \details{
 Numbers are rounded for display; use the fit table
-(\code{ModelInfo_MClust$fit_table} for SOM + Mclust, \code{ModelInfo$fit_table}
+(\code{ModelInfo_MClust$fit_table} for SOM + Mclust, \verb{ModelInfo_<Method>$fit_table}
 for other pipelines) for exact values.
 
 For SOM + Mclust, \verb{Boundary \%} is the share of participants flagged as
 boundary participants under soft assignment, and \verb{Cluster sizes} lists the
 number of participants in each cluster, largest first, under the model's
 \code{assignment} rule. \code{Eligible} is false for candidates with fewer SOM nodes
-than mixture parameters, or whose smallest cluster is below
-\code{min_cluster_prop}; these cannot be recommended. The \verb{AHP pick} column
+than model_min_nodes_per_parameter times their free mixture parameters.
+min_cluster_prop only flags small clusters and never changes eligibility
+or recommendation. The \verb{AHP pick} column
 marks the candidate recommended by the composite index, which is computed
 from z-scores across the candidates in the table (see
 \code{\link[=CreateClusterModel_SOM_MClust]{CreateClusterModel_SOM_MClust()}}).

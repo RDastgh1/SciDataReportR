@@ -26,7 +26,7 @@ An object of class \code{SOMAssignmentExplanation}: a list with
 \code{Cluster} under the model's \code{assignment} rule.}
 \item{nodes}{One row per explained row and nearest node: \code{Row}, \code{Rank},
 \code{NodeID}, \code{Distance}, \code{Weight}, the node's cluster (\code{NodeCluster}),
-\code{NodeN}, and the node's Mclust probabilities \verb{Prob_*}.}
+\code{NodeN}, and the node's Mclust probabilities \verb{NodeProb_*}.}
 \item{settings}{The assignment settings used.}
 }
 Printing it writes the explanation out. Pass \code{nodes$NodeID} to

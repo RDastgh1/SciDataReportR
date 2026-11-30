@@ -11,15 +11,16 @@
 #' @param metrics Metric columns to show, in column order. When `NULL`, the
 #'   pipeline's review metrics are used, as in [PlotClusterFitReview()].
 #' @details Numbers are rounded for display; use the fit table
-#'   (`ModelInfo_MClust$fit_table` for SOM + Mclust, `ModelInfo$fit_table`
+#'   (`ModelInfo_MClust$fit_table` for SOM + Mclust, `ModelInfo_<Method>$fit_table`
 #'   for other pipelines) for exact values.
 #'
 #'   For SOM + Mclust, `Boundary %` is the share of participants flagged as
 #'   boundary participants under soft assignment, and `Cluster sizes` lists the
 #'   number of participants in each cluster, largest first, under the model's
 #'   `assignment` rule. `Eligible` is false for candidates with fewer SOM nodes
-#'   than mixture parameters, or whose smallest cluster is below
-#'   `min_cluster_prop`; these cannot be recommended. The `AHP pick` column
+#'   than model_min_nodes_per_parameter times their free mixture parameters.
+#'   min_cluster_prop only flags small clusters and never changes eligibility
+#'   or recommendation. The `AHP pick` column
 #'   marks the candidate recommended by the composite index, which is computed
 #'   from z-scores across the candidates in the table (see
 #'   [CreateClusterModel_SOM_MClust()]).
@@ -67,10 +68,10 @@ ClusterModelSelectionTable <- function(object, metrics = NULL) {
     out$`Cluster sizes` <- fit_table$ClusterSizes
   }
   if ("Eligible" %in% names(fit_table)) {
-    out$Eligible <- ifelse(fit_table$Eligible %in% TRUE, "✓", "✗")
+    out$Eligible <- ifelse(fit_table$Eligible %in% TRUE, "\u2713", "\u2717")
   }
   if ("Recommended" %in% names(fit_table) && nrow(fit_table) > 1L) {
-    out$`AHP pick` <- ifelse(fit_table$Recommended %in% TRUE, "◀", "")
+    out$`AHP pick` <- ifelse(fit_table$Recommended %in% TRUE, "\u25c0", "")
   }
   rownames(out) <- NULL
   out

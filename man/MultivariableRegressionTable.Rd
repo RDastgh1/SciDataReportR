@@ -18,7 +18,7 @@ MultivariableRegressionTable(
   Method = c("lm", "ridge", "lasso", "elasticnet"),
   CVFolds = 10,
   Lambda = c("lambda.min", "lambda.1se"),
-  Seed = 123,
+  seed = 23492L,
   MissingDataStrategy = c("drop_sparse_impute", "impute", "complete_cases",
     "drop_sparse_complete_cases"),
   MaxMissingPredictor = 0.3,
@@ -73,7 +73,7 @@ An explicitly supplied \code{Pthresh} takes precedence; \code{PVar} selects the 
 \item{Lambda}{Lambda selection rule for penalized models. One of
 \code{"lambda.min"} or \code{"lambda.1se"}.}
 
-\item{Seed}{Random seed used for deterministic cross-validation folds.}
+\item{seed}{Random seed used for deterministic cross-validation folds.}
 
 \item{MissingDataStrategy}{Missing-data handling strategy. The default,
 \code{"drop_sparse_impute"}, drops sparse predictors and covariates, then

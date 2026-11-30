@@ -166,10 +166,10 @@ test_that("latent class estimates are invariant to unusual indicator names", {
     df_Renamed <- df_Test
     names(df_Renamed) <- paste0(marker, names(df_Test))
     result <- Compute(df_Renamed)
-    expect_equal(result$ModelInfo$lca_model$llik, reference$ModelInfo$lca_model$llik)
-    expect_equal(result$ModelInfo$lca_model$posterior, reference$ModelInfo$lca_model$posterior)
-    expect_equal(result$ProbFit$individual$Cluster, reference$ProbFit$individual$Cluster)
-    expect_identical(names(result$ModelInfo$levels), names(df_Renamed))
+    expect_equal(ClusterTestInfo(result)$lca_model$llik, ClusterTestInfo(reference)$lca_model$llik)
+    expect_equal(ClusterTestInfo(result)$lca_model$posterior, ClusterTestInfo(reference)$lca_model$posterior)
+    expect_equal(result$DataWithClusters$Cluster, reference$DataWithClusters$Cluster)
+    expect_identical(names(ClusterTestInfo(result)$levels), names(df_Renamed))
   }
 })
 

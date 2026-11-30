@@ -48,7 +48,7 @@
 #' model <- CreateClusterModel_SOM_MClust(
 #'   df_Labelled, c("age", "AXL", "Adiponectin", "Alpha_1_Antitrypsin"),
 #'   method = "exploratory", k_range = 2:4, models = 1,
-#'   som_xdim = 5, som_ydim = 5, candidate_min_nodes_per_cluster = NULL,
+#'   som_xdim = 5, som_ydim = 5, model_min_nodes_per_cluster = NULL,
 #'   Relabel = FALSE)
 #' splits <- PlotClusterSplits(model)
 #' splits$plot
@@ -121,10 +121,10 @@ PlotClusterSplits <- function(object, models = NULL, k_range = NULL,
     individual <- identical(object$assignment, "individual") &&
       !is.null(mclust_info$individual_assignments)
     per_fit <- if (individual) {
-      mapped <- !is.na(object$ProbFit$individual$SOM_Node)
+      mapped <- !is.na(object$DataWithClusters$SOM_Node)
       lapply(mclust_info$individual_assignments, function(x) x[mapped])
     } else {
-      nodes <- object$ProbFit$individual$SOM_Node
+      nodes <- object$DataWithClusters$SOM_Node
       nodes <- nodes[!is.na(nodes)]
       lapply(mclust_info$node_assignments, function(x) x[nodes])
     }
