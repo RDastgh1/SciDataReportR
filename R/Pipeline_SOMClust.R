@@ -1172,14 +1172,6 @@ CreateClusterModel_SOM_MClust <- function (data, variables = NULL, method = c("e
     zmat <- as.matrix(z_df[complete_rows, , drop = FALSE])
     ZScoreVars_used <- names(z_df)
   }
-  direction_check <- .CheckDirectionMatrix(zmat)
-  if (any(direction_check$Flag_Reversed)) {
-    warning("These variables correlate negatively with most others and may point the opposite way ",
-      "(higher = worse while the rest are higher = better, or vice versa): ",
-      paste(sub(paste0("^", ZScorePrefix), "", direction_check$Variable[direction_check$Flag_Reversed]), collapse = ", "),
-      ". Check their direction before clustering; see CheckVariableDirection().", call. = FALSE)
-  }
-
   # SOM fitting ------------------------------------------------------------
 
   n_complete <- nrow(zmat)
@@ -3112,8 +3104,7 @@ CreateClusterModel_SOM_MClust <- function (data, variables = NULL, method = c("e
     ModelInfo_SOM    = ModelInfo_SOM,
     ModelInfo_MClust = ModelInfo_MClust,
     ModelFit          = ModelFit,
-    Stability        = Stability,
-    DirectionCheck   = direction_check
+    Stability        = Stability
   )
 
   out$Specification <- .ClusterSpecification(

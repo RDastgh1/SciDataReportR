@@ -1,18 +1,4 @@
 # Made-up data only
-test_that("CheckVariableDirection flags a reversed variable and the pipeline warns", {
-  set.seed(1)
-  base <- rnorm(150)
-  df_Dir <- data.frame(a = base + rnorm(150, sd = .6), b = base + rnorm(150, sd = .6),
-    c = base + rnorm(150, sd = .6), d = -base + rnorm(150, sd = .6))
-  check <- CheckVariableDirection(df_Dir)
-  expect_equal(check$Variable[check$Flag_Reversed], "d")
-  expect_false(any(CheckVariableDirection(df_Dir[1:3])$Flag_Reversed))
-  expect_warning(
-    suppressMessages(CreateClusterModel_SOM_MClust(df_Dir, c("a", "b", "c", "d"), method = "finalize",
-      final_k = 2L, final_model = 1L, som_xdim = 4L, som_ydim = 4L, som_epochs = 5L, Relabel = FALSE)),
-    "correlate negatively.*: d\\.")
-})
-
 test_that("cluster_order = 'size' renumbers clusters largest first without changing the partition", {
   df_Input <- EmbeddedTestData()[1:160, ]
   args <- list(data = df_Input, variables = paste0("Var", 1:3), method = "finalize",
@@ -26,7 +12,6 @@ test_that("cluster_order = 'size' renumbers clusters largest first without chang
     match(fit_model$DataWithClusters$Cluster, map$MixtureComponent))
   expect_equal(fit_model$ModelInfo_MClust$cluster_order$MixtureComponent, 1:3)
   expect_match(fit_model$ModelInfo_MClust$criterion_basis, "SOM node prototypes")
-  expect_true(is.data.frame(fit_model$DirectionCheck))
 })
 
 test_that("CheckSOMResiduals scales misfit by cross-fitted training residuals", {

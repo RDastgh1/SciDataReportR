@@ -4,6 +4,8 @@
 
 ## Clustering
 
+- Removed `CheckVariableDirection()` and the direction warning in
+  `CreateClusterModel_SOM_MClust()`.
 - New `CompareClusterStructure()` tests whether markers **relate** to each
   other the same way in two groups, separately from whether their levels
   differ. It is a Network Comparison Test-style permutation test on Spearman
@@ -38,8 +40,7 @@
   a membership probability and a cross-fitted `NoveltyP` (how far they sit
   from the training map), with Typical / Unusual / Outlier fit classes,
   per-marker drift and cohort-shift summaries.
-- New checks: `ScreenSOMGrid()` chooses the map size, `CheckVariableDirection()`
-  flags variables pointing the opposite way to the rest, and
+- New checks: `ScreenSOMGrid()` chooses the map size and
   `CheckSOMResiduals()` shows which markers a person fits poorly.
 - The recommendation warns when it rests on unstable clusters or on Entropy
   alone.

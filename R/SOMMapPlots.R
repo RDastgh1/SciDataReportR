@@ -106,7 +106,7 @@
 #' df_Training <- dplyr::filter(SimulatedPhenotypeData, .data$Cohort == "Training")
 #' model <- CreateClusterModel_SOM_MClust(
 #'   df_Training, paste0("Var", 1:4), method = "finalize",
-#'   final_model = "EEI", final_k = 3, som_xdim = 6, som_ydim = 6
+#'   final_model = 1, final_k = 3, som_xdim = 6, som_ydim = 6
 #' )
 #' PlotSOMMap(model)
 #' PlotSOMMap(model, fill = "Boundary")
@@ -287,7 +287,7 @@ PlotSOMMap <- function(object, fill = "Cluster", borders = TRUE,
 #' df_Training <- dplyr::filter(SimulatedPhenotypeData, .data$Cohort == "Training")
 #' model <- CreateClusterModel_SOM_MClust(
 #'   df_Training, paste0("Var", 1:4), method = "finalize",
-#'   final_model = "EEI", final_k = 3, som_xdim = 6, som_ydim = 6
+#'   final_model = 1, final_k = 3, som_xdim = 6, som_ydim = 6
 #' )
 #' explanation <- ExplainSOMAssignment(model, row = 1)
 #' explanation
