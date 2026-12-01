@@ -55,6 +55,10 @@ test_that("finalize stores a structure reference and projection reports it", {
   row <- proj$ProjectionFit$cohort_shift[proj$ProjectionFit$cohort_shift$Test == "Marker structure", ]
   expect_equal(nrow(row), 1L)
   expect_true(is.finite(row$EffectSize))
+  # Same column names as CompareClusterStructure(), labels attached, plot builds
+  expect_true(all(c("P_Holm", "Meaningful") %in% names(proj$ProjectionFit$structure$edges)))
+  expect_equal(names(proj$ProjectionFit$structure$variable_labels), model$vars_used)
+  expect_s3_class(ggplot2::ggplot_build(plot(proj$ProjectionFit$structure)), "ggplot_built")
 
   off <- suppressWarnings(suppressMessages(ProjectCluster(model, df_New, structure_test = FALSE)))
   expect_null(off$ProjectionFit$structure)

@@ -335,7 +335,7 @@ plot.ClusterStructureComparison <- function(x, cluster = NULL, labels = c("A", "
   Lab <- function(v) ifelse(is.na(lab[v]) | lab[v] == "", v, unname(lab[v]))
   e <- res$edges
   e$Var1 <- Lab(e$Var1); e$Var2 <- Lab(e$Var2)
-  e$Mark <- ifelse(e$Meaningful %in% TRUE, "●", ifelse(e$P_Holm < x$policy$alpha, "·", ""))
+  e$Mark <- ifelse(e$Meaningful %in% TRUE, "\u25cf", ifelse(e$P_Holm < x$policy$alpha, "\u00b7", ""))
   e2 <- e; e2$Var1 <- e$Var2; e2$Var2 <- e$Var1
   delta <- (res$no_shift %||% x$no_shift)$delta
   ggplot2::ggplot(rbind(e, e2), ggplot2::aes(.data$Var1, .data$Var2, fill = .data$PcorDiff)) +
@@ -347,6 +347,6 @@ plot.ClusterStructureComparison <- function(x, cluster = NULL, labels = c("A", "
     ggplot2::labs(x = NULL, y = NULL,
       title = if (is.null(cluster)) "Marker relationship differences" else paste("Cluster", cluster),
       fill = paste0("Partial r\n", labels[1], " - ", labels[2]),
-      caption = sprintf("● meaningful (Holm P < %.2g and |difference| > %.3f, no-shift threshold); · Holm P < %.2g only",
+      caption = sprintf("\u25cf meaningful (Holm P < %.2g and |difference| > %.3f, no-shift threshold); \u00b7 Holm P < %.2g only",
                         x$policy$alpha, delta, x$policy$alpha))
 }

@@ -1204,7 +1204,11 @@ ProjectSOMCluster <- function(...) {
     message("Model has no stored structure reference (fitted before structure_control); computing it from the training z-scores.")
     list(method = "spearman", n_splits = 200L, probs = 0.95)
   } else ref$control
-  .StructureRun(train$X[, colnames(zmat_new), drop = FALSE], zmat_new, train$cluster, cluster_new,
+  out <- .StructureRun(train$X[, colnames(zmat_new), drop = FALSE], zmat_new, train$cluster, cluster_new,
     by = c("overall", "cluster"), n_perm = n_perm, n_splits = control$n_splits,
     probs = control$probs, method = control$method, seed = seed)
+  # plot() and print() need these; CompareClusterStructure() sets them the same way
+  out$variables <- colnames(zmat_new)
+  out$variable_labels <- object$Specification$variable_labels[out$variables]
+  out
 }

@@ -183,7 +183,8 @@
   DiagnosticTables <- function(value) {
     if (is.data.frame(value)) return(.ClusterDiagnosticNames(value, c(id_var, object$vars_used, colnames(object$ModelInfo_SOM$som_codes))))
     if (!is.list(value) || inherits(value, c("ggplot", "ggplot2::ggplot", "plotly", "htmlwidget"))) return(value)
-    for (name in setdiff(names(value), c("plots", "policy"))) value[name] <- list(DiagnosticTables(value[[name]]))
+    # structure keeps CompareClusterStructure() names (P_Holm), which its plot/print methods use
+    for (name in setdiff(names(value), c("plots", "policy", "structure"))) value[name] <- list(DiagnosticTables(value[[name]]))
     value
   }
   object$ProjectionFit <- DiagnosticTables(object$ProjectionFit)
