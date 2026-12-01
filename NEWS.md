@@ -1,3 +1,24 @@
+# SciDataReportR 21.34.0
+
+## Clustering
+
+- New `CompareClusterStructure()` tests whether markers **relate** to each
+  other the same way in two groups, separately from whether their levels
+  differ. It is a Network Comparison Test-style permutation test on Spearman
+  partial correlations. It reports the largest edge difference (M), the
+  difference in overall strength (S) and every edge (Holm-adjusted).
+  - An edge counts as meaningful only when it is significant and its
+    difference exceeds a no-shift threshold, taken from size-matched splits
+    of the reference group.
+  - Results are the same whatever the marker scale.
+- `CreateClusterModel_SOM_MClust()` (finalize) stores a marker-structure
+  reference in `ProjectionReference$structure`. `structure_control` sets it.
+- `ProjectCluster()` on SOM + Mclust models runs the structure test by
+  default (`structure_test`, `structure_n_perm`). It returns
+  `ProjectionFit$structure`, overall and within each cluster, and adds a
+  "Marker structure" row to `cohort_shift`. A model fitted earlier computes
+  the reference on the fly.
+
 # SciDataReportR 21.33.0
 
 # SciDataReportR 21.32.0

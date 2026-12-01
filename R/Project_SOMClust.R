@@ -269,7 +269,7 @@
 #'             training people at least as far from the map), \code{NoveltyQ}
 #'             (Benjamini-Hochberg across the projected cohort) and
 #'             \code{Flag_Outlier} (\code{NoveltyP <= outlier_alpha}, with the minimum-tail resolution fallback);
-#'       \item cohort: \code{ProjectionFit$cohort_shift};
+#'       \item cohort: \code{ProjectionFit$cohort_shift} (including marker structure) and \code{ProjectionFit$structure};
 #'       \item group: \code{NoveltyGroups}, people who are unusual together.
 #'     }
 #'   \item Combines these with membership into \code{FitClass}.
@@ -308,6 +308,14 @@
 #'   levels required for a candidate group, including its own (default 2).
 #' @param novel_group_min_overlap Overlap required between qualifying groups:
 #'   intersection divided by the smaller membership, in (0, 1] (default 0.5).
+#' @param structure_test Logical; test whether markers relate to each other as
+#'   in training (default \code{TRUE}). See [CompareClusterStructure()]. Adds
+#'   \code{ProjectionFit$structure} (overall and within-cluster network
+#'   comparisons) and a "Marker structure" row to \code{cohort_shift}, whose
+#'   no-shift range is 0 to the 95th percentile of the largest edge difference
+#'   across size-ratio-matched training splits. Rank correlations ignore marker
+#'   level and scale, so this test can flag cohorts the distance tests pass.
+#' @param structure_n_perm Permutations for the structure test (default 2000).
 #' @param benchmark_resamples Positive integer replacement draws for size-matched
 #'   no-shift effect ranges (default 500); no maps or mixtures are refitted.
 #' @return A list of class \code{"Project_SOMClust"} with components:
@@ -350,6 +358,7 @@
 #' @export
 ProjectCluster.Pipeline_SOM_MClust <- function (object, data, ClusterVariableName = NULL, unusual_alpha = 0.01, outlier_alpha = 0.001, group_screen_alpha = 0.05,
     novel_group_min_n = 10L, novel_group_min_screens = 2L, novel_group_min_overlap = 0.5, benchmark_resamples = 500L,
+    structure_test = TRUE, structure_n_perm = 2000L,
     seed = 23492L, ...) {
   .ProjectClusterNoExtraArgs(...)
   .ClusterRunProjection(match.call(expand.dots = FALSE), .ProjectCluster.Pipeline_SOM_MClust, environment())
@@ -367,6 +376,8 @@ ProjectCluster.Pipeline_SOM_MClust <- function (object, data, ClusterVariableNam
     benchmark_resamples = 500L,
     seed_benchmark = 23492L,
     seed_novelty = 23492L,
+    structure_test = TRUE,
+    structure_n_perm = 2000L,
     ...
 ) {
   had_seed <- exists(".Random.seed", envir = globalenv(), inherits = FALSE)
@@ -794,6 +805,28 @@ ProjectCluster.Pipeline_SOM_MClust <- function (object, data, ClusterVariableNam
     cohort_shift$EffectSize >= cohort_shift$NoShiftLow & cohort_shift$EffectSize <= cohort_shift$NoShiftHigh, NA)
   cohort_shift$Reference <- c(rep(distance_reference, 3L), "training SOM_Node", "training reported Cluster")
   cohort_shift$WithinNoShift[cohort_shift$Test == "Cluster prevalence"] <- NA
+
+  # Structure: do the markers relate to each other as in training? Rank
+  # correlations ignore level and scale, so this is separate from the
+  # distance tests above.
+  structure_fit <- NULL
+  if (isTRUE(structure_test)) {
+    structure_fit <- .SOMProjectStructure(object, zmat_new, individual_tbl$Cluster[complete_rows],
+      structure_n_perm, seed_novelty)
+    if (!is.null(structure_fit)) {
+      cohort_shift <- dplyr::bind_rows(cohort_shift, dplyr::tibble(
+        EffectSize = structure_fit$global$Statistic[1],
+        EffectName = "Largest partial-correlation difference (M)",
+        NoShiftLow = 0, NoShiftHigh = structure_fit$no_shift$delta,
+        NoShiftMedian = stats::median(structure_fit$no_shift$M, na.rm = TRUE),
+        Test = "Marker structure",
+        Question = "Do the markers relate to each other as they did in training?",
+        Statistic = structure_fit$global$Statistic[1], StatisticName = "M",
+        Expected = NA_real_, P = structure_fit$global$P[1],
+        WithinNoShift = structure_fit$global$Statistic[1] <= structure_fit$no_shift$delta,
+        Reference = "training marker network"))
+    }
+  }
   effect_text <- vapply(seq_len(nrow(cohort_shift)), function(i) {
     row <- cohort_shift[i, ]
     if (!all(is.finite(c(row$EffectSize, row$NoShiftLow, row$NoShiftHigh)))) {
@@ -996,6 +1029,7 @@ ProjectCluster.Pipeline_SOM_MClust <- function (object, data, ClusterVariableNam
     boundary_threshold_grid = boundary_tables$boundary_threshold_grid,
     cohort_shift = cohort_shift,
     cohort_verdict = cohort_verdict,
+    structure = structure_fit,
     variable_drift = variable_drift,
     residuals = .SOMAlignPeople(som_residuals$residuals, original_data, object$id_var),
     out_of_support = out_of_range_summary %>%
@@ -1154,4 +1188,23 @@ ProjectSOMCluster <- function(...) {
     ggplot2::labs(title = "Novelty p-values of projected participants",
 
       x = "Novelty p-value (share of training people at least as far from the map)", y = "Count")
+}
+
+#' Structure test for a projected cohort against the stored training network
+#' @noRd
+.SOMProjectStructure <- function(object, zmat_new, cluster_new, n_perm, seed) {
+  ref <- object$ModelInfo_SOM$ProjectionReference$structure
+  train <- .StructureTrainingData(object)
+  colnames(zmat_new) <- sub("^Z_", "", colnames(zmat_new))
+  if (nrow(zmat_new) < 2L * ncol(zmat_new) + 2L) {
+    message("Structure test skipped: too few projected people for ", ncol(zmat_new), " markers.")
+    return(NULL)
+  }
+  control <- if (is.null(ref)) {
+    message("Model has no stored structure reference (fitted before structure_control); computing it from the training z-scores.")
+    list(method = "spearman", n_splits = 200L, probs = 0.95)
+  } else ref$control
+  .StructureRun(train$X[, colnames(zmat_new), drop = FALSE], zmat_new, train$cluster, cluster_new,
+    by = c("overall", "cluster"), n_perm = n_perm, n_splits = control$n_splits,
+    probs = control$probs, method = control$method, seed = seed)
 }

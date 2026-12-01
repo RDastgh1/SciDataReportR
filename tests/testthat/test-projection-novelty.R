@@ -42,7 +42,7 @@ test_that("the embedded projection cohort gives few outliers and no group or exc
     names(result$DataWithClusters)))
   shift <- result$ProjectionFit$cohort_shift
   expect_identical(shift$Test, c("Distance shift", "Distance distribution",
-    "Excess share below group-screen alpha", "Node occupancy", "Cluster prevalence"))
+    "Excess share below group-screen alpha", "Node occupancy", "Cluster prevalence", "Marker structure"))
   expect_gt(shift$P[shift$Test == "Node occupancy"], .05)
   prevalence <- shift[shift$Test == "Cluster prevalence", ]
   expect_identical(prevalence$P, NA_real_)

@@ -20,6 +20,8 @@ ProjectCluster(object, data, ...)
   novel_group_min_screens = 2L,
   novel_group_min_overlap = 0.5,
   benchmark_resamples = 500L,
+  structure_test = TRUE,
+  structure_n_perm = 2000L,
   seed = 23492L,
   ...
 )
@@ -63,6 +65,16 @@ intersection divided by the smaller membership, in (0, 1] (default 0.5).}
 
 \item{benchmark_resamples}{Positive integer replacement draws for size-matched
 no-shift effect ranges (default 500); no maps or mixtures are refitted.}
+
+\item{structure_test}{Logical; test whether markers relate to each other as
+in training (default \code{TRUE}). See \code{\link[=CompareClusterStructure]{CompareClusterStructure()}}. Adds
+\code{ProjectionFit$structure} (overall and within-cluster network
+comparisons) and a "Marker structure" row to \code{cohort_shift}, whose
+no-shift range is 0 to the 95th percentile of the largest edge difference
+across size-ratio-matched training splits. Rank correlations ignore marker
+level and scale, so this test can flag cohorts the distance tests pass.}
+
+\item{structure_n_perm}{Permutations for the structure test (default 2000).}
 
 \item{seed}{Root projection seed (default 23492L). Novelty uses this seed and
 benchmark uses seed + 934523 (modulo the largest R integer). The
@@ -120,7 +132,7 @@ For each projected case, the function:
 training people at least as far from the map), \code{NoveltyQ}
 (Benjamini-Hochberg across the projected cohort) and
 \code{Flag_Outlier} (\code{NoveltyP <= outlier_alpha}, with the minimum-tail resolution fallback);
-\item cohort: \code{ProjectionFit$cohort_shift};
+\item cohort: \code{ProjectionFit$cohort_shift} (including marker structure) and \code{ProjectionFit$structure};
 \item group: \code{NoveltyGroups}, people who are unusual together.
 }
 \item Combines these with membership into \code{FitClass}.

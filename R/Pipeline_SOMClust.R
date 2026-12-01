@@ -176,6 +176,11 @@
 #'   names. The matrix's principal eigenvector supplies AHP weights; Saaty's
 #'   consistency ratio warns above 0.10. Reproducibility requires positive
 #'   stability_resamples.
+#' @param structure_control List controlling the marker-structure reference
+#'   stored at finalize for [ProjectCluster()]'s structure test and
+#'   [CompareClusterStructure()]: `enabled` (default `TRUE`), `method`
+#'   (`"spearman"`), `n_splits` (no-shift splits, 200), `probs` (0.95) and
+#'   `seed`. Stored in `ModelInfo_SOM$ProjectionReference$structure`.
 #' @param crossfit_folds Balanced distance-calibration folds (default 5). Must be
 #'   an integer from 2 through the complete training count. Only the returned
 #'   model is calibrated; candidate, grid-screen and stability fits are excluded.
@@ -647,7 +652,7 @@ CreateClusterModel_SOM_MClust <- function (data, variables = NULL, method = c("e
     model_min_nodes_per_parameter = 3, mixture_min_node_people = 0L, min_cluster_prop = 0.05, criteria_weights = NULL,
     crossfit_folds = 5L, stability_resamples = 0L, stability_type = c("subsample", "seed"), stability_candidates = c("all",
         "best_per_k"), stability_top_n = NULL, stability_fractions = 0.9, stability_progress = FALSE,
-    stability_cores = NULL, seed = 23492L, mixture_control = list())
+    stability_cores = NULL, seed = 23492L, mixture_control = list(), structure_control = list())
 .ClusterRunModel(match.call(expand.dots = FALSE), .CreateClusterModel_SOM_MClust, environment())
 
 .CreateClusterModel_SOM_MClust <- function(data,
@@ -698,6 +703,7 @@ CreateClusterModel_SOM_MClust <- function (data, variables = NULL, method = c("e
     criteria_weights = NULL,
     crossfit_folds = 5L,
     seed_crossfit = 23492L,
+    structure_control = list(),
     .compute_crossfit = TRUE,
     stability_resamples = 0L,
     stability_type = c("subsample", "seed"),
@@ -924,6 +930,7 @@ CreateClusterModel_SOM_MClust <- function (data, variables = NULL, method = c("e
       min_cluster_prop = min_cluster_prop,
       criteria_weights = criteria_weights,
       crossfit_folds = crossfit_folds, seed_crossfit = seed_crossfit,
+      structure_control = structure_control,
       .compute_crossfit = .compute_crossfit,
       stability_resamples = stability_resamples, stability_type = stability_type,
       stability_candidates = stability_candidates,
@@ -2909,6 +2916,11 @@ CreateClusterModel_SOM_MClust <- function (data, variables = NULL, method = c("e
   )
 
   ProjectionReference$distance_reference <- .ClusterMetadataAliases(ProjectionReference$distance_reference)
+  # Marker-relationship (network) reference for ProjectCluster()'s structure test
+  if (.compute_crossfit) {
+    ProjectionReference$structure <- .StructureReference(zmat, individual_tbl$Cluster[complete_rows],
+      utils::modifyList(list(seed = seed_crossfit), structure_control))
+  }
   SOMFit <- list(
     train_quant_error = train_quant_err,
     distance_summary  = dist_summary,

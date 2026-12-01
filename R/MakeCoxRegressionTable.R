@@ -275,7 +275,9 @@ MakeCoxRegressionTable <- function(data,
           model <- ScidrObserveInference(survey::svycoxph(formula = formula, design = design_model))
         }
 
-        coefficient_table <- as.data.frame(summary(model)$coefficients)
+        # summary.svycoxph() prints the survey design; capture it so reports stay clean
+        utils::capture.output(model_summary <- summary(model))
+        coefficient_table <- as.data.frame(model_summary$coefficients)
         coefficient_table$Term <- rownames(coefficient_table)
         rownames(coefficient_table) <- NULL
         predictor_term <- ScidrQuoteFormulaNames(predictor)
@@ -309,7 +311,7 @@ MakeCoxRegressionTable <- function(data,
           )
         }
 
-        concordance <- unname(summary(model)$concordance[["C"]])
+        concordance <- unname(model_summary$concordance[["C"]])
         ph_p_value <- NA_real_
         if (is.null(design) && CheckPH) {
           ph_table <- survival::cox.zph(model)$table

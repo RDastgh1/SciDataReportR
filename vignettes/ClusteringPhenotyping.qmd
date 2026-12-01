@@ -724,10 +724,30 @@ Obj_ClustFinal$Stability$split_merge_reference
 Obj_ClustFinal$Stability$profile_recovery
 ObjClustProjected$ProjectionFit$cohort_shift
 ObjClustProjected$ProjectionFit$groups$verdict
+ObjClustProjected$ProjectionFit$structure
+plot(ObjClustProjected$ProjectionFit$structure, labels = c("Training", "Projection"))
 PrintPlots(
   ObjClustProjected$ProjectionFit$plots,
   c("projection_fit_class_bar", "novelty_p_hist", "som_grid_map"))
 ```
+
+### Structure vs level
+
+The distance diagnostics (`NoveltyP`, `FitClass` and most of `cohort_shift`)
+ask whether new people sit close to the training map. They answer that on
+the training scale, so they mostly react to marker **levels**. A cohort whose
+markers are shifted but relate to each other as in training is flagged.
+A cohort whose levels match but whose markers are wired differently can pass.
+
+The structure test asks the second question directly. It compares Spearman
+partial-correlation networks between training and the projected cohort, both
+overall (`ProjectionFit$structure`, plus the "Marker structure" row of
+`cohort_shift`) and within each reported cluster. Rank correlations ignore
+marker level and scale. An edge is called meaningful only when it is
+Holm-significant **and** larger than the no-shift threshold. That threshold
+comes from size-ratio-matched training splits, because large cohorts make
+tiny differences significant. Use `CompareClusterStructure()` for other
+contrasts, for example two subgroups of the projected cohort.
 
 ### Interpreting a SOM projection
 

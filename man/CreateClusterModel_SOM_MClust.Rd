@@ -52,7 +52,8 @@ CreateClusterModel_SOM_MClust(
   stability_progress = FALSE,
   stability_cores = NULL,
   seed = 23492L,
-  mixture_control = list()
+  mixture_control = list(),
+  structure_control = list()
 )
 
 Pipeline_SOM_MClust(...)
@@ -293,6 +294,12 @@ slow_fit_seconds = 120. Unknown or duplicate names error. NULL timeou
 disables it. mixture_weighted_starts is the number of seeded random starts
 for occupancy-weighted mixtures; the highest log-likelihood fit is kept.
 The resolved list is stored in Specification$mixture_control.}
+
+\item{structure_control}{List controlling the marker-structure reference
+stored at finalize for \code{\link[=ProjectCluster]{ProjectCluster()}}'s structure test and
+\code{\link[=CompareClusterStructure]{CompareClusterStructure()}}: \code{enabled} (default \code{TRUE}), \code{method}
+(\code{"spearman"}), \code{n_splits} (no-shift splits, 200), \code{probs} (0.95) and
+\code{seed}. Stored in \code{ModelInfo_SOM$ProjectionReference$structure}.}
 
 \item{...}{Arguments passed to \code{\link[=CreateClusterModel_SOM_MClust]{CreateClusterModel_SOM_MClust()}}.}
 }
