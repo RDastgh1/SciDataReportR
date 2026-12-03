@@ -7,7 +7,7 @@
 \alias{ProjectSOMCluster}
 \title{Project cases through a fitted clustering model}
 \usage{
-ProjectCluster(object, data, ...)
+ProjectCluster(object, data, ..., vars_cluster = NULL, min_observed = 0.5)
 
 \method{ProjectCluster}{Pipeline_SOM_MClust}(
   object,
@@ -23,6 +23,10 @@ ProjectCluster(object, data, ...)
   structure_test = TRUE,
   structure_n_perm = 2000L,
   seed = 23492L,
+  missing_variables = NULL,
+  mask_recovery_threshold = 0.8,
+  vars_cluster = NULL,
+  min_observed = 0.5,
   ...
 )
 
@@ -36,6 +40,17 @@ ProjectSOMCluster(...)
 \item{data}{Data frame of new cases to project.}
 
 \item{...}{Arguments passed to \code{\link[=ProjectCluster]{ProjectCluster()}}.}
+
+\item{vars_cluster}{NULL uses training variable names. An unnamed character
+vector supplies data column names in training order. A named vector maps
+model variable names to data columns; unspecified variables retain their
+training names. Absent columns are detected automatically. Mapping is saved
+in Specification$projection$vars_cluster. Model-named scoring columns in
+the result contain the mapped values, including when names are swapped.}
+
+\item{min_observed}{Minimum proportion of model variables observed per person
+(default 0.5). At least two variables are also required. People below either
+threshold remain \verb{Not mapped (incomplete data)}.}
 
 \item{ClusterVariableName}{Optional name for the cluster column; defaults to
 \code{object$ClusterVariableName}. If that column already exists in \code{data}
@@ -79,6 +94,12 @@ level and scale, so this test can flag cohorts the distance tests pass.}
 \item{seed}{Root projection seed (default 23492L). Novelty uses this seed and
 benchmark uses seed + 934523 (modulo the largest R integer). The
 caller's random stream is restored. Stored only in Specification$seed; derived seeds are only in Specification$seeds.}
+
+\item{missing_variables}{Deprecated in 21.38.0. Retained for one version;
+supplying it emits a message and does not change automatic masking.}
+
+\item{mask_recovery_threshold}{Per-cluster reference recall required for
+recovery (default 0.8). Failed clusters set \code{Flag_UnreliableCluster}.}
 }
 \value{
 A method-specific projection result with the common \code{ProjectionFit}
@@ -326,7 +347,9 @@ two-person cohorts are supported; cohort inference and groups are uninformative.
 unusual, new-group and uncertain shares by the reported numbered cluster.
 \code{ProjectionFit$out_of_support} records variables with projected values
 beyond the observed training range; these produce a warning but complete
-cases are still mapped.
+cases are still mapped. For shareable models, exported bounds describe an
+envelope of pooled group means rather than exact individual extrema; the
+range policy is recorded by ShareableClusterModel().
 
 Soft assignment always uses saved soft_n_nodes, soft_kernel, soft_bandwidth
 and boundary thresholds. Gaussian bandwidth is never estimated from projected
@@ -383,6 +406,56 @@ Every exported person table, including residuals, retains all input rows,
 with unavailable cohort/group results and a message. A single person is
 allowed, but cohort tests, ranges and groups are uninformative for very
 small cohorts. Models without cross-fitted distances require a refit.
+}
+
+\section{Projecting without variables}{
+
+Missing columns and person-level NAs are masked automatically. Each distinct
+missingness pattern is calibrated once, including patterns with few people.
+Scaling always comes from training, and original cluster numbers are retained.
+Missing every column errors; missing more than half warns. Present columns
+with incompatible types or categories error.
+
+Gaussian mixtures on people and latent class models use exact marginals.
+SOM, k-means, hierarchical and PAM restrict frozen prototypes to observed
+variables. HDBSCAN uses its frozen nearest-core approximation. PCA/MCA use
+least-squares coordinates; this weakest case warns because the remaining
+variables must capture the components. Rank-deficient loadings use the
+minimum-norm solution. Assignment with NAs assumes values are missing at
+random given the observed variables; it does not impute missing values.
+
+Calibration uses, in order, a valid exact reference prepared by
+\code{\link[=PrepareMaskedProjection]{PrepareMaskedProjection()}}, training rows with stored frozen fold scorers,
+then the synthetic reference. No projection or calibration refits an engine.
+Older full models without fold scorers use synthetic calibration. Older
+shareable models without synthetic summaries must be re-exported.
+
+Synthetic numeric references are Gaussian within clusters or pooled SOM node
+groups on the training z-scale (or saved input coordinate scale). Categorical
+references use class-conditional item probabilities. Gower draws variables
+independently conditional on cluster. HDBSCAN noise uses overall training
+means and covariance. These are distributional approximations, not external
+validation or a finite-sample conformal guarantee. Categorical novelty tails
+are conservatively anchored to exported full-variable held-out quantiles,
+scaled by the observed-variable proportion; this correction is recorded in
+the cached reference's \code{categorical_tail_transport}. Synthetic recovery compares
+masked labels with full-variable projected labels; its separate synthetic
+baseline compares generating labels with full-variable assignments.
+
+\code{ProjectionFit$mask_check} reports mean ARI and cluster recovery, with
+\code{calibration_source} (\code{prepared}, \code{training_rows} or \code{synthetic}). Multiple
+patterns retain separate checks and use an equally weighted mean ARI across
+distinct calibratable patterns. \code{\link[=PlotMaskRecovery]{PlotMaskRecovery()}} displays their recovery.
+\code{ProjectionFit$missingness$patterns} reports counts, percentages, recovery and
+sources. Cohort diagnostics compare compatible patterns and report their own
+N; structure uses pairwise-complete correlations on variables meeting cohort
+coverage. Its interpretation can change when the retained variables change.
+
+When masking occurs, \code{DataWithClusters} adds \code{VariablesUsed},
+\code{MissingVariables} (semicolon separated), \code{MaskRecall}, and
+\code{Flag_UnreliableCluster}. Complete people retain the existing unmasked rule.
+Without missing columns or NAs, existing person-level columns are unchanged.
+Returned projections cache aggregate calibration for reuse and serialization.
 }
 
 \section{SOM person-level columns}{

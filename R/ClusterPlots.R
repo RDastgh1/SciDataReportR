@@ -22,6 +22,31 @@
 #' @name ClusterPlots
 NULL
 
+#' Plot training cluster recovery after masking variables
+#' @param object A projection with one or more missingness patterns, or a model
+#'   with exactly one prepared mask.
+#' @return A ggplot showing per-cluster recall and precision, with the recovery
+#'   threshold, faceted by pattern when needed. Values are reference agreement
+#'   diagnostics, not validation
+#'   against an external outcome. Works with shareable aggregate summaries.
+#' @export
+PlotMaskRecovery <- function(object) {
+  check <- object$ProjectionFit$mask_check
+  if (is.null(check) && length(object$MaskedProjectionCache) == 1L)
+    check <- object$MaskedProjectionCache[[1L]]$mask_check
+  if (is.null(check)) stop("No unique masked recovery check; pass a masked projection or a model with one prepared mask.", call. = FALSE)
+  df_Plot <- tidyr::pivot_longer(check$by_cluster, cols = dplyr::all_of(c("Recall", "Precision")),
+    names_to = "Metric", values_to = "Proportion")
+  plot <- ggplot2::ggplot(df_Plot, ggplot2::aes(x = factor(.data$Cluster), y = .data$Proportion, fill = .data$Metric)) +
+    ggplot2::geom_col(position = "dodge", na.rm = TRUE) +
+    ggplot2::geom_hline(yintercept = check$threshold, linetype = "dashed") +
+    .SciDataFillScale() + ggplot2::theme_bw() +
+    ggplot2::scale_y_continuous(limits = c(0, 1), labels = function(x) paste0(round(100 * x), "%")) +
+    ggplot2::labs(x = "Cluster", y = "Reference recovery", fill = NULL)
+  if ("Pattern" %in% names(df_Plot)) plot <- plot + ggplot2::facet_wrap(~ Pattern)
+  plot
+}
+
 .ClusterVariableLabel <- function(data, variable, codebook = NULL) {
   if (!is.null(codebook) && all(c("Variable", "Label") %in% names(codebook))) {
     match_row <- codebook$Label[codebook$Variable == variable]

@@ -188,7 +188,9 @@
 #' unusual, new-group and uncertain shares by the reported numbered cluster.
 #' `ProjectionFit$out_of_support` records variables with projected values
 #' beyond the observed training range; these produce a warning but complete
-#' cases are still mapped.
+#' cases are still mapped. For shareable models, exported bounds describe an
+#' envelope of pooled group means rather than exact individual extrema; the
+#' range policy is recorded by ShareableClusterModel().
 #'
 #' Soft assignment always uses saved soft_n_nodes, soft_kernel, soft_bandwidth
 #' and boundary thresholds. Gaussian bandwidth is never estimated from projected
@@ -258,7 +260,67 @@
 #' @inheritSection cluster-native-output Native output scheme
 #' @inheritSection cluster-native-output In-sample novelty screen
 #' @export
-ProjectCluster <- function(object, data, ...) {
+#' @param vars_cluster NULL uses training variable names. An unnamed character
+#'   vector supplies data column names in training order. A named vector maps
+#'   model variable names to data columns; unspecified variables retain their
+#'   training names. Absent columns are detected automatically. Mapping is saved
+#'   in Specification$projection$vars_cluster. Model-named scoring columns in
+#'   the result contain the mapped values, including when names are swapped.
+#' @param min_observed Minimum proportion of model variables observed per person
+#'   (default 0.5). At least two variables are also required. People below either
+#'   threshold remain `Not mapped (incomplete data)`.
+#' @param missing_variables Deprecated in 21.38.0. Retained for one version;
+#'   supplying it emits a message and does not change automatic masking.
+#' @param mask_recovery_threshold Per-cluster reference recall required for
+#'   recovery (default 0.8). Failed clusters set `Flag_UnreliableCluster`.
+#' @section Projecting without variables:
+#' Missing columns and person-level NAs are masked automatically. Each distinct
+#' missingness pattern is calibrated once, including patterns with few people.
+#' Scaling always comes from training, and original cluster numbers are retained.
+#' Missing every column errors; missing more than half warns. Present columns
+#' with incompatible types or categories error.
+#'
+#' Gaussian mixtures on people and latent class models use exact marginals.
+#' SOM, k-means, hierarchical and PAM restrict frozen prototypes to observed
+#' variables. HDBSCAN uses its frozen nearest-core approximation. PCA/MCA use
+#' least-squares coordinates; this weakest case warns because the remaining
+#' variables must capture the components. Rank-deficient loadings use the
+#' minimum-norm solution. Assignment with NAs assumes values are missing at
+#' random given the observed variables; it does not impute missing values.
+#'
+#' Calibration uses, in order, a valid exact reference prepared by
+#' [PrepareMaskedProjection()], training rows with stored frozen fold scorers,
+#' then the synthetic reference. No projection or calibration refits an engine.
+#' Older full models without fold scorers use synthetic calibration. Older
+#' shareable models without synthetic summaries must be re-exported.
+#'
+#' Synthetic numeric references are Gaussian within clusters or pooled SOM node
+#' groups on the training z-scale (or saved input coordinate scale). Categorical
+#' references use class-conditional item probabilities. Gower draws variables
+#' independently conditional on cluster. HDBSCAN noise uses overall training
+#' means and covariance. These are distributional approximations, not external
+#' validation or a finite-sample conformal guarantee. Categorical novelty tails
+#' are conservatively anchored to exported full-variable held-out quantiles,
+#' scaled by the observed-variable proportion; this correction is recorded in
+#' the cached reference's `categorical_tail_transport`. Synthetic recovery compares
+#' masked labels with full-variable projected labels; its separate synthetic
+#' baseline compares generating labels with full-variable assignments.
+#'
+#' `ProjectionFit$mask_check` reports mean ARI and cluster recovery, with
+#' `calibration_source` (`prepared`, `training_rows` or `synthetic`). Multiple
+#' patterns retain separate checks and use an equally weighted mean ARI across
+#' distinct calibratable patterns. [PlotMaskRecovery()] displays their recovery.
+#' `ProjectionFit$missingness$patterns` reports counts, percentages, recovery and
+#' sources. Cohort diagnostics compare compatible patterns and report their own
+#' N; structure uses pairwise-complete correlations on variables meeting cohort
+#' coverage. Its interpretation can change when the retained variables change.
+#'
+#' When masking occurs, `DataWithClusters` adds `VariablesUsed`,
+#' `MissingVariables` (semicolon separated), `MaskRecall`, and
+#' `Flag_UnreliableCluster`. Complete people retain the existing unmasked rule.
+#' Without missing columns or NAs, existing person-level columns are unchanged.
+#' Returned projections cache aggregate calibration for reuse and serialization.
+ProjectCluster <- function(object, data, ..., vars_cluster = NULL, min_observed = 0.5) {
   supplied <- names(match.call(expand.dots = FALSE)$...)
   if ("novelty_alpha" %in% supplied) stop("novelty_alpha was removed; use unusual_alpha and outlier_alpha.", call. = FALSE)
   retired <- intersect(supplied, c("high_quantile", "high_distance_quantile", "high_dist_quantile",

@@ -44,12 +44,29 @@
 #'   use the same training PCA basis; their transformed values are recovered
 #'   from retained full-map residuals plus the corresponding node vectors.
 #'   Node size describes training occupancy for a fitted model and projected
-#'   occupancy for a projection. Empty nodes remain visible. If no identifier
+#'   occupancy for a projection, including mapped people with missing values.
+#'   Person coordinates and links require all displayed input coordinates;
+#'   partially observed people contribute to occupancy but are omitted from
+#'   the 3D person traces. Empty nodes remain visible. If no identifier
 #'   was supplied, the input row number is shown.
+#'   Parameter-only projections retain the frozen training PCA basis and omit
+#'   the training cloud. Masked projections cannot display unmeasured full
+#'   coordinates. A shareable fit cannot display its removed training people.
 #' @export
 PlotSOMMap3D <- function(object, color_by = c("Cluster", "NoveltyP"),
     show_training = TRUE, show_links = FALSE, shape_by = c("DistanceFit", "none"),
     show_grid = TRUE, max_people = NULL, seed = 23492L) {
+  portable <- !is.null(object$ProjectionParameters)
+  if (portable) {
+    parameters <- object$ProjectionParameters
+    if (is.null(object$DataWithClusters)) stop("Training rows were removed; project a new cohort before plotting people.", call. = FALSE)
+    if (length(object$Specification$projection$masked_variables))
+      stop("This 3D review needs all training coordinates; masked variables cannot be displayed as measured values.", call. = FALSE)
+    if (is.null(parameters$review_basis)) stop("Three independent training components are required.", call. = FALSE)
+    object$ModelInfo_SOM <- list(som_codes = parameters$codes, som_grid = parameters$grid)
+    if (isTRUE(show_training)) message("Training rows were removed; skipping the training cloud.")
+    show_training <- FALSE
+  }
   if (!requireNamespace("plotly", quietly = TRUE)) {
     stop("Package 'plotly' is required; install.packages('plotly') to use PlotSOMMap3D().", call. = FALSE)
   }
@@ -59,7 +76,7 @@ PlotSOMMap3D <- function(object, color_by = c("Cluster", "NoveltyP"),
     stop("max_people must be NULL or a positive integer.", call. = FALSE)
   for (value in list(show_training, show_links, show_grid)) if (!is.logical(value) || length(value) != 1L || is.na(value))
     stop("show_training, show_links and show_grid must be TRUE or FALSE.", call. = FALSE)
-  projected <- inherits(object, "Project_SOMClust")
+  projected <- inherits(object, "Project_SOMClust") || portable
   shape_by <- if (missing(shape_by) && !projected) "none" else match.arg(shape_by)
   if (is.null(object$ModelInfo_SOM) ||
       (!projected && !any(grepl("^Pipeline_SOM_", class(object))))) {
@@ -67,10 +84,12 @@ PlotSOMMap3D <- function(object, color_by = c("Cluster", "NoveltyP"),
   }
   df_People <- object$DataWithClusters
   codes <- as.matrix(object$ModelInfo_SOM$som_codes)
-  zmat <- .SOMTrainingMatrix(object)
+  zmat <- if (!portable) .SOMTrainingMatrix(object) else NULL
   mapped <- !is.na(df_People$SOM_Node)
-  if (is.null(zmat) || ncol(zmat) < 3L) stop("Three independent training components are required.", call. = FALSE)
-  if (projected) {
+  if (!portable && (is.null(zmat) || ncol(zmat) < 3L)) stop("Three independent training components are required.", call. = FALSE)
+  if (portable) {
+    person_matrix <- .ClusterObservedMatrix(parameters, df_People, parameters$variables)
+  } else if (projected) {
     df_Residuals <- object$ProjectionFit$residuals
     columns <- paste0("Resid_", object$vars_used)
     if (!all(columns %in% names(df_Residuals)) || nrow(df_Residuals) != nrow(df_People)) {
@@ -86,10 +105,10 @@ PlotSOMMap3D <- function(object, color_by = c("Cluster", "NoveltyP"),
       person_matrix[mapped, ] <- zmat
     }
   }
+  node_n <- tabulate(df_People$SOM_Node[mapped], nrow(codes))
   mapped <- mapped & rowSums(!is.finite(person_matrix)) == 0L
   if (sum(!mapped)) message(sum(!mapped), " unmapped people excluded.")
   # Node size keeps the full cohort's occupancy even when people are thinned
-  node_n <- tabulate(df_People$SOM_Node[mapped], nrow(codes))
   if (!is.null(max_people) && sum(mapped) > max_people) {
     # Thin people only after residuals are row-aligned, so the two cannot drift
     # apart; the caller's random stream is left untouched.
@@ -97,6 +116,17 @@ PlotSOMMap3D <- function(object, color_by = c("Cluster", "NoveltyP"),
     message("Showing a random ", max_people, " of ", sum(mapped), " mapped people.")
     mapped[setdiff(which(mapped), shown)] <- FALSE
   }
+  if (portable) {
+    basis <- parameters$review_basis
+    eigenvalues <- basis$eigenvalues
+    if (length(eigenvalues) < 3L || eigenvalues[3] <= .Machine$double.eps * eigenvalues[1])
+      stop("Three independent training components are required.", call. = FALSE)
+    Project <- function(values) {
+      df_Values <- as.data.frame(values)
+      names(df_Values) <- basis$variables
+      as.matrix(ProjectPCA(df_Values, PCAInput = basis$PCAObject, center = TRUE, scale = FALSE)$Scores)[, basis$order, drop = FALSE]
+    }
+  } else {
   zmat <- zmat[rowSums(!is.finite(zmat)) == 0L, , drop = FALSE]
   if (nrow(zmat) < 4L) stop("Three independent training components are required.", call. = FALSE)
   df_Training <- as.data.frame(zmat)
@@ -115,9 +145,10 @@ PlotSOMMap3D <- function(object, color_by = c("Cluster", "NoveltyP"),
     names(df_Values) <- names(df_Training)
     as.matrix(ProjectPCA(df_Values, PCAInput = pca, center = TRUE, scale = FALSE)$Scores)[, pc_order, drop = FALSE]
   }
+  }
   person_pc <- Project(person_matrix[mapped, , drop = FALSE])
   node_pc <- Project(codes)
-  df_Nodes <- if (projected) object$ProjectionFit$node else object$ModelFit$node
+  df_Nodes <- if (portable) parameters$nodes else if (projected) object$ProjectionFit$node else object$ModelFit$node
   node_cluster <- df_Nodes$Cluster[match(seq_len(nrow(codes)), df_Nodes$NodeID)]
   clusters <- sort(unique(c(node_cluster, df_People$Cluster[mapped])))
   colors <- stats::setNames(.SciDataColorValues(length(clusters)), as.character(clusters))

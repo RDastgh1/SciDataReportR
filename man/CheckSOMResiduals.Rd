@@ -25,6 +25,8 @@ tests, extreme on one). This splits each person's misfit by variable: the
 absolute residual (z-score minus the node prototype) divided by that
 variable's cross-fitted training root-mean-square residual, so 1 is a typical
 misfit on that test for a person the map was not trained on.
+Parameter-only projections use aggregate training mean squared residuals;
+individual training residuals are not required or reconstructed.
 }
 \examples{
 \dontrun{

@@ -31,7 +31,9 @@ test_that("person tables retain IDs, input order and unmapped residual rows", {
     expect_identical(df_Table$ParticipantID, df_Projection$ParticipantID)
     if (".row_id" %in% names(df_Table)) expect_identical(as.integer(df_Table$.row_id), seq_len(nrow(df_Projection)))
   }
-  expect_true(all(is.na(as.matrix(result$ProjectionFit$residuals[2, paste0("Resid_Var", 1:3)]))))
+  expect_true(is.na(result$ProjectionFit$residuals$Resid_Var2[2]))
+  expect_true(all(is.finite(as.numeric(result$ProjectionFit$residuals[2, c("Resid_Var1", "Resid_Var3")]))))
+  expect_false(is.na(result$DataWithClusters$Cluster[2]))
   expect_s3_class(result$DataWithClusters, "data.frame")
   expect_null(result$ModelFit$boundary_summary)
   expect_null(result$ModelFit$boundary_threshold_grid)
@@ -50,7 +52,7 @@ test_that("zero mapped people, singletons and two-person projections are support
     }
     for (plot in result$ProjectionFit$plots) if (inherits(plot, "ggplot")) expect_warning(ggplot2::ggplot_build(plot), NA)
   }
-  df_Projection$Var1 <- NA_real_
+  df_Projection[,] <- NA_real_
   for (n in 0:2) {
     expect_message(result <- ProjectCluster(model, df_Projection[seq_len(n), ], benchmark_resamples = 5L), "No projected people")
     expect_equal(nrow(result$DataWithClusters), n)

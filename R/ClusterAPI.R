@@ -240,7 +240,8 @@
       Flag_Unusual = "Unusual profiles", Flag_BeyondTraining = "Beyond training",
       Flag_NewGroupMember = "New-group members")[[flag]]
     count <- if (m && flag %in% names(people)) sum(people[[flag]][mapped] %in% TRUE) else NA_integer_
-    if (flag == "Flag_Unusual" && !is.null(object$ModelInfo_SOM)) {
+    if (flag == "Flag_Unusual" && (!is.null(object$ModelInfo_SOM) ||
+        (isTRUE(object$ProjectionParameters$som) && !is.null(object$ProjectionFit$missingness)))) {
       alpha <- object$Specification$projection$group_screen_alpha %||% .05
       label <- paste0("New-group screen (NoveltyP \u2264 ", alpha, ")")
       Add(label, Share(count, m), count, m, paste0("Used only to search for new groups; about ", 100 * alpha, "% expected by chance (finite-reference resolution applies)."))
@@ -262,7 +263,7 @@
     # Split only before effects, preserving the prevalence caveats in full.
     effects <- strsplit(verdict, paste0("; (?=(?:Distance shift|Distance distribution|",
       "Excess share below group-screen alpha|Node occupancy|Cluster prevalence)(?: =|:))"), perl = TRUE)[[1L]]
-    known <- object$ProjectionFit$cohort_shift$Test
+    known <- unique(object$ProjectionFit$cohort_shift$Test)
     found <- sub(" =.*$|:.*$", "", effects) %in% known
     if (length(known) && !any(found)) {
       for (i in seq_along(known)) {
@@ -432,6 +433,8 @@
   }
   if (native && isTRUE(.NativeCalibrationState$enabled)) out <- .NativeCrossFit(out, worker, args,
     crossfit_folds, as.integer((as.double(get("seed", frame)) + 2) %% .Machine$integer.max))
+  if (identical(out$method, "finalize") && isTRUE(.NativeCalibrationState$enabled))
+    out <- .ClusterAttachSynthetic(out)
   out
 }
 
@@ -441,7 +444,70 @@
 #' @param frame Public call frame.
 #' @return Canonical projection object.
 #' @noRd
+.ClusterProjectionState <- new.env(parent = emptyenv())
+.ClusterProjectionState$depth <- 0L
+
+.ClusterParameterSeed <- function(source, mask, seed, code) {
+  .ClusterSeeds(seed)
+  # Native unmasked prediction retains the existing engines' random tie rule
+  # and caller stream. Masked rules and SOM work retain isolated streams.
+  if (!length(mask) && !isTRUE(source$ProjectionParameters$som)) return(force(code))
+  .WithClusterSeed(seed, code)
+}
+
 .ClusterRunProjection <- function(call, worker, frame) {
+  depth <- .ClusterProjectionState$depth
+  .ClusterProjectionState$depth <- depth + 1L
+  on.exit(.ClusterProjectionState$depth <- depth, add = TRUE)
+  had_seed <- exists(".Random.seed", envir = globalenv(), inherits = FALSE)
+  if (had_seed) old_seed <- get(".Random.seed", envir = globalenv())
+  on.exit({
+    if (had_seed) assign(".Random.seed", old_seed, envir = globalenv()) else
+      if (exists(".Random.seed", envir = globalenv(), inherits = FALSE)) rm(".Random.seed", envir = globalenv())
+  }, add = TRUE)
+  source <- get("object", frame)
+  df_New <- get("data", frame)
+  if (!is.data.frame(df_New)) stop("data must be a data frame.", call. = FALSE)
+  supplied <- names(as.list(call))
+  if ("missing_variables" %in% supplied)
+    message("missing_variables is deprecated in 21.38.0; absent columns are masked automatically.")
+  mapping <- get("vars_cluster", frame)
+  original <- df_New
+  df_New <- .ClusterMapProjectionColumns(df_New, source$vars_used, mapping)
+  invalid <- rep(FALSE, nrow(df_New))
+  for (v in intersect(source$vars_used, names(df_New))) if (is.numeric(df_New[[v]]))
+    invalid <- invalid | is.infinite(df_New[[v]]) | is.nan(df_New[[v]])
+  if (any(invalid)) df_New <- .SOMFiniteData(df_New, source$vars_used)
+  min_observed <- get("min_observed", frame)
+  if (length(min_observed) != 1L || !is.numeric(min_observed) || !is.finite(min_observed) || min_observed < 0 || min_observed > 1)
+    stop("min_observed must be a proportion between zero and one.", call. = FALSE)
+  mask <- setdiff(source$vars_used, names(df_New))
+  mask <- .ClusterValidateMask(source$vars_used, mask)
+  if (length(mask) || anyNA(df_New[, intersect(source$vars_used, names(df_New)), drop = FALSE])) {
+    out <- .ClusterPatternProjection(source, df_New,
+      call, worker, frame, min_observed, original, invalid)
+    if (!is.null(mapping)) out$Specification$projection$vars_cluster <- mapping
+    return(out)
+  }
+  if (!is.null(source$ProjectionParameters)) {
+    if (length(mask) && grepl("PCA_|MCA_", .ClusterProjectionParameters(source)$pipeline)) {
+      warning("Masked PCA/MCA projection uses least-squares scores: this is the weakest case and works only if the remaining variables capture the components.", call. = FALSE)
+      parameters <- .ClusterProjectionParameters(source)
+      basis <- if (!is.null(parameters$pca)) parameters$pca$loadings[setdiff(source$vars_used, mask), , drop = FALSE] else
+        parameters$mca$weights[parameters$mca$item %in% setdiff(source$vars_used, mask), , drop = FALSE]
+      if (qr(basis)$rank < ncol(basis)) warning("Observed loadings are rank deficient; using minimum-norm least-squares scores.", call. = FALSE)
+    }
+    Optional <- function(name, default) if (exists(name, frame, inherits = FALSE)) get(name, frame) else default
+    out <- .ClusterParameterSeed(source, mask, get("seed", frame), .ClusterParameterProjection(source, df_New, mask,
+      get("mask_recovery_threshold", frame), Optional("unusual_alpha", .01), Optional("outlier_alpha", .001),
+      get("seed", frame), Optional("structure_test", TRUE), Optional("structure_n_perm", 2000L),
+      Optional("ClusterVariableName", source$ClusterVariableName), Optional("group_screen_alpha", .05),
+      Optional("novel_group_min_n", 10L), Optional("novel_group_min_screens", 2L),
+      Optional("novel_group_min_overlap", .5), Optional("benchmark_resamples", 500L),
+      Optional("seed_benchmark", 23492L), Optional("seed_novelty", 23492L)))
+    if (!is.null(mapping)) out$Specification$projection$vars_cluster <- mapping
+    return(out)
+  }
   is_som <- any(vapply(list(.ProjectCluster.Pipeline_SOM_MClust,
     .ProjectCluster.Pipeline_SOM_KMeans, .ProjectCluster.Pipeline_SOM_Hierarchical,
     .ProjectCluster.Pipeline_SOM_HDBSCAN), identical, logical(1), y = worker))
@@ -454,6 +520,8 @@
     }, add = TRUE)
   }
   args <- .ClusterArguments(call, frame)
+  args[c("missing_variables", "mask_recovery_threshold", "vars_cluster", "min_observed")] <- NULL
+  args$data <- df_New
   source_model <- get("object", frame)
   args$object <- .ClusterWorkingModel(source_model)
   seed <- get("seed", frame)
@@ -490,5 +558,7 @@
   out <- .ClusterCompactProjection(out, source_model$DataWithClusters, source_model$id_var)
   if (!is_som) out <- .ClusterNativeProjection(out, source_model, names(args$data))
   out$ProjectionFit$plots <- .ClusterCleanPlotLabels(out$ProjectionFit$plots)
-  out
+  if (!is.null(mapping)) out$Specification$projection$vars_cluster <- mapping
+  if (depth > 0L || (!is_som && !isTRUE(.NativeCalibrationState$enabled))) return(out)
+  .ClusterTrainingFreeProjection(out, source_model)
 }

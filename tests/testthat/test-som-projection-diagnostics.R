@@ -119,7 +119,9 @@ test_that("boundary fields, FitClass and shared tables remain consistent", {
   for (df_Table in list(model$DataWithClusters, model$DataWithClusters, result$DataWithClusters,
       result$DataWithClusters, result$DataWithClusters)) expect_true(all(columns %in% names(df_Table)))
   individual <- result$DataWithClusters
-  expect_true(all(is.na(individual[15, columns])))
+  expect_false(is.na(individual$Cluster[15]))
+  expect_equal(individual$VariablesUsed[15], 2L)
+  expect_true(all(is.finite(as.numeric(individual[15, setdiff(columns, "BoundaryReason")]))))
   expected <- ifelse(individual$Flag_NewGroupMember, "Member of candidate new group",
     ifelse(individual$Flag_Outlier, "Outlier", ifelse(individual$DistanceFit == "Unusual", "Unusual profile",
       ifelse(individual$Flag_BoundaryParticipant, "Uncertain membership", "Good fit"))))

@@ -1,3 +1,52 @@
+# Unreleased
+
+* Shareable exports pool native HDBSCAN cores and, by default, hierarchical/Gower
+  medoids. Changed scorers and prepared-mask references are recalibrated before
+  training rows are removed. Intermediate fold scorers are no longer exported.
+* Exported SOM ranges use bounds over pooled group means. A final privacy scan
+  detects same-person profile matches and unique single values, while allowing
+  common recorded values. Explicit opt-outs warn; re-exporting requires the full
+  model. Sensitivity includes actual and common-reference NoveltyP shifts.
+* The package version remains 21.38.0 pending the next release.
+
+# SciDataReportR 21.38.0
+
+* Projection automatically detects missing columns and handles person-level NAs
+  using pattern-specific calibration, training scaling and frozen assignments.
+  `vars_cluster` supports renamed columns; `min_observed` controls eligibility.
+  `missing_variables` is deprecated for one version and no longer controls masking.
+* Finalized models retain pooled synthetic summaries (at least five people per
+  unit), enabling unforeseen masks on shareable models without refitting.
+  Calibration records prepared, training-row or synthetic provenance and recovery.
+* Shareable SOM exports use `sparse_min = 5`, separate from aggregate `min_cell`
+  warnings, and report training and synthetic export sensitivity.
+  `ShareSensitivity()` compares support thresholds before export.
+* Missingness patterns and comparison-specific sample sizes are reported in
+  projection diagnostics. Complete-input person-level outputs remain unchanged;
+  projection and export restore the caller's random-number state.
+
+# SciDataReportR 21.37.0
+
+## Clustering
+
+- `ProjectCluster(missing_variables = "mask")` projects with absent training
+  columns using exact mixture/latent-class marginals, restricted prototypes,
+  or least-squares PCA/MCA scores. Training scaling is retained. Cross-fitted
+  novelty references and automatic Gaussian SOM bandwidths use the same mask.
+- `PrepareMaskedProjection()` caches masked calibration on the returned model.
+  Training recovery checks report mean ARI and per-cluster recall/precision;
+  `Flag_UnreliableCluster` and `PlotMaskRecovery()` expose poor recovery.
+- `ShareableClusterModel()` exports parameters, aggregate recovery checks and
+  quantile references without training tables or plots. Prepare masks before
+  export. Medoids and HDBSCAN cores retain individual coordinates: these
+  exports are not anonymization. Shareable structure comparisons are descriptive.
+  SOM nodes reached by fewer than `min_cell` training people, or sitting on one
+  person's profile, are replaced by the mean of the `min_cell` nearest training
+  profiles in every exported codebook (`sparse_nodes = "shrink"`, the default);
+  `sparse_nodes = "warn"` keeps codes exactly.
+- Projected objects retain parameter-only training context; plots containing
+  training rows are omitted. Non-SOM structure testing remains follow-up work.
+
 # SciDataReportR 21.36.0
 
 # SciDataReportR 21.35.0

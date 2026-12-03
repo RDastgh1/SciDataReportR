@@ -15,8 +15,9 @@
 #' @noRd
 .SOMReportedProbability <- function(individual, assignment) {
   columns <- grep("^NodeProb_[0-9]+$", names(individual), value = TRUE)
-  individual$NodeProbAssigned <- NA_real_
-  individual$MembershipProbability <- NA_real_
+  individual$NodeProbAssigned <- rep(NA_real_, nrow(individual))
+  individual$MembershipProbability <- rep(NA_real_, nrow(individual))
+  if (!nrow(individual)) return(individual)
   if (length(columns)) {
     index <- match(paste0("NodeProb_", individual$Cluster), columns)
     probability <- as.matrix(individual[, columns, drop = FALSE])
@@ -359,7 +360,7 @@
 ProjectCluster.Pipeline_SOM_MClust <- function (object, data, ClusterVariableName = NULL, unusual_alpha = 0.01, outlier_alpha = 0.001, group_screen_alpha = 0.05,
     novel_group_min_n = 10L, novel_group_min_screens = 2L, novel_group_min_overlap = 0.5, benchmark_resamples = 500L,
     structure_test = TRUE, structure_n_perm = 2000L,
-    seed = 23492L, ...) {
+    seed = 23492L, missing_variables = NULL, mask_recovery_threshold = 0.8, vars_cluster = NULL, min_observed = 0.5, ...) {
   .ProjectClusterNoExtraArgs(...)
   .ClusterRunProjection(match.call(expand.dots = FALSE), .ProjectCluster.Pipeline_SOM_MClust, environment())
 }

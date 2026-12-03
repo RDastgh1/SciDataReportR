@@ -286,7 +286,7 @@ CreateClusterModel_LatentClass <- function (data, variables = NULL, method = c("
 #' }
 #' @noRd
 #' @export
-ProjectCluster.Pipeline_LatentClass <- function (object, data, ClusterVariableName = object$ClusterVariableName, seed = 23492L, unusual_alpha = 0.01, outlier_alpha = 0.001, ...) {
+ProjectCluster.Pipeline_LatentClass <- function (object, data, ClusterVariableName = object$ClusterVariableName, seed = 23492L, unusual_alpha = 0.01, outlier_alpha = 0.001, missing_variables = NULL, mask_recovery_threshold = 0.8, vars_cluster = NULL, min_observed = 0.5, ...) {
   .ProjectClusterNoExtraArgs(...)
   .ClusterRunProjection(match.call(expand.dots = FALSE), .ProjectCluster.Pipeline_LatentClass, environment())
 }
@@ -564,7 +564,7 @@ CreateClusterModel_MCA_MClust <- function (data, variables, method = c("explorat
 #' }
 #' @noRd
 #' @export
-ProjectCluster.Pipeline_MCA_MClust <- function (object, data, ClusterVariableName = object$ClusterVariableName, seed = 23492L, unusual_alpha = 0.01, outlier_alpha = 0.001, ...) {
+ProjectCluster.Pipeline_MCA_MClust <- function (object, data, ClusterVariableName = object$ClusterVariableName, seed = 23492L, unusual_alpha = 0.01, outlier_alpha = 0.001, missing_variables = NULL, mask_recovery_threshold = 0.8, vars_cluster = NULL, min_observed = 0.5, ...) {
   .ProjectClusterNoExtraArgs(...)
   .ClusterRunProjection(match.call(expand.dots = FALSE), .ProjectCluster.Pipeline_MCA_MClust, environment())
 }

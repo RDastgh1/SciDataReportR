@@ -116,6 +116,7 @@
     if (any(!is.finite(.NativeCrossFitScores(model, people, full_moments)[eligible])))
       stop("The full model has unavailable novelty scores; refit with usable cores/categories and fixed components.", call. = FALSE)
     details <- vector("list", folds)
+    fold_models <- vector("list", folds)
     for (j in seq_len(folds)) {
       training <- rows[fold != j]
       held <- rows[fold == j]
@@ -143,6 +144,7 @@
       moments <- .NativeScoreMoments(train_parts)
       if (is.null(moments) != is.null(full_moments)) stop("Native cross-fit fold ", j, " changed reconstruction-score availability.", call. = FALSE)
       score[held] <- .NativeCrossFitScores(fitted$model, people[held, , drop = FALSE], moments)
+      fold_models[[j]] <- .ClusterProjectionParameters(fitted$model)
       if (any(!is.finite(score[held]))) stop("Native cross-fit fold ", j,
         " has unavailable held-out scores (possibly absent categories or usable cores); refit with a scorable specification.", call. = FALSE)
       details[[j]] <- tibble::tibble(Fold = as.integer(j), Seed = current_seed,
@@ -155,8 +157,12 @@
     table <- tibble::tibble(.row_id = people[[".row_id"]] %||% seq_len(nrow(people)), Fold = membership, Score = score)
     if (length(model$id_var) && model$id_var %in% names(people)) table[[model$id_var]] <- people[[model$id_var]]
     slot <- .ClusterNativeInfo(model)
+    synthetic <- model[[slot]]$ProjectionReference$synthetic
     model[[slot]]$ProjectionReference <- list(crossfit = table, score_moments = moments,
+      fold_models = fold_models,
+      fold_arguments = fold_args[setdiff(names(fold_args), c("data", "variables", "seed", "seed_stability"))],
       score_definition = "Existing native novelty score; reduction terms normalized on each refit's training scores.")
+    if (!is.null(synthetic)) model[[slot]]$ProjectionReference$synthetic <- synthetic
     model$Specification$crossfit <- list(crossfit_folds = as.integer(folds), fold_settings = dplyr::bind_rows(details),
       finalized = model$Specification$selected)
     model$Specification$seeds$seed_crossfit <- as.integer(seed)
@@ -168,7 +174,7 @@
     p <- .SOMTrainingConformalP(score)
     model$DataWithClusters <- .NativeCalibratedPeople(people, p, policy,
       slot %in% c("ModelInfo_MClust", "ModelInfo_LatentClass"))
-    model
+    .ClusterAttachSynthetic(model)
   })
 }
 

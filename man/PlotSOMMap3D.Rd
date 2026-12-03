@@ -73,6 +73,12 @@ Nodes and people are placed with ProjectPCA(). Projections
 use the same training PCA basis; their transformed values are recovered
 from retained full-map residuals plus the corresponding node vectors.
 Node size describes training occupancy for a fitted model and projected
-occupancy for a projection. Empty nodes remain visible. If no identifier
+occupancy for a projection, including mapped people with missing values.
+Person coordinates and links require all displayed input coordinates;
+partially observed people contribute to occupancy but are omitted from
+the 3D person traces. Empty nodes remain visible. If no identifier
 was supplied, the input row number is shown.
+Parameter-only projections retain the frozen training PCA basis and omit
+the training cloud. Masked projections cannot display unmeasured full
+coordinates. A shareable fit cannot display its removed training people.
 }

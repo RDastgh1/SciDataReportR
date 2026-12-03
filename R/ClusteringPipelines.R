@@ -1436,7 +1436,7 @@ CreateClusterModel_MClust <- function (data, variables = NULL, method = c("explo
 #' }
 #' @noRd
 #' @export
-ProjectCluster.Pipeline_MClust <- function (object, data, ClusterVariableName = object$ClusterVariableName, seed = 23492L, unusual_alpha = 0.01, outlier_alpha = 0.001, ...) {
+ProjectCluster.Pipeline_MClust <- function (object, data, ClusterVariableName = object$ClusterVariableName, seed = 23492L, unusual_alpha = 0.01, outlier_alpha = 0.001, missing_variables = NULL, mask_recovery_threshold = 0.8, vars_cluster = NULL, min_observed = 0.5, ...) {
   .ProjectClusterNoExtraArgs(...)
   .ClusterRunProjection(match.call(expand.dots = FALSE), .ProjectCluster.Pipeline_MClust, environment())
 }
@@ -1677,7 +1677,7 @@ CreateClusterModel_KMeans <- function (data, variables = NULL, method = c("explo
 #' }
 #' @noRd
 #' @export
-ProjectCluster.Pipeline_KMeans <- function (object, data, ClusterVariableName = object$ClusterVariableName, seed = 23492L, unusual_alpha = 0.01, outlier_alpha = 0.001, ...) {
+ProjectCluster.Pipeline_KMeans <- function (object, data, ClusterVariableName = object$ClusterVariableName, seed = 23492L, unusual_alpha = 0.01, outlier_alpha = 0.001, missing_variables = NULL, mask_recovery_threshold = 0.8, vars_cluster = NULL, min_observed = 0.5, ...) {
   .ProjectClusterNoExtraArgs(...)
   .ClusterRunProjection(match.call(expand.dots = FALSE), .ProjectCluster.Pipeline_KMeans, environment())
 }
@@ -2023,7 +2023,7 @@ CreateClusterModel_PCA_MClust <- function (data, variables = NULL, method = c("e
 #' }
 #' @noRd
 #' @export
-ProjectCluster.Pipeline_PCA_MClust <- function (object, data, ClusterVariableName = object$ClusterVariableName, seed = 23492L, unusual_alpha = 0.01, outlier_alpha = 0.001, ...) {
+ProjectCluster.Pipeline_PCA_MClust <- function (object, data, ClusterVariableName = object$ClusterVariableName, seed = 23492L, unusual_alpha = 0.01, outlier_alpha = 0.001, missing_variables = NULL, mask_recovery_threshold = 0.8, vars_cluster = NULL, min_observed = 0.5, ...) {
   .ProjectClusterNoExtraArgs(...)
   .ClusterRunProjection(match.call(expand.dots = FALSE), .ProjectCluster.Pipeline_PCA_MClust, environment())
 }
@@ -2122,7 +2122,7 @@ CreateClusterModel_PCA_KMeans <- function (data, variables = NULL, method = c("e
 #' }
 #' @noRd
 #' @export
-ProjectCluster.Pipeline_PCA_KMeans <- function (object, data, ClusterVariableName = object$ClusterVariableName, seed = 23492L, unusual_alpha = 0.01, outlier_alpha = 0.001, ...) {
+ProjectCluster.Pipeline_PCA_KMeans <- function (object, data, ClusterVariableName = object$ClusterVariableName, seed = 23492L, unusual_alpha = 0.01, outlier_alpha = 0.001, missing_variables = NULL, mask_recovery_threshold = 0.8, vars_cluster = NULL, min_observed = 0.5, ...) {
   .ProjectClusterNoExtraArgs(...)
   .ClusterRunProjection(match.call(expand.dots = FALSE), .ProjectCluster.Pipeline_PCA_KMeans, environment())
 }
@@ -2393,7 +2393,7 @@ CreateClusterModel_HDBSCAN <- function (data, variables = NULL, method = c("expl
 #' }
 #' @noRd
 #' @export
-ProjectCluster.Pipeline_HDBSCAN <- function (object, data, ClusterVariableName = object$ClusterVariableName, seed = 23492L, unusual_alpha = 0.01, outlier_alpha = 0.001, ...) {
+ProjectCluster.Pipeline_HDBSCAN <- function (object, data, ClusterVariableName = object$ClusterVariableName, seed = 23492L, unusual_alpha = 0.01, outlier_alpha = 0.001, missing_variables = NULL, mask_recovery_threshold = 0.8, vars_cluster = NULL, min_observed = 0.5, ...) {
   .ProjectClusterNoExtraArgs(...)
   .ClusterRunProjection(match.call(expand.dots = FALSE), .ProjectCluster.Pipeline_HDBSCAN, environment())
 }
@@ -2732,7 +2732,7 @@ CreateClusterModel_Gower_PAM <- function (data, variables = NULL, method = c("ex
 #' }
 #' @noRd
 #' @export
-ProjectCluster.Pipeline_Gower_PAM <- function (object, data, ClusterVariableName = object$ClusterVariableName, seed = 23492L, unusual_alpha = 0.01, outlier_alpha = 0.001, ...) {
+ProjectCluster.Pipeline_Gower_PAM <- function (object, data, ClusterVariableName = object$ClusterVariableName, seed = 23492L, unusual_alpha = 0.01, outlier_alpha = 0.001, missing_variables = NULL, mask_recovery_threshold = 0.8, vars_cluster = NULL, min_observed = 0.5, ...) {
   .ProjectClusterNoExtraArgs(...)
   .ClusterRunProjection(match.call(expand.dots = FALSE), .ProjectCluster.Pipeline_Gower_PAM, environment())
 }

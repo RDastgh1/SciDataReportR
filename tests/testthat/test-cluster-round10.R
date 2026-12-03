@@ -266,7 +266,7 @@ test_that("3D maps show occupancy, hover diagnostics and projected people in tra
   zmat <- zmat[rowSums(!is.finite(zmat)) == 0L, , drop = FALSE]
   pca <- stats::prcomp(zmat, center = TRUE, scale. = FALSE, rank. = 3L)
   nodes <- projected$DataWithClusters$SOM_Node
-  mapped <- !is.na(nodes)
+  mapped <- !is.na(nodes) & stats::complete.cases(projected$ProjectionFit$residuals[, paste0("Resid_", model$vars_used), drop = FALSE])
   values <- as.matrix(projected$ProjectionFit$residuals[mapped,
     paste0("Resid_", model$vars_used), drop = FALSE]) +
     model$ModelInfo_SOM$som_codes[nodes[mapped], , drop = FALSE]
@@ -287,7 +287,7 @@ test_that("3D maps show occupancy, hover diagnostics and projected people in tra
 })
 
 
-test_that("3D projections retain the training cloud and use a single link trace", {
+test_that("3D projections omit training rows and use a single link trace", {
   skip_if_not_installed("plotly")
   model <- Round10Model(id = TRUE)
   data <- EmbeddedTestData("Projection")[1:6, ]
@@ -297,18 +297,17 @@ test_that("3D projections retain the training cloud and use a single link trace"
   widget <- suppressMessages(plotly::plotly_build(PlotSOMMap3D(projected, show_links = TRUE)))
   traces <- widget$x$data
   GetTrace <- function(name) Filter(function(trace) identical(trace$name, name), traces)[[1]]
-  training <- GetTrace("Training people")
-  expect_equal(length(training$x), sum(!is.na(model$DataWithClusters$SOM_Node)))
-  expect_lt(training$marker$opacity, .2)
+  expect_false(any(vapply(traces, function(trace) identical(trace$name, "Training people"), logical(1))))
   links <- Filter(function(trace) identical(trace$name, "Links"), traces)
   expect_length(links, 1L)
-  n <- sum(!is.na(projected$DataWithClusters$SOM_Node))
+  visible <- !is.na(projected$DataWithClusters$SOM_Node) & stats::complete.cases(data[, model$vars_used, drop = FALSE])
+  n <- sum(visible)
   expect_equal(length(links[[1]]$x), 3L * n - 1L)
   expect_equal(sum(is.na(links[[1]]$x)) + 1L, n)
   people_traces <- Filter(function(trace) startsWith(as.character(trace$legendgroup %||% ""), "fit-"), traces)
   people_x <- unlist(lapply(people_traces, function(trace) as.numeric(trace$x)))
   expect_setequal(people_x[is.finite(people_x)], as.numeric(links[[1]]$x[seq.int(1L, length(links[[1]]$x), by = 3L)]))
-  node_index <- projected$DataWithClusters$SOM_Node[!is.na(projected$DataWithClusters$SOM_Node)]
+  node_index <- projected$DataWithClusters$SOM_Node[visible]
   expect_equal(as.numeric(GetTrace("Nodes")$x[node_index]), as.numeric(links[[1]]$x[seq.int(2L, length(links[[1]]$x), by = 3L)]))
   expect_match(tail(vapply(traces, `[[`, character(1), "name"), 1), "^Outlier \\(n = ")
   hidden <- suppressMessages(plotly::plotly_build(PlotSOMMap3D(projected, show_training = FALSE)))

@@ -6,6 +6,8 @@
 #' absolute residual (z-score minus the node prototype) divided by that
 #' variable's cross-fitted training root-mean-square residual, so 1 is a typical
 #' misfit on that test for a person the map was not trained on.
+#' Parameter-only projections use aggregate training mean squared residuals;
+#' individual training residuals are not required or reconstructed.
 #'
 #' @param object A finalized SOM pipeline fit (training people, cross-fitted
 #'   residuals) or a \code{ProjectCluster()} result of one (projected people).
@@ -21,6 +23,21 @@
 #' }
 #' @export
 CheckSOMResiduals <- function(object, cutoff = 3) {
+  if (!is.null(object$ProjectionParameters)) {
+    if (is.null(object$ProjectionFit$residuals)) stop("Training residual rows were removed; supply a projection with observed residuals.", call. = FALSE)
+    mask <- object$Specification$projection$masked_variables
+    reference <- if (length(mask)) object$MaskedProjectionCache[[.ClusterMaskKey(mask)]] else object$ProjectionReference
+    df_Residuals <- object$ProjectionFit$residuals
+    columns <- grep("^Resid_", names(df_Residuals), value = TRUE)
+    variables <- sub("^Resid_", "", columns)
+    spread <- sqrt(vapply(reference$residual_reference[variables], function(x) x$mean, numeric(1)))
+    residual <- sweep(abs(as.matrix(df_Residuals[, columns, drop = FALSE])), 2L, spread, "/")
+    maximum <- apply(residual, 1L, function(x) if (all(is.na(x))) NA_real_ else max(x, na.rm = TRUE))
+    worst <- apply(residual, 1L, function(x) if (all(is.na(x))) NA_character_ else variables[which.max(x)])
+    df_Residuals[, columns] <- residual
+    return(dplyr::bind_cols(df_Residuals, tibble::tibble(MaxResidual = maximum,
+      WorstVariable = worst, Flag_VariableMisfit = maximum > cutoff)))
+  }
   reference <- object$ModelInfo_SOM$ProjectionReference$crossfit$residuals
   if (is.null(reference)) {
     stop("CheckSOMResiduals() needs a finalized SOM pipeline fit with cross-fitted residuals (crossfit_folds), or a projection of one.", call. = FALSE)

@@ -731,6 +731,89 @@ PrintPlots(
   c("projection_fit_class_bar", "novelty_p_hist", "som_grid_map"))
 ```
 
+### Projecting without a variable
+
+Missing columns are detected automatically. Each person is scored using their
+observed variables, always with training scaling. Recovery describes whether
+the frozen clusters survive that mask; it is not external validation.
+
+```{r}
+#| label: MaskedSOMProjection
+#| warning: true
+df_WithoutVar1 <- df_Projection %>%
+  dplyr::select(-dplyr::all_of("Var1"))
+projection_Masked <- ProjectCluster(Obj_ClustFinal, df_WithoutVar1)
+projection_Masked$ProjectionFit$mask_check
+PlotMaskRecovery(projection_Masked)
+```
+
+Calibration first uses a prepared exact reference, then training rows with
+stored frozen fold scorers, then a synthetic reference. No model is refitted.
+`PrepareMaskedProjection()` remains useful when I want to save an exact mask
+before sharing. PCA/MCA use least-squares coordinates and warn: the remaining
+variables need to capture the components.
+
+### People with missing values
+
+People sharing a missingness pattern share its calibration, even when that
+pattern occurs only once. The default requires half the model variables and
+at least two variables. Below that threshold the person stays incomplete.
+This assumes values are missing at random given the observed variables.
+
+```{r}
+#| label: PersonMissingnessProjection
+df_Partial <- df_Projection
+df_Partial$Var1[seq_len(10L)] <- NA
+projection_Partial <- ProjectCluster(Obj_ClustFinal, df_Partial)
+projection_Partial$ProjectionFit$missingness$patterns
+projection_Partial$DataWithClusters %>%
+  dplyr::select(Cluster, VariablesUsed, MissingVariables, MaskRecall,
+                Flag_UnreliableCluster, NoveltyP) %>%
+  head()
+```
+
+The cohort mean ARI gives distinct calibratable patterns equal weight.
+Distances are compared within patterns; variable diagnostics use the people
+who have each variable. Structure uses pairwise-complete correlations on
+variables observed for at least half the cohort and reports its sample sizes.
+
+### Sharing a model
+
+The full model keeps its training data. The exported copy removes training
+rows, identifiers, plots and fitted engines. It retains pooled synthetic
+summaries representing at least five people each, so collaborators can use
+masks I did not foresee. Numeric generation is Gaussian within clusters or
+pooled SOM node groups on training scaling. Categorical generation uses
+class-conditional item probabilities; Gower assumes independent variables
+within cluster, and HDBSCAN noise uses overall training moments.
+
+```{r}
+#| label: ShareClusterModel
+#| warning: true
+model_Shared <- ShareableClusterModel(Obj_ClustFinal, sparse_min = 5L)
+model_Shared$Specification$sharing$sensitivity
+projection_Shared <- ProjectCluster(model_Shared, df_WithoutVar1)
+projection_Shared$Specification$projection$calibration_source
+projection_Shared$ProjectionFit$mask_check
+```
+
+Synthetic recovery compares masked assignments with full-variable projected
+assignments. Its separate synthetic baseline compares generating labels with
+projected labels. These references approximate training distributions; they
+do not establish external validity or a finite-sample conformal guarantee.
+
+Sparse SOM codes are averaged over at least `sparse_min` training people,
+independent of the `min_cell` threshold for aggregate warnings. Export reports
+training and synthetic sensitivity: mean ARI, boundary changes,
+NoveltyP shifts and the change below 0.01. `ShareSensitivity()` compares
+thresholds before exporting.
+
+This export is **not anonymized**. Small cells and aggregate quantiles can
+disclose information. Default exports replace native HDBSCAN cores and PAM/hierarchical medoids
+with pooled exemplars, replace exact SOM extrema with pooled bounds, and scan
+for individual profiles or unique values before returning. `suppress_counts = TRUE` removes
+recovery counts; it does not provide a formal privacy guarantee.
+
 ### Structure vs level
 
 The distance diagnostics (`NoveltyP`, `FitClass` and most of `cohort_shift`)

@@ -39,8 +39,9 @@ ExportClusterProbabilities <- function(object, format = c("wide", "long"),
   if (!is.data.frame(people) || !"Cluster" %in% names(people) ||
       !any(grepl("^(Pipeline_|Project_)", class(object))))
     stop("object must be a fitted clustering model or ProjectCluster result.", call. = FALSE)
-  som <- !is.null(object$ModelInfo_SOM)
-  probabilistic <- if (som) .SOMAssessesMembership(object) else
+  parameters <- object$ProjectionParameters
+  som <- if (!is.null(parameters)) parameters$som else !is.null(object$ModelInfo_SOM)
+  probabilistic <- if (!is.null(parameters)) parameters$probabilistic else if (som) .SOMAssessesMembership(object) else
     !is.null(object$ModelInfo_MClust) || !is.null(object$ModelInfo_LatentClass)
   prefix <- if (som) "SoftProb_" else "Prob_"
   columns <- grep(paste0("^", prefix, "[0-9]+$"), names(people), value = TRUE)
@@ -57,7 +58,7 @@ ExportClusterProbabilities <- function(object, format = c("wide", "long"),
     info <- object$ModelInfo_HDBSCAN
     k <- object$Specification$selected$k %||% object$ModelInfo_KMeans$final_k %||%
       object$ModelInfo_Hierarchical$final_k %||% object$ModelInfo_GowerPAM$final_k %||% 0L
-    clusters <- sort(unique(as.integer(c(seq_len(k), assigned[mapped],
+    clusters <- sort(unique(as.integer(c(parameters$clusters, seq_len(k), assigned[mapped],
       info$core_clusters, info$node_cluster, info$hdbscan_model$cluster))))
     clusters <- clusters[!is.na(clusters) & clusters > 0L]
     probability <- outer(assigned, clusters, `==`) * 1

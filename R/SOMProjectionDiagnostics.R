@@ -12,7 +12,7 @@
   settings$soft_kernel <- settings$soft_kernel %||% "inverse"
   settings$boundary_margin_threshold <- settings$boundary_margin_threshold %||% .20
   settings$boundary_entropy_threshold <- settings$boundary_entropy_threshold %||% .60
-  if (settings$soft_kernel == "gaussian" && is.null(settings$soft_bandwidth)) {
+  if (settings$soft_kernel == "gaussian" && is.null(settings[["soft_bandwidth"]])) {
     distance <- object$DataWithClusters[["SOM_Distance_Training"]]
     if (is.null(distance)) {
       raw_distance <- object$ModelInfo_SOM$som_model$distances

@@ -54,6 +54,13 @@
 }
 
 .SOMMapModelParts <- function(object, caller) {
+  if (!is.null(object$ProjectionParameters)) {
+    parameters <- object$ProjectionParameters
+    if (!isTRUE(parameters$som)) stop(caller, "() needs a SOM model.", call. = FALSE)
+    return(list(pts = as.matrix(parameters$grid$pts), topo = parameters$grid$topo,
+      node_df = parameters$nodes, clusters = parameters$nodes$Cluster,
+      node_n = parameters$nodes$NodeN, codes = parameters$codes))
+  }
   if (!is.list(object) || is.data.frame(object)) {
     stop(caller, "() needs a model from CreateClusterModel_SOM_MClust().", call. = FALSE)
   }
@@ -151,6 +158,7 @@ PlotSOMMap <- function(object, fill = "Cluster", borders = TRUE,
     fill_scale <- ggplot2::scale_fill_viridis_c(name = "Participants")
     default_title <- "Participants per SOM node"
   } else if (fill == "Boundary") {
+    if (is.null(object$DataWithClusters)) stop("Training rows were removed; project a new cohort to show its boundary proportions.", call. = FALSE)
     individual <- if (inherits(object, "Project_SOMClust")) object$DataWithClusters else object$DataWithClusters
     flagged <- !is.na(individual$SOM_Node) & !is.na(individual$Flag_BoundaryParticipant)
     values <- rep(NA_real_, n_nodes)
@@ -295,6 +303,51 @@ PlotSOMMap <- function(object, fill = "Cluster", borders = TRUE,
 #' }
 #' @export
 ExplainSOMAssignment <- function(object, row, data = NULL) {
+  if (!is.null(object$ProjectionParameters)) {
+    parameters <- object$ProjectionParameters
+    parameters$settings <- object$Specification$projection %||% parameters$settings
+    if (!isTRUE(parameters$som)) stop("ExplainSOMAssignment() needs a SOM model.", call. = FALSE)
+    df_Source <- data %||% object$DataWithClusters
+    if (is.null(df_Source)) stop("Training rows were removed; supply data to explain new assignments.", call. = FALSE)
+    if (missing(row) || !is.numeric(row) || anyNA(row) || !length(row) ||
+        any(!is.finite(row)) || any(row != floor(row)) || any(row < 1 | row > nrow(df_Source)))
+      stop("row must contain valid row numbers.", call. = FALSE)
+    observed <- object$Specification$projection$observed_variables %||% parameters$variables
+    x <- .ClusterObservedMatrix(parameters, df_Source[row, , drop = FALSE], observed)
+    if (any(!is.finite(x))) stop("Rows have missing observed clustering variables.", call. = FALSE)
+    scored <- .ClusterSOMScore(parameters, x, observed)
+    if (!parameters$probabilistic) {
+      distances <- .HierarchicalMedoidDistances(x, parameters$codes[, match(observed, parameters$variables), drop = FALSE], "euclidean")
+      k <- min(parameters$settings$soft_n_nodes %||% 3L, ncol(distances))
+      df_Nodes <- dplyr::bind_rows(lapply(seq_along(row), function(i) {
+        nodes <- order(distances[i, ])[seq_len(k)]
+        tibble::tibble(Row = row[i], Rank = seq_len(k), NodeID = nodes,
+          Distance = distances[i, nodes], NodeCluster = parameters$nodes$Cluster[nodes],
+          NodeN = parameters$nodes$NodeN[nodes])
+      }))
+      settings <- parameters$settings
+      settings$observed_variables <- observed
+      settings$masked_variables <- setdiff(parameters$variables, observed)
+      settings$probabilities_unavailable <- TRUE
+      return(structure(list(person = tibble::tibble(Row = row, SOM_Node = scored$node,
+        SOM_Distance = scored$main, Cluster = scored$cluster), nodes = df_Nodes,
+        settings = settings), class = "SOMAssignmentExplanation"))
+    }
+    soft <- scored$soft
+    df_Nodes <- dplyr::bind_rows(lapply(seq_along(row), function(i) tibble::tibble(
+      Row = row[i], Rank = seq_len(ncol(soft$nearest)), NodeID = soft$nearest[i, ],
+      Distance = soft$distance[i, ], Weight = soft$weights[i, ],
+      NodeCluster = parameters$nodes$Cluster[soft$nearest[i, ]],
+      NodeN = parameters$nodes$NodeN[soft$nearest[i, ]])))
+    settings <- parameters$settings
+    settings$observed_variables <- observed
+    settings$masked_variables <- setdiff(parameters$variables, observed)
+    return(structure(list(person = tibble::tibble(Row = row, SOM_Node = scored$node,
+      SOM_Distance = scored$main, Cluster = scored$cluster, Cluster_Hard = parameters$nodes$Cluster[scored$node],
+      Cluster_Soft = soft$cluster, NodeN = parameters$nodes$NodeN[scored$node], SoftMargin = soft$margin,
+      SoftEntropy = soft$entropy, Flag_BoundaryParticipant = soft$boundary, BoundaryReason = soft$reason), nodes = df_Nodes,
+      settings = settings), class = "SOMAssignmentExplanation"))
+  }
   parts <- .SOMMapModelParts(object, "ExplainSOMAssignment")
   prob_cols <- grep("^NodeProb_[0-9]+$", names(parts$node_df), value = TRUE)
   if (!length(prob_cols) || is.null(object$ModelInfo_SOM$som_model)) {
@@ -361,6 +414,14 @@ ExplainSOMAssignment <- function(object, row, data = NULL) {
 #' @export
 print.SOMAssignmentExplanation <- function(x, digits = 2, ...) {
   s <- x$settings
+  if (length(s$observed_variables)) cat("Variables used: ", paste(s$observed_variables, collapse = ", "), "\n", sep = "")
+  if (length(s$masked_variables)) cat("Masked variables: ", paste(s$masked_variables, collapse = ", "), "\n", sep = "")
+  if (isTRUE(s$probabilities_unavailable)) {
+    cat("SOM assignment: frozen best-matching node labels; membership probabilities unavailable.\n")
+    print(x$person)
+    print(x$nodes)
+    return(invisible(x))
+  }
   weights <- if (identical(s$soft_kernel, "gaussian")) {
     sprintf("Gaussian kernel, bandwidth %.2f", s$soft_bandwidth)
   } else "inverse squared distance"

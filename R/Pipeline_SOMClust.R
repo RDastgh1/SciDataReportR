@@ -2877,6 +2877,7 @@ CreateClusterModel_SOM_MClust <- function (data, variables = NULL, method = c("e
   ProjectionReference <- list(
     selected_reference = selected_reference,
     crossfit = if (is.null(crossfit)) NULL else list(
+      codebooks = crossfit$codebooks,
       folds = crossfit_folds, seed = seed_crossfit,
       distances = .SOMAlignPeople(tibble::tibble(.row_id = df_scidr$.row_id[complete_rows],
         fold = crossfit$fold, SOM_Distance_CrossFit = crossfit$distance), original_data, id_var),
@@ -3120,6 +3121,7 @@ CreateClusterModel_SOM_MClust <- function (data, variables = NULL, method = c("e
       list(k = final_k, model = final_model), complete_rows,
     list(distance_metric = "Euclidean distance (Z-score units) to frozen SOM best-matching unit"))
   out$Specification$projection <- list(assignment = assignment, soft_n_nodes = soft_n_nodes, soft_kernel = soft_kernel, soft_bandwidth = soft_bandwidth,
+    bandwidth_source = if (is.null(soft_bandwidth_requested)) "auto" else "stored",
     boundary_margin_threshold = boundary_margin_threshold,
     boundary_entropy_threshold = boundary_entropy_threshold)
   out$Specification$stability <- if (is.null(Stability)) NULL else Stability$settings

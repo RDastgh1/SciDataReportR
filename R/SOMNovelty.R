@@ -265,9 +265,14 @@
   tests <- dplyr::bind_rows(lapply(seq_along(neighbourhoods), function(i) {
     inside <- nodes %in% neighbourhoods[[i]]
     observed <- sum(inside & unusual)
-    training_inside <- df_Training$SOM_Node %in% neighbourhoods[[i]] & !is.na(training_unusual)
-    training_n <- sum(training_inside)
-    training_hits <- sum(training_unusual[training_inside])
+    if (isTRUE(df_Training[["summary"]])) {
+      training_n <- sum(df_Training$node_counts[neighbourhoods[[i]]])
+      training_hits <- sum(df_Training$node_hits[neighbourhoods[[i]]])
+    } else {
+      training_inside <- df_Training$SOM_Node %in% neighbourhoods[[i]] & !is.na(training_unusual)
+      training_n <- sum(training_inside)
+      training_hits <- sum(training_unusual[training_inside])
+    }
     # Shrink toward the chance rate with ten pseudo-people, so a neighbourhood
     # with no unusual training people does not get an expected rate of zero.
     probability <- (training_hits + 10 * chance_rate) / (training_n + 10)
@@ -321,7 +326,7 @@
     MeanZ = list(), TrainingClusterMeanZ = list(), DifferenceZ = list(),
     Candidate = logical(), Label = character())
   candidate <- nrow(groups) > 0 && any(groups$Candidate)
-  reference_n <- sum(is.finite(df_Training$SOM_Distance))
+  reference_n <- if (isTRUE(df_Training[["summary"]])) df_Training$n else sum(is.finite(df_Training$SOM_Distance))
   # chance_rate is attainable, so recover its integer rank without rounding down twice.
   rank_k <- round(chance_rate * (reference_n + 1))
   excess_p <- if (length(unusual)) .SOMBetaBinomialTail(sum(unusual),
@@ -358,6 +363,7 @@
   .WithClusterSeed(seed, {
     fold <- sample(rep(seq_len(folds), length.out = nrow(zmat)))
     residual <- matrix(NA_real_, nrow(zmat), ncol(zmat))
+    codebooks <- vector("list", folds)
     for (i in seq_len(folds)) {
       held_out <- fold == i
       training <- zmat[!held_out, , drop = FALSE]
@@ -366,13 +372,15 @@
       model <- kohonen::supersom(list(training), grid = grid, init = list(init),
         mode = "batch", rlen = epochs, keep.data = FALSE, cores = 1L)
       codes <- as.matrix(model$codes[[1]])
+      codebooks[[i]] <- .ClusterParameterMatrix(codes)
       mapped <- kohonen::map(model, newdata = zmat[held_out, , drop = FALSE])
       residual[held_out, ] <- zmat[held_out, , drop = FALSE] - codes[mapped$unit.classif, , drop = FALSE]
     }
     # Reuse the residual representation and variable-summary machinery.
     residuals <- .SOMResiduals(residual, matrix(0, 1L, ncol(zmat)),
       rep(1L, nrow(zmat)), variables, row_ids)
-    list(fold = fold, distance = sqrt(rowSums(residual^2)), residuals = residuals)
+    list(fold = fold, distance = sqrt(rowSums(residual^2)), residuals = residuals,
+      codebooks = codebooks)
   })
 }
 
@@ -582,9 +590,13 @@
     df_Individual <- individual
     df_Training <- training
     df_Individual$Flag_Unusual <- df_Individual$NoveltyP <= level
-    df_Training$Flag_Unusual <- .SOMTrainingConformalP(df_Training$SOM_Distance) <= level
+    if (isTRUE(training[["summary"]])) {
+      df_Individual$Flag_Unusual <- individual$.ScreenScore > training$projection_boundaries[[as.character(level)]]
+      df_Training$node_hits <- training$node_unusual[[as.character(level)]]
+      if (is.null(df_Training$node_hits)) stop("Group-screen threshold was not exported; re-export the full model with this threshold.", call. = FALSE)
+    } else df_Training$Flag_Unusual <- .SOMTrainingConformalP(df_Training$SOM_Distance) <= level
     .SOMNoveltyGroups(df_Individual, zmat, complete_rows, object, min_n,
-      df_Training, .SOMChanceRate(level, sum(is.finite(training$SOM_Distance))))
+      df_Training, .SOMChanceRate(level, if (isTRUE(training[["summary"]])) training$n else sum(is.finite(training$SOM_Distance))))
   })
   names(screens) <- as.character(levels)
   tables <- lapply(screens, function(x) x$groups)

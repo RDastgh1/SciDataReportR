@@ -328,9 +328,13 @@ test_that("SOM Mclust reports Euclidean distances with per-variable residuals", 
   expect_equal(drift$SqResidualRatio, drift$ProjMeanSqResidual / drift$TrainMeanSqResidual)
   summary <- projected$ProjectionFit$summary
   shifts <- projected$ProjectionFit$cohort_shift
-  expect_equal(shifts$EffectSize[shifts$Test == "Cluster prevalence"], 0)
-  expect_equal(shifts$EffectSize[shifts$Test == "Excess share below group-screen alpha"],
-    mean(projected$DataWithClusters$Flag_Unusual, na.rm = TRUE) - shifts$Expected[shifts$Test == "Excess share below group-screen alpha"])
+  complete_pattern <- .ClusterMaskKey(character())
+  expect_equal(shifts$EffectSize[shifts$Test == "Cluster prevalence" & shifts$Pattern == complete_pattern], 0)
+  for (i in which(shifts$Test == "Excess share below group-screen alpha")) {
+    keys <- vapply(strsplit(projected$DataWithClusters$MissingVariables, ";", fixed = TRUE), .ClusterMaskKey, character(1))
+    rows <- keys == shifts$Pattern[i]
+    expect_equal(shifts$EffectSize[i], mean(projected$DataWithClusters$Flag_Unusual[rows], na.rm = TRUE) - shifts$Expected[i])
+  }
   expect_s3_class(projected$ProjectionFit$plots$variable_drift, "ggplot")
 })
 
@@ -442,7 +446,7 @@ test_that("hard SOM Mclust assignment equals the best-matching node class", {
 
   # Projecting the training data preserves the node-inherited assignment.
   projected <- suppressWarnings(ProjectCluster(model, df_Labelled))
-  expect_identical(projected$DataWithClusters$Cluster, model$DataWithClusters$Cluster)
+  expect_identical(projected$DataWithClusters$Cluster[mapped], model$DataWithClusters$Cluster[mapped])
   expect_true("Flag_NodeDisagreement" %in% names(projected$DataWithClusters))
 })
 
