@@ -3,7 +3,7 @@
 #' Generates the variable-types table for a data frame, already in the format
 #' [RevalueData()] expects: one row per column, with the variable's name, its
 #' label, a guessed type, and empty columns waiting to be filled in. Optionally
-#' writes it straight to CSV.
+#' writes it straight to CSV or Excel.
 #'
 #' @details
 #' This is the starting point of the codebook workflow, and its value is that
@@ -76,8 +76,10 @@
 #'   [FormattedDataDictionary()] to render the finished codebook.
 #'
 #' @param data A data frame containing the variables to be summarized.
-#' @param CSVFileName A string specifying the path and name of the CSV file to save the summary.
-#'                    If NULL (the default), the CSV file will not be created.
+#' @param CSVFileName A string specifying the output path. Filenames ending in
+#'   `.xlsx` (case-insensitive) are saved as Excel workbooks using the optional
+#'   `openxlsx` package; other filenames are saved as CSV. If NULL (the default),
+#'   no file is created.
 #' @param GuessCategorical A logical variable specifying if the function should guess what variables are categorical based on having <= 5 unique values
 #'
 #' @return A data frame with the following columns:
@@ -117,6 +119,12 @@
 #' # Write it out for a collaborator to edit in a spreadsheet
 #' path_Template <- file.path(tempdir(), "variable_types.csv")
 #' CreateVariableTypesTemplate(df_Raw, path_Template)
+#'
+#' # Use an .xlsx filename to save an Excel workbook instead
+#' fn_TemplateExcel <- file.path(tempdir(), "variable_types.xlsx")
+#' if (requireNamespace("openxlsx", quietly = TRUE)) {
+#'   CreateVariableTypesTemplate(df_Raw, fn_TemplateExcel)
+#' }
 #'
 #' # The edits they would make, done here in code
 #' VarTypes$Label <- c(
@@ -204,9 +212,16 @@ CreateVariableTypesTemplate <- function(data,
     VariableTypes$Code[i] <- recode_str
   }
 
-  # Optionally save the output to a CSV file
+  # Optionally save the output as Excel or CSV based on the filename
   if (!is.null(CSVFileName)) {
-    write.csv(VariableTypes, CSVFileName, row.names = FALSE)
+    if (tolower(tools::file_ext(CSVFileName)) == "xlsx") {
+      if (!requireNamespace("openxlsx", quietly = TRUE)) {
+        stop("Package `openxlsx` is required to save an Excel workbook. Install it with install.packages('openxlsx').", call. = FALSE)
+      }
+      openxlsx::write.xlsx(VariableTypes, CSVFileName, rowNames = FALSE)
+    } else {
+      write.csv(VariableTypes, CSVFileName, row.names = FALSE)
+    }
   }
 
   return(VariableTypes)

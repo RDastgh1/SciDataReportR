@@ -304,8 +304,13 @@ test_that("exploratory clustering models return AHP and deterministic stability"
   data("SimulatedPhenotypeData")
   df_Test <- SimulatedPhenotypeData[SimulatedPhenotypeData$Cohort == "Training", ][1:120, ]
 
-  first <- CreateClusterModel_KMeans(df_Test, paste0("Var", 1:6), k_range = 2:3, nstart = 5, stability_resamples = 2)
-  second <- CreateClusterModel_KMeans(df_Test, paste0("Var", 1:6), k_range = 2:3, nstart = 5, stability_resamples = 2)
+  # Tiny refits run serially; the parallel backend has its own equivalence test.
+  first <- CreateClusterModel_KMeans(
+    df_Test, paste0("Var", 1:6), k_range = 2:3, nstart = 5,
+    stability_resamples = 2, stability_cores = 1L)
+  second <- CreateClusterModel_KMeans(
+    df_Test, paste0("Var", 1:6), k_range = 2:3, nstart = 5,
+    stability_resamples = 2, stability_cores = 1L)
   expect_equal(first$Stability$replicates, second$Stability$replicates)
   expect_equal(sum(ClusterTestInfo(first)$fit_table$Recommended), 1)
   expect_true(all(c("ReproducibilityScore", "ahp_index") %in% names(ClusterTestInfo(first)$fit_table)))
@@ -322,7 +327,7 @@ test_that("exploratory clustering models return AHP and deterministic stability"
   expect_s3_class(first$Stability$plots$cluster_recovery, "ggplot")
 
   pam <- CreateClusterModel_Gower_PAM(df_Test, c("Var1", "Var2", "CatVar1"),
-    k_range = 2:3, stability_resamples = 2)
+    k_range = 2:3, stability_resamples = 2, stability_cores = 1L)
   expect_equal(sum(ClusterTestInfo(pam)$fit_table$Recommended), 1)
   expect_true(nrow(pam$Stability$cluster_recovery) > 0)
 })
@@ -347,7 +352,7 @@ test_that("HDBSCAN stability reports noise recovery and handles candidate grids"
   df_Test <- SimulatedPhenotypeData[SimulatedPhenotypeData$Cohort == "Training", ][1:160, ]
   model <- CreateClusterModel_HDBSCAN(df_Test, c("DensityX", "DensityY"),
     minPts_range = c(5, 8), cluster_selection_epsilon_range = c(0, 0.05),
-    stability_resamples = 2)
+    stability_resamples = 2, stability_cores = 1L)
   expect_equal(nrow(ClusterTestInfo(model)$fit_table), 4)
   expect_true(all(c("NoiseSensitivity", "NoiseSpecificity") %in%
     names(model$Stability$summary)))

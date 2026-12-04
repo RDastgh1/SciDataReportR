@@ -9,13 +9,26 @@ EmbeddedAB <- function(cohort = "Training") {
   df_Data
 }
 
+.ProjectionTestModels <- new.env(parent = emptyenv())
+
 ProjectionTestModel <- function(assignment = "soft") {
   skip_if_not_installed("kohonen")
   skip_if_not_installed("aweSOM")
   skip_if_not_installed("tidyLPA")
+  # Projection tests reuse training; constructor tests still fit their own models.
+  # Store serialized models so each caller gets independent mutable objects.
+  key <- match.arg(assignment, c("soft", "hard"))
+  if (!is.null(.ProjectionTestModels[[key]])) {
+    return(unserialize(.ProjectionTestModels[[key]]))
+  }
   df_Training <- EmbeddedTestData()
-  suppressWarnings(suppressMessages(CreateClusterModel_SOM_MClust(df_Training, names(df_Training), method = "finalize", final_model = 1, model_min_nodes_per_parameter = 1,
-    final_k = 4, som_xdim = 5, som_ydim = 5, assignment = assignment, Relabel = FALSE, mixture_control = list(mixture_bootstrap_n = 0))))
+  model <- suppressWarnings(suppressMessages(CreateClusterModel_SOM_MClust(
+    df_Training, names(df_Training), method = "finalize", final_model = 1,
+    model_min_nodes_per_parameter = 1, final_k = 4,
+    som_xdim = 5, som_ydim = 5, assignment = assignment, Relabel = FALSE,
+    mixture_control = list(mixture_bootstrap_n = 0))))
+  .ProjectionTestModels[[key]] <- serialize(model, NULL)
+  unserialize(.ProjectionTestModels[[key]])
 }
 
 # Reuse a frozen map, mixture and cross-fit reference; change diagnostics only.

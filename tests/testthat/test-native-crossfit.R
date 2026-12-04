@@ -152,7 +152,7 @@ test_that("calibration is once per returned model, not per candidate or stabilit
     original(...)
   }, .package = "SciDataReportR")
   model <- suppressWarnings(suppressMessages(CreateClusterModel_KMeans(input, names(input),
-    k_range = 2:3, stability_resamples = 2L, crossfit_folds = 2L)))
+    k_range = 2:3, stability_resamples = 2L, stability_cores = 1L, crossfit_folds = 2L)))
   expect_identical(calls, 1L)
   expect_equal(sum(is.finite(model$ModelInfo_KMeans$ProjectionReference$crossfit$Score)), 80L)
   invisible(suppressWarnings(SciDataReportR:::.WithoutNativeCalibration(CreateClusterModel_KMeans(input,

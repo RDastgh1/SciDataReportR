@@ -412,7 +412,10 @@ PlotDirectionalHeatmaps <- function(data,
                                binary_map = binary_map_safe, fdr_scope = fdr_scope,
                                IncludeTrendSymbol = IncludeTrendSymbol, covariates = vars_CovariatesSafe)
     df_CatCat <- O_CatCat$Unadjusted$plot$data %>%
-      dplyr::mutate(correlation = Phi, test = "Phi")
+      dplyr::mutate(
+        correlation = Phi, test = "Phi",
+        stars = `p<.05`, stars_FDR = p.adj.signif
+      )
 
     df_Combined <- dplyr::bind_rows(df_Combined, df_CatCat)
   }

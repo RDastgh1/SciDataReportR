@@ -1,7 +1,0 @@
-ℹ Testing SciDataReportR
-som-review-outputs: Registered S3 method overwritten by 'tidyLPA':
-  method    from   
-  print.LRT tidySEM
-..................................................................
-
-══ DONE ════════════════════════════════════════════════════════════════════════

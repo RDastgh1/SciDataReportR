@@ -196,7 +196,9 @@ test_that("CreateClusterModel_SOM_MClust adds deterministic subsample stability 
   df_Labelled <- RevalueData(SampleData, SampleVariableTypes)$RevaluedData
   fit_model <- function() {
     CreateClusterModel_SOM_MClust(data = df_Labelled, variables = c("age", "AXL", "Adiponectin", "Alpha_1_Antitrypsin"),
-    method = "exploratory", k_range = 2, models = 1, stability_resamples = 2, mixture_control = list(mixture_timeout_seconds = 30))
+      method = "exploratory", k_range = 2, models = 1,
+      stability_resamples = 2, stability_cores = 1L,
+      mixture_control = list(mixture_timeout_seconds = 30))
   }
 
   model_one <- fit_model()

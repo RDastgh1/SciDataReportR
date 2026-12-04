@@ -14,8 +14,10 @@ CreateVariableTypesTemplate(
 \arguments{
 \item{data}{A data frame containing the variables to be summarized.}
 
-\item{CSVFileName}{A string specifying the path and name of the CSV file to save the summary.
-If NULL (the default), the CSV file will not be created.}
+\item{CSVFileName}{A string specifying the output path. Filenames ending in
+\code{.xlsx} (case-insensitive) are saved as Excel workbooks using the optional
+\code{openxlsx} package; other filenames are saved as CSV. If NULL (the default),
+no file is created.}
 
 \item{GuessCategorical}{A logical variable specifying if the function should guess what variables are categorical based on having <= 5 unique values}
 
@@ -38,7 +40,7 @@ A data frame with the following columns:
 Generates the variable-types table for a data frame, already in the format
 \code{\link[=RevalueData]{RevalueData()}} expects: one row per column, with the variable's name, its
 label, a guessed type, and empty columns waiting to be filled in. Optionally
-writes it straight to CSV.
+writes it straight to CSV or Excel.
 }
 \details{
 This is the starting point of the codebook workflow, and its value is that
@@ -137,6 +139,12 @@ htmltools::browsable(htmltools::HTML(as.character(
 # Write it out for a collaborator to edit in a spreadsheet
 path_Template <- file.path(tempdir(), "variable_types.csv")
 CreateVariableTypesTemplate(df_Raw, path_Template)
+
+# Use an .xlsx filename to save an Excel workbook instead
+fn_TemplateExcel <- file.path(tempdir(), "variable_types.xlsx")
+if (requireNamespace("openxlsx", quietly = TRUE)) {
+  CreateVariableTypesTemplate(df_Raw, fn_TemplateExcel)
+}
 
 # The edits they would make, done here in code
 VarTypes$Label <- c(

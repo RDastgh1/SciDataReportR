@@ -2,6 +2,10 @@
 
 # Unreleased
 
+* `PlotDirectionalHeatmaps()` now maps binary-pair significance columns to
+  the combined heatmap annotations. Binary-only heatmaps render correctly,
+  and mixed heatmaps retain raw and FDR significance symbols for Phi tiles.
+
 * Shareable exports pool native HDBSCAN cores and, by default, hierarchical/Gower
   medoids. Changed scorers and prepared-mask references are recalibrated before
   training rows are removed. Intermediate fold scorers are no longer exported.

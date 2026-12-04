@@ -17,7 +17,7 @@ ReviewFixture <- function(name = "default", ...) {
 }
 
 test_that("SOM review shows model-selection criteria without highlighting the recommendation", {
-  model <- ReviewFixture("stability", stability_resamples = 2)
+  model <- ReviewFixture("stability", stability_resamples = 2, stability_cores = 1L)
   plot <- model$plots$fit_plot
   expect_identical(levels(plot$data$Metric),
     c("BIC (nodes)", "AIC (nodes)", "ICL (nodes)", "LogLik (nodes; higher is better)", "Node entropy",
@@ -65,7 +65,7 @@ test_that("review marks candidates ineligible under model support rules", {
 })
 
 test_that("model-selection table lists each candidate's decision criteria", {
-  model <- ReviewFixture("stability", stability_resamples = 2)
+  model <- ReviewFixture("stability", stability_resamples = 2, stability_cores = 1L)
   fits <- model$ModelInfo_MClust$fit_table
   selection <- ClusterModelSelectionTable(model)
   expect_identical(names(selection), c("Model", "k", "BIC (lower is better)",
