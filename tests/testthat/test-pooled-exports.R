@@ -257,3 +257,16 @@ test_that("unknown matrix orientations and arrays cannot hide rounded profiles",
     expect_error(.ClusterExportAudit(planted, model, medoids = "keep"), "profile match")
   }
 })
+
+test_that("profile match agrees with the sweep-based comparison", {
+  set.seed(12)
+  raw <- matrix(rnorm(60), 20, dimnames = list(NULL, c("a", "b", "c")))
+  training <- list(raw = raw, z = scale(raw))
+  hit <- raw[7, ]
+  near <- hit + c(0, 0, 1)
+  miss <- hit + 1
+  expect_true(.ClusterExportProfileMatch(hit, training, names(hit), "raw"))
+  expect_true(.ClusterExportProfileMatch(near, training, names(near), "raw"))
+  expect_false(.ClusterExportProfileMatch(miss, training, names(miss), "raw"))
+  expect_true(.ClusterExportProfileMatch(hit[c("c", "a")], training, c("c", "a"), "raw"))
+})

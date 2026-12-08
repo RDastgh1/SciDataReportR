@@ -69,3 +69,16 @@ test_that("finalize stores a structure reference and projection reports it", {
   expect_message(suppressWarnings(ProjectCluster(legacy, df_New, structure_n_perm = 99)),
                  "no stored structure reference")
 })
+
+test_that("complete-data Spearman fast path matches pairwise cor()", {
+  set.seed(11)
+  X <- matrix(rnorm(400 * 5), 400, dimnames = list(NULL, paste0("V", 1:5)))
+  X[, 2] <- round(X[, 2], 1)  # ties
+  net <- .StructureNet(X, "spearman")
+  ref <- suppressWarnings(stats::cor(X, method = "spearman", use = "pairwise.complete.obs"))
+  expect_equal(net$cor, ref)
+  # Missing values still take the pairwise path
+  X[c(3, 50), 4] <- NA
+  expect_equal(.StructureNet(X, "spearman")$cor,
+               suppressWarnings(stats::cor(X, method = "spearman", use = "pairwise.complete.obs")))
+})

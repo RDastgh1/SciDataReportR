@@ -5,7 +5,15 @@
 #'   cannot be inverted even after a small ridge).
 #' @noRd
 .StructureNet <- function(X, method = "spearman") {
-  r <- suppressWarnings(stats::cor(X, method = method, use = "pairwise.complete.obs"))
+  # With complete data, Spearman is Pearson on column ranks. Ranking each column
+  # once gives the same matrix as cor(method = "spearman", use = "pairwise"),
+  # which re-ranks every pair of columns separately and dominated the cost of
+  # the no-shift splits and permutations.
+  r <- if (identical(method, "spearman") && nrow(X) > 1L && !anyNA(X)) {
+    suppressWarnings(stats::cor(apply(X, 2, rank)))
+  } else {
+    suppressWarnings(stats::cor(X, method = method, use = "pairwise.complete.obs"))
+  }
   if (anyNA(r)) return(list(cor = r, pcor = r * NA_real_))
   inv <- tryCatch(solve(r), error = function(e) NULL)
   if (is.null(inv)) {
