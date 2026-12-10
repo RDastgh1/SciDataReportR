@@ -725,7 +725,7 @@ Obj_ClustFinal$Stability$profile_recovery
 ObjClustProjected$ProjectionFit$cohort_shift
 ObjClustProjected$ProjectionFit$groups$verdict
 ObjClustProjected$ProjectionFit$structure
-plot(ObjClustProjected$ProjectionFit$structure, labels = c("Training", "Projection"))
+ObjClustProjected$ProjectionFit$structure$plots$Heatmap
 PrintPlots(
   ObjClustProjected$ProjectionFit$plots,
   c("projection_fit_class_bar", "novelty_p_hist", "som_grid_map"))

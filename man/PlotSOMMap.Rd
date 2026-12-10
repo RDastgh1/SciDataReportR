@@ -64,7 +64,8 @@ Missing node assignments are dropped with a count message. Joins preserve
 input rows and report unmatched/missing IDs, duplicate input keys, and added
 columns; duplicate model IDs cause an error.}
 
-\item{point_colour}{A column name (checked first) or literal colour. Character,
+\item{point_colour}{A column name (checked first) or literal colour. Cluster
+columns always use the discrete cluster palette, including numeric IDs. Character,
 factor and logical columns use SciDataPalette; numeric columns use viridis.}
 
 \item{point_alpha}{Constant opacity (default 0.6), or a numeric column name

@@ -15,7 +15,10 @@ CompareClusterStructure(
   probs = 0.95,
   min_n = 30L,
   method = "spearman",
-  seed = 23492L
+  seed = 23492L,
+  labels = c("Reference", "Comparison"),
+  variable_groups = NULL,
+  edge_threshold = 0.1
 )
 }
 \arguments{
@@ -44,10 +47,18 @@ this cannot fall below \code{alpha}.}
 \item{method}{Correlation method (default \code{"spearman"}).}
 
 \item{seed}{Random seed.}
+
+\item{labels}{Two group names for plot axes, legends, and facets.}
+
+\item{variable_groups}{Optional named character vector mapping variables to groups.}
+
+\item{edge_threshold}{Minimum absolute partial correlation shown in side-by-side networks.}
 }
 \value{
 Object of class \code{ClusterStructureComparison} with \code{global},
-\code{edges}, \code{by_cluster} (list), \code{no_shift}, \code{verdict} and \code{policy}.
+\code{edges}, \code{by_cluster} (list), \code{no_shift}, \code{verdict}, \code{policy}, and
+\code{plots}: \code{Heatmap}, \code{Agreement}, \code{DifferenceNetwork},
+\code{SideBySideNetwork}, and \code{Volcano}. Each available cluster has the same plots.
 }
 \description{
 Asks whether markers \strong{relate} to each other the same way in two groups,

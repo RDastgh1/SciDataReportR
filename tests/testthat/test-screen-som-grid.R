@@ -122,6 +122,9 @@ test_that("ScreenSOMGrid measures real maps and trains the pipeline's map", {
   expect_equal(nrow(screen$pairs), 4L * 1L)
   expect_equal(sum(screen$table$Chosen), as.integer(screen$selection$side %in% screen$table$Side))
   expect_s3_class(plot(screen), "ggplot")
+  expect_identical(plot(screen), screen$plots$screen)
+  legacy <- screen; legacy$plots <- NULL
+  expect_s3_class(plot(legacy), "ggplot")
   expect_identical(screen$plots$screen$facet$params$ncol, 1)
   expect_false(screen$plots$screen$facet$params$free$x)
   expect_equal(attr(screen$plots$screen, "recommended_height"), 9)

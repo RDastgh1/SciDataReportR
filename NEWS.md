@@ -1,3 +1,10 @@
+# SciDataReportR 21.41.5
+
+* Structure comparisons now store five plots, including network comparisons,
+  and SOM grid screen plots are available directly in result objects.
+* SOM individual and radar cluster colours use the discrete cluster palette,
+  including when cluster identifiers are numeric.
+
 # SciDataReportR 21.41.4
 
 # SciDataReportR 21.41.3

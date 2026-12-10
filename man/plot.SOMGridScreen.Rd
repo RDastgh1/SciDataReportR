@@ -19,5 +19,7 @@
 A ggplot.
 }
 \description{
-Plot a SOM grid screen
+\ifelse{html}{\href{https://lifecycle.r-lib.org/articles/stages.html#superseded}{\figure{lifecycle-superseded.svg}{options: alt='[Superseded]'}}}{\strong{[Superseded]}}
+
+\code{plot()} is superseded by \code{x$plots$screen}.
 }

@@ -365,9 +365,11 @@
   result$verdict <- paste0("Structure uses pairwise-complete correlations on ", length(observed),
     " variables meeting cohort coverage; calibration source: ", source,
     if (length(observed) < length(parameters$variables)) "; variable selection changes the comparison." else ".")
-  result$policy <- list(inference = paste("Permutation comparison against", source, "reference; observed missingness retained."))
+  result$policy <- list(inference = paste("Permutation comparison against", source, "reference; observed missingness retained."), alpha = 0.05)
+  result$no_shift <- reference$no_shift
+  result$variable_labels <- parameters$labels[observed]
   class(result) <- c("ClusterStructureComparison", "list")
-  result
+  .StructureAttachPlots(result, labels = c("Training", "Projection"))
 }
 
 .ClusterPatternDensity <- function(data) {

@@ -200,8 +200,13 @@
 #' @param min_n Smallest group size for a within-cluster comparison.
 #' @param method Correlation method (default `"spearman"`).
 #' @param seed Random seed.
+#' @param labels Two group names for plot axes, legends, and facets.
+#' @param variable_groups Optional named character vector mapping variables to groups.
+#' @param edge_threshold Minimum absolute partial correlation shown in side-by-side networks.
 #' @return Object of class `ClusterStructureComparison` with `global`,
-#'   `edges`, `by_cluster` (list), `no_shift`, `verdict` and `policy`.
+#'   `edges`, `by_cluster` (list), `no_shift`, `verdict`, `policy`, and
+#'   `plots`: `Heatmap`, `Agreement`, `DifferenceNetwork`,
+#'   `SideBySideNetwork`, and `Volcano`. Each available cluster has the same plots.
 #' @references
 #' van Borkulo CD, et al. (2023). Comparing network structures on three
 #' aspects: a permutation test. Psychological Methods 28(6):1273-1285.
@@ -230,7 +235,10 @@
 CompareClusterStructure <- function(object, data, variables = NULL,
                                     by = c("overall", "cluster"), n_perm = 5000L,
                                     alpha = 0.05, n_splits = 200L, probs = 0.95,
-                                    min_n = 30L, method = "spearman", seed = 23492L) {
+                                    min_n = 30L, method = "spearman", seed = 23492L,
+                                    labels = c("Reference", "Comparison"),
+                                    variable_groups = NULL, edge_threshold = 0.1) {
+  .StructureValidatePlotOptions(labels, variable_groups, edge_threshold)
   by <- match.arg(by, several.ok = TRUE)
   is_model <- inherits(object, "Pipeline_SOM_MClust")
   if (is_model) {
@@ -267,7 +275,7 @@ CompareClusterStructure <- function(object, data, variables = NULL,
   out$variables <- variables
   out$variable_labels <- if (is_model) object$Specification$variable_labels[variables] else
     stats::setNames(vapply(variables, function(v) .ClusterVariableLabel(object, v), character(1)), variables)
-  out
+  .StructureAttachPlots(out, labels, variable_groups, edge_threshold)
 }
 
 #' Shared engine for CompareClusterStructure() and ProjectCluster()
@@ -360,32 +368,19 @@ print.ClusterStructureComparison <- function(x, ...) {
 }
 
 #' Plot edge differences from a structure comparison
+#' @description `r lifecycle::badge("superseded")`
+#'
+#'   `plot()` is superseded by `x$plots$Heatmap`.
 #' @param x A `ClusterStructureComparison`.
 #' @param cluster `NULL` for the overall comparison, or a cluster label.
-#' @param labels Group labels used in the legend.
+#' @param labels Legacy group labels, used only when rebuilding older objects.
 #' @param ... Unused.
-#' @return A ggplot heatmap: fill is the partial-correlation difference (A - B);
-#'   a filled dot marks meaningful edges, a small dot significant-only edges.
+#' @return The stored ggplot heatmap.
 #' @export
 plot.ClusterStructureComparison <- function(x, cluster = NULL, labels = c("A", "B"), ...) {
   res <- if (is.null(cluster)) x else x$by_cluster[[as.character(cluster)]]
   if (is.null(res)) stop("No comparison for that cluster.", call. = FALSE)
-  lab <- x$variable_labels %||% stats::setNames(x$variables, x$variables)
-  Lab <- function(v) ifelse(is.na(lab[v]) | lab[v] == "", v, unname(lab[v]))
-  e <- res$edges
-  e$Var1 <- Lab(e$Var1); e$Var2 <- Lab(e$Var2)
-  e$Mark <- ifelse(e$Meaningful %in% TRUE, "\u25cf", ifelse(e$P_Holm < x$policy$alpha, "\u00b7", ""))
-  e2 <- e; e2$Var1 <- e$Var2; e2$Var2 <- e$Var1
-  delta <- (res$no_shift %||% x$no_shift)$delta
-  ggplot2::ggplot(rbind(e, e2), ggplot2::aes(.data$Var1, .data$Var2, fill = .data$PcorDiff)) +
-    ggplot2::geom_tile(colour = "white") +
-    ggplot2::geom_text(ggplot2::aes(label = .data$Mark), size = 5) +
-    ggplot2::scale_fill_gradient2(low = "#2166AC", mid = "white", high = "#B2182B", midpoint = 0) +
-    ggplot2::theme_bw(base_size = 12) +
-    ggplot2::theme(axis.text.x = ggplot2::element_text(angle = 45, hjust = 1)) +
-    ggplot2::labs(x = NULL, y = NULL,
-      title = if (is.null(cluster)) "Marker relationship differences" else paste("Cluster", cluster),
-      fill = paste0("Partial r\n", labels[1], " - ", labels[2]),
-      caption = sprintf("\u25cf meaningful (Holm P < %.2g and |difference| > %.3f, no-shift threshold); \u00b7 Holm P < %.2g only",
-                        x$policy$alpha, delta, x$policy$alpha))
+  if (!is.null(res$plots)) return(res$plots$Heatmap)
+  .StructureHeatmap(.StructurePlotContext(x, res, labels = labels,
+    title = if (is.null(cluster)) "Marker relationship differences" else paste("Cluster", cluster)))
 }

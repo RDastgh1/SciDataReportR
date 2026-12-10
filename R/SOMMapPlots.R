@@ -200,7 +200,8 @@
 #'   Missing node assignments are dropped with a count message. Joins preserve
 #'   input rows and report unmatched/missing IDs, duplicate input keys, and added
 #'   columns; duplicate model IDs cause an error.
-#' @param point_colour A column name (checked first) or literal colour. Character,
+#' @param point_colour A column name (checked first) or literal colour. Cluster
+#'   columns always use the discrete cluster palette, including numeric IDs. Character,
 #'   factor and logical columns use SciDataPalette; numeric columns use viridis.
 #' @param point_alpha Constant opacity (default 0.6), or a numeric column name
 #'   mapped through an alpha scale with range `c(0.1, 1)`.
@@ -340,7 +341,7 @@ PlotSOMMap <- function(object, fill = "Cluster", borders = TRUE,
     columns <- if (is.null(glyph_variables)) seq_len(ncol(codes)) else
       .SOMMapVariables(glyph_variables, codes, object, "glyph_variables")
     df_Radar <- .SOMMapRadar(parts, columns)
-    if (identical(glyph_colour, "Cluster")) {
+    if (glyph_colour %in% c("Cluster", object$ClusterVariableName %||% "Cluster")) {
       clusters <- .ClusterFactor(parts$clusters)
       colours <- .SciDataNamedValues(levels(clusters), fixed = c(Noise = "grey70"))
       colours <- unname(colours[as.character(clusters[df_Radar$NodeID])])
@@ -363,6 +364,9 @@ PlotSOMMap <- function(object, fill = "Cluster", borders = TRUE,
     colour_column <- is.character(point_colour) && length(point_colour) == 1L &&
       !is.na(point_colour) && point_colour %in% names(df_Points)
     if (colour_column) {
+      if (point_colour %in% c("Cluster", object$ClusterVariableName %||% "Cluster")) {
+        df_Points[[point_colour]] <- .ClusterFactor(df_Points[[point_colour]])
+      }
       point_aes$colour <- ggplot2::aes(colour = .data[[point_colour]])$colour
       values <- df_Points[[point_colour]]
       label <- .ClusterVariableLabel(df_Points, point_colour)

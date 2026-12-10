@@ -23,6 +23,9 @@ test_that("masked SOM folds stay aligned when training rows were incomplete", {
     structure_n_perm = 99L, benchmark_resamples = 5L))$ProjectionFit$structure
   expect_identical(structure$variables, c("Var2", "Var3"))
   expect_s3_class(structure, "ClusterStructureComparison")
+  expect_named(structure$plots, c("Heatmap", "Agreement", "DifferenceNetwork", "SideBySideNetwork", "Volcano"))
+  expect_true(all(vapply(structure$plots, inherits, logical(1), "ggplot")))
+  expect_identical(plot(structure), structure$plots$Heatmap)
 })
 
 test_that("empty and all-incomplete masked cohorts retain unmapped rows", {

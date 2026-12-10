@@ -116,7 +116,7 @@
 #' df <- as.data.frame(matrix(rnorm(300 * 4), ncol = 4))
 #' screen <- ScreenSOMGrid(df, names(df), refits = 2)
 #' screen
-#' plot(screen)
+#' screen$plots$screen
 #' SOMGridDecisionTable(screen)
 #' # Change a threshold without refitting any maps
 #' SelectSOMGrid(screen, max_one_person_prop = 0.05)
@@ -456,7 +456,10 @@ SelectSOMGrid <- function(x, min_nodes_per_variable = 3, max_nodes_per_variable 
     min_nodes_per_variable = min_nodes_per_variable, max_nodes_per_variable = max_nodes_per_variable,
     max_nodes = max_nodes, max_one_person_prop = max_one_person_prop, max_empty_prop = max_empty_prop))
   for (w in warn) warning(w, call. = FALSE)
-  x$plots$screen <- plot(x)
+  x$plots["screen"] <- list(tryCatch(.SOMGridScreenPlot(x), error = function(e) {
+    warning("Could not build screen plot: ", conditionMessage(e), call. = FALSE)
+    NULL
+  }))
   x
 }
 
@@ -507,6 +510,9 @@ SOMGridDecisionTable <- function(x) {
 }
 
 #' Plot a SOM grid screen
+#' @description `r lifecycle::badge("superseded")`
+#'
+#'   `plot()` is superseded by `x$plots$screen`.
 #' @param x A `ScreenSOMGrid()` result.
 #' @param ncol Number of panel columns (default 1).
 #' @param base_size Base font size; labels scale with it (default 10).
@@ -514,6 +520,11 @@ SOMGridDecisionTable <- function(x) {
 #' @return A ggplot.
 #' @export
 plot.SOMGridScreen <- function(x, ncol = 1, base_size = 10, ...) {
+  if (!is.null(x$plots)) return(x$plots$screen)
+  .SOMGridScreenPlot(x, ncol = ncol, base_size = base_size)
+}
+
+.SOMGridScreenPlot <- function(x, ncol = 1, base_size = 10) {
   rel <- base_size / 10
   pal <- unname(SciDataPalette()[c("Navy", "Orange", "Emerald", "Cranberry", "Plum")])
   s <- x$selection

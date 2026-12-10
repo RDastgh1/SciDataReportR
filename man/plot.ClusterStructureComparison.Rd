@@ -11,14 +11,15 @@
 
 \item{cluster}{\code{NULL} for the overall comparison, or a cluster label.}
 
-\item{labels}{Group labels used in the legend.}
+\item{labels}{Legacy group labels, used only when rebuilding older objects.}
 
 \item{...}{Unused.}
 }
 \value{
-A ggplot heatmap: fill is the partial-correlation difference (A - B);
-a filled dot marks meaningful edges, a small dot significant-only edges.
+The stored ggplot heatmap.
 }
 \description{
-Plot edge differences from a structure comparison
+\ifelse{html}{\href{https://lifecycle.r-lib.org/articles/stages.html#superseded}{\figure{lifecycle-superseded.svg}{options: alt='[Superseded]'}}}{\strong{[Superseded]}}
+
+\code{plot()} is superseded by \code{x$plots$Heatmap}.
 }

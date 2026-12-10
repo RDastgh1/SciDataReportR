@@ -50,8 +50,21 @@ test_that("finalize stores a structure reference and projection reports it", {
   expect_true(is.finite(ref$no_shift$delta))
 
   df_New <- EmbeddedTestData("Projection")
+  compared <- suppressWarnings(suppressMessages(CompareClusterStructure(model, df_New, by = "cluster",
+    min_n = 5L, n_perm = 19L, n_splits = 10L)))
+  expect_gt(length(compared$by_cluster), 0L)
+  for (cluster in compared$by_cluster) {
+    expect_named(cluster$plots, c("Heatmap", "Agreement", "DifferenceNetwork", "SideBySideNetwork", "Volcano"))
+    expect_true(all(vapply(cluster$plots, inherits, logical(1), "ggplot")))
+  }
   proj <- suppressWarnings(suppressMessages(ProjectCluster(model, df_New, structure_n_perm = 199)))
   expect_s3_class(proj$ProjectionFit$structure, "ClusterStructureComparison")
+  expect_true(all(vapply(proj$ProjectionFit$structure$plots, inherits, logical(1), "ggplot")))
+  expect_gt(length(proj$ProjectionFit$structure$by_cluster), 0L)
+  for (cluster in proj$ProjectionFit$structure$by_cluster) {
+    expect_named(cluster$plots, c("Heatmap", "Agreement", "DifferenceNetwork", "SideBySideNetwork", "Volcano"))
+    expect_true(all(vapply(cluster$plots, inherits, logical(1), "ggplot")))
+  }
   row <- proj$ProjectionFit$cohort_shift[proj$ProjectionFit$cohort_shift$Test == "Marker structure", ]
   expect_equal(nrow(row), 1L)
   expect_true(is.finite(row$EffectSize))
@@ -81,4 +94,40 @@ test_that("complete-data Spearman fast path matches pairwise cor()", {
   X[c(3, 50), 4] <- NA
   expect_equal(.StructureNet(X, "spearman")$cor,
                suppressWarnings(stats::cor(X, method = "spearman", use = "pairwise.complete.obs")))
+})
+
+test_that("structure plots are stored with groups, labels and graceful empty networks", {
+  df_Input <- EmbeddedTestData("Training", StructureVars)
+  groups <- c(Var1 = "B", Var2 = "A", Var3 = "B", Var4 = "A")
+  result <- suppressMessages(CompareClusterStructure(df_Input, df_Input, variables = StructureVars,
+    n_perm = 19, n_splits = 10, labels = c("Training", "Validation"), variable_groups = groups))
+  plot_names <- c("Heatmap", "Agreement", "DifferenceNetwork", "SideBySideNetwork", "Volcano")
+  expect_named(result$plots, plot_names)
+  expect_true(all(vapply(result$plots, inherits, logical(1), "ggplot")))
+  expect_identical(plot(result), result$plots$Heatmap)
+  expect_true(all(vapply(result$plots, function(p) inherits(ggplot2::ggplot_build(p), "ggplot_built"), logical(1))))
+  network <- result$plots$DifferenceNetwork
+  node_layer <- Filter(function(layer) inherits(layer$geom, "GeomPoint"), network$layers)[[1]]
+  expect_true("fill" %in% names(node_layer$mapping))
+  expect_identical(node_layer$data$Variable, c("Var2", "Var4", "Var1", "Var3"))
+  expect_true(any(vapply(ggplot2::ggplot_build(network)$data,
+    function(df_Layer) "No meaningful differences" %in% df_Layer[["label"]], logical(1))))
+  facets <- result$plots$SideBySideNetwork$layers[[2]]$data$Cohort
+  expect_identical(levels(facets), c("Training", "Validation"))
+  plain <- suppressMessages(CompareClusterStructure(df_Input, df_Input, variables = StructureVars, n_perm = 19, n_splits = 10))
+  plain_nodes <- Filter(function(layer) inherits(layer$geom, "GeomPoint"), plain$plots$DifferenceNetwork$layers)[[1]]
+  expect_false("fill" %in% names(plain_nodes$mapping))
+  legacy <- result; legacy$plots <- NULL
+  expect_s3_class(plot(legacy), "ggplot")
+})
+
+test_that("plot failures preserve numerical structure results", {
+  df_Input <- EmbeddedTestData("Training", StructureVars)
+  expected <- suppressMessages(CompareClusterStructure(df_Input, df_Input, variables = StructureVars, n_perm = 19, n_splits = 10))
+  local_mocked_bindings(.StructureAgreement = function(...) stop("example failure"))
+  expect_warning(actual <- suppressMessages(CompareClusterStructure(df_Input, df_Input, variables = StructureVars,
+    n_perm = 19, n_splits = 10)), "Could not build Agreement")
+  expect_null(actual$plots$Agreement)
+  expect_equal(actual$edges, expected$edges)
+  expect_equal(actual$global, expected$global)
 })

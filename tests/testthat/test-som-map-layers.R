@@ -149,3 +149,25 @@ test_that("fitted and projected objects expose static maps on the frozen grid", 
   expect_equal(plot$data[, c("x", "y")], PlotSOMMap(model)$data[, c("x", "y")])
   expect_s3_class(ggplot2::ggplotGrob(plot), "gtable")
 })
+
+test_that("numeric cluster points use the same discrete palette as nodes", {
+  model <- SOMLayerModel()
+  stored <- model$ModelInfo_SOM$plots$Cloud_static
+  expect_true(stored$scales$get_scales("colour")$is_discrete())
+  model$DataWithClusters$Cluster <- as.numeric(as.character(model$DataWithClusters$Cluster))
+  plots <- list(.SOMMapStaticPlots(model)$Cloud_static, PlotSOMMap(model, points = TRUE))
+  for (plot in plots) {
+    colour <- plot$scales$get_scales("colour")
+    expect_true(colour$is_discrete())
+    built <- ggplot2::ggplot_build(plot)
+    point_colours <- built$plot$scales$get_scales("colour")
+    node_colours <- ggplot2::ggplot_build(PlotSOMMap(model))$plot$scales$get_scales("fill")
+    cluster_levels <- levels(SOMPointLayer(plot)$data$Cluster)
+    expect_length(cluster_levels, length(unique(stats::na.omit(model$DataWithClusters$Cluster))))
+    expect_equal(point_colours$map(cluster_levels), node_colours$map(cluster_levels))
+  }
+  model$ClusterVariableName <- "GroupID"
+  model$DataWithClusters$GroupID <- model$DataWithClusters$Cluster
+  expect_true(PlotSOMMap(model, points = TRUE, point_colour = "GroupID")$scales$get_scales("colour")$is_discrete())
+  expect_s3_class(ggplot2::ggplot_build(PlotSOMMap(model, glyph = "Radar", glyph_colour = "GroupID")), "ggplot_built")
+})

@@ -170,7 +170,7 @@ set.seed(1)
 df <- as.data.frame(matrix(rnorm(300 * 4), ncol = 4))
 screen <- ScreenSOMGrid(df, names(df), refits = 2)
 screen
-plot(screen)
+screen$plots$screen
 SOMGridDecisionTable(screen)
 # Change a threshold without refitting any maps
 SelectSOMGrid(screen, max_one_person_prop = 0.05)

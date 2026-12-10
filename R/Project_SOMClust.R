@@ -1218,5 +1218,5 @@ ProjectSOMCluster <- function(...) {
   # plot() and print() need these; CompareClusterStructure() sets them the same way
   out$variables <- colnames(zmat_new)
   out$variable_labels <- object$Specification$variable_labels[out$variables]
-  out
+  .StructureAttachPlots(out, labels = c("Training", "Projection"))
 }
