@@ -1,3 +1,5 @@
+# SciDataReportR 21.41.4
+
 # SciDataReportR 21.41.3
 
 * `PlotSOMMap()` adds a plain `fill = "None"` base, static radar glyphs and
