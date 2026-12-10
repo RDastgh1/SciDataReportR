@@ -191,6 +191,8 @@
   object <- .ClusterIntegerCounts(object, c(object$vars_used, id_var))
   object$DataWithClusters <- .ClusterPersonLabels(object$DataWithClusters, object$Specification$variable_labels)
   if (!is.null(id_var)) object$DataWithClusters$.row_id <- NULL
+  if (!is.null(object$ModelInfo_SOM)) object$ProjectionFit$plots <-
+    c(object$ProjectionFit$plots, .SOMMapStaticPlots(object))
   object
 }
 

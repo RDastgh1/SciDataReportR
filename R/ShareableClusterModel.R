@@ -549,6 +549,7 @@ ShareableClusterModel <- function(model, prepare_masks = NULL, reference_quantil
       out$DataWithClusters[is.finite(out$DataWithClusters$MembershipProbability), , drop = FALSE])
   if (!is.null(out$ProjectionFit$centroid_fit)) out$ProjectionFit$centroid_fit$plots <- NULL
   if (!is.null(out$ProjectionFit$groups)) out$ProjectionFit$groups$plots <- NULL
+  if (parameters$som) out$ProjectionFit$plots <- c(out$ProjectionFit$plots, .SOMMapStaticPlots(out))
   out
 }
 

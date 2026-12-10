@@ -9,11 +9,23 @@ PlotSOMMap(
   fill = "Cluster",
   borders = TRUE,
   highlight_nodes = NULL,
-  title = NULL
+  title = NULL,
+  glyph = c("None", "Radar"),
+  glyph_variables = NULL,
+  glyph_colour = "Cluster",
+  glyph_alpha = 0.8,
+  glyph_linewidth = 0.3,
+  points = FALSE,
+  data = NULL,
+  point_colour = "Cluster",
+  point_alpha = 0.6,
+  point_size = 0.3,
+  seed = 23492L
 )
 }
 \arguments{
-\item{object}{A model from \code{\link[=CreateClusterModel_SOM_MClust]{CreateClusterModel_SOM_MClust()}}.}
+\item{object}{A model from \code{\link[=CreateClusterModel_SOM_MClust]{CreateClusterModel_SOM_MClust()}} or a
+\code{\link[=ProjectCluster]{ProjectCluster()}} result using its frozen training map.}
 
 \item{fill}{What to colour nodes by: \code{"Cluster"} (each node's Mclust
 cluster), \code{"People"} (training participants whose best-matching node it
@@ -21,14 +33,46 @@ is), \code{"Boundary"} (the share of those participants flagged as boundary
 participants under soft assignment), \code{"UMatrix"} (the mean distance from
 the node's prototype to its neighbours' prototypes), or the name of a
 clustering variable (the node prototypes' values for that variable, on the
-scale the SOM was trained on).}
+scale the SOM was trained on). \code{"None"} draws light-grey nodes with
+white outlines and no fill legend.}
 
 \item{borders}{Logical; draw cluster borders.}
 
 \item{highlight_nodes}{Optional node IDs to outline, for example
 \code{ExplainSOMAssignment(model, row)$nodes$NodeID}.}
 
-\item{title}{Plot title. \code{NULL} uses a title that names \code{fill}.}
+\item{title}{Plot title. \code{NULL} names the point layer, radar layer, or \code{fill},
+in that priority order.}
+
+\item{glyph}{Optional node glyph: \code{"None"} (default) or \code{"Radar"}.}
+
+\item{glyph_variables}{Clustering variables to show as spokes, using raw or
+\code{Z_} names. \code{NULL} uses all variables in model order.}
+
+\item{glyph_colour}{\code{"Cluster"} for node phenotype colours from SciDataPalette,
+or a single literal colour such as \code{"black"}.}
+
+\item{glyph_alpha}{Radar opacity, between 0 and 1; default 0.8.}
+
+\item{glyph_linewidth}{Radar outline width; default 0.3.}
+
+\item{points}{Logical; draw individuals inside their best-matching nodes.}
+
+\item{data}{Optional point data containing \code{SOM_Node}, or the model's \code{id_var}
+to join to \code{object$DataWithClusters}. Defaults to \code{object$DataWithClusters}.
+Missing node assignments are dropped with a count message. Joins preserve
+input rows and report unmatched/missing IDs, duplicate input keys, and added
+columns; duplicate model IDs cause an error.}
+
+\item{point_colour}{A column name (checked first) or literal colour. Character,
+factor and logical columns use SciDataPalette; numeric columns use viridis.}
+
+\item{point_alpha}{Constant opacity (default 0.6), or a numeric column name
+mapped through an alpha scale with range \code{c(0.1, 1)}.}
+
+\item{point_size}{Point size; default 0.3.}
+
+\item{seed}{Local jitter seed; default 23492L. The global RNG state is preserved.}
 }
 \value{
 A \code{ggplot} object.
@@ -41,6 +85,13 @@ variable. Black lines mark cluster borders: the edges between neighbouring
 nodes that belong to different clusters.
 }
 \details{
+Radar radii rescale each variable's codebook values across nodes by
+min-max scaling to \verb{[0.1, 1]}; constant variables use the midpoint 0.55.
+Glyphs fit inside each node. Spokes follow \code{glyph_variables} (or the model's
+variable order), clockwise from 12 o'clock. No spoke key is drawn. Points
+are jittered uniformly within a disc of radius 0.3 node spacings. Layers
+are drawn as nodes, borders, radars, points, then highlighted nodes.
+
 Node IDs follow kohonen's numbering, row by row from the bottom
 left of the map; they match \code{ModelFit$node$NodeID} and the participant
 column \code{SOM_Node}. Nodes with no training participants are grey in the
@@ -65,5 +116,7 @@ model <- CreateClusterModel_SOM_MClust(
 PlotSOMMap(model)
 PlotSOMMap(model, fill = "Boundary")
 PlotSOMMap(model, fill = "Var1")
+PlotSOMMap(model, fill = "None", glyph = "Radar")
+PlotSOMMap(model, fill = "None", points = TRUE, point_colour = "Cluster")
 }
 }

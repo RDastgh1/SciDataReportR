@@ -80,6 +80,91 @@
     codes = as.matrix(object$ModelInfo_SOM$som_codes))
 }
 
+# Resolve raw and Z_ names using the same model order as the node fill.
+.SOMMapVariables <- function(variables, codes, object, argument) {
+  columns <- match(variables, colnames(codes))
+  missing <- is.na(columns)
+  columns[missing] <- match(paste0("Z_", variables[missing]), colnames(codes))
+  if (length(object$vars_used) == ncol(codes)) {
+    missing <- is.na(columns)
+    columns[missing] <- match(sub("^Z_", "", variables[missing]),
+      sub("^Z_", "", object$vars_used))
+  }
+  if (anyNA(columns)) stop(argument, " contains unknown clustering variable(s): ",
+    paste(variables[is.na(columns)], collapse = ", "), ". Available variables: ",
+    paste(colnames(codes), collapse = ", "), ".", call. = FALSE)
+  columns
+}
+
+.SOMMapRadar <- function(parts, columns) {
+  codes <- parts$codes[, columns, drop = FALSE]
+  radii <- apply(codes, 2, function(values) {
+    limits <- range(values, na.rm = TRUE)
+    if (diff(limits) == 0) return(rep(0.55, length(values)))
+    0.1 + 0.9 * (values - limits[1]) / diff(limits)
+  })
+  radii <- matrix(radii, nrow = nrow(codes))
+  spokes <- c(seq_along(columns), 1L)
+  angles <- 2 * pi * (spokes - 1) / length(columns)
+  nodes <- rep(seq_len(nrow(codes)), each = length(spokes))
+  radius <- 0.45 * as.vector(t(radii[, spokes, drop = FALSE]))
+  data.frame(NodeID = nodes, Spoke = rep(spokes, nrow(codes)),
+    x = parts$pts[nodes, 1] + radius * sin(angles),
+    y = parts$pts[nodes, 2] + radius * cos(angles))
+}
+
+.SOMMapPointData <- function(object, data, n_nodes, seed) {
+  df_Points <- data %||% object$DataWithClusters
+  if (!is.data.frame(df_Points)) stop("data must be a data frame containing SOM_Node or the model's id_var.", call. = FALSE)
+  if (!"SOM_Node" %in% names(df_Points)) {
+    id_var <- object$id_var
+    df_Training <- object$DataWithClusters
+    if (length(id_var) != 1L || !id_var %in% names(df_Points) ||
+        !all(c(id_var, "SOM_Node") %in% names(df_Training))) {
+      stop("data must contain SOM_Node or the model's id_var.", call. = FALSE)
+    }
+    keys <- df_Training[[id_var]]
+    if (anyDuplicated(keys[!is.na(keys)])) stop("The model's id_var has duplicated keys; cannot join SOM nodes safely.", call. = FALSE)
+    matched <- match(df_Points[[id_var]], keys)
+    matched[is.na(df_Points[[id_var]])] <- NA_integer_
+    vars_Added <- setdiff(names(df_Training), names(df_Points))
+    for (variable in vars_Added) {
+      df_Points[[variable]] <- df_Training[[variable]][matched]
+      attr(df_Points[[variable]], "label") <- attr(df_Training[[variable]], "label", exact = TRUE)
+    }
+    message("Joined SOM rows by ", id_var, ": ", sum(is.na(matched)),
+      " unmatched; ", sum(is.na(df_Points[[id_var]])), " missing IDs; ",
+      sum(duplicated(df_Points[[id_var]]) & !is.na(df_Points[[id_var]])),
+      " duplicated input keys; 0 records added; ", length(vars_Added), " variables added.")
+  }
+  missing <- is.na(df_Points$SOM_Node)
+  if (any(missing)) message("Dropped ", sum(missing), " rows with missing SOM_Node.")
+  df_Points <- dplyr::filter(df_Points, !is.na(.data$SOM_Node))
+  nodes <- df_Points$SOM_Node
+  if (!is.numeric(nodes) || any(!is.finite(nodes) | nodes != floor(nodes) |
+      nodes < 1 | nodes > n_nodes)) stop("SOM_Node must contain valid node IDs.", call. = FALSE)
+  jitter <- .WithClusterSeed(seed, {
+    angle <- stats::runif(length(nodes), 0, 2 * pi)
+    radius <- 0.3 * sqrt(stats::runif(length(nodes)))
+    cbind(radius * cos(angle), radius * sin(angle))
+  })
+  df_Points$.SOMJitterX <- jitter[, 1]
+  df_Points$.SOMJitterY <- jitter[, 2]
+  df_Points
+}
+
+# Build after the fitted/projected object is complete. Plot failures must never
+# prevent a fit or projection from returning.
+.SOMMapStaticPlots <- function(object) {
+  Build <- function(...) tryCatch(PlotSOMMap(object, fill = "None", ...),
+    error = function(error) {
+      warning("Could not build static SOM plot: ", conditionMessage(error), call. = FALSE)
+      NULL
+    })
+  list(Circular_static = Build(glyph = "Radar", borders = TRUE),
+    Cloud_static = Build(points = TRUE, point_colour = "Cluster", borders = TRUE))
+}
+
 #' Plot the SOM of a SOM + Mclust model
 #'
 #' @description Draws the trained self-organizing map as its grid of nodes,
@@ -87,18 +172,46 @@
 #' share of boundary participants, by the U-matrix, or by one clustering
 #' variable. Black lines mark cluster borders: the edges between neighbouring
 #' nodes that belong to different clusters.
-#' @param object A model from [CreateClusterModel_SOM_MClust()].
+#' @param object A model from [CreateClusterModel_SOM_MClust()] or a
+#'   [ProjectCluster()] result using its frozen training map.
 #' @param fill What to colour nodes by: `"Cluster"` (each node's Mclust
 #'   cluster), `"People"` (training participants whose best-matching node it
 #'   is), `"Boundary"` (the share of those participants flagged as boundary
 #'   participants under soft assignment), `"UMatrix"` (the mean distance from
 #'   the node's prototype to its neighbours' prototypes), or the name of a
 #'   clustering variable (the node prototypes' values for that variable, on the
-#'   scale the SOM was trained on).
+#'   scale the SOM was trained on). `"None"` draws light-grey nodes with
+#'   white outlines and no fill legend.
 #' @param borders Logical; draw cluster borders.
 #' @param highlight_nodes Optional node IDs to outline, for example
 #'   `ExplainSOMAssignment(model, row)$nodes$NodeID`.
-#' @param title Plot title. `NULL` uses a title that names `fill`.
+#' @param title Plot title. `NULL` names the point layer, radar layer, or `fill`,
+#'   in that priority order.
+#' @param glyph Optional node glyph: `"None"` (default) or `"Radar"`.
+#' @param glyph_variables Clustering variables to show as spokes, using raw or
+#'   `Z_` names. `NULL` uses all variables in model order.
+#' @param glyph_colour `"Cluster"` for node phenotype colours from SciDataPalette,
+#'   or a single literal colour such as `"black"`.
+#' @param glyph_alpha Radar opacity, between 0 and 1; default 0.8.
+#' @param glyph_linewidth Radar outline width; default 0.3.
+#' @param points Logical; draw individuals inside their best-matching nodes.
+#' @param data Optional point data containing `SOM_Node`, or the model's `id_var`
+#'   to join to `object$DataWithClusters`. Defaults to `object$DataWithClusters`.
+#'   Missing node assignments are dropped with a count message. Joins preserve
+#'   input rows and report unmatched/missing IDs, duplicate input keys, and added
+#'   columns; duplicate model IDs cause an error.
+#' @param point_colour A column name (checked first) or literal colour. Character,
+#'   factor and logical columns use SciDataPalette; numeric columns use viridis.
+#' @param point_alpha Constant opacity (default 0.6), or a numeric column name
+#'   mapped through an alpha scale with range `c(0.1, 1)`.
+#' @param point_size Point size; default 0.3.
+#' @param seed Local jitter seed; default 23492L. The global RNG state is preserved.
+#' @details Radar radii rescale each variable's codebook values across nodes by
+#'   min-max scaling to `[0.1, 1]`; constant variables use the midpoint 0.55.
+#'   Glyphs fit inside each node. Spokes follow `glyph_variables` (or the model's
+#'   variable order), clockwise from 12 o'clock. No spoke key is drawn. Points
+#'   are jittered uniformly within a disc of radius 0.3 node spacings. Layers
+#'   are drawn as nodes, borders, radars, points, then highlighted nodes.
 #' @details Node IDs follow kohonen's numbering, row by row from the bottom
 #'   left of the map; they match `ModelFit$node$NodeID` and the participant
 #'   column `SOM_Node`. Nodes with no training participants are grey in the
@@ -118,6 +231,8 @@
 #' PlotSOMMap(model)
 #' PlotSOMMap(model, fill = "Boundary")
 #' PlotSOMMap(model, fill = "Var1")
+#' PlotSOMMap(model, fill = "None", glyph = "Radar")
+#' PlotSOMMap(model, fill = "None", points = TRUE, point_colour = "Cluster")
 #' }
 #' @details Grey boundary-map nodes have no mapped training people. Cluster 0
 #'   is density-method noise. The map is a grid display, not a distance-preserving
@@ -125,29 +240,42 @@
 #'   subtitles or captions.
 #' @export
 PlotSOMMap <- function(object, fill = "Cluster", borders = TRUE,
-    highlight_nodes = NULL, title = NULL) {
+    highlight_nodes = NULL, title = NULL, glyph = c("None", "Radar"),
+    glyph_variables = NULL, glyph_colour = "Cluster", glyph_alpha = 0.8,
+    glyph_linewidth = 0.3, points = FALSE, data = NULL,
+    point_colour = "Cluster", point_alpha = 0.6, point_size = 0.3,
+    seed = 23492L) {
   parts <- .SOMMapModelParts(object, "PlotSOMMap")
   if (!is.character(fill) || length(fill) != 1L || is.na(fill)) {
     stop("fill must be a single string.", call. = FALSE)
   }
+  glyph <- match.arg(glyph)
+  CheckNumber <- function(value, name, upper = Inf) {
+    if (!is.numeric(value) || length(value) != 1L || is.na(value) ||
+        !is.finite(value) || value < 0 || value > upper) {
+      stop(name, " must be a single number between 0 and ", upper, ".", call. = FALSE)
+    }
+  }
+  CheckColour <- function(value, name) {
+    if (!is.character(value) || length(value) != 1L || is.na(value))
+      stop(name, " must be a single string.", call. = FALSE)
+    tryCatch(grDevices::col2rgb(value), error = function(error)
+      stop(name, " must name a column or a valid colour.", call. = FALSE))
+  }
   n_nodes <- nrow(parts$pts)
   codes <- parts$codes
   variable_column <- NA_integer_
-  if (!fill %in% c("Cluster", "People", "Boundary", "UMatrix")) {
-    variable_column <- match(fill, colnames(codes))
-    if (is.na(variable_column)) variable_column <- match(paste0("Z_", fill), colnames(codes))
-    if (is.na(variable_column) && length(object$vars_used) == ncol(codes)) {
-      variable_column <- match(fill, object$vars_used)
-    }
-    if (is.na(variable_column)) {
-      stop("fill must be \"Cluster\", \"People\", \"Boundary\", \"UMatrix\", or a clustering variable: ",
-        paste(object$vars_used, collapse = ", "), ".", call. = FALSE)
-    }
+  if (!fill %in% c("Cluster", "People", "Boundary", "UMatrix", "None")) {
+    variable_column <- .SOMMapVariables(fill, codes, object, "fill")
   }
 
   adjacent <- .SOMGridAdjacency(parts$pts)
   df_Shapes <- .SOMNodeShapes(parts$pts, parts$topo)
-  if (fill == "Cluster") {
+  if (fill == "None") {
+    values <- rep("grey90", n_nodes)
+    fill_scale <- ggplot2::scale_fill_identity(guide = "none")
+    default_title <- "SOM nodes"
+  } else if (fill == "Cluster") {
     values <- .ClusterFactor(parts$clusters)
     fill_scale <- ggplot2::scale_fill_manual(
       values = .SciDataNamedValues(levels(values), fixed = c(Noise = "grey70")),
@@ -201,6 +329,65 @@ PlotSOMMap <- function(object, fill = "Cluster", borders = TRUE,
         ggplot2::aes(x = .data$x, y = .data$y, xend = .data$xend, yend = .data$yend),
         inherit.aes = FALSE, colour = "black", linewidth = 0.8, lineend = "round")
     }
+  }
+  if (glyph == "Radar") {
+    CheckNumber(glyph_alpha, "glyph_alpha", 1)
+    CheckNumber(glyph_linewidth, "glyph_linewidth")
+    if (!is.null(glyph_variables) && (!is.character(glyph_variables) ||
+        !length(glyph_variables) || anyNA(glyph_variables))) {
+      stop("glyph_variables must be a non-empty character vector.", call. = FALSE)
+    }
+    columns <- if (is.null(glyph_variables)) seq_len(ncol(codes)) else
+      .SOMMapVariables(glyph_variables, codes, object, "glyph_variables")
+    df_Radar <- .SOMMapRadar(parts, columns)
+    if (identical(glyph_colour, "Cluster")) {
+      clusters <- .ClusterFactor(parts$clusters)
+      colours <- .SciDataNamedValues(levels(clusters), fixed = c(Noise = "grey70"))
+      colours <- unname(colours[as.character(clusters[df_Radar$NodeID])])
+    } else {
+      CheckColour(glyph_colour, "glyph_colour")
+      colours <- glyph_colour
+    }
+    plot <- plot + ggplot2::geom_polygon(data = df_Radar,
+      ggplot2::aes(x = .data$x, y = .data$y, group = .data$NodeID),
+      inherit.aes = FALSE, fill = NA, colour = colours,
+      alpha = glyph_alpha, linewidth = glyph_linewidth)
+    default_title <- "SOM node profiles"
+  }
+  if (isTRUE(points)) {
+    CheckNumber(point_size, "point_size")
+    df_Points <- .SOMMapPointData(object, data, n_nodes, seed)
+    df_Points$.SOMX <- parts$pts[df_Points$SOM_Node, 1] + df_Points$.SOMJitterX
+    df_Points$.SOMY <- parts$pts[df_Points$SOM_Node, 2] + df_Points$.SOMJitterY
+    point_aes <- ggplot2::aes(x = .data$.SOMX, y = .data$.SOMY)
+    colour_column <- is.character(point_colour) && length(point_colour) == 1L &&
+      !is.na(point_colour) && point_colour %in% names(df_Points)
+    if (colour_column) {
+      point_aes$colour <- ggplot2::aes(colour = .data[[point_colour]])$colour
+      values <- df_Points[[point_colour]]
+      label <- .ClusterVariableLabel(df_Points, point_colour)
+      if (is.numeric(values) && !is.factor(values)) {
+        plot <- plot + ggplot2::scale_colour_viridis_c(name = label)
+      } else if (is.character(values) || is.factor(values) || is.logical(values)) {
+        levels <- if (is.factor(values)) levels(values) else sort(unique(as.character(values[!is.na(values)])))
+        plot <- plot + ggplot2::scale_colour_manual(
+          values = .SciDataNamedValues(levels, fixed = c(Noise = "grey70")), name = label)
+      } else stop("point_colour column must be numeric, character, factor or logical.", call. = FALSE)
+    } else CheckColour(point_colour, "point_colour")
+    alpha_column <- is.character(point_alpha) && length(point_alpha) == 1L &&
+      !is.na(point_alpha) && point_alpha %in% names(df_Points)
+    if (alpha_column) {
+      if (!is.numeric(df_Points[[point_alpha]])) stop("point_alpha column must be numeric.", call. = FALSE)
+      point_aes$alpha <- ggplot2::aes(alpha = .data[[point_alpha]])$alpha
+      plot <- plot + ggplot2::scale_alpha_continuous(range = c(0.1, 1),
+        name = .ClusterVariableLabel(df_Points, point_alpha))
+    } else CheckNumber(point_alpha, "point_alpha", 1)
+    point_args <- list(mapping = point_aes, data = df_Points,
+      inherit.aes = FALSE, size = point_size)
+    if (!colour_column) point_args$colour <- point_colour
+    if (!alpha_column) point_args$alpha <- point_alpha
+    plot <- plot + do.call(ggplot2::geom_point, point_args)
+    default_title <- "Individuals on the SOM"
   }
   if (length(highlight_nodes)) {
     highlight_nodes <- unique(as.integer(highlight_nodes))

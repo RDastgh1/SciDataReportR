@@ -3152,6 +3152,7 @@ CreateClusterModel_SOM_MClust <- function (data, variables = NULL, method = c("e
 
   out$Specification$selection <- .ClusterMetadataAliases(out$Specification$selection)
   class(out) <- c("Pipeline_SOM_MClust", class(out))
+  out$ModelInfo_SOM$plots <- c(out$ModelInfo_SOM$plots, .SOMMapStaticPlots(out))
   out
 }
 

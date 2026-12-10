@@ -1,3 +1,10 @@
+# SciDataReportR 21.41.3
+
+* `PlotSOMMap()` adds a plain `fill = "None"` base, static radar glyphs and
+  reproducible individual points, with variable-based point colour and opacity.
+  Fitted SOM models store `Circular_static` and `Cloud_static` ggplots alongside
+  their interactive widgets; rebuilt projection widgets also get static versions.
+
 # SciDataReportR 21.41.2
 
 # SciDataReportR 21.41.0
