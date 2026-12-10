@@ -266,7 +266,8 @@
 #'   \item Maps node-level cluster/posterior probabilities to the individual.
 #'   \item Scores novelty at three levels (see Details of [ProjectCluster()]):
 #'     \itemize{
-#'       \item person: \code{NoveltyP}, a conformal p-value (the share of
+#'       \item person: \code{NoveltyP}, a cross-fitted empirical novelty p-value
+#'       (conformal-style; the share of
 #'             training people at least as far from the map), \code{NoveltyQ}
 #'             (Benjamini-Hochberg across the projected cohort) and
 #'             \code{Flag_Outlier} (\code{NoveltyP <= outlier_alpha}, with the minimum-tail resolution fallback);
@@ -824,6 +825,8 @@ ProjectCluster.Pipeline_SOM_MClust <- function (object, data, ClusterVariableNam
         Question = "Do the markers relate to each other as they did in training?",
         Statistic = structure_fit$global$Statistic[1], StatisticName = "M",
         Expected = NA_real_, P = structure_fit$global$P[1],
+        PResolution = structure_fit$global$PResolution[1],
+        NResamples = structure_fit$global$NResamples[1],
         WithinNoShift = structure_fit$global$Statistic[1] <= structure_fit$no_shift$delta,
         Reference = "training marker network"))
     }
@@ -1036,9 +1039,9 @@ ProjectCluster.Pipeline_SOM_MClust <- function (object, data, ClusterVariableNam
     out_of_support = out_of_range_summary %>%
       dplyr::filter(!is.na(.data$n_out_of_range), .data$n_out_of_range > 0),
     policy = list(
-    novelty = paste0("Conformal p-value: share of training ",
+    novelty = paste0("Cross-fitted empirical novelty p-value (conformal-style): share of training ",
       "cross-fitted ",
-      "distances at least as large; distance fit by unusual_alpha and outlier_alpha with the finite-reference minimum-tail fallback; NoveltyQ informational only"),
+      "distances at least as large; calibration is empirical and split-conformal finite-sample validity is not guaranteed; distance fit by unusual_alpha and outlier_alpha with the finite-reference minimum-tail fallback; NoveltyQ informational only"),
     residual_reference = residual_reference,
     no_shift_benchmark = "size-matched replacement samples; unusual share uses beta-binomial prediction; cluster prevalence has no valid P value (P = NA): report effect and range descriptively; its range excludes map and mixture training uncertainty and is too narrow (WithinNoShift = NA)",
     unusual_alpha = unusual_alpha, outlier_alpha = outlier_alpha, distance_fit = distance_policy,
@@ -1155,6 +1158,10 @@ ProjectCluster.Pipeline_SOM_MClust <- function (object, data, ClusterVariableNam
     novel_group_min_n = novel_group_min_n,
     membership_probability = if (projection_assignment == "soft") "max(SoftProb_*)" else "NodeProbMax"))
   out$Specification$projection <- utils::modifyList(settings, out$Specification$projection)
+  out$Specification$projection <- utils::modifyList(out$Specification$projection,
+    .SOMProjectionReviewSettings(object, training_individual, nrow(somproj_non_na),
+      benchmark_resamples, seed_benchmark, group_screen_alpha, novel_group_min_n,
+      novel_group_min_screens, novel_group_min_overlap, structure_fit))
   class(out) <- c("Project_SOMClust", class(out))
   out
 }

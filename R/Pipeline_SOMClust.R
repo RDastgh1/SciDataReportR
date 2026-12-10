@@ -155,9 +155,10 @@
 #'   this column is carried into \code{DataWithClusters} for convenience.
 #' @param model_min_nodes_per_cluster Optional warning threshold for average
 #'   SOM nodes per requested cluster. NULL (default) disables this check.
-#' @param model_min_nodes_per_parameter Positive node-to-parameter eligibility
-#'   threshold (default 3). A candidate with fewer than this times its free
-#'   mixture parameters in fitted nodes is ineligible on the chosen grid.
+#' @param model_min_nodes_per_variable Positive eligibility threshold in SOM
+#'   nodes per clustering variable (default 3). A candidate is ineligible when the
+#'   map has fewer than this many nodes per variable entering the mixture, or
+#'   fewer nodes than free mixture parameters (over-parameterized).
 #' @param mixture_min_node_people Minimum number of training participants a SOM node
 #'   must hold to enter the node-level mixture fit. Default \code{0} fits every
 #'   node. Use \code{1} to leave empty nodes out, so unoccupied map regions do
@@ -188,6 +189,12 @@
 #'   remaining people, initialized from those rows only. Held-out distances
 #'   calibrate NoveltyP, training novelty ranks and no-shift ranges; held-out
 #'   residuals supply the variable-drift reference.
+#'   Preprocessing is fitted once on full training data and held fixed within
+#'   folds. Grid size is not selected again and mixtures are not refitted.
+#'   NoveltyP is a cross-fitted empirical novelty p-value (conformal-style):
+#'   projected people use the final full-data map, unlike held-out references.
+#'   Split-conformal finite-sample validity is not guaranteed; calibration is
+#'   empirical. See [CheckNoveltyCalibration()].
 #' @param stability_type `subsample` (default), `seed`, or both. Seed refits
 #'   retain every participant, vary SOM and mixture seeds from seed_stability,
 #'   and keep the grid fixed. With both types, AHP reproducibility is the mean
@@ -224,6 +231,15 @@
 #'   exceeds that budget. Each worker holds a refit in memory.
 #'
 #' @details
+#' Elapsed fitting seconds are recorded in `Specification$timing$fitting_seconds`.
+#' For the inverse-squared-distance soft kernel, squared distances at or below
+#' `sqrt(.Machine$double.eps)` are treated as zero. If any selected nearest
+#' nodes have zero distance, they receive equal proximity weights and all
+#' other selected nodes receive zero weight. Thus an exact codebook match
+#' uses that node's mixture posterior, or the mean posterior of selected
+#' zero-distance nodes if several match. Assignment ties select the first
+#' numbered component. See [ProjectCluster()] for empirical novelty limits.
+#'
 #' `ModelInfo_MClust$fit_table` uses the fit indices returned by tidyLPA's
 #' mclust backend. AIC, AWE, BIC, CAIC, CLC, KIC, and SABIC are
 #' likelihood/information criteria on tidyLPA's -2 log-likelihood scale, for
@@ -295,7 +311,7 @@
 #'         \code{criteria_weights} supplies them, either directly or as an
 #'         Analytic Hierarchy Process pairwise-comparison matrix.
 #'   \item Recommending the highest-scoring candidate among those marked
-#'         \code{Eligible} by model_min_nodes_per_parameter.
+#'         \code{Eligible} (enough nodes per clustering variable and not over-parameterized).
 #' }
 #' The chosen weights, their method, and any consistency ratio are returned in
 #' \code{ModelInfo_MClust$AHP}.
@@ -508,13 +524,14 @@
 #' \item{train_p90}{Person-level lookup of the cross-fitted 90th distance percentile for reported Cluster.}
 #' \item{train_p95}{Person-level lookup of the cross-fitted 95th distance percentile for reported Cluster.}
 #' \item{train_p99}{Person-level lookup of the cross-fitted 99th distance percentile for reported Cluster.}
-#' \item{NoveltyP}{Person-level conformal distance P value against cross-fitted training distances.}
+#' \item{NoveltyP}{Cross-fitted empirical novelty p-value (conformal-style) against held-out training distances; calibration is empirical, without a split-conformal finite-sample validity guarantee.}
 #' \item{NoveltyQ}{Person-level BH-adjusted NoveltyP in projection, informational only.}
 #' \item{Flag_NewGroupMember}{Person-level membership of a recurring candidate group, in projection.}
 #' \item{Flag_OutsideTrainingRange}{Person-level indication of an observed input value outside training bounds.}
 #' \item{DistanceFit}{Person-level Typical, Unusual or Outlier from cross-fitted NoveltyP at 0.01/0.001, with the minimum-tail fallback below finite-reference resolution. NA when unmapped.}
 #' \item{Membership}{Person-level Clear or Uncertain from the saved boundary flag; Not assessed for probability-free workflows. NA when unmapped.}
-#' \item{FitClass}{Person-level priority: Not mapped, candidate-group member, Outlier, Unusual profile, Uncertain membership, Good fit.}
+#' \item{FitClass}{Cohort-contextual priority: Not mapped, candidate-group member, Outlier, Unusual profile, Uncertain membership, Good fit.}
+#' \item{FitClass_Person}{Projection-only, cohort-independent priority: Not mapped, Outlier, Unusual profile, Uncertain membership, Good fit.}
 #' \item{FitSummary}{Plain-language Membership and DistanceFit together, e.g. "Clear member, far from map"; neither answer hides the other.}
 #' \item{Top_Distance_Variable}{Person-level variable name contributing most to full-map squared distance.}
 #' \item{Top_Distance_Label}{Person-level frozen training label of Top_Distance_Variable.}
@@ -649,7 +666,7 @@ CreateClusterModel_SOM_MClust <- function (data, variables = NULL, method = c("e
     node_weighting = c("uniform", "occupancy"), assignment = c("soft", "hard"), soft_n_nodes = 3L, soft_kernel = c("inverse",
         "gaussian"), soft_bandwidth = NULL, boundary_margin_threshold = 0.2, boundary_entropy_threshold = 0.6, cluster_order = c("model", "size"),
     Relabel = TRUE, ZScorePrefix = "Z_", ZScoreVars = NULL, id_var = NULL, model_min_nodes_per_cluster = NULL,
-    model_min_nodes_per_parameter = 3, mixture_min_node_people = 0L, min_cluster_prop = 0.05, criteria_weights = NULL,
+    model_min_nodes_per_variable = 3, mixture_min_node_people = 0L, min_cluster_prop = 0.05, criteria_weights = NULL,
     crossfit_folds = 5L, stability_resamples = 0L, stability_type = c("subsample", "seed"), stability_candidates = c("all",
         "best_per_k"), stability_top_n = NULL, stability_fractions = 0.9, stability_progress = FALSE,
     stability_cores = NULL, seed = 23492L, mixture_control = list(), structure_control = list())
@@ -697,7 +714,7 @@ CreateClusterModel_SOM_MClust <- function (data, variables = NULL, method = c("e
     skip_model_after_n_failures = 2L,
     slow_fit_seconds = 120,
     model_min_nodes_per_cluster = NULL,
-    model_min_nodes_per_parameter = 3,
+    model_min_nodes_per_variable = 3,
     mixture_min_node_people = 0L,
     min_cluster_prop = 0.05,
     criteria_weights = NULL,
@@ -855,10 +872,10 @@ CreateClusterModel_SOM_MClust <- function (data, variables = NULL, method = c("e
       is.na(mixture_min_node_people) || mixture_min_node_people < 0) {
     stop("mixture_min_node_people must be a single non-negative number.")
   }
-  if (!is.numeric(model_min_nodes_per_parameter) || length(model_min_nodes_per_parameter) != 1L ||
-      is.na(model_min_nodes_per_parameter) || !is.finite(model_min_nodes_per_parameter) ||
-      model_min_nodes_per_parameter <= 0) {
-    stop("model_min_nodes_per_parameter must be a single positive finite number.")
+  if (!is.numeric(model_min_nodes_per_variable) || length(model_min_nodes_per_variable) != 1L ||
+      is.na(model_min_nodes_per_variable) || !is.finite(model_min_nodes_per_variable) ||
+      model_min_nodes_per_variable <= 0) {
+    stop("model_min_nodes_per_variable must be a single positive finite number.")
   }
 
   if (node_weighting == "occupancy" && mixture_min_node_people < 1L) {
@@ -925,7 +942,7 @@ CreateClusterModel_SOM_MClust <- function (data, variables = NULL, method = c("e
       skip_model_after_n_failures = skip_model_after_n_failures,
       slow_fit_seconds = slow_fit_seconds,
       model_min_nodes_per_cluster = model_min_nodes_per_cluster,
-      model_min_nodes_per_parameter = model_min_nodes_per_parameter,
+      model_min_nodes_per_variable = model_min_nodes_per_variable,
       mixture_min_node_people = mixture_min_node_people,
       min_cluster_prop = min_cluster_prop,
       criteria_weights = criteria_weights,
@@ -1285,8 +1302,8 @@ CreateClusterModel_SOM_MClust <- function (data, variables = NULL, method = c("e
   mixture_dimension <- ncol(X)
   # Parameter support is reported for the requested candidates; it no longer sizes the map.
   max_mixture_parameters <- requested_parameters(mixture_dimension)
-  parameter_floor_nodes <- if (is.na(max_mixture_parameters)) NA_real_ else
-    model_min_nodes_per_parameter * max_mixture_parameters
+  # Eligibility floor: nodes per clustering variable entering the mixture
+  parameter_floor_nodes <- model_min_nodes_per_variable * mixture_dimension
   parameter_floor_side <- if (is.na(parameter_floor_nodes)) NA_integer_ else
     as.integer(ceiling(sqrt(parameter_floor_nodes)))
   if (!automatic_dimensions && is.null(map_from) &&
@@ -1613,10 +1630,11 @@ CreateClusterModel_SOM_MClust <- function (data, variables = NULL, method = c("e
           MixtureNodes = nrow(X),
           ParticipantsPerNode = n_complete / (som_xdim * som_ydim),
           NodesPerParameter = .data$MixtureNodes / .data$MixtureParameters,
+          NodesPerVariable = .data$MixtureNodes / ncol(X),
           Overparameterized = .data$NodesPerParameter < 1,
           SupportStatus = dplyr::case_when(
             .data$Overparameterized ~ "over-parameterized",
-            .data$NodesPerParameter < model_min_nodes_per_parameter ~ "under-supported",
+            .data$NodesPerVariable < model_min_nodes_per_variable ~ "under-supported",
             TRUE ~ "supported")
         )
     }
@@ -1824,7 +1842,7 @@ CreateClusterModel_SOM_MClust <- function (data, variables = NULL, method = c("e
             Entropy = scale_for_ahp(fit_table$Entropy),
             Boundary = scale_for_ahp(fit_table$BoundaryPct, higher_is_better = FALSE))[, names(fit_weights), drop = FALSE] %*%
             (fit_weights / sum(fit_weights)))
-          eligible <- vapply(seq_len(nrow(fit_table)), function(i) nrow(X) >= model_min_nodes_per_parameter * .SOMMclustParameterCount(fit_table$Model[i], ncol(X), fit_table$Classes[i]), logical(1))
+          eligible <- vapply(seq_len(nrow(fit_table)), function(i) nrow(X) >= model_min_nodes_per_variable * ncol(X) && nrow(X) >= .SOMMclustParameterCount(fit_table$Model[i], ncol(X), fit_table$Classes[i]), logical(1))
           ranked <- order(!eligible, -preliminary)
           # best_per_k keeps the highest-ranked candidate at each k, so
           # stability is compared across k rather than within the top fits
@@ -1926,7 +1944,7 @@ CreateClusterModel_SOM_MClust <- function (data, variables = NULL, method = c("e
               skip_model_after_n_failures = NULL,
               slow_fit_seconds = slow_fit_seconds,
               model_min_nodes_per_cluster = NULL,
-              model_min_nodes_per_parameter = model_min_nodes_per_parameter,
+              model_min_nodes_per_variable = model_min_nodes_per_variable,
               mixture_min_node_people = mixture_min_node_people,
               .compute_crossfit = FALSE,
                       stability_resamples = 0L,
@@ -2412,7 +2430,8 @@ CreateClusterModel_SOM_MClust <- function (data, variables = NULL, method = c("e
         warning("The following SOM mixture candidates have fewer mixture nodes than free parameters and are ineligible for recommendation: ",
           paste(overparameterized, collapse = "; "), call. = FALSE)
       }
-      fit_table$Eligible <- fit_table$NodesPerParameter >= model_min_nodes_per_parameter
+      fit_table$Eligible <- fit_table$NodesPerVariable >= model_min_nodes_per_variable &
+        !fit_table$Overparameterized
       fit_table$Flag_SmallCluster <- if (is.null(min_cluster_prop)) FALSE else fit_table$MinProfileParticipantProportion < min_cluster_prop
 
       if (all(is.na(fit_table$ahp_index))) {
@@ -2560,7 +2579,7 @@ CreateClusterModel_SOM_MClust <- function (data, variables = NULL, method = c("e
         dplyr::bind_cols(PosteriorSummary(candidate_NodeProbMax(best_fit_name)))
     }
     if (!all(c("MixtureParameters", "MixtureNodes", "ParticipantsPerNode",
-        "NodesPerParameter", "Overparameterized",
+        "NodesPerParameter", "NodesPerVariable", "Overparameterized",
         "SupportStatus") %in% names(fit_table))) {
       fit_table <- AddMixtureSupport(fit_table)
       overparameterized <- fit_table %>% dplyr::filter(.data$Overparameterized)
@@ -2570,7 +2589,8 @@ CreateClusterModel_SOM_MClust <- function (data, variables = NULL, method = c("e
       }
     }
     if (!"Eligible" %in% names(fit_table)) {
-      fit_table$Eligible <- fit_table$NodesPerParameter >= model_min_nodes_per_parameter
+      fit_table$Eligible <- fit_table$NodesPerVariable >= model_min_nodes_per_variable &
+        !fit_table$Overparameterized
     }
     if (!"MeanMembershipProb" %in% names(fit_table)) {
       candidate <- .SOMCandidateAssignmentSummary(zmat, som_codes,
@@ -2947,7 +2967,7 @@ CreateClusterModel_SOM_MClust <- function (data, variables = NULL, method = c("e
       GridDesignPolicy = grid_design_policy,
       GridDesignK = grid_design_k,
       TargetNodesPerProfile = grid_nodes_per_profile,
-      MinNodesPerParameter = model_min_nodes_per_parameter,
+      MinNodesPerVariable = model_min_nodes_per_variable,
       MixtureDimension = mixture_dimension,
       MaxMixtureParameters = max_mixture_parameters,
       ParameterFloorNodes = parameter_floor_nodes,
@@ -3036,7 +3056,7 @@ CreateClusterModel_SOM_MClust <- function (data, variables = NULL, method = c("e
     n_lpa_variables_original = ncol(som_codes),
     n_lpa_variables_used     = ncol(X),
     n_lpa_nodes_used         = length(lpa_nodes),
-    model_min_nodes_per_parameter  = model_min_nodes_per_parameter,
+    model_min_nodes_per_variable  = model_min_nodes_per_variable,
     max_mixture_parameters   = max_mixture_parameters,
     parameter_floor_nodes    = parameter_floor_nodes,
       mixture_min_node_people           = mixture_min_node_people,
@@ -3127,7 +3147,7 @@ CreateClusterModel_SOM_MClust <- function (data, variables = NULL, method = c("e
   out$Specification$stability <- if (is.null(Stability)) NULL else Stability$settings
   out$Specification$selection <- list(criteria_weights = composite_weights,
     min_cluster_prop = min_cluster_prop, mixture_min_node_people = mixture_min_node_people,
-    model_min_nodes_per_parameter = model_min_nodes_per_parameter,
+    model_min_nodes_per_variable = model_min_nodes_per_variable,
     map_from = !is.null(map_from))
 
   out$Specification$selection <- .ClusterMetadataAliases(out$Specification$selection)

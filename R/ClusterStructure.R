@@ -122,7 +122,8 @@
     Statistic = c(obs$M, obs$S),
     P = c((1 + sum(perm[1, ] >= obs$M, na.rm = TRUE)) / (n_perm + 1),
           (1 + sum(abs(perm[2, ]) >= abs(obs$S), na.rm = TRUE)) / (n_perm + 1)),
-    nA = nrow(A), nB = nrow(B))
+    nA = nrow(A), nB = nrow(B),
+    PResolution = 1 / (n_perm + 1), NResamples = as.integer(n_perm))
   holm_floor <- nrow(edges) / (n_perm + 1)
   list(global = global, edges = edges,
        holm_floor = holm_floor, holm_floor_blocks = holm_floor >= alpha)
@@ -156,6 +157,32 @@
 #' within-group ranks, so level or scale differences between the groups do not
 #' enter the null. The test complements in-group proportion and
 #' prediction strength (Kapp & Tibshirani, 2006; Tibshirani & Walther, 2005).
+#'
+#' @details
+#' The default uses Spearman partial correlations: each marker is ranked
+#' within its cohort, with average ranks for ties. Complete-data Spearman
+#' correlation is the sample Pearson correlation of these ranks. Its inverse
+#' gives correlation-implied partial correlations; if inversion fails, a
+#' `1e-6` diagonal ridge is added before retrying. This is not a shrinkage or
+#' graphical-lasso covariance estimator. Rows incomplete in selected markers
+#' are excluded by the public comparison. The internal missing-data fallback
+#' uses pairwise-complete correlations.
+#'
+#' Strictly increasing marker transformations preserve ranks and hence the
+#' default test, including mean/SD alignment with positive SD. Transformations
+#' that create ties need not preserve results; decreasing transformations can
+#' reverse signed edges. Whole-cohort structure can differ solely because
+#' phenotype prevalence differs despite unchanged within-phenotype structure;
+#' `by = "cluster"` compares within assigned phenotypes to address this.
+#'
+#' Permutations pool each cohort's ranks divided by its size plus one, then
+#' randomly reassign cohort labels with fixed group sizes. Global structure
+#' uses an upper tail of the maximum absolute partial-correlation difference;
+#' global strength uses a two-sided absolute tail. Each P is `(1 + exceedances)
+#' / (n_perm + 1)`. The global tables add `PResolution = 1 / (n_perm + 1)`
+#' and `NResamples = n_perm`; [FormatProjectionP()] formats their resolution
+#' without changing P. Edge P values use the same plus-one construction,
+#' with Holm adjustment across all marker pairs within each comparison.
 #'
 #' @param object A finalized SOM + Mclust model from
 #'   [CreateClusterModel_SOM_MClust()], or a data frame (group A).
@@ -267,8 +294,9 @@ CompareClusterStructure <- function(object, data, variables = NULL,
   M <- overall$global$Statistic[1]
   n_meaningful <- sum(overall$edges$Meaningful, na.rm = TRUE)
   verdict <- sprintf(
-    "Structure: M = %.3f (no-shift %s %.3f, P = %.4f); %d of %d edges differ meaningfully (Holm P < %.2g and |difference| > %.3f)",
-    M, paste0(round(100 * no_shift$probs), "th pct"), no_shift$delta, overall$global$P[1],
+    "Structure: M = %.3f (no-shift %s %.3f, P = %s); %d of %d edges differ meaningfully (Holm P < %.2g and |difference| > %.3f)",
+    M, paste0(round(100 * no_shift$probs), "th pct"), no_shift$delta,
+    FormatProjectionP(overall$global$P[1], overall$global$PResolution[1]),
     n_meaningful, nrow(overall$edges), alpha, no_shift$delta)
   if (isTRUE(overall$holm_floor_blocks)) {
     message(sprintf("With %d permutations the smallest Holm-adjusted edge P is %.3f; increase n_perm.",
@@ -314,7 +342,9 @@ CompareClusterStructure <- function(object, data, variables = NULL,
 #' @export
 print.ClusterStructureComparison <- function(x, ...) {
   cat("Cluster structure comparison\n", x$verdict, "\n\n", sep = "")
-  print(x$global)
+  df_Global <- x$global
+  df_Global$P <- FormatProjectionP(df_Global$P, df_Global$PResolution %||% NA_real_)
+  print(df_Global)
   top <- x$edges[x$edges$Meaningful %in% TRUE, c("Var1", "Var2", "PcorA", "PcorB", "PcorDiff", "P_Holm")]
   if (nrow(top)) { cat("\nMeaningful edges (largest first):\n"); print(top) }
   if (length(x$by_cluster)) {
@@ -322,7 +352,8 @@ print.ClusterStructureComparison <- function(x, ...) {
     print(tibble::tibble(
       Cluster = names(x$by_cluster),
       M = vapply(x$by_cluster, function(r) r$global$Statistic[1], numeric(1)),
-      P = vapply(x$by_cluster, function(r) r$global$P[1], numeric(1)),
+      P = vapply(x$by_cluster, function(r) FormatProjectionP(r$global$P[1],
+        r$global$PResolution[1] %||% NA_real_), character(1)),
       Meaningful = vapply(x$by_cluster, function(r) sum(r$edges$Meaningful, na.rm = TRUE), integer(1))))
   }
   invisible(x)

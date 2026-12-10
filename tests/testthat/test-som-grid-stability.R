@@ -19,8 +19,9 @@ test_that("SOM grid candidates include k-informed resolutions", {
     data.frame(som_xdim = 4L, som_ydim = 6L))
   parameter_aware <- SciDataReportR:::.SOMGridCandidates(1000,
     k_range = 5, policy = "k_informed", models = 2, p = 15)
-  expect_true(ceiling(sqrt(3 * 154)) %in% parameter_aware$som_xdim)
-  expect_identical(parameter_aware$som_xdim, c(3L, 8L, 10L, 13L, 22L))
+  # Floor is 3 nodes per clustered variable: ceiling(sqrt(3 * 15)) = 7
+  expect_true(ceiling(sqrt(3 * 15)) %in% parameter_aware$som_xdim)
+  expect_identical(parameter_aware$som_xdim, c(3L, 7L, 8L, 10L, 13L))
 })
 
 test_that("default SOM map screen is k-agnostic and projects the full cohort", {

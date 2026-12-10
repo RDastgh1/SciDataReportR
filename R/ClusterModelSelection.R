@@ -18,7 +18,8 @@
 #'   boundary participants under soft assignment, and `Cluster sizes` lists the
 #'   number of participants in each cluster, largest first, under the model's
 #'   `assignment` rule. `Eligible` is false for candidates with fewer SOM nodes
-#'   than model_min_nodes_per_parameter times their free mixture parameters.
+#'   than model_min_nodes_per_variable per clustering variable, or fewer nodes than
+#'   free mixture parameters.
 #'   min_cluster_prop only flags small clusters and never changes eligibility
 #'   or recommendation. The `AHP pick` column
 #'   marks the candidate recommended by the composite index, which is computed

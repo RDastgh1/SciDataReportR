@@ -1,7 +1,8 @@
 # Novelty scoring for SOM projections ---------------------------------------
 #
 # Three levels, kept separate on purpose:
-#   * person: a conformal p-value for "is this person farther from the map than
+#   * person: a cross-fitted empirical novelty p-value (conformal-style) for
+#     "is this person farther from the map than
 #     training people are?", with a fixed per-person threshold;
 #   * cohort: does the projected cohort sit farther from the map, or on
 #     different parts of it, than training did?
@@ -28,9 +29,12 @@
   factor(values, levels = .SOMFitClassLevels)
 }
 
-# Conformal p-value of each distance against a reference sample:
-# (1 + #reference >= d) / (n + 1). Valid without distributional assumptions
-# when the new person is exchangeable with the reference people.
+# Cross-fitted empirical novelty p-value (conformal-style) against a reference:
+# (1 + #reference >= d) / (n + 1). Cross-fitted empirical novelty p-value
+# (conformal-style): reference people use maps fitted without them; projected
+# people use the final full-data map. Calibration is empirical, and
+# split-conformal finite-sample validity is not guaranteed. Inclusive ties are
+# conservative; the projection resolution is 1 / (n + 1).
 .SOMConformalP <- function(distance, reference) {
   reference <- sort(reference[is.finite(reference)])
   n <- length(reference)
@@ -41,7 +45,8 @@
   p
 }
 
-# The same p-value for each training person against the other training people.
+# Cross-fitted empirical novelty p-value (conformal-style) for each training
+# person against the other training people; training resolution is 1 / n.
 .SOMTrainingConformalP <- function(distance) {
   ok <- is.finite(distance)
   reference <- sort(distance[ok])
@@ -161,12 +166,12 @@
   keep <- training_counts + projected_counts > 0
   counts <- rbind(training_counts[keep], projected_counts[keep])
   if (!ncol(counts) || any(rowSums(counts) == 0)) {
-    return(list(statistic = NA_real_, p = NA_real_))
+    return(list(statistic = NA_real_, p = NA_real_, resamples = NA_integer_))
   }
-  if (ncol(counts) == 1L) return(list(statistic = 0, p = 1))
+  if (ncol(counts) == 1L) return(list(statistic = 0, p = 1, resamples = NA_integer_))
   test <- .WithClusterSeed(seed, suppressWarnings(stats::chisq.test(counts,
     simulate.p.value = TRUE, B = B)))
-  list(statistic = unname(test$statistic), p = unname(test$p.value))
+  list(statistic = unname(test$statistic), p = unname(test$p.value), resamples = as.integer(B))
 }
 
 #' Cohort-level shift against the selected training reference
@@ -246,7 +251,10 @@
       "Observed share", "Chi-square", "Chi-square"),
     Expected = c(0.5, 0, chance, NA_real_, NA_real_),
     P = c(if (is.null(rank_test)) NA_real_ else rank_test$p.value,
-      if (is.null(ks)) NA_real_ else ks$p.value, excess_p, occupancy$p, NA_real_))
+      if (is.null(ks)) NA_real_ else ks$p.value, excess_p, occupancy$p, NA_real_),
+    PResolution = c(NA_real_, NA_real_, NA_real_,
+      if (is.na(occupancy$resamples)) NA_real_ else 1 / (occupancy$resamples + 1), NA_real_),
+    NResamples = c(NA_integer_, NA_integer_, NA_integer_, occupancy$resamples, NA_integer_))
 }
 
 # Group level: Holm-significant neighbourhoods merged by centre adjacency;
@@ -315,7 +323,8 @@
       NodeClusters = list(sort(unique(node_clusters[merged[[i]]]))),
       NearestCluster = if (is.na(nearest)) NA_integer_ else as.integer(names(cluster_profiles)[nearest]),
       Spread = .SOMMeanPairwiseDistance(member_z),
-      MeanZ = list(profile), TrainingClusterMeanZ = list(reference_profile),
+      MeanZ = list(profile), MedianZ = list(apply(member_z, 2, stats::median)),
+      TrainingClusterMeanZ = list(reference_profile),
       DifferenceZ = list(profile - reference_profile), Candidate = candidate,
       Label = paste0(if (candidate) "candidate new phenotype" else "unusual-profile cluster on the map",
         " (n=", sum(selected), ")"))
@@ -323,7 +332,7 @@
   if (!nrow(groups)) groups <- tibble::tibble(Group = integer(), Nodes = list(), N = integer(),
     Members = list(), ShareOfUnusual = numeric(), Clusters = list(), NodeClusters = list(), NearestCluster = integer(),
     Spread = numeric(),
-    MeanZ = list(), TrainingClusterMeanZ = list(), DifferenceZ = list(),
+    MeanZ = list(), MedianZ = list(), TrainingClusterMeanZ = list(), DifferenceZ = list(),
     Candidate = logical(), Label = character())
   candidate <- nrow(groups) > 0 && any(groups$Candidate)
   reference_n <- if (isTRUE(df_Training[["summary"]])) df_Training$n else sum(is.finite(df_Training$SOM_Distance))
@@ -341,6 +350,13 @@
 }
 
 #' Cross-fitted SOM distance calibration
+#'
+#' Supplies reference distances for the cross-fitted empirical novelty p-value
+#' (conformal-style). The default caller uses five balanced folds. Preprocessing,
+#' grid size/topology and epochs are fixed; maps alone are refitted on the
+#' non-held-out rows. No mixture is fitted within these folds. Projected people
+#' use the final full-data map, so split-conformal finite-sample validity is
+#' not guaranteed and calibration is empirical.
 #' @param zmat Complete standardized training matrix, using frozen preprocessing.
 #' @param grid Resolved SOM grid.
 #' @param epochs Number of batch training epochs.

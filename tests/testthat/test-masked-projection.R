@@ -83,6 +83,13 @@ test_that("guards and unmasked projection preserve the original reference and RN
     after <- .Random.seed
     set.seed(671L)
     empty_mask <- MaskedTestProject(model, df_New, missing_variables = "mask")
+    # Runtime is measured per call; every other output must remain identical.
+    expect_true(is.finite(plain$Specification$timing$projection_seconds) &&
+      plain$Specification$timing$projection_seconds >= 0, info = pipeline)
+    expect_true(is.finite(empty_mask$Specification$timing$projection_seconds) &&
+      empty_mask$Specification$timing$projection_seconds >= 0, info = pipeline)
+    plain$Specification$timing$projection_seconds <- NULL
+    empty_mask$Specification$timing$projection_seconds <- NULL
     expect_identical(empty_mask, plain, info = pipeline)
     expect_identical(.Random.seed, after, info = pipeline)
     expect_identical(model[[slot]]$ProjectionReference, before, info = pipeline)

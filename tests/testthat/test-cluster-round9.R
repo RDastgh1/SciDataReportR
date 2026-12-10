@@ -35,7 +35,9 @@ test_that("dashed SOM membership series render across eligible and ineligible fi
   df_Input <- EmbeddedTestData()[1:160, ]
   for (resamples in c(0L, 2L)) {
     model <- suppressWarnings(suppressMessages(CreateClusterModel_SOM_MClust(df_Input,
-      names(df_Input), k_range = 2:3, models = 1L, som_xdim = 6L, som_ydim = 6L,
+      # 16 nodes, 3 markers: every fit clears the nodes-per-variable floor, so the
+      # ineligible series comes from Model 6 having more parameters than nodes
+      names(df_Input), k_range = 2:3, models = c(1L, 6L), som_xdim = 4L, som_ydim = 4L,
       som_epochs = 5L, Relabel = FALSE, stability_resamples = resamples, stability_cores = 1L)))
     plot <- model$plots$fit_plot
     expect_true(any(plot$data$Eligible))

@@ -39,7 +39,7 @@ CreateClusterModel_SOM_MClust(
   ZScoreVars = NULL,
   id_var = NULL,
   model_min_nodes_per_cluster = NULL,
-  model_min_nodes_per_parameter = 3,
+  model_min_nodes_per_variable = 3,
   mixture_min_node_people = 0L,
   min_cluster_prop = 0.05,
   criteria_weights = NULL,
@@ -205,9 +205,10 @@ this column is carried into \code{DataWithClusters} for convenience.}
 \item{model_min_nodes_per_cluster}{Optional warning threshold for average
 SOM nodes per requested cluster. NULL (default) disables this check.}
 
-\item{model_min_nodes_per_parameter}{Positive node-to-parameter eligibility
-threshold (default 3). A candidate with fewer than this times its free
-mixture parameters in fitted nodes is ineligible on the chosen grid.}
+\item{model_min_nodes_per_variable}{Positive eligibility threshold in SOM
+nodes per clustering variable (default 3). A candidate is ineligible when the
+map has fewer than this many nodes per variable entering the mixture, or
+fewer nodes than free mixture parameters (over-parameterized).}
 
 \item{mixture_min_node_people}{Minimum number of training participants a SOM node
 must hold to enter the node-level mixture fit. Default \code{0} fits every
@@ -236,7 +237,13 @@ model is calibrated; candidate, grid-screen and stability fits are excluded.
 Each fold refits a map with the same grid size, topology and epochs on the
 remaining people, initialized from those rows only. Held-out distances
 calibrate NoveltyP, training novelty ranks and no-shift ranges; held-out
-residuals supply the variable-drift reference.}
+residuals supply the variable-drift reference.
+Preprocessing is fitted once on full training data and held fixed within
+folds. Grid size is not selected again and mixtures are not refitted.
+NoveltyP is a cross-fitted empirical novelty p-value (conformal-style):
+projected people use the final full-data map, unlike held-out references.
+Split-conformal finite-sample validity is not guaranteed; calibration is
+empirical. See \code{\link[=CheckNoveltyCalibration]{CheckNoveltyCalibration()}}.}
 
 \item{stability_resamples}{Number of 90\% participant subsample refits used
 to assess reproducibility for every successful exploratory candidate.
@@ -420,6 +427,15 @@ Compatibility wrapper for \code{\link[=Pipeline_SOM_MClust]{Pipeline_SOM_MClust(
 Deprecated alias for \code{\link[=CreateClusterModel_SOM_MClust]{CreateClusterModel_SOM_MClust()}}.
 }
 \details{
+Elapsed fitting seconds are recorded in \code{Specification$timing$fitting_seconds}.
+For the inverse-squared-distance soft kernel, squared distances at or below
+\code{sqrt(.Machine$double.eps)} are treated as zero. If any selected nearest
+nodes have zero distance, they receive equal proximity weights and all
+other selected nodes receive zero weight. Thus an exact codebook match
+uses that node's mixture posterior, or the mean posterior of selected
+zero-distance nodes if several match. Assignment ties select the first
+numbered component. See \code{\link[=ProjectCluster]{ProjectCluster()}} for empirical novelty limits.
+
 \code{ModelInfo_MClust$fit_table} uses the fit indices returned by tidyLPA's
 mclust backend. AIC, AWE, BIC, CAIC, CLC, KIC, and SABIC are
 likelihood/information criteria on tidyLPA's -2 log-likelihood scale, for
@@ -491,7 +507,7 @@ that higher scaled scores are preferred).
 \code{criteria_weights} supplies them, either directly or as an
 Analytic Hierarchy Process pairwise-comparison matrix.
 \item Recommending the highest-scoring candidate among those marked
-\code{Eligible} by model_min_nodes_per_parameter.
+\code{Eligible} (enough nodes per clustering variable and not over-parameterized).
 }
 The chosen weights, their method, and any consistency ratio are returned in
 \code{ModelInfo_MClust$AHP}.
@@ -632,13 +648,14 @@ and boundary diagnostics remain the same blended person-level diagnostics.
 \item{train_p90}{Person-level lookup of the cross-fitted 90th distance percentile for reported Cluster.}
 \item{train_p95}{Person-level lookup of the cross-fitted 95th distance percentile for reported Cluster.}
 \item{train_p99}{Person-level lookup of the cross-fitted 99th distance percentile for reported Cluster.}
-\item{NoveltyP}{Person-level conformal distance P value against cross-fitted training distances.}
+\item{NoveltyP}{Cross-fitted empirical novelty p-value (conformal-style) against held-out training distances; calibration is empirical, without a split-conformal finite-sample validity guarantee.}
 \item{NoveltyQ}{Person-level BH-adjusted NoveltyP in projection, informational only.}
 \item{Flag_NewGroupMember}{Person-level membership of a recurring candidate group, in projection.}
 \item{Flag_OutsideTrainingRange}{Person-level indication of an observed input value outside training bounds.}
 \item{DistanceFit}{Person-level Typical, Unusual or Outlier from cross-fitted NoveltyP at 0.01/0.001, with the minimum-tail fallback below finite-reference resolution. NA when unmapped.}
 \item{Membership}{Person-level Clear or Uncertain from the saved boundary flag; Not assessed for probability-free workflows. NA when unmapped.}
-\item{FitClass}{Person-level priority: Not mapped, candidate-group member, Outlier, Unusual profile, Uncertain membership, Good fit.}
+\item{FitClass}{Cohort-contextual priority: Not mapped, candidate-group member, Outlier, Unusual profile, Uncertain membership, Good fit.}
+\item{FitClass_Person}{Projection-only, cohort-independent priority: Not mapped, Outlier, Unusual profile, Uncertain membership, Good fit.}
 \item{FitSummary}{Plain-language Membership and DistanceFit together, e.g. "Clear member, far from map"; neither answer hides the other.}
 \item{Top_Distance_Variable}{Person-level variable name contributing most to full-map squared distance.}
 \item{Top_Distance_Label}{Person-level frozen training label of Top_Distance_Variable.}

@@ -4,7 +4,7 @@
 \alias{SOMMapSupport}
 \title{Review SOM map support before fitting a SOM + Mclust model}
 \usage{
-SOMMapSupport(n, p, k_range, models, model_min_nodes_per_parameter = 3)
+SOMMapSupport(n, p, k_range, models, model_min_nodes_per_variable = 3)
 }
 \arguments{
 \item{n}{Number of complete training participants.}
@@ -15,8 +15,8 @@ SOMMapSupport(n, p, k_range, models, model_min_nodes_per_parameter = 3)
 
 \item{models}{TidyLPA Mclust model IDs (1, 2, 3, or 6).}
 
-\item{model_min_nodes_per_parameter}{Target SOM nodes per estimated mixture
-parameter. Default \code{3}.}
+\item{model_min_nodes_per_variable}{Minimum SOM nodes per clustering
+variable. Default \code{3}.}
 }
 \value{
 A tibble with one row per model/k candidate and common map-sizing

@@ -149,7 +149,8 @@ For each projected case, the function:
 \item Maps node-level cluster/posterior probabilities to the individual.
 \item Scores novelty at three levels (see Details of \code{\link[=ProjectCluster]{ProjectCluster()}}):
 \itemize{
-\item person: \code{NoveltyP}, a conformal p-value (the share of
+\item person: \code{NoveltyP}, a cross-fitted empirical novelty p-value
+(conformal-style; the share of
 training people at least as far from the map), \code{NoveltyQ}
 (Benjamini-Hochberg across the projected cohort) and
 \code{Flag_Outlier} (\code{NoveltyP <= outlier_alpha}, with the minimum-tail resolution fallback);
@@ -209,7 +210,8 @@ training keeps SOM_Distance_CrossFit and SOM_Distance_Training instead.
 \item{Is this person outside the training data?}{Each projected person's
 distance to their best-matching node is compared with the training
 people's distances (cross-fitted). \code{NoveltyP} is the
-conformal p-value (1 + training people at least as far) / (n + 1),
+cross-fitted empirical novelty p-value (conformal-style),
+(1 + training people at least as far) / (n + 1),
 interpreted using held-out calibration rather than an exact finite-sample
 guarantee for the final full-data map. \code{NoveltyQ} is its
 Benjamini-Hochberg adjustment across the projected cohort, for information
@@ -260,7 +262,9 @@ The printed verdict leads with people, then effects and their ranges;
 valid inferential p-values remain in the table, with NA for cluster prevalence.}
 \item{Do unusual people form a new group?}{People with
 \code{NoveltyP <= group_screen_alpha} are \code{Flag_Unusual}. For each map node
-and its neighbours, a one-sided beta-binomial test compares the number of
+the neighbourhood consists of other nodes within 1.01 map units
+(Euclidean centre distance, excluding the centre itself). A one-sided
+beta-binomial test compares the number of
 unusual projected people with that neighbourhood's own training rate
 (beta shapes are training unusual count + 10 * chance rate and training
 non-unusual count + 10 * (1 - chance rate), allowing training-rate uncertainty);
@@ -298,12 +302,13 @@ plus row and column Total. Unmapped counts appear in the Not mapped row's
 Not assessed cell for this aggregate table only; person Membership stays NA.
 The grand total is input size; membership summary shares exclude unmapped people.
 
-NoveltyP is an empirical (conformal) p-value for the null hypothesis that
+NoveltyP is a cross-fitted empirical novelty p-value (conformal-style) for
+the null hypothesis that
 this person comes from the same population as training:
 (1 + count of cross-fitted training distances at least as large) / (n_ref + 1).
 Its intended null calibration is uniform, up to discrete resolution and
-conservative ties: NoveltyP <= 0.01 represents about 1\% of same-population
-people. This is one test per person with no multiplicity correction.
+conservative ties; nominal tail shares require empirical checking in
+same-population people. This is one test per person with no multiplicity correction.
 The smallest projected value is 1 / (n_ref + 1). Cross-fitting calibrates
 against held-out maps, rather than giving an exact exchangeability guarantee
 for a final full-training map. Training ranks exclude the person's own
@@ -458,6 +463,85 @@ Without missing columns or NAs, existing person-level columns are unchanged.
 Returned projections cache aggregate calibration for reuse and serialization.
 }
 
+\section{Empirical novelty calibration}{
+
+NoveltyP is a \strong{cross-fitted empirical novelty p-value (conformal-style)}.
+Reference distances come from maps trained without each person, while
+projected people are scored on the final full-data map. Split-conformal
+finite-sample validity is not guaranteed; calibration is empirical. The
+default is five balanced folds (\code{crossfit_folds} at fitting, recorded in
+\code{Specification$crossfit}): SOM maps are refitted within folds using the
+selected grid size, topology and epochs. Full-data preprocessing is held
+fixed; it is not re-estimated within folds. Grid selection and the mixture
+are not refitted within folds. See \code{\link[=CheckNoveltyCalibration]{CheckNoveltyCalibration()}} and
+\code{\link[=PlotNoveltyCalibration]{PlotNoveltyCalibration()}} for held-out, same-population checks. The
+inclusive tie rule and finite-rank resolution described above still apply.
+}
+
+\section{Person and cohort-contextual classification}{
+
+\code{DataWithClusters$FitClass_Person} depends on each person's data and the
+frozen model, with priority: Not mapped, Outlier, Unusual profile, Uncertain
+membership, Good fit. It uses the same resolved distance thresholds and
+boundary rule as FitClass, without candidate-group membership. \code{FitClass}
+remains cohort-contextual: its candidate-group level depends on who else
+is projected and takes precedence over the other mapped-person labels.
+Its existing six levels, including Not mapped (incomplete data), are retained.
+}
+
+\section{Reporting p-values and no-shift ranges}{
+
+\code{ProjectionFit$cohort_shift} adds \code{PResolution} and \code{NResamples}, without
+changing P. Distance shift uses a one-sided asymptotic Wilcoxon test
+(\code{exact = FALSE}); distance distribution uses \code{\link[stats:ks.test]{stats::ks.test()}} with its
+default exact/asymptotic selection. Unusual-share excess uses an analytic
+beta-binomial upper tail. Node occupancy uses a fixed-margin, two-sample
+chi-square Monte Carlo test, default 2000 replicates. Marker structure uses
+rank-network label permutations (default 2000), with a plus-one numerator
+and denominator. Monte Carlo/permutation resolution is \code{1 / (B + 1)};
+non-resampled tests have NA resolution/count. Cluster prevalence has no
+valid P and both fields are NA. Degenerate occupancy tests that need no
+simulation also have NA resolution/count. \code{\link[=FormatProjectionP]{FormatProjectionP()}} formats
+values at their resolution as \verb{< resolution}, and analytic zeros as
+\verb{< 1e-16}, without changing stored numbers.
+
+\code{Specification$projection$no_shift} records the actual settings. The five
+distance/occupancy ranges default to 500 resamples. Each draw independently
+samples with replacement from the training reference, at training size n
+and mapped projection size m. Distance values are cross-fitted distances;
+node and cluster assignments come from the final full-data model. The
+unusual-share range instead uses the beta-binomial predictive construction
+above. Quantiles use R type 7: distance superiority and unusual-share
+excess use 2.5th/97.5th percentiles; KS D and occupancy divergences use
+zero/95th percentile; medians use the 50th percentile. No preprocessing,
+maps or mixtures are refitted. Marker structure uses a separate procedure:
+default 200 random splits without replacement of full-model training
+z-scores, in the comparison size ratio with each part at least two people,
+with zero/95th percentile bounds and the median of the split maxima.
+A range and a test's P can disagree because they use different reference
+procedures and answer different questions. No-shift ranges describe sampling
+variability; they are not practical-equivalence margins.
+}
+
+\section{Candidate-group settings and profiles}{
+
+\code{Specification$projection$novel_group} records the map radius, centre
+exclusion, screening levels, ten-pseudo-person beta-binomial prior,
+adjustment, merging, ownership, recurrence and minimum-size rules. Holm
+adjustment covers all map-node neighbourhood tests separately at each
+screening level, using adjusted P < 0.05. Levels are the unique sorted
+union of 0.01, 0.05, 0.10 and group_screen_alpha. The default recurrence
+requires qualifying groups in at least two levels (including the group's
+own screen), with intersection divided by smaller membership at least 0.5.
+The default minimum of 10 is a configurable pragmatic safeguard against
+tiny groups; it has no calibrated power or error-rate guarantee.
+People above unusual_alpha but at or below group_screen_alpha can be group
+members, so the share of new-group members can exceed the distance-flagged
+share. \code{ProjectionFit$groups$groups} includes N, Nodes, MeanZ and MedianZ
+(the marker-wise median z-profile of members) for coherence review.
+Elapsed projection seconds are recorded in \code{Specification$timing}.
+}
+
 \section{SOM person-level columns}{
 
 The following fields are aligned by .row_id. Node-level probabilities are
@@ -496,13 +580,14 @@ and boundary diagnostics remain the same blended person-level diagnostics.
 \item{train_p90}{Person-level lookup of the cross-fitted 90th distance percentile for reported Cluster.}
 \item{train_p95}{Person-level lookup of the cross-fitted 95th distance percentile for reported Cluster.}
 \item{train_p99}{Person-level lookup of the cross-fitted 99th distance percentile for reported Cluster.}
-\item{NoveltyP}{Person-level conformal distance P value against cross-fitted training distances.}
+\item{NoveltyP}{Cross-fitted empirical novelty p-value (conformal-style) against held-out training distances; calibration is empirical, without a split-conformal finite-sample validity guarantee.}
 \item{NoveltyQ}{Person-level BH-adjusted NoveltyP in projection, informational only.}
 \item{Flag_NewGroupMember}{Person-level membership of a recurring candidate group, in projection.}
 \item{Flag_OutsideTrainingRange}{Person-level indication of an observed input value outside training bounds.}
 \item{DistanceFit}{Person-level Typical, Unusual or Outlier from cross-fitted NoveltyP at 0.01/0.001, with the minimum-tail fallback below finite-reference resolution. NA when unmapped.}
 \item{Membership}{Person-level Clear or Uncertain from the saved boundary flag; Not assessed for probability-free workflows. NA when unmapped.}
-\item{FitClass}{Person-level priority: Not mapped, candidate-group member, Outlier, Unusual profile, Uncertain membership, Good fit.}
+\item{FitClass}{Cohort-contextual priority: Not mapped, candidate-group member, Outlier, Unusual profile, Uncertain membership, Good fit.}
+\item{FitClass_Person}{Projection-only, cohort-independent priority: Not mapped, Outlier, Unusual profile, Uncertain membership, Good fit.}
 \item{FitSummary}{Plain-language Membership and DistanceFit together, e.g. "Clear member, far from map"; neither answer hides the other.}
 \item{Top_Distance_Variable}{Person-level variable name contributing most to full-map squared distance.}
 \item{Top_Distance_Label}{Person-level frozen training label of Top_Distance_Variable.}

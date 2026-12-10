@@ -4,7 +4,7 @@ test_that("masked SOM folds stay aligned when training rows were incomplete", {
   model <- suppressMessages(suppressWarnings(CreateClusterModel_SOM_MClust(
     df_Training, names(df_Training), method = "finalize", final_k = 4L, final_model = 1L,
     som_xdim = 5L, som_ydim = 5L, som_epochs = 5L, Relabel = FALSE,
-    model_min_nodes_per_parameter = 1, ClusterVariableName = "Phenotype")))
+    model_min_nodes_per_variable = 1, ClusterVariableName = "Phenotype")))
   df_New <- EmbeddedTestData("Projection")[-1L]
   prepared <- suppressMessages(PrepareMaskedProjection(model, "Var1"))
   expect_identical(prepared$MaskedProjectionCache[[1L]]$reference$n, 318L)

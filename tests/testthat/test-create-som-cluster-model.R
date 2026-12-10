@@ -367,7 +367,8 @@ test_that("SOM Mclust can leave sparse nodes out of the mixture fit", {
   expect_true(all(c("MinProfileParticipantN", "MinProfileParticipantProportion",
     "Eligible") %in% names(fit_table)))
   expect_identical(fit_table$Eligible,
-    fit_table$NodesPerParameter >= model$Specification$selection$model_min_nodes_per_parameter)
+    fit_table$NodesPerVariable >= model$Specification$selection$model_min_nodes_per_variable &
+      !fit_table$Overparameterized)
   expect_identical(fit_table$Flag_SmallCluster, fit_table$MinProfileParticipantProportion < 0.2)
   expect_match(model$ModelInfo_MClust$AHP$recommendation, "^Composite rank index")
 })
@@ -406,7 +407,7 @@ test_that("SOM Mclust stability can be limited to a shortlist of candidates", {
 
   model <- suppressWarnings(CreateClusterModel_SOM_MClust(df_Labelled, c("age", "AXL", "Adiponectin", "Alpha_1_Antitrypsin"), method = "exploratory",
     k_range = 2:4, models = 1, som_xdim = 4, som_ydim = 4, model_min_nodes_per_cluster = NULL, stability_resamples = 2,
-    model_min_nodes_per_parameter = 1, stability_top_n = 2, stability_cores = 1, Relabel = FALSE, mixture_control = list(mixture_timeout_seconds = 30)))
+    model_min_nodes_per_variable = 1, stability_top_n = 2, stability_cores = 1, Relabel = FALSE, mixture_control = list(mixture_timeout_seconds = 30)))
 
   fit_table <- model$ModelInfo_MClust$fit_table
   assessed <- !is.na(fit_table$ReproducibilityScore)
@@ -485,7 +486,7 @@ test_that("SOM Mclust summarizes posteriors and core stability per candidate", {
 
   model <- suppressWarnings(CreateClusterModel_SOM_MClust(df_Labelled, c("age", "AXL", "Adiponectin", "Alpha_1_Antitrypsin"), method = "exploratory",
     k_range = 2:3, models = 1, som_xdim = 4, som_ydim = 4, model_min_nodes_per_cluster = NULL, stability_resamples = 2,
-    stability_cores = 1, model_min_nodes_per_parameter = 1, criteria_weights = c(Entropy = 1, Posterior = 1, Reproducibility = 1), Relabel = FALSE,
+    stability_cores = 1, model_min_nodes_per_variable = 1, criteria_weights = c(Entropy = 1, Posterior = 1, Reproducibility = 1), Relabel = FALSE,
     mixture_control = list(mixture_timeout_seconds = 30)))
 
   fit_table <- model$ModelInfo_MClust$fit_table
@@ -661,16 +662,20 @@ test_that("standard batch-SOM provenance and boundary stability use a fixed refe
   expect_true(all(exploratory$ModelInfo_MClust$fit_table$Classes %in% 3:5))
 })
 
-test_that("SOM map support combines parameter and occupancy constraints", {
+test_that("SOM map support uses a nodes-per-variable floor", {
   expect_equal(SciDataReportR:::.SOMMclustParameterCount(2, 15, 5),
     mclust::nMclustParams("VVI", 15, 5))
+  # 3 nodes per variable for 15 variables is a 7 x 7 floor, below the
+  # k-informed 10 x 10 map, so the k-informed side binds
   support <- SOMMapSupport(18196, 15, 5, 2)
-  expect_equal(support$RecommendedSide[[1]], ceiling(sqrt(3 * 154)))
-  expect_identical(support$BindingConstraint[[1]], "parameter_floor")
-  capped <- SOMMapSupport(400, 15, 5, 2)
-  expect_equal(capped$RecommendedSide[[1]], support$RecommendedSide[[1]])
-  expect_identical(capped$BindingConstraint[[1]], "parameter_floor")
-  expect_identical(capped$SupportStatus[[1]], "supported")
+  expect_equal(support$FloorSide[[1]], ceiling(sqrt(3 * 15)))
+  expect_equal(support$RecommendedSide[[1]], ceiling(sqrt(20 * 5)))
+  expect_identical(support$BindingConstraint[[1]], "k_informed")
+  expect_equal(support$NodesPerVariable[[1]], 100 / 15)
+  # 60 variables: the variable floor (14 x 14) exceeds the k-informed side
+  wide <- SOMMapSupport(18196, 60, 2, 1)
+  expect_identical(wide$BindingConstraint[[1]], "variable_floor")
+  expect_equal(wide$RecommendedSide[[1]], ceiling(sqrt(3 * 60)))
 
   set.seed(6031)
   df_ParameterTest <- as.data.frame(matrix(stats::rnorm(200 * 6), ncol = 6))

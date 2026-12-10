@@ -540,7 +540,7 @@ ScreenSOMGridStability <- function(data,
     mclust_fitted = FALSE,
     grid_design_policy = "k_informed_10_20_30_nodes_per_maximum_requested_profile_plus_parameter_floor",
     grid_design_k = max(as.integer(k_range)),
-    model_min_nodes_per_parameter = 3,
+    model_min_nodes_per_variable = 3,
     map_stability_plateau = "within 0.02 topology preservation, 5% projected distance, and 5% singleton nodes",
     automatic_selection = FALSE), map_replicates = dplyr::bind_rows(replicate_rows),
     data = data, variables = variables, fit_arguments = dots,
@@ -551,7 +551,7 @@ ScreenSOMGridStability <- function(data,
 
 .SOMGridCandidates <- function(n_complete, grid_candidates = NULL,
     k_range = 2:10, policy = "k_informed",
-    models = c(1, 2, 3), p = NULL, model_min_nodes_per_parameter = 3) {
+    models = c(1, 2, 3), p = NULL, model_min_nodes_per_variable = 3) {
   policy <- match.arg(policy)
   if (is.null(grid_candidates)) {
     if (!is.numeric(k_range) || !length(k_range) || anyNA(k_range) ||
@@ -566,7 +566,7 @@ ScreenSOMGridStability <- function(data,
     parameter_floor_side <- integer()
     if (policy == "k_informed" && !is.null(p)) {
       max_parameters <- .SOMGridMaxParameters(models, max(as.integer(k_range)), p)
-      parameter_floor_side <- ceiling(sqrt(model_min_nodes_per_parameter * max_parameters))
+      parameter_floor_side <- ceiling(sqrt(model_min_nodes_per_variable * p))
     }
     ## The fixed anchors are always shown. Generated ladder/floor candidates
     ## above the occupancy ceiling are excluded so an automatic screen cannot

@@ -1308,7 +1308,7 @@ ProjectionFit, including ProjectionFit$groups; its summary is retained.
 SOM + Mclust has one seed and a validated mixture_control list. For example,
 `mixture_control = list(mixture_em_itmax = 1000L, mixture_timeout_seconds = NULL)`.
 The seed defaults preserve the old internal random streams. Candidate support
-uses model_min_nodes_per_parameter = 3; model_min_nodes_per_cluster defaults
+uses model_min_nodes_per_variable = 3; model_min_nodes_per_cluster defaults
 to NULL. min_cluster_prop = 0.05 only sets Flag_SmallCluster and never changes
 eligibility or AHP. The fit plot separates node criteria from person-level
 boundary share, blended membership and smallest-cluster size.

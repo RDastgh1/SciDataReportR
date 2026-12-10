@@ -26,7 +26,7 @@ MaskedTestModel <- function(pipeline, rounded = FALSE) {
     args$som_xdim <- 5L
     args$som_ydim <- 5L
     args$som_epochs <- 20L
-    if (pipeline == "SOM_MClust") args$model_min_nodes_per_parameter <- 1
+    if (pipeline == "SOM_MClust") args$model_min_nodes_per_variable <- 1
   }
   .MaskedTestModels[[key]] <- suppressWarnings(suppressMessages(do.call(
     get(paste0("CreateClusterModel_", pipeline)), args)))

@@ -240,8 +240,9 @@ RevalueData <- function(data,
     ## MissingCode -> NA
     mchr <- vt_in$MissingCode[idx]
     if (is.na(mchr) || mchr == "") mchr <- as.character(missingVal)
-    mchr <- gsub("\\s+", "", mchr)
-    mtok <- unlist(strsplit(mchr, "[,;|]", perl = TRUE))
+    # Trim each token rather than deleting all whitespace, so text codes with
+    # inner spaces ("Don't know") still match
+    mtok <- trimws(unlist(strsplit(mchr, "[,;|]", perl = TRUE)))
     mtok <- mtok[nzchar(mtok)]
 
     if (is.numeric(x)) {
@@ -327,6 +328,10 @@ RevalueData <- function(data,
 
           if (vartype %in% c("categorical","factor","ordinal","ordered factor","ordered")) {
             RevaluedData[[var]] <- sjlabelled::as_label(tmp)
+            # Levels follow the order written in Code, not the sorted raw values
+            code_levels <- unique(names(labs_vec))
+            RevaluedData[[var]] <- factor(as.character(RevaluedData[[var]]),
+              levels = c(code_levels, setdiff(levels(RevaluedData[[var]]), code_levels)))
             if (vartype %in% c("ordinal","ordered factor","ordered"))
               RevaluedData[[var]] <- as.ordered(RevaluedData[[var]])
           } else if (vartype %in% num_types) {

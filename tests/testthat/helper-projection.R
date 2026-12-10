@@ -24,7 +24,7 @@ ProjectionTestModel <- function(assignment = "soft") {
   df_Training <- EmbeddedTestData()
   model <- suppressWarnings(suppressMessages(CreateClusterModel_SOM_MClust(
     df_Training, names(df_Training), method = "finalize", final_model = 1,
-    model_min_nodes_per_parameter = 1, final_k = 4,
+    model_min_nodes_per_variable = 1, final_k = 4,
     som_xdim = 5, som_ydim = 5, assignment = assignment, Relabel = FALSE,
     mixture_control = list(mixture_bootstrap_n = 0))))
   .ProjectionTestModels[[key]] <- serialize(model, NULL)

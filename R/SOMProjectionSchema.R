@@ -152,6 +152,10 @@
       benchmark_resamples = benchmark_resamples, seed_benchmark = seed_benchmark, seed_novelty = seed_novelty,
       novel_group_min_n = novel_group_min_n, novel_group_min_screens = novel_group_min_screens,
       novel_group_min_overlap = novel_group_min_overlap)))
+  result$Specification$projection <- utils::modifyList(result$Specification$projection,
+    .SOMProjectionReviewSettings(object, training, 0L, benchmark_resamples,
+      seed_benchmark, group_screen_alpha, novel_group_min_n, novel_group_min_screens,
+      novel_group_min_overlap))
   class(result) <- c("Project_SOMClust", "list")
   message("No projected people can be mapped: clustering variables are incomplete; returning unavailable diagnostics.")
   result

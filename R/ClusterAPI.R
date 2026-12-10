@@ -91,7 +91,7 @@
     }
     object$ModelInfo_MClust$node_weighting <- NULL
     if (!is.null(object$ModelInfo_MClust$diagnostics$lpa_preprocess)) {
-      config <- c(names(.ClusterMixtureControl()), "model_min_nodes_per_cluster", "model_min_nodes_per_parameter", "node_weighting")
+      config <- c(names(.ClusterMixtureControl()), "model_min_nodes_per_cluster", "model_min_nodes_per_variable", "node_weighting")
       object$ModelInfo_MClust$diagnostics$lpa_preprocess[config] <- NULL
     }
     for (column in c("Flag_Outlier", "Flag_Unusual", "Flag_BeyondTraining")) object$DataWithClusters[[column]] <- NULL
@@ -340,6 +340,7 @@
 #' @return Canonical fitted model.
 #' @noRd
 .ClusterRunModel <- function(call, worker, frame) {
+  started <- proc.time()[["elapsed"]]
   args <- .ClusterArguments(call, frame)
   som <- identical(worker, .CreateClusterModel_SOM_MClust)
   shared_som <- !som && "seed_som" %in% names(formals(worker))
@@ -435,6 +436,7 @@
     crossfit_folds, as.integer((as.double(get("seed", frame)) + 2) %% .Machine$integer.max))
   if (identical(out$method, "finalize") && isTRUE(.NativeCalibrationState$enabled))
     out <- .ClusterAttachSynthetic(out)
+  out$Specification$timing$fitting_seconds <- unname(proc.time()[["elapsed"]] - started)
   out
 }
 
@@ -456,6 +458,12 @@
 }
 
 .ClusterRunProjection <- function(call, worker, frame) {
+  started <- proc.time()[["elapsed"]]
+  Finish <- function(out) {
+    out$DataWithClusters <- .ProjectionPersonFit(out$DataWithClusters)
+    out$Specification$timing$projection_seconds <- unname(proc.time()[["elapsed"]] - started)
+    out
+  }
   depth <- .ClusterProjectionState$depth
   .ClusterProjectionState$depth <- depth + 1L
   on.exit(.ClusterProjectionState$depth <- depth, add = TRUE)
@@ -487,7 +495,7 @@
     out <- .ClusterPatternProjection(source, df_New,
       call, worker, frame, min_observed, original, invalid)
     if (!is.null(mapping)) out$Specification$projection$vars_cluster <- mapping
-    return(out)
+    return(Finish(out))
   }
   if (!is.null(source$ProjectionParameters)) {
     if (length(mask) && grepl("PCA_|MCA_", .ClusterProjectionParameters(source)$pipeline)) {
@@ -506,7 +514,7 @@
       Optional("novel_group_min_overlap", .5), Optional("benchmark_resamples", 500L),
       Optional("seed_benchmark", 23492L), Optional("seed_novelty", 23492L)))
     if (!is.null(mapping)) out$Specification$projection$vars_cluster <- mapping
-    return(out)
+    return(Finish(out))
   }
   is_som <- any(vapply(list(.ProjectCluster.Pipeline_SOM_MClust,
     .ProjectCluster.Pipeline_SOM_KMeans, .ProjectCluster.Pipeline_SOM_Hierarchical,
@@ -559,6 +567,6 @@
   if (!is_som) out <- .ClusterNativeProjection(out, source_model, names(args$data))
   out$ProjectionFit$plots <- .ClusterCleanPlotLabels(out$ProjectionFit$plots)
   if (!is.null(mapping)) out$Specification$projection$vars_cluster <- mapping
-  if (depth > 0L || (!is_som && !isTRUE(.NativeCalibrationState$enabled))) return(out)
-  .ClusterTrainingFreeProjection(out, source_model)
+  if (depth > 0L || (!is_som && !isTRUE(.NativeCalibrationState$enabled))) return(Finish(out))
+  Finish(.ClusterTrainingFreeProjection(out, source_model))
 }

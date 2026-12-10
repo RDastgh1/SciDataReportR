@@ -11,7 +11,7 @@ ReviewFixture <- function(name = "default", ...) {
     set.seed(2611)
     .ReviewModels[[name]] <- suppressMessages(suppressWarnings(
       CreateClusterModel_SOM_MClust(EmbeddedTestData(), paste0("Var", 1:3), k_range = 2:3, models = c(1, 6),
-    som_xdim = 5, som_ydim = 5, model_min_nodes_per_parameter = 1, Relabel = FALSE, ..., mixture_control = list(mixture_bootstrap_n = 0))))
+    som_xdim = 5, som_ydim = 5, model_min_nodes_per_variable = 1, Relabel = FALSE, ..., mixture_control = list(mixture_bootstrap_n = 0))))
   }
   .ReviewModels[[name]]
 }

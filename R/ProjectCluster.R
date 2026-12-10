@@ -50,7 +50,8 @@
 #'   \item{Is this person outside the training data?}{Each projected person's
 #'     distance to their best-matching node is compared with the training
 #'     people's distances (cross-fitted). `NoveltyP` is the
-#'     conformal p-value (1 + training people at least as far) / (n + 1),
+#'     cross-fitted empirical novelty p-value (conformal-style),
+#'     (1 + training people at least as far) / (n + 1),
 #'     interpreted using held-out calibration rather than an exact finite-sample
 #'     guarantee for the final full-data map. `NoveltyQ` is its
 #'     Benjamini-Hochberg adjustment across the projected cohort, for information
@@ -101,7 +102,9 @@
 #'     valid inferential p-values remain in the table, with NA for cluster prevalence.}
 #'   \item{Do unusual people form a new group?}{People with
 #'     `NoveltyP <= group_screen_alpha` are `Flag_Unusual`. For each map node
-#'     and its neighbours, a one-sided beta-binomial test compares the number of
+#'     the neighbourhood consists of other nodes within 1.01 map units
+#'     (Euclidean centre distance, excluding the centre itself). A one-sided
+#'     beta-binomial test compares the number of
 #'     unusual projected people with that neighbourhood's own training rate
 #'     (beta shapes are training unusual count + 10 * chance rate and training
 #'     non-unusual count + 10 * (1 - chance rate), allowing training-rate uncertainty);
@@ -139,12 +142,13 @@
 #' Not assessed cell for this aggregate table only; person Membership stays NA.
 #' The grand total is input size; membership summary shares exclude unmapped people.
 #'
-#' NoveltyP is an empirical (conformal) p-value for the null hypothesis that
+#' NoveltyP is a cross-fitted empirical novelty p-value (conformal-style) for
+#' the null hypothesis that
 #' this person comes from the same population as training:
 #' (1 + count of cross-fitted training distances at least as large) / (n_ref + 1).
 #' Its intended null calibration is uniform, up to discrete resolution and
-#' conservative ties: NoveltyP <= 0.01 represents about 1% of same-population
-#' people. This is one test per person with no multiplicity correction.
+#' conservative ties; nominal tail shares require empirical checking in
+#' same-population people. This is one test per person with no multiplicity correction.
 #' The smallest projected value is 1 / (n_ref + 1). Cross-fitting calibrates
 #' against held-out maps, rather than giving an exact exchangeability guarantee
 #' for a final full-training map. Training ranks exclude the person's own
@@ -320,6 +324,76 @@
 #' `Flag_UnreliableCluster`. Complete people retain the existing unmasked rule.
 #' Without missing columns or NAs, existing person-level columns are unchanged.
 #' Returned projections cache aggregate calibration for reuse and serialization.
+#' @section Empirical novelty calibration:
+#' NoveltyP is a **cross-fitted empirical novelty p-value (conformal-style)**.
+#' Reference distances come from maps trained without each person, while
+#' projected people are scored on the final full-data map. Split-conformal
+#' finite-sample validity is not guaranteed; calibration is empirical. The
+#' default is five balanced folds (`crossfit_folds` at fitting, recorded in
+#' `Specification$crossfit`): SOM maps are refitted within folds using the
+#' selected grid size, topology and epochs. Full-data preprocessing is held
+#' fixed; it is not re-estimated within folds. Grid selection and the mixture
+#' are not refitted within folds. See [CheckNoveltyCalibration()] and
+#' [PlotNoveltyCalibration()] for held-out, same-population checks. The
+#' inclusive tie rule and finite-rank resolution described above still apply.
+#'
+#' @section Person and cohort-contextual classification:
+#' `DataWithClusters$FitClass_Person` depends on each person's data and the
+#' frozen model, with priority: Not mapped, Outlier, Unusual profile, Uncertain
+#' membership, Good fit. It uses the same resolved distance thresholds and
+#' boundary rule as FitClass, without candidate-group membership. `FitClass`
+#' remains cohort-contextual: its candidate-group level depends on who else
+#' is projected and takes precedence over the other mapped-person labels.
+#' Its existing six levels, including Not mapped (incomplete data), are retained.
+#'
+#' @section Reporting p-values and no-shift ranges:
+#' `ProjectionFit$cohort_shift` adds `PResolution` and `NResamples`, without
+#' changing P. Distance shift uses a one-sided asymptotic Wilcoxon test
+#' (`exact = FALSE`); distance distribution uses [stats::ks.test()] with its
+#' default exact/asymptotic selection. Unusual-share excess uses an analytic
+#' beta-binomial upper tail. Node occupancy uses a fixed-margin, two-sample
+#' chi-square Monte Carlo test, default 2000 replicates. Marker structure uses
+#' rank-network label permutations (default 2000), with a plus-one numerator
+#' and denominator. Monte Carlo/permutation resolution is `1 / (B + 1)`;
+#' non-resampled tests have NA resolution/count. Cluster prevalence has no
+#' valid P and both fields are NA. Degenerate occupancy tests that need no
+#' simulation also have NA resolution/count. [FormatProjectionP()] formats
+#' values at their resolution as `< resolution`, and analytic zeros as
+#' `< 1e-16`, without changing stored numbers.
+#'
+#' `Specification$projection$no_shift` records the actual settings. The five
+#' distance/occupancy ranges default to 500 resamples. Each draw independently
+#' samples with replacement from the training reference, at training size n
+#' and mapped projection size m. Distance values are cross-fitted distances;
+#' node and cluster assignments come from the final full-data model. The
+#' unusual-share range instead uses the beta-binomial predictive construction
+#' above. Quantiles use R type 7: distance superiority and unusual-share
+#' excess use 2.5th/97.5th percentiles; KS D and occupancy divergences use
+#' zero/95th percentile; medians use the 50th percentile. No preprocessing,
+#' maps or mixtures are refitted. Marker structure uses a separate procedure:
+#' default 200 random splits without replacement of full-model training
+#' z-scores, in the comparison size ratio with each part at least two people,
+#' with zero/95th percentile bounds and the median of the split maxima.
+#' A range and a test's P can disagree because they use different reference
+#' procedures and answer different questions. No-shift ranges describe sampling
+#' variability; they are not practical-equivalence margins.
+#'
+#' @section Candidate-group settings and profiles:
+#' `Specification$projection$novel_group` records the map radius, centre
+#' exclusion, screening levels, ten-pseudo-person beta-binomial prior,
+#' adjustment, merging, ownership, recurrence and minimum-size rules. Holm
+#' adjustment covers all map-node neighbourhood tests separately at each
+#' screening level, using adjusted P < 0.05. Levels are the unique sorted
+#' union of 0.01, 0.05, 0.10 and group_screen_alpha. The default recurrence
+#' requires qualifying groups in at least two levels (including the group's
+#' own screen), with intersection divided by smaller membership at least 0.5.
+#' The default minimum of 10 is a configurable pragmatic safeguard against
+#' tiny groups; it has no calibrated power or error-rate guarantee.
+#' People above unusual_alpha but at or below group_screen_alpha can be group
+#' members, so the share of new-group members can exceed the distance-flagged
+#' share. `ProjectionFit$groups$groups` includes N, Nodes, MeanZ and MedianZ
+#' (the marker-wise median z-profile of members) for coherence review.
+#' Elapsed projection seconds are recorded in `Specification$timing`.
 ProjectCluster <- function(object, data, ..., vars_cluster = NULL, min_observed = 0.5) {
   supplied <- names(match.call(expand.dots = FALSE)$...)
   if ("novelty_alpha" %in% supplied) stop("novelty_alpha was removed; use unusual_alpha and outlier_alpha.", call. = FALSE)

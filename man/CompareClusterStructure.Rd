@@ -77,6 +77,30 @@ similarity (Morin et al., 2016). Permutations pool each group's
 within-group ranks, so level or scale differences between the groups do not
 enter the null. The test complements in-group proportion and
 prediction strength (Kapp & Tibshirani, 2006; Tibshirani & Walther, 2005).
+
+The default uses Spearman partial correlations: each marker is ranked
+within its cohort, with average ranks for ties. Complete-data Spearman
+correlation is the sample Pearson correlation of these ranks. Its inverse
+gives correlation-implied partial correlations; if inversion fails, a
+\code{1e-6} diagonal ridge is added before retrying. This is not a shrinkage or
+graphical-lasso covariance estimator. Rows incomplete in selected markers
+are excluded by the public comparison. The internal missing-data fallback
+uses pairwise-complete correlations.
+
+Strictly increasing marker transformations preserve ranks and hence the
+default test, including mean/SD alignment with positive SD. Transformations
+that create ties need not preserve results; decreasing transformations can
+reverse signed edges. Whole-cohort structure can differ solely because
+phenotype prevalence differs despite unchanged within-phenotype structure;
+\code{by = "cluster"} compares within assigned phenotypes to address this.
+
+Permutations pool each cohort's ranks divided by its size plus one, then
+randomly reassign cohort labels with fixed group sizes. Global structure
+uses an upper tail of the maximum absolute partial-correlation difference;
+global strength uses a two-sided absolute tail. Each P is \code{(1 + exceedances) / (n_perm + 1)}. The global tables add \code{PResolution = 1 / (n_perm + 1)}
+and \code{NResamples = n_perm}; \code{\link[=FormatProjectionP]{FormatProjectionP()}} formats their resolution
+without changing P. Edge P values use the same plus-one construction,
+with Holm adjustment across all marker pairs within each comparison.
 }
 \examples{
 \dontrun{
