@@ -1,3 +1,5 @@
+# SciDataReportR 21.41.8
+
 # SciDataReportR 21.41.7
 
 * `PlotSOMMap(glyph = "Radar")` now draws variable-coloured circular wedges,
