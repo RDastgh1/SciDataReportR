@@ -1,3 +1,11 @@
+# SciDataReportR 21.41.7
+
+* `PlotSOMMap(glyph = "Radar")` now draws variable-coloured circular wedges,
+  with labelled variable legends and independent background-fill legends.
+  Wedge outlines default to white; `glyph_colour`, `glyph_alpha` and
+  `glyph_linewidth` control outlines and opacity. Stored `Circular_static`
+  plots use the new glyphs. Numeric cluster IDs retain discrete colours.
+
 # SciDataReportR 21.41.6
 
 # SciDataReportR 21.41.5

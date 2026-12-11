@@ -96,7 +96,7 @@
   columns
 }
 
-.SOMMapRadar <- function(parts, columns) {
+.SOMMapRadar <- function(parts, columns, variables) {
   codes <- parts$codes[, columns, drop = FALSE]
   radii <- apply(codes, 2, function(values) {
     limits <- range(values, na.rm = TRUE)
@@ -104,13 +104,23 @@
     0.1 + 0.9 * (values - limits[1]) / diff(limits)
   })
   radii <- matrix(radii, nrow = nrow(codes))
-  spokes <- c(seq_along(columns), 1L)
-  angles <- 2 * pi * (spokes - 1) / length(columns)
-  nodes <- rep(seq_len(nrow(codes)), each = length(spokes))
-  radius <- 0.45 * as.vector(t(radii[, spokes, drop = FALSE]))
-  data.frame(NodeID = nodes, Spoke = rep(spokes, nrow(codes)),
-    x = parts$pts[nodes, 1] + radius * sin(angles),
-    y = parts$pts[nodes, 2] + radius * cos(angles))
+  n_variables <- length(columns)
+  # Sample circular arcs; each sector closes through its node's centre.
+  n_segments <- max(8L, ceiling(96 / n_variables))
+  df_Radar <- dplyr::bind_rows(lapply(seq_len(nrow(codes)), function(node) {
+    dplyr::bind_rows(lapply(seq_along(columns), function(variable) {
+      middle <- 2 * pi * (variable - 1) / n_variables
+      angles <- seq(middle - pi / n_variables, middle + pi / n_variables,
+        length.out = n_segments + 1L)
+      radius <- 0.45 * radii[node, variable]
+      data.frame(NodeID = node, Variable = variables[variable],
+        GlyphID = (node - 1L) * n_variables + variable,
+        x = parts$pts[node, 1] + c(0, radius * sin(angles), 0),
+        y = parts$pts[node, 2] + c(0, radius * cos(angles), 0))
+    }))
+  }))
+  df_Radar$Variable <- factor(df_Radar$Variable, levels = variables)
+  df_Radar
 }
 
 .SOMMapPointData <- function(object, data, n_nodes, seed) {
@@ -181,19 +191,22 @@
 #'   the node's prototype to its neighbours' prototypes), or the name of a
 #'   clustering variable (the node prototypes' values for that variable, on the
 #'   scale the SOM was trained on). `"None"` draws light-grey nodes with
-#'   white outlines and no fill legend.
+#'   white outlines and no background-fill legend.
 #' @param borders Logical; draw cluster borders.
 #' @param highlight_nodes Optional node IDs to outline, for example
 #'   `ExplainSOMAssignment(model, row)$nodes$NodeID`.
 #' @param title Plot title. `NULL` names the point layer, radar layer, or `fill`,
 #'   in that priority order.
-#' @param glyph Optional node glyph: `"None"` (default) or `"Radar"`.
-#' @param glyph_variables Clustering variables to show as spokes, using raw or
+#' @param glyph Optional node glyph: `"None"` (default) or `"Radar"`, a circular
+#'   glyph with one variable-coloured wedge per clustering variable.
+#' @param glyph_variables Clustering variables to show as wedges, using raw or
 #'   `Z_` names. `NULL` uses all variables in model order.
-#' @param glyph_colour `"Cluster"` for node phenotype colours from SciDataPalette,
-#'   or a single literal colour such as `"black"`.
-#' @param glyph_alpha Radar opacity, between 0 and 1; default 0.8.
-#' @param glyph_linewidth Radar outline width; default 0.3.
+#' @param glyph_colour Wedge outline colour; default `"white"`. Use `"Cluster"`
+#'   (or the model's cluster-column name) for node phenotype colours from
+#'   SciDataPalette, or a literal colour such as `"black"`. Wedge fills always
+#'   identify variables.
+#' @param glyph_alpha Wedge fill and outline opacity, between 0 and 1; default 0.8.
+#' @param glyph_linewidth Wedge outline width; default 0.3.
 #' @param points Logical; draw individuals inside their best-matching nodes.
 #' @param data Optional point data containing `SOM_Node`, or the model's `id_var`
 #'   to join to `object$DataWithClusters`. Defaults to `object$DataWithClusters`.
@@ -209,8 +222,13 @@
 #' @param seed Local jitter seed; default 23492L. The global RNG state is preserved.
 #' @details Radar radii rescale each variable's codebook values across nodes by
 #'   min-max scaling to `[0.1, 1]`; constant variables use the midpoint 0.55.
-#'   Glyphs fit inside each node. Spokes follow `glyph_variables` (or the model's
-#'   variable order), clockwise from 12 o'clock. No spoke key is drawn. Points
+#'   Glyphs fit inside each node. Equal-angle wedges follow `glyph_variables`
+#'   (or the model's variable order), clockwise with the first wedge centred at
+#'   12 o'clock. Wedge colours come from SciDataPalette in model variable order,
+#'   so subsetting or reordering variables preserves their colours. The Variable
+#'   legend uses stored model labels, falling back to column labels and then raw
+#'   names. Background node fills have a separate legend, including a discrete
+#'   Cluster legend for numeric cluster IDs. Points
 #'   are jittered uniformly within a disc of radius 0.3 node spacings. Layers
 #'   are drawn as nodes, borders, radars, points, then highlighted nodes.
 #' @details Node IDs follow kohonen's numbering, row by row from the bottom
@@ -233,6 +251,7 @@
 #' PlotSOMMap(model, fill = "Boundary")
 #' PlotSOMMap(model, fill = "Var1")
 #' PlotSOMMap(model, fill = "None", glyph = "Radar")
+#' PlotSOMMap(model, fill = "Cluster", glyph = "Radar")
 #' PlotSOMMap(model, fill = "None", points = TRUE, point_colour = "Cluster")
 #' }
 #' @details Grey boundary-map nodes have no mapped training people. Cluster 0
@@ -242,7 +261,7 @@
 #' @export
 PlotSOMMap <- function(object, fill = "Cluster", borders = TRUE,
     highlight_nodes = NULL, title = NULL, glyph = c("None", "Radar"),
-    glyph_variables = NULL, glyph_colour = "Cluster", glyph_alpha = 0.8,
+    glyph_variables = NULL, glyph_colour = "white", glyph_alpha = 0.8,
     glyph_linewidth = 0.3, points = FALSE, data = NULL,
     point_colour = "Cluster", point_alpha = 0.6, point_size = 0.3,
     seed = 23492L) {
@@ -340,7 +359,19 @@ PlotSOMMap <- function(object, fill = "Cluster", borders = TRUE,
     }
     columns <- if (is.null(glyph_variables)) seq_len(ncol(codes)) else
       .SOMMapVariables(glyph_variables, codes, object, "glyph_variables")
-    df_Radar <- .SOMMapRadar(parts, columns)
+    columns <- unique(columns)
+    vars_Model <- if (length(object$vars_used) == ncol(codes)) object$vars_used else
+      sub("^Z_", "", colnames(codes))
+    vars_Glyph <- vars_Model[columns]
+    df_Radar <- .SOMMapRadar(parts, columns, vars_Glyph)
+    variable_labels <- vapply(vars_Glyph, function(variable) {
+      labels <- object$Specification$variable_labels
+      label <- if (variable %in% names(labels)) labels[[variable]] else NULL
+      if (is.null(label) || !length(label) || is.na(label[1]) || !nzchar(label[1])) {
+        label <- .ClusterVariableLabel(object$DataWithClusters, variable)
+      }
+      as.character(label[1])
+    }, character(1))
     if (glyph_colour %in% c("Cluster", object$ClusterVariableName %||% "Cluster")) {
       clusters <- .ClusterFactor(parts$clusters)
       colours <- .SciDataNamedValues(levels(clusters), fixed = c(Noise = "grey70"))
@@ -349,10 +380,15 @@ PlotSOMMap <- function(object, fill = "Cluster", borders = TRUE,
       CheckColour(glyph_colour, "glyph_colour")
       colours <- glyph_colour
     }
-    plot <- plot + ggplot2::geom_polygon(data = df_Radar,
-      ggplot2::aes(x = .data$x, y = .data$y, group = .data$NodeID),
-      inherit.aes = FALSE, fill = NA, colour = colours,
-      alpha = glyph_alpha, linewidth = glyph_linewidth)
+    plot <- plot + ggnewscale::new_scale_fill() +
+      ggplot2::geom_polygon(data = df_Radar,
+        ggplot2::aes(x = .data$x, y = .data$y, group = .data$GlyphID,
+          fill = .data$Variable),
+        inherit.aes = FALSE, colour = colours,
+        alpha = glyph_alpha, linewidth = glyph_linewidth) +
+      ggplot2::scale_fill_manual(values = .SciDataNamedValues(vars_Model),
+        limits = vars_Glyph, breaks = vars_Glyph, labels = variable_labels,
+        name = "Variable", drop = FALSE)
     default_title <- "SOM node profiles"
   }
   if (isTRUE(points)) {

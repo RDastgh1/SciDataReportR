@@ -12,7 +12,7 @@ PlotSOMMap(
   title = NULL,
   glyph = c("None", "Radar"),
   glyph_variables = NULL,
-  glyph_colour = "Cluster",
+  glyph_colour = "white",
   glyph_alpha = 0.8,
   glyph_linewidth = 0.3,
   points = FALSE,
@@ -34,7 +34,7 @@ participants under soft assignment), \code{"UMatrix"} (the mean distance from
 the node's prototype to its neighbours' prototypes), or the name of a
 clustering variable (the node prototypes' values for that variable, on the
 scale the SOM was trained on). \code{"None"} draws light-grey nodes with
-white outlines and no fill legend.}
+white outlines and no background-fill legend.}
 
 \item{borders}{Logical; draw cluster borders.}
 
@@ -44,17 +44,20 @@ white outlines and no fill legend.}
 \item{title}{Plot title. \code{NULL} names the point layer, radar layer, or \code{fill},
 in that priority order.}
 
-\item{glyph}{Optional node glyph: \code{"None"} (default) or \code{"Radar"}.}
+\item{glyph}{Optional node glyph: \code{"None"} (default) or \code{"Radar"}, a circular
+glyph with one variable-coloured wedge per clustering variable.}
 
-\item{glyph_variables}{Clustering variables to show as spokes, using raw or
+\item{glyph_variables}{Clustering variables to show as wedges, using raw or
 \code{Z_} names. \code{NULL} uses all variables in model order.}
 
-\item{glyph_colour}{\code{"Cluster"} for node phenotype colours from SciDataPalette,
-or a single literal colour such as \code{"black"}.}
+\item{glyph_colour}{Wedge outline colour; default \code{"white"}. Use \code{"Cluster"}
+(or the model's cluster-column name) for node phenotype colours from
+SciDataPalette, or a literal colour such as \code{"black"}. Wedge fills always
+identify variables.}
 
-\item{glyph_alpha}{Radar opacity, between 0 and 1; default 0.8.}
+\item{glyph_alpha}{Wedge fill and outline opacity, between 0 and 1; default 0.8.}
 
-\item{glyph_linewidth}{Radar outline width; default 0.3.}
+\item{glyph_linewidth}{Wedge outline width; default 0.3.}
 
 \item{points}{Logical; draw individuals inside their best-matching nodes.}
 
@@ -88,8 +91,13 @@ nodes that belong to different clusters.
 \details{
 Radar radii rescale each variable's codebook values across nodes by
 min-max scaling to \verb{[0.1, 1]}; constant variables use the midpoint 0.55.
-Glyphs fit inside each node. Spokes follow \code{glyph_variables} (or the model's
-variable order), clockwise from 12 o'clock. No spoke key is drawn. Points
+Glyphs fit inside each node. Equal-angle wedges follow \code{glyph_variables}
+(or the model's variable order), clockwise with the first wedge centred at
+12 o'clock. Wedge colours come from SciDataPalette in model variable order,
+so subsetting or reordering variables preserves their colours. The Variable
+legend uses stored model labels, falling back to column labels and then raw
+names. Background node fills have a separate legend, including a discrete
+Cluster legend for numeric cluster IDs. Points
 are jittered uniformly within a disc of radius 0.3 node spacings. Layers
 are drawn as nodes, borders, radars, points, then highlighted nodes.
 
@@ -118,6 +126,7 @@ PlotSOMMap(model)
 PlotSOMMap(model, fill = "Boundary")
 PlotSOMMap(model, fill = "Var1")
 PlotSOMMap(model, fill = "None", glyph = "Radar")
+PlotSOMMap(model, fill = "Cluster", glyph = "Radar")
 PlotSOMMap(model, fill = "None", points = TRUE, point_colour = "Cluster")
 }
 }

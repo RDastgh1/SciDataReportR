@@ -35,30 +35,92 @@ test_that("existing fills retain their layers and None has no fill guide", {
   expect_true(all(ggplot2::ggplot_build(plot)$data[[1]]$fill == "grey90"))
 })
 
-test_that("radars close each profile and respect spoke order and scaling", {
+test_that("circular radars draw closed sectors with scaled radii", {
   model <- SOMLayerModel()
   plot <- PlotSOMMap(model, fill = "None", glyph = "Radar")
   expect_length(plot$layers, 3L)
   layer <- plot$layers[[3]]
   expect_s3_class(layer$geom, "GeomPolygon")
-  profiles <- split(layer$data, layer$data$NodeID)
-  expect_length(profiles, 36L)
-  expect_true(all(vapply(profiles, function(df_Profile) {
-    nrow(df_Profile) == 5L &&
-      all(df_Profile[1, c("x", "y")] == df_Profile[5, c("x", "y")])
-  }, logical(1))))
-  subset <- PlotSOMMap(model, glyph = "Radar", glyph_variables = c("Z_Var3", "Var1", "Var2"))
-  expect_equal(nrow(subset$layers[[3]]$data), 36L * 4L)
+  expect_identical(rlang::get_expr(layer$mapping$fill), quote(.data$Variable))
+  sectors <- split(layer$data, layer$data$GlyphID)
+  expect_length(sectors, 36L * 4L)
   pts <- model$ModelInfo_SOM$som_grid$pts
-  df_Radar <- layer$data
-  radius <- sqrt((df_Radar$x - pts[df_Radar$NodeID, 1])^2 +
-    (df_Radar$y - pts[df_Radar$NodeID, 2])^2) / 0.45
-  expect_equal(range(radius), c(0.1, 1))
-  expect_true(all(df_Radar$x[df_Radar$Spoke == 1] == pts[df_Radar$NodeID[df_Radar$Spoke == 1], 1]))
-  expect_error(PlotSOMMap(model, glyph = "Radar", glyph_variables = "bad"), "glyph_variables.*bad")
+  expect_true(all(vapply(sectors, function(df_Sector) {
+    node <- df_Sector$NodeID[1]
+    all(df_Sector[1, c("x", "y")] == df_Sector[nrow(df_Sector), c("x", "y")]) &&
+      df_Sector$x[1] == pts[node, 1] && df_Sector$y[1] == pts[node, 2]
+  }, logical(1))))
+  for (variable in levels(layer$data$Variable)) {
+    df_Arc <- layer$data[layer$data$Variable == variable, ]
+    radius <- sqrt((df_Arc$x - pts[df_Arc$NodeID, 1])^2 +
+      (df_Arc$y - pts[df_Arc$NodeID, 2])^2) / 0.45
+    expect_equal(range(radius[radius > 1e-10]), c(0.1, 1))
+  }
+  df_First <- sectors[[1]][-c(1, nrow(sectors[[1]])), ]
+  angles <- atan2(df_First$x - pts[1, 1], df_First$y - pts[1, 2])
+  expect_equal(range(angles), c(-pi / 4, pi / 4))
+  expect_identical(layer$aes_params$colour, "white")
   expect_identical(plot$labels$title, "SOM node profiles")
-  expect_s3_class(ggplot2::ggplotGrob(plot), "gtable")
+  expect_error(PlotSOMMap(model, glyph = "Radar", glyph_variables = "bad"), "glyph_variables.*bad")
+
+  subset <- PlotSOMMap(model, glyph = "Radar", glyph_variables = c("Z_Var3", "Var1", "Var2"))
+  expect_length(unique(subset$layers[[3]]$data$GlyphID), 36L * 3L)
+  expect_identical(levels(subset$layers[[3]]$data$Variable), c("Var3", "Var1", "Var2"))
+  for (variables in list("Var1", c("Var1", "Var2"))) {
+    small <- PlotSOMMap(model, glyph = "Radar", glyph_variables = variables)
+    df_Sector <- small$layers[[3]]$data
+    df_Sector <- df_Sector[df_Sector$GlyphID == 1, ]
+    area <- abs(sum(utils::head(df_Sector$x, -1) * utils::tail(df_Sector$y, -1) -
+      utils::tail(df_Sector$x, -1) * utils::head(df_Sector$y, -1))) / 2
+    expect_gt(area, 0)
+    expect_s3_class(ggplot2::ggplotGrob(small), "gtable")
+  }
+  parts <- .SOMMapModelParts(model, "PlotSOMMap")
+  parts$codes[, 1] <- 7
+  df_Constant <- .SOMMapRadar(parts, 1L, "Var1")
+  radius <- sqrt((df_Constant$x - pts[df_Constant$NodeID, 1])^2 +
+    (df_Constant$y - pts[df_Constant$NodeID, 2])^2)
+  expect_equal(range(radius[radius > 1e-10]), rep(0.45 * 0.55, 2))
+})
+
+test_that("variable wedges and numeric cluster backgrounds have independent legends", {
+  model <- SOMLayerModel()
+  model$ModelFit$node$Cluster <- as.integer(as.character(model$ModelFit$node$Cluster))
+  vars_Glyph <- c("Var3", "Var1", "Var2")
+  model$Specification$variable_labels <- c(Var1 = "Clinical score", Var2 = "Biomarker", Var3 = "Symptom score")
+  plot <- PlotSOMMap(model, fill = "Cluster", glyph = "Radar",
+    glyph_variables = c("Z_Var3", "Var1", "Var2"), glyph_alpha = 0.4, glyph_linewidth = 0.7)
+  variable_scale <- plot$scales$get_scales("fill")
+  expect_identical(variable_scale$name, "Variable")
+  expect_identical(variable_scale$get_limits(), vars_Glyph)
+  expect_identical(as.character(variable_scale$get_labels()), c("Symptom score", "Clinical score", "Biomarker"))
+  expect_length(unique(variable_scale$map(vars_Glyph)), 3L)
+  expect_equal(unname(variable_scale$map(vars_Glyph)),
+    unname(.SciDataNamedValues(model$vars_used)[vars_Glyph]))
+  background_scales <- Filter(function(scale) identical(scale$name, "Cluster"), plot$scales$scales)
+  expect_length(background_scales, 1L)
+  expect_true(background_scales[[1]]$is_discrete())
+  built <- ggplot2::ggplot_build(plot)
+  expect_equal(built$data[[1]]$fill, ggplot2::ggplot_build(PlotSOMMap(model))$data[[1]]$fill)
+  expect_true(all(built$data[[3]]$alpha == 0.4))
+  expect_true(all(built$data[[3]]$linewidth == 0.7))
+  grob <- ggplot2::ggplotGrob(plot)
+  boxes <- grob$grobs[grepl("^guide-box", grob$layout$name)]
+  n_guides <- sum(vapply(boxes, function(box) {
+    if (inherits(box, "gtable")) sum(box$layout$name == "guides") else 0L
+  }, integer(1)))
+  expect_equal(n_guides, 2L)
+  expect_s3_class(ggplot2::ggplotGrob(PlotSOMMap(model, glyph = "Radar", glyph_colour = "Cluster")), "gtable")
   expect_s3_class(ggplot2::ggplotGrob(PlotSOMMap(model, glyph = "Radar", glyph_colour = "black")), "gtable")
+
+  plain <- PlotSOMMap(model, fill = "None", glyph = "Radar")
+  expect_equal(plain$scales$get_scales("fill")$map(vars_Glyph), variable_scale$map(vars_Glyph))
+  expect_s3_class(ggplot2::ggplotGrob(plain), "gtable")
+  model$Specification$variable_labels <- c(Var1 = "")
+  attr(model$DataWithClusters$Var1, "label") <- "Column label"
+  attr(model$DataWithClusters$Var2, "label") <- NULL
+  fallback <- PlotSOMMap(model, glyph = "Radar", glyph_variables = c("Var1", "Var2"))
+  expect_identical(as.character(fallback$scales$get_scales("fill")$get_labels()), c("Column label", "Var2"))
 })
 
 test_that("individual jitter is bounded, reproducible and preserves RNG state", {
@@ -136,12 +198,16 @@ test_that("extra point data joins by ID without expanding or reordering rows", {
 test_that("fitted and projected objects expose static maps on the frozen grid", {
   model <- SOMLayerModel()
   expect_s3_class(model$ModelInfo_SOM$plots$Circular_static, "ggplot")
+  circular <- model$ModelInfo_SOM$plots$Circular_static
+  expect_identical(rlang::get_expr(circular$layers[[3]]$mapping$fill), quote(.data$Variable))
+  expect_identical(circular$scales$get_scales("fill")$get_limits(), model$vars_used)
   expect_s3_class(model$ModelInfo_SOM$plots$Cloud_static, "ggplot")
   df_Projection <- EmbeddedTestData("Projection", paste0("Var", 1:4))
   df_Projection$ID <- seq_len(nrow(df_Projection))
   projected <- suppressMessages(suppressWarnings(ProjectCluster(model, data = df_Projection)))
   expect_s3_class(projected, "Project_SOMClust")
   expect_s3_class(projected$ProjectionFit$plots$Circular_static, "ggplot")
+  expect_identical(projected$ProjectionFit$plots$Circular_static$scales$get_scales("fill")$name, "Variable")
   expect_s3_class(projected$ProjectionFit$plots$Cloud_static, "ggplot")
   plot <- PlotSOMMap(projected, fill = "None", glyph = "Radar", points = TRUE,
     point_colour = "NoveltyP", point_alpha = "NoveltyP")

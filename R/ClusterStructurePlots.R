@@ -48,11 +48,14 @@
   df_Reverse <- df_Edges; df_Reverse$Var1 <- df_Edges$Var2; df_Reverse$Var2 <- df_Edges$Var1
   ggplot2::ggplot(rbind(df_Edges, df_Reverse), ggplot2::aes(.data$Var1, .data$Var2, fill = .data$PcorDiff)) +
     ggplot2::geom_tile(colour = "white") + ggplot2::geom_text(ggplot2::aes(label = .data$Mark), size = 5) +
-    ggplot2::scale_fill_gradient2(low = "#2166AC", mid = "white", high = "#B2182B", midpoint = 0) +
-    ggplot2::theme_bw(base_size = 12) + ggplot2::theme(axis.text.x = ggplot2::element_text(angle = 45, hjust = 1)) +
+    ggplot2::scale_fill_gradient2(low = "#2166AC", mid = "white", high = "#B2182B", midpoint = 0,
+      limits = c(-1, 1), oob = scales::squish) +
+    ggplot2::theme_bw(base_size = 12) + ggplot2::theme(
+      axis.text.x = ggplot2::element_text(angle = 45, hjust = 1),
+      plot.caption = ggplot2::element_text(hjust = 0), plot.caption.position = "plot") +
     ggplot2::labs(x = NULL, y = NULL, title = ctx$title %||% "Marker relationship differences",
-      fill = paste0("Partial r\n", ctx$labels[1], " - ", ctx$labels[2]),
-      caption = sprintf("\u25cf meaningful (Holm P < %.2g and |difference| > %.3f); \u00b7 Holm P < %.2g only", ctx$alpha, ctx$delta, ctx$alpha))
+      fill = paste0("Difference in partial correlation (", ctx$labels[1], " \u2212 ", ctx$labels[2], ")"),
+      caption = stringr::str_wrap(sprintf("\u25cf meaningful (Holm P < %.2g and |difference| > %.3f); \u00b7 Holm P < %.2g only", ctx$alpha, ctx$delta, ctx$alpha), width = 70))
 }
 
 .StructurePairLabels <- function(df_Edges) {
@@ -95,7 +98,8 @@
   p <- ggplot2::ggplot() +
     ggplot2::geom_segment(data = df_Edges, ggplot2::aes(x = .data$x, y = .data$y, xend = .data$xend, yend = .data$yend,
       colour = .data$Value, linewidth = abs(.data$Value))) +
-    ggplot2::scale_colour_gradient2(low = "#2166AC", mid = "white", high = "#B2182B", midpoint = 0, name = "Partial r") +
+    ggplot2::scale_colour_gradient2(low = "#2166AC", mid = "white", high = "#B2182B", midpoint = 0,
+      limits = c(-1, 1), oob = scales::squish, name = "Partial r") +
     ggplot2::scale_linewidth_continuous(name = "|Partial r|")
   if (ctx$grouped) {
     p <- p + ggplot2::geom_point(data = df_Nodes, ggplot2::aes(.data$x, .data$y, fill = .data$Group), shape = 21, size = 4) +

@@ -56,6 +56,10 @@ test_that("finalize stores a structure reference and projection reports it", {
   for (cluster in compared$by_cluster) {
     expect_named(cluster$plots, c("Heatmap", "Agreement", "DifferenceNetwork", "SideBySideNetwork", "Volcano"))
     expect_true(all(vapply(cluster$plots, inherits, logical(1), "ggplot")))
+    expect_equal(cluster$plots$Heatmap$scales$get_scales("fill")$limits, c(-1, 1))
+    for (name in c("DifferenceNetwork", "SideBySideNetwork")) {
+      expect_equal(cluster$plots[[name]]$scales$get_scales("colour")$limits, c(-1, 1))
+    }
   }
   proj <- suppressWarnings(suppressMessages(ProjectCluster(model, df_New, structure_n_perm = 199)))
   expect_s3_class(proj$ProjectionFit$structure, "ClusterStructureComparison")
@@ -105,6 +109,15 @@ test_that("structure plots are stored with groups, labels and graceful empty net
   expect_named(result$plots, plot_names)
   expect_true(all(vapply(result$plots, inherits, logical(1), "ggplot")))
   expect_identical(plot(result), result$plots$Heatmap)
+  heatmap <- result$plots$Heatmap
+  expect_equal(heatmap$scales$get_scales("fill")$limits, c(-1, 1))
+  expect_identical(heatmap$labels$fill, "Difference in partial correlation (Training \u2212 Validation)")
+  expect_match(heatmap$labels$caption, "\n")
+  expect_equal(heatmap$theme$plot.caption$hjust, 0)
+  for (name in c("DifferenceNetwork", "SideBySideNetwork")) {
+    expect_equal(result$plots[[name]]$scales$get_scales("colour")$limits, c(-1, 1))
+  }
+  expect_identical(heatmap$scales$get_scales("fill")$oob(c(-1.5, 1.5), c(-1, 1)), c(-1, 1))
   expect_true(all(vapply(result$plots, function(p) inherits(ggplot2::ggplot_build(p), "ggplot_built"), logical(1))))
   network <- result$plots$DifferenceNetwork
   node_layer <- Filter(function(layer) inherits(layer$geom, "GeomPoint"), network$layers)[[1]]
