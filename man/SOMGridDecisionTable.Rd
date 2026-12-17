@@ -11,7 +11,7 @@ SOMGridDecisionTable(x)
 }
 \value{
 A data frame with one row per screened side: map measures and
-pass/fail on each selection criterion.
+pass/fail on selection criteria and a descriptive noise comparison.
 }
 \description{
 Formatted decision table for a SOM grid screen

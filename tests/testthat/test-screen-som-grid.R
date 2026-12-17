@@ -39,22 +39,29 @@ test_that("the sparsity ceiling moves the target down and is reported", {
   expect_identical(x$selection$side, 9L)
 })
 
-test_that("the noise ceiling stops at the first map finer than measurement noise", {
-  # noise distance = 0.25 * sqrt(5) = 0.559
-  x <- SelectSOMGrid(FakeSOMGridScreen(405, 5, 6:12,
-    qe = c(.83, .76, .69, .63, .58, .53, .49)))
+test_that("noise comparisons do not affect grid selection", {
+  screen <- FakeSOMGridScreen(405, 5, 6:12,
+    qe = c(.83, .76, .69, .63, .58, .53, .49))
+  x <- SelectSOMGrid(screen)
   expect_equal(x$settings$noise_distance, 0.25 * sqrt(5))
-  expect_identical(x$selection$ceilings[["noise"]], 11)
   expect_identical(x$selection$side, 10L)
-  # Larger noise lowers the ceiling below the target
-  x <- SelectSOMGrid(x, noise_sd = 0.3)
-  expect_identical(x$selection$ceiling_binding, "noise")
-  expect_identical(x$selection$side, 9L)
+  expect_false(x$table$FinerThanNoise[x$table$Side == 10])
+  explicit <- SelectSOMGrid(x, noise_sd = 0.3)
+  measured <- SelectSOMGrid(screen, reliability = 0.91)
+  expect_true(explicit$table$FinerThanNoise[explicit$table$Side == 10])
+  expect_equal(explicit$selection, x$selection)
+  expect_equal(measured$selection, x$selection)
+  expect_equal(measured$table$FinerThanNoise, explicit$table$FinerThanNoise)
+  expect_setequal(names(x$selection$ceilings), c("sparsity", "cap"))
+  large <- SelectSOMGrid(FakeSOMGridScreen(25000, 4, c(8, 10, 16, 28),
+    qe = c(.54, .49, .39, .29)))
+  expect_identical(large$selection$side, 28L)
+  expect_true(large$table$FinerThanNoise[large$table$Side == 10])
 })
 
 test_that("large samples are capped at 30 nodes per variable, or max_nodes", {
   # Large made-up cohort counts exercise the absolute cap.
-  x <- SelectSOMGrid(FakeSOMGridScreen(20000, 15, 11:22))
+  expect_warning(x <- SelectSOMGrid(FakeSOMGridScreen(20000, 15, 11:22)), "was not screened")
   expect_identical(x$selection$target, 27L)
   expect_identical(x$selection$side, 27L)
   expect_identical(x$selection$ceiling_binding, "cap")
@@ -78,7 +85,7 @@ test_that("seed-plus-jitter kappa is descriptive", {
   selected <- SelectSOMGrid(x)
   expect_equal(selected$selection$side, 10L)
   expect_equal(selected$table$KappaJitter, x$table$KappaJitter)
-  expect_setequal(names(selected$selection$ceilings), c("sparsity", "noise", "cap"))
+  expect_setequal(names(selected$selection$ceilings), c("sparsity", "cap"))
 })
 
 test_that("map checks warn for a folded map, low trustworthiness, or a too-small screen", {
@@ -133,6 +140,7 @@ test_that("ScreenSOMGrid measures real maps and trains the pipeline's map", {
   expect_true(any(vapply(screen$plots$screen$layers, function(layer)
     inherits(layer$geom, "GeomText") || inherits(layer$geom, "GeomTextRepel"), logical(1))))
   expect_equal(nrow(SOMGridDecisionTable(screen)), 4L)
+  expect_true("QE below noise level" %in% names(SOMGridDecisionTable(screen)))
   expect_output(print(screen), "Chosen")
 
   # Deterministic for a given seed
@@ -182,6 +190,7 @@ test_that("measurement reliability resolves noise without changing stability jit
   expect_identical(measured$refits, assumed$refits)
   expect_identical(measured$pairs, assumed$pairs)
   expect_identical(explicit$refits, assumed$refits)
+  expect_equal(measured$selection, assumed$selection)
   expect_equal(explicit$selection, measured$selection)
   expect_identical(explicit$settings$noise_source, "explicit")
   expect_null(measured$plots$screen$labels$caption)

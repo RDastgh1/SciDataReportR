@@ -15,6 +15,7 @@ AddToCodebook(
   VariableExclude = NA,
   VariableNotes = NA,
   CB = lifecycle::deprecated(),
+  WarnNewValues = TRUE,
   ...
 )
 }
@@ -22,27 +23,29 @@ AddToCodebook(
 \item{codebook}{A data frame representing the codebook. It must contain a
 \code{Variable} column.}
 
-\item{VariableName}{A single, non-missing, non-empty character variable name.
-It must not already appear in \code{codebook$Variable}.}
+\item{VariableName}{One or more unique, non-missing, non-empty character names
+that do not already appear in \code{codebook$Variable}.}
 
-\item{VariableLabel}{A single label for the variable. Defaults to
-\code{VariableName} when \code{NA}.}
+\item{VariableLabel}{Labels; each \code{NA} defaults to its corresponding name.}
 
-\item{VariableType}{A single value for the \code{Type} column.}
+\item{VariableType}{Values for the \code{Type} column.}
 
-\item{VariableCategory}{A single value for the \code{Category} column.}
+\item{VariableCategory}{Values for the \code{Category} column.}
 
-\item{VariableRecode}{A single value for the \code{Recode} column.}
+\item{VariableRecode}{Values for the \code{Recode} column.}
 
-\item{VariableCode}{A single value for the \code{Code} column.}
+\item{VariableCode}{Values for the \code{Code} column.}
 
-\item{VariableExclude}{A single value for the \code{Exclude} column.}
+\item{VariableExclude}{Values for the \code{Exclude} column.}
 
-\item{VariableNotes}{A single value for the \code{Notes} column.}
+\item{VariableNotes}{Values for the \code{Notes} column.}
 
 \item{CB}{\strong{Deprecated} (since 19.15.0). Use \code{codebook} instead.}
 
-\item{...}{Named, single atomic values for user-defined codebook columns.
+\item{WarnNewValues}{Whether to warn about values not previously seen in an
+existing column. Type and class mismatch warnings remain enabled.}
+
+\item{...}{Named atomic values for user-defined codebook columns.
 Names matching existing columns populate them. New names create a column
 and warn. Standard fields (\code{Variable}, \code{Label}, \code{Type}, \code{Category},
 \code{Recode}, \code{Code}, \code{Exclude}, and \code{Notes}) must be supplied through their
@@ -53,7 +56,7 @@ A data frame representing the updated codebook with the new variable
 added.
 }
 \description{
-Adds one variable entry to a codebook while preserving its existing schema.
+Adds one or more variable entries to a codebook while preserving its existing schema.
 In addition to the standard codebook fields, named values supplied through
 \code{...} populate user-defined columns. A new named \code{...} column is added to
 the codebook (with \code{NA} for existing rows) and produces a warning.
@@ -62,8 +65,10 @@ the codebook (with \code{NA} for existing rows) and produces a warning.
 The function uses the supplied codebook as the source of truth for coded
 metadata. For every supplied field except \code{Variable}, \code{Label}, and \code{Notes}, it warns when
 a non-missing value has not previously appeared in that column or has a
-different storage type. These warnings are advisory: the row is still added
-and R may promote the column type while binding the new row.
+different storage type. Set \code{WarnNewValues = FALSE} to suppress only the
+unseen-value warnings. Warnings are advisory, and R may promote column types.
+Metadata arguments and named \code{...} values must have length one or the length
+of \code{VariableName}; length-one values are recycled.
 }
 \examples{
 \donttest{
@@ -84,6 +89,17 @@ codebook <- data.frame(
 codebook <- AddToCodebook(
   codebook, "age", "Age at enrollment", "Double", "Demographics",
   Domain = "Clinical"
+)
+
+spec <- tibble::tribble(
+  ~Variable, ~Label, ~Type, ~Units,
+  "sleep_hours", "Sleep duration", "Double", "hours",
+  "sleep_latency", "Sleep latency", "Double", "minutes",
+  "sleep_score", "Sleep score", "Double", "points"
+)
+codebook <- AddToCodebook(
+  codebook, spec$Variable, spec$Label, spec$Type, "Sleep",
+  WarnNewValues = FALSE, Units = spec$Units
 )
 
 # `Source` is a new column: created with a warning, back-filled with NA

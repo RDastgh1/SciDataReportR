@@ -56,7 +56,7 @@
 #'   one per variable (default 0.25). Independent of measurement noise: changing
 #'   reliability or noise_sd alone does not change the refitted maps.
 #' @param reliability Optional measurement reliability in between zero and one, one value or
-#'   one per fitting variable, in fitting-variable order. The noise ceiling
+#'   one per fitting variable, in fitting-variable order. The noise diagnostic
 #'   uses noise_sd = sqrt(1 - reliability), in z-score units. Cannot be combined
 #'   with noise_sd. Values of 1 imply zero measurement noise.
 #' @param noise_sd Optional nonnegative measurement noise SD in z-score units,
@@ -64,6 +64,8 @@
 #'   supplied, assume 0.25 per variable, independently of jitter_sd. Settings
 #'   retain noise_sd, reliability, noise_source, noise_description and the
 #'   Euclidean noise_distance = sqrt(sum(noise_sd^2)); the source is described in settings and this help page.
+#'   table$FinerThanNoise records whether mean quantization error is below this
+#'   level; despite its historical name, it does not establish noise fitting.
 #' @section Reading the screen plot:
 #' Grey shading marks the allowed grid interval; the dotted vertical line is
 #' the 5 * sqrt(n) target and the solid line the selected side. Dashed horizontal
@@ -71,7 +73,10 @@
 #' occupancy panels. Noise from reliability uses sqrt(1 - reliability) per
 #' variable, then sqrt(sum(noise_sd^2)); without supplied reliability/noise_sd,
 #' the level assumes noise SD 0.25 per variable. This is an assumption, not an
-#' estimated reliability. settings$noise_description names the actual source.
+#' estimated reliability. The comparison is descriptive; it does not select the
+#' grid or establish that the map fits noise. The level is the root mean squared
+#' length of a single error vector, not a mean retest distance.
+#' settings$noise_description names the actual source.
 #' Metric names are printed in their panels. No subtitles or captions are added.
 #' @param seed SOM seed, default 23492L. The first seed refit of each side is exactly the
 #'   map [CreateClusterModel_SOM_MClust()] trains with the same seed.
@@ -323,10 +328,6 @@ ScreenSOMGrid <- function(data, variables = NULL,
 #'         \item the sparsity ceiling: the largest side before the smoothed
 #'           one-person share exceeds `max_one_person_prop` or the smoothed empty
 #'           share exceeds `max_empty_prop`;
-#'         \item the noise ceiling: the first side whose quantization error is
-#'           below the expected distance between a person and a retest,
-#'           `sqrt(sum(noise_sd^2))`; larger maps only separate people by
-#'           differences smaller than measurement noise;
 #'         \item the effective cap: the larger of `max_nodes_per_variable * p`
 #'           (default 30 nodes per variable) and the rounded target grid's node
 #'           count, limited by `max_nodes` only when explicitly supplied. The
@@ -355,13 +356,13 @@ ScreenSOMGrid <- function(data, variables = NULL,
 #'   variable). Mutually exclusive with reliability. NULL retains a screen's
 #'   resolved measurement noise, or assumes 0.25 per variable for older screens.
 #' @param reliability Optional reliability in between zero and one, scalar or one per variable.
-#'   Uses noise_sd = sqrt(1 - reliability) for the ceiling only, not refit jitter.
+#'   Uses noise_sd = sqrt(1 - reliability) for the diagnostic, not refit jitter.
 #'   The source is recorded in settings; plot reference lines are described below.
 #' @param select Selection rule; only `"target"` is supported.
 #'
-#' @details Stability and sparsity only bound the range: optimizing either
-#'   favours the smallest map. The 5 * sqrt(n) target is clamped to the floor
-#'   and the minimum sparsity, noise, node-cap ceiling. A floor
+#' @details The 5 * sqrt(n) target is clamped to the floor and the minimum
+#'   sparsity and node-cap ceiling. Stability and the comparison of mean
+#'   quantization error with the noise level are descriptive only. A floor
 #'   above the ceiling errors. selection$ceilings reports every limit and
 #'   selection$ceiling_binding identifies the binding limit.
 #' @return The screen with updated `table` pass/fail columns and `selection`.
@@ -398,11 +399,10 @@ SelectSOMGrid <- function(x, min_nodes_per_variable = 3, max_nodes_per_variable 
 
   fail_Sparse <- df_Table$Side[!df_Table$PassSparsity]
   ceil_Sparse <- if (length(fail_Sparse)) min(fail_Sparse) - 1L else Inf
-  ceil_Noise <- if (any(df_Table$FinerThanNoise)) min(df_Table$Side[df_Table$FinerThanNoise]) else Inf
-  ceilings <- c(sparsity = ceil_Sparse, noise = ceil_Noise, cap = limits$cap)
+  ceilings <- c(sparsity = ceil_Sparse, cap = limits$cap)
   side_Ceiling <- as.integer(min(ceilings))
   binding <- names(ceilings)[which.min(ceilings)]
-  lab <- c(sparsity = "sparsity", noise = "noise",
+  lab <- c(sparsity = "sparsity",
     cap = sprintf("target-preserving %g-nodes-per-variable cap", max_nodes_per_variable),
     screened_range = "screened-range")[[binding]]
   if (binding == "cap" && !is.null(max_nodes) && floor(sqrt(max_nodes)) < floor(sqrt(max(max_nodes_per_variable * p, limits$target^2)))) {
@@ -481,7 +481,7 @@ print.SOMGridScreen <- function(x, ...) {
 #'
 #' @param x A `SOMGridScreen` object.
 #' @return A data frame with one row per screened side: map measures and
-#'   pass/fail on each selection criterion.
+#'   pass/fail on selection criteria and a descriptive noise comparison.
 #' @export
 SOMGridDecisionTable <- function(x) {
   if (!inherits(x, "SOMGridScreen")) stop("x must be a SOMGridScreen object from ScreenSOMGrid().")
@@ -503,7 +503,7 @@ SOMGridDecisionTable <- function(x) {
     `Kappa seeds` = round(t$KappaSeed, 2),
     Floor = tick(t$PassFloor),
     Sparsity = tick(t$PassSparsity),
-    `Above noise` = tick(!t$FinerThanNoise),
+    `QE below noise level` = ifelse(t$FinerThanNoise, "Yes", "No"),
     `Under cap` = tick(t$PassCap),
     Chosen = ifelse(t$Chosen, "\u25c0", ""),
     check.names = FALSE)
@@ -528,7 +528,7 @@ plot.SOMGridScreen <- function(x, ncol = 1, base_size = 10, ...) {
   rel <- base_size / 10
   pal <- unname(SciDataPalette()[c("Navy", "Orange", "Emerald", "Cranberry", "Plum")])
   s <- x$selection
-  lev <- c("Resolution: variance captured", "Map error (dashed = noise level)",
+  lev <- c("Resolution: variance captured", "Map error (dashed = noise reference)",
     "Neighbourhood preservation", "Sparse nodes (dashed = caps)", "Stability (neighbour kappa)")
   long <- function(df, cols) {
     dplyr::bind_rows(lapply(names(cols), function(nm)

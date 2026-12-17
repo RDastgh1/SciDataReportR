@@ -1715,11 +1715,13 @@ fitted only to training values, using CreatePCAObject and ProjectPCA.
 
 Grid-screen measurement noise is separate from the jitter used for stability.
 Supply `reliability = 0.9`, or one value per variable, directly to ScreenSOMGrid
-or through `grid_screen_args = list(reliability = 0.9)`. The noise ceiling uses
-`sqrt(1 - reliability)` per variable and a Euclidean level
-`sqrt(sum(noise_sd^2))`. Alternatively supply `noise_sd`, but not both.
-Absent either, the caption and settings explicitly say "assumed noise SD 0.25
-per variable". Reliability does not change refit jitter or the measured maps.
+or through `grid_screen_args = list(reliability = 0.9)`. The noise diagnostic
+uses `sqrt(1 - reliability)` per variable and a root mean squared error-vector
+length `sqrt(sum(noise_sd^2))`. Alternatively supply `noise_sd`, but not both.
+Absent either, settings record "assumed noise SD 0.25 per variable". Comparing
+this level with mean quantization error is descriptive; it does not establish
+that a map fits noise or influence grid selection. Reliability does not change
+refit jitter or the measured maps.
 
 ## Comparing fitted models and projections
 

@@ -14,7 +14,11 @@ CreateSummaryTable(
   ScrollBoxHeight = "700px",
   Data = lifecycle::deprecated(),
   Variables = lifecycle::deprecated(),
-  numdecimals = lifecycle::deprecated()
+  numdecimals = lifecycle::deprecated(),
+  Output = c("html", "data"),
+  SkewnessThreshold = 10,
+  KurtosisThreshold = 10,
+  MissingThreshold = 70
 )
 }
 \arguments{
@@ -39,9 +43,17 @@ descriptive table accepts \code{"Continuous"} or \code{"Exclude"}.}
 \item{Variables}{\strong{Deprecated} (since 19.15.0). Use \code{variables} instead.}
 
 \item{numdecimals}{\strong{Deprecated} (since 19.15.0). Use \code{digits} instead.}
+
+\item{Output}{Return a formatted HTML table (\code{"html"}) or a plain data frame (\code{"data"}).}
+
+\item{SkewnessThreshold, KurtosisThreshold}{Absolute values above these thresholds are flagged.
+Kurtosis is excess kurtosis from \code{summarytools::descr()}, with 0 as the normal reference.}
+
+\item{MissingThreshold}{Valid percentages below this value are flagged.}
 }
 \value{
-A formatted HTML table displaying summary statistics.
+A formatted HTML table, or a base data frame with one row per variable,
+rounded statistics, display labels, and logical diagnostic flags.
 }
 \description{
 Generate a descriptive summary table for specified variables in a dataset.
@@ -59,6 +71,10 @@ summary_table <- CreateSummaryTable(
   variables = c("AXL", "Adiponectin", "Ferritin", "MMP7", "tau", "p_tau"),
   digits = 2,
   ScrollBoxHeight = "320px"
+)
+
+df_Summary <- CreateSummaryTable(
+  data = df_Labelled, variables = c("AXL", "Ferritin"), Output = "data"
 )
 
 # `browsable()` is what renders the HTML on this page; printing suffices

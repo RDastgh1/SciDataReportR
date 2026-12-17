@@ -12,7 +12,12 @@
 #' @param Ordinal Deprecated logical compatibility option; use
 #' `TreatOrdinalAs` instead.
 #' @param ScrollBoxHeight Height of the scroll box for displaying the table.
-#' @return A formatted HTML table displaying summary statistics.
+#' @param Output Return a formatted HTML table (`"html"`) or a plain data frame (`"data"`).
+#' @param SkewnessThreshold,KurtosisThreshold Absolute values above these thresholds are flagged.
+#'   Kurtosis is excess kurtosis from `summarytools::descr()`, with 0 as the normal reference.
+#' @param MissingThreshold Valid percentages below this value are flagged.
+#' @return A formatted HTML table, or a base data frame with one row per variable,
+#'   rounded statistics, display labels, and logical diagnostic flags.
 #' @importFrom magrittr %>%
 #' @importFrom dplyr select mutate if_else
 #' @importFrom tibble rownames_to_column
@@ -35,6 +40,10 @@
 #'   ScrollBoxHeight = "320px"
 #' )
 #'
+#' df_Summary <- CreateSummaryTable(
+#'   data = df_Labelled, variables = c("AXL", "Ferritin"), Output = "data"
+#' )
+#'
 #' # `browsable()` is what renders the HTML on this page; printing suffices
 #' # in Quarto or R Markdown
 #' htmltools::browsable(htmltools::HTML(as.character(summary_table)))
@@ -51,7 +60,12 @@ CreateSummaryTable <- function(data,
     ScrollBoxHeight = "700px",
     Data = lifecycle::deprecated(),
     Variables = lifecycle::deprecated(),
-    numdecimals = lifecycle::deprecated()) {
+    numdecimals = lifecycle::deprecated(),
+    Output = c("html", "data"),
+    SkewnessThreshold = 10,
+    KurtosisThreshold = 10,
+    MissingThreshold = 70) {
+  Output <- match.arg(Output)
   # Deprecated argument shims (SciDataReportR 19.15.0)
   if (lifecycle::is_present(Data)) {
     lifecycle::deprecate_warn("19.15.0", "CreateSummaryTable(Data)", "CreateSummaryTable(data)")
@@ -83,7 +97,7 @@ CreateSummaryTable <- function(data,
     stop("CreateSummaryTable() is numeric-only; use TreatOrdinalAs = 'Continuous' or 'Exclude'. Use MakeTable1() for categorical or both ordinal summaries.", call. = FALSE)
   }
 
-  for (pkg in c("summarytools", "kableExtra")) {
+  for (pkg in c("summarytools", if (Output == "html") "kableExtra")) {
     if (!requireNamespace(pkg, quietly = TRUE)) {
       stop(
         "Package '", pkg, "' is required by CreateSummaryTable(). ",
@@ -103,6 +117,23 @@ CreateSummaryTable <- function(data,
     d2 <- d2[Variables, ]
     d2[statVars] <- lapply(d2[statVars], round, numdecimals)
 
+    if (Output == "data") {
+      df_Summary <- data.frame(
+        Variable = Variables,
+        Label = if (Relabel) unname(ScidrDisplayLabels(Data, Variables, TRUE)) else Variables,
+        N = d2$N.Valid, PctValid = d2$Pct.Valid,
+        Mean = d2$Mean, SD = d2$Std.Dev, Median = d2$Median,
+        IQR = d2$IQR, Min = d2$Min, Max = d2$Max,
+        Skewness = d2$Skewness, Kurtosis = d2$Kurtosis,
+        FlagSkewness = abs(d2$Skewness) > SkewnessThreshold,
+        FlagKurtosis = abs(d2$Kurtosis) > KurtosisThreshold,
+        FlagIQR = abs(d2$IQR / d2$Std.Dev / 1.34 - 1) > 0.5,
+        FlagMissing = d2$Pct.Valid < MissingThreshold,
+        row.names = NULL
+      )
+      return(df_Summary)
+    }
+
     if (Relabel) {
       labels <- ScidrDisplayLabels(Data, Variables, Relabel) %>%
         as.data.frame() %>% tibble::rownames_to_column()
@@ -116,11 +147,11 @@ CreateSummaryTable <- function(data,
       dplyr::mutate(
         Skewness = kableExtra::cell_spec(
           round(Skewness, numdecimals), "html",
-          background = dplyr::if_else(abs(Skewness) > 10, "yellow", "", missing = "grey")
+          background = dplyr::if_else(abs(Skewness) > SkewnessThreshold, "yellow", "", missing = "grey")
         ),
         Kurtosis = kableExtra::cell_spec(
           round(Kurtosis, numdecimals), "html",
-          background = dplyr::if_else(abs(Kurtosis) > 10, "yellow", "", missing = "grey")
+          background = dplyr::if_else(abs(Kurtosis) > KurtosisThreshold, "yellow", "", missing = "grey")
         ),
         IQR = kableExtra::cell_spec(
           round(IQR, numdecimals), "html",
@@ -128,13 +159,17 @@ CreateSummaryTable <- function(data,
         ),
         Pct.Valid = kableExtra::cell_spec(
           round(Pct.Valid, numdecimals), "html",
-          background = dplyr::if_else(Pct.Valid < 70, "red", "", missing = "grey")
+          background = dplyr::if_else(Pct.Valid < MissingThreshold, "red", "", missing = "grey")
         )
       ) %>%
       kableExtra::kable(
         format = "html", escape = FALSE, digits = numdecimals,
         row.names = TRUE,
-        caption = "Descriptive Summary Table. IQR, Skewness, and Kurtosis are highlighted in yellow if they are indicative of a non-normal distribution. Pct.Valid is highlighted in red if over 30% of data is missing"
+        caption = if (SkewnessThreshold == 10 && KurtosisThreshold == 10) {
+          paste0("Descriptive Summary Table. IQR, Skewness, and Kurtosis are highlighted in yellow if they are indicative of a non-normal distribution. Pct.Valid is highlighted in red if over ", 100 - MissingThreshold, "% of data is missing")
+        } else {
+          paste0("Descriptive Summary Table. IQR is highlighted in yellow if |IQR/SD/1.34 - 1| > 0.5; Skewness and Kurtosis are highlighted if their absolute values exceed ", SkewnessThreshold, " and ", KurtosisThreshold, ", respectively. Pct.Valid is highlighted in red if over ", 100 - MissingThreshold, "% of data is missing")
+        }
       ) %>%
       kableExtra::kable_styling(
         bootstrap_options = c("striped", "hover", "condensed", "responsive")

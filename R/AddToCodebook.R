@@ -1,6 +1,6 @@
 #' Add a new variable to a codebook
 #'
-#' Adds one variable entry to a codebook while preserving its existing schema.
+#' Adds one or more variable entries to a codebook while preserving its existing schema.
 #' In addition to the standard codebook fields, named values supplied through
 #' `...` populate user-defined columns. A new named `...` column is added to
 #' the codebook (with `NA` for existing rows) and produces a warning.
@@ -8,22 +8,25 @@
 #' The function uses the supplied codebook as the source of truth for coded
 #' metadata. For every supplied field except `Variable`, `Label`, and `Notes`, it warns when
 #' a non-missing value has not previously appeared in that column or has a
-#' different storage type. These warnings are advisory: the row is still added
-#' and R may promote the column type while binding the new row.
+#' different storage type. Set `WarnNewValues = FALSE` to suppress only the
+#' unseen-value warnings. Warnings are advisory, and R may promote column types.
+#' Metadata arguments and named `...` values must have length one or the length
+#' of `VariableName`; length-one values are recycled.
 #'
 #' @param codebook A data frame representing the codebook. It must contain a
 #'   `Variable` column.
-#' @param VariableName A single, non-missing, non-empty character variable name.
-#'   It must not already appear in `codebook$Variable`.
-#' @param VariableLabel A single label for the variable. Defaults to
-#'   `VariableName` when `NA`.
-#' @param VariableType A single value for the `Type` column.
-#' @param VariableCategory A single value for the `Category` column.
-#' @param VariableRecode A single value for the `Recode` column.
-#' @param VariableCode A single value for the `Code` column.
-#' @param VariableExclude A single value for the `Exclude` column.
-#' @param VariableNotes A single value for the `Notes` column.
-#' @param ... Named, single atomic values for user-defined codebook columns.
+#' @param VariableName One or more unique, non-missing, non-empty character names
+#'   that do not already appear in `codebook$Variable`.
+#' @param VariableLabel Labels; each `NA` defaults to its corresponding name.
+#' @param VariableType Values for the `Type` column.
+#' @param VariableCategory Values for the `Category` column.
+#' @param VariableRecode Values for the `Recode` column.
+#' @param VariableCode Values for the `Code` column.
+#' @param VariableExclude Values for the `Exclude` column.
+#' @param VariableNotes Values for the `Notes` column.
+#' @param WarnNewValues Whether to warn about values not previously seen in an
+#'   existing column. Type and class mismatch warnings remain enabled.
+#' @param ... Named atomic values for user-defined codebook columns.
 #'   Names matching existing columns populate them. New names create a column
 #'   and warn. Standard fields (`Variable`, `Label`, `Type`, `Category`,
 #'   `Recode`, `Code`, `Exclude`, and `Notes`) must be supplied through their
@@ -51,6 +54,17 @@
 #' codebook <- AddToCodebook(
 #'   codebook, "age", "Age at enrollment", "Double", "Demographics",
 #'   Domain = "Clinical"
+#' )
+#'
+#' spec <- tibble::tribble(
+#'   ~Variable, ~Label, ~Type, ~Units,
+#'   "sleep_hours", "Sleep duration", "Double", "hours",
+#'   "sleep_latency", "Sleep latency", "Double", "minutes",
+#'   "sleep_score", "Sleep score", "Double", "points"
+#' )
+#' codebook <- AddToCodebook(
+#'   codebook, spec$Variable, spec$Label, spec$Type, "Sleep",
+#'   WarnNewValues = FALSE, Units = spec$Units
 #' )
 #'
 #' # `Source` is a new column: created with a warning, back-filled with NA
@@ -90,6 +104,7 @@ AddToCodebook <- function(codebook,
     VariableExclude = NA,
     VariableNotes = NA,
     CB = lifecycle::deprecated(),
+    WarnNewValues = TRUE,
     ...) {
   VariableTypeSupplied <- !missing(VariableType)
   VariableCategorySupplied <- !missing(VariableCategory)
@@ -114,18 +129,26 @@ AddToCodebook <- function(codebook,
     stop("`codebook` must contain a `Variable` column.", call. = FALSE)
   }
 
+  if (!is.character(VariableName) || length(VariableName) == 0 ||
+      anyNA(VariableName) || any(!nzchar(trimws(VariableName)))) {
+    stop("`VariableName` must contain non-missing, non-empty character strings.", call. = FALSE)
+  }
+  duplicate_names <- unique(VariableName[duplicated(VariableName)])
+  if (length(duplicate_names)) {
+    stop(sprintf("`VariableName` contains duplicated names: %s", paste(duplicate_names, collapse = ", ")), call. = FALSE)
+  }
+  existing_names <- unique(VariableName[VariableName %in% as.character(codebook$Variable)])
+  if (length(existing_names)) {
+    stop(sprintf("`VariableName` already exists in `codebook$Variable`: %s", paste(existing_names, collapse = ", ")), call. = FALSE)
+  }
+  if (!is.logical(WarnNewValues) || length(WarnNewValues) != 1 || is.na(WarnNewValues)) {
+    stop("`WarnNewValues` must be TRUE or FALSE.", call. = FALSE)
+  }
+  n_variables <- length(VariableName)
   ValidateCodebookValue <- function(value, argument) {
-    if (is.null(value) || !is.atomic(value) || length(value) != 1) {
-      stop(sprintf("`%s` must be a single atomic value or NA.", argument), call. = FALSE)
+    if (is.null(value) || !is.atomic(value) || !length(value) %in% c(1L, n_variables)) {
+      stop(sprintf("`%s` must be a single atomic value or an atomic vector of length %d.", argument, n_variables), call. = FALSE)
     }
-  }
-
-  ValidateCodebookValue(VariableName, "VariableName")
-  if (!is.character(VariableName) || is.na(VariableName) || !nzchar(trimws(VariableName))) {
-    stop("`VariableName` must be a single, non-missing, non-empty character string.", call. = FALSE)
-  }
-  if (VariableName %in% as.character(codebook$Variable)) {
-    stop(sprintf("`VariableName` already exists in `codebook$Variable`: %s", VariableName), call. = FALSE)
   }
 
   legacy_values <- list(
@@ -149,12 +172,12 @@ AddToCodebook <- function(codebook,
     Notes = VariableNotesSupplied
   )
 
-  for (field in names(legacy_values)) {
+  for (field in setdiff(names(legacy_values), "Variable")) {
     ValidateCodebookValue(legacy_values[[field]], paste0("Variable", field))
   }
-  if (is.na(VariableLabel)) {
-    legacy_values$Label <- VariableName
-  }
+  legacy_values <- lapply(legacy_values, rep, length.out = n_variables)
+  missing_labels <- is.na(legacy_values$Label)
+  legacy_values$Label[missing_labels] <- VariableName[missing_labels]
 
   custom_values <- list(...)
   custom_names <- names(custom_values)
@@ -179,6 +202,7 @@ AddToCodebook <- function(codebook,
     for (field in custom_names) {
       ValidateCodebookValue(custom_values[[field]], field)
     }
+    custom_values <- lapply(custom_values, rep, length.out = n_variables)
   }
 
   original_columns <- names(codebook)
@@ -198,7 +222,7 @@ AddToCodebook <- function(codebook,
   }
 
   WarnIfSchemaMismatch <- function(field, value) {
-    if (field %in% c("Variable", "Label", "Notes") || is.na(value) || !field %in% original_columns) {
+    if (field %in% c("Variable", "Label", "Notes") || all(is.na(value)) || !field %in% original_columns) {
       return(invisible(NULL))
     }
 
@@ -209,15 +233,21 @@ AddToCodebook <- function(codebook,
     }
     existing <- existing[non_missing]
 
-    value_seen <- any(vapply(seq_along(existing), function(i) {
-      identical(value, existing[i])
-    }, logical(1)))
+    non_missing_values <- value[!is.na(value)]
+    value_seen <- vapply(seq_along(non_missing_values), function(j) {
+      any(vapply(seq_along(existing), function(i) {
+        identical(non_missing_values[j], existing[i])
+      }, logical(1)))
+    }, logical(1))
     type_matches <- identical(typeof(value), typeof(existing)) &&
       identical(class(value), class(existing))
 
     diagnostics <- character(0)
-    if (!value_seen) {
-      diagnostics <- c(diagnostics, "has not previously appeared in this column")
+    if (WarnNewValues && any(!value_seen)) {
+      new_values <- unique(as.character(non_missing_values[!value_seen]))
+      description <- "has not previously appeared in this column"
+      if (n_variables > 1) description <- paste0(description, ": ", paste(new_values, collapse = ", "))
+      diagnostics <- c(diagnostics, description)
     }
     if (!type_matches) {
       diagnostics <- c(diagnostics, "has a different storage type or class from existing values")
@@ -238,7 +268,7 @@ AddToCodebook <- function(codebook,
   }
 
   all_columns <- names(codebook)
-  row_values <- stats::setNames(as.list(rep(NA, length(all_columns))), all_columns)
+  row_values <- stats::setNames(rep(list(rep(NA, n_variables)), length(all_columns)), all_columns)
   row_values[names(supplied_values)] <- supplied_values
   NewRow <- as.data.frame(row_values, stringsAsFactors = FALSE)
 

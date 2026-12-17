@@ -81,7 +81,7 @@ match. refit_status records failures and table reports seed/jitter success
 rates. If all seed fits fail for a side, screening stops with the cause.}
 
 \item{reliability}{Optional measurement reliability in between zero and one, one value or
-one per fitting variable, in fitting-variable order. The noise ceiling
+one per fitting variable, in fitting-variable order. The noise diagnostic
 uses noise_sd = sqrt(1 - reliability), in z-score units. Cannot be combined
 with noise_sd. Values of 1 imply zero measurement noise.}
 
@@ -89,7 +89,9 @@ with noise_sd. Values of 1 imply zero measurement noise.}
 one value or one per variable. If neither noise_sd nor reliability is
 supplied, assume 0.25 per variable, independently of jitter_sd. Settings
 retain noise_sd, reliability, noise_source, noise_description and the
-Euclidean noise_distance = sqrt(sum(noise_sd^2)); the source is described in settings and this help page.}
+Euclidean noise_distance = sqrt(sum(noise_sd^2)); the source is described in settings and this help page.
+table$FinerThanNoise records whether mean quantization error is below this
+level; despite its historical name, it does not establish noise fitting.}
 }
 \value{
 A \code{SOMGridScreen} object with \code{table} (one row per side),
@@ -147,7 +149,10 @@ lines show the noise distance on map-error panels and sparsity limits on
 occupancy panels. Noise from reliability uses sqrt(1 - reliability) per
 variable, then sqrt(sum(noise_sd^2)); without supplied reliability/noise_sd,
 the level assumes noise SD 0.25 per variable. This is an assumption, not an
-estimated reliability. settings$noise_description names the actual source.
+estimated reliability. The comparison is descriptive; it does not select the
+grid or establish that the map fits noise. The level is the root mean squared
+length of a single error vector, not a mean retest distance.
+settings$noise_description names the actual source.
 Metric names are printed in their panels. No subtitles or captions are added.
 }
 

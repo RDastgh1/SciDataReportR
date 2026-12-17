@@ -44,7 +44,7 @@ resolved measurement noise, or assumes 0.25 per variable for older screens.}
 Selection uses the already fitted screen and is deterministic.}
 
 \item{reliability}{Optional reliability in between zero and one, scalar or one per variable.
-Uses noise_sd = sqrt(1 - reliability) for the ceiling only, not refit jitter.
+Uses noise_sd = sqrt(1 - reliability) for the diagnostic, not refit jitter.
 The source is recorded in settings; plot reference lines are described below.}
 }
 \value{
@@ -64,10 +64,6 @@ every dimension.
 \item the sparsity ceiling: the largest side before the smoothed
 one-person share exceeds \code{max_one_person_prop} or the smoothed empty
 share exceeds \code{max_empty_prop};
-\item the noise ceiling: the first side whose quantization error is
-below the expected distance between a person and a retest,
-\code{sqrt(sum(noise_sd^2))}; larger maps only separate people by
-differences smaller than measurement noise;
 \item the effective cap: the larger of \code{max_nodes_per_variable * p}
 (default 30 nodes per variable) and the rounded target grid's node
 count, limited by \code{max_nodes} only when explicitly supplied. The
@@ -83,9 +79,9 @@ is high compared with the other sides screened (a folded map), or if its
 trustworthiness is below 0.80.
 }
 \details{
-Stability and sparsity only bound the range: optimizing either
-favours the smallest map. The 5 * sqrt(n) target is clamped to the floor
-and the minimum sparsity, noise, node-cap ceiling. A floor
+The 5 * sqrt(n) target is clamped to the floor and the minimum
+sparsity and node-cap ceiling. Stability and the comparison of mean
+quantization error with the noise level are descriptive only. A floor
 above the ceiling errors. selection$ceilings reports every limit and
 selection$ceiling_binding identifies the binding limit.
 }

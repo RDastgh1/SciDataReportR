@@ -1,3 +1,11 @@
+# SciDataReportR 21.41.10
+
+* `AddToCodebook()` adds multiple variables in one call, with recycled metadata and configurable warnings for new values.
+
+# SciDataReportR 21.41.9
+
+* `CreateSummaryTable()` can return a plain data frame with diagnostic flags and configurable highlighting thresholds.
+
 # SciDataReportR 21.41.8
 
 # SciDataReportR 21.41.7
