@@ -110,7 +110,8 @@ CreateSummaryTable <- function(data,
     Data <- dplyr::select(ordinal$data, dplyr::all_of(ordinal$variables))
     Variables <- ordinal$variables
 
-    d <- summarytools::descr(Data)
+    # Only statistics are needed. Parsing the caller can re-evaluate the pipe.
+    d <- summarytools::descr(Data, skip_parse = TRUE)
     statVars <- c("Mean", "Std.Dev", "Median", "IQR", "Min", "Max", "Skewness", "Kurtosis", "N.Valid", "Pct.Valid")
     d2 <- as.data.frame(t(as.data.frame(d)))
     d2 <- dplyr::select(d2, dplyr::all_of(statVars))

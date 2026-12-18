@@ -52,3 +52,32 @@ test_that("ordinal conversion preserves requested output order", {
   df_Excluded <- CreateSummaryTable(df_Test, c("ordinal", "number"), TreatOrdinalAs = "Exclude", Output = "data")
   expect_identical(df_Excluded$Variable, "number")
 })
+
+test_that("piped labelled summaries return silently with unchanged statistics", {
+  skip_if_not_installed("summarytools")
+  df_Raw <- SampleData
+  df_Raw$score <- rep_len(0:3, nrow(df_Raw))
+  df_Score <- subset(SampleVariableTypes, Variable == "age")
+  df_Score$Variable <- "score"
+  df_Score$Label <- "Sleep score"
+  df_Score$Recode <- "Yes"
+  df_Score$Code <- "0 = Never; 1 = Sometimes; 2 = Often; 3 = Always"
+  df_Data <- RevalueData(df_Raw, rbind(SampleVariableTypes, df_Score))$RevaluedData
+  expect_true(is.numeric(df_Data$score))
+  expect_length(attr(df_Data$score, "labels"), 4)
+
+  MakeDistributionTable <- function(vars) {
+    CreateSummaryTable(
+      df_Data, variables = vars, Output = "data", TreatOrdinalAs = "Continuous",
+      SkewnessThreshold = 2, KurtosisThreshold = 7
+    ) %>% identity()
+  }
+
+  vars_Test <- c("score", "age")
+  df_Expected <- CreateSummaryTable(
+    df_Data, variables = vars_Test, Output = "data", TreatOrdinalAs = "Continuous",
+    SkewnessThreshold = 2, KurtosisThreshold = 7
+  )
+  expect_silent(df_Result <- MakeDistributionTable(vars_Test))
+  expect_identical(df_Result, df_Expected)
+})

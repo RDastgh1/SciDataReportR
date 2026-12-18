@@ -1,3 +1,8 @@
+# SciDataReportR 21.41.12
+
+* `CreateSummaryTable()` no longer re-evaluates piped calls that use local variables, preventing spurious errors when formatting summaries with `gt`.
+
+
 # SciDataReportR 21.41.11
 
 # SciDataReportR 21.41.10
