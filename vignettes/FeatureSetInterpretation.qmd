@@ -1,0 +1,123 @@
+---
+title: "Interpreting feature sets across assays"
+author: "Raha Dastgheyb"
+title-block-banner: true
+date: "last-modified"
+format:
+  html:
+    embed-resources: true
+    toc: true
+    toc-location: left
+    smooth-scroll: true
+    theme: zephyr
+execute:
+  echo: false
+  message: false
+  warning: false
+  cache: false
+vignette: >
+  %\VignetteIndexEntry{Interpreting feature sets across assays}
+  %\VignetteEngine{quarto::html}
+  %\VignetteEncoding{UTF-8}
+---
+
+The same workflow accepts an assay panel mapped to proteins, metabolites or
+other measured variables. Resolve biological identifiers upstream. Keep each
+assay once per set, or collapse measurements to one value per biological
+identifier consistently in both the ranking and the sets.
+
+```{r}
+#| label: LoadPackages
+library(SciDataReportR)
+```
+
+```{r}
+#| label: LoadData
+df_All <- iris
+vars_Panel <- names(df_All)[1:3]
+sets <- list(Sepal = vars_Panel[1:2], Length = vars_Panel[c(1,3)])
+```
+
+::: callout-note
+The built-in iris data and illustrative groups show how to align identifiers.
+There is no external codebook. The small groups illustrate mechanics only.
+:::
+
+## Compare predefined scores
+
+```{r}
+#| label: ScoreModels
+scores <- CreateFeatureSetScoreObj(df_All, sets, variables = vars_Panel,
+  methods = c("mean_z", "pca"), method_strategies = c(pca = "impute"))
+models <- AnalyzeFeatureSetOutcomes(scores$CombinedData, "Petal.Width",
+  scores$Codebook$Variable, models = list(Unadjusted = NULL, Adjusted = "Species"),
+  Standardization = "predictor", fdr_scope = "per_outcome")
+models$Results[, c("Model", "Predictor", "Estimate", "N", "PValueFDR")]
+projected <- ProjectFeatureSetScores(scores, df_All[1:4, ])
+```
+
+Predictor scaling preserves outcome units. For validation, reserve independent
+observations before fitting. These four training rows only check projection.
+Choose a fixed measured background for ssGSEA, including variables outside
+the sets. Inspect coverage before comparing scoring methods.
+
+## Test feature groups
+
+```{r}
+#| label: GroupEvidence
+df_Stats <- FitFeatureRegressions(df_All[vars_Panel], df_All$Petal.Width)
+ora <- AnalyzeFeatureSetORA(sets, df_Stats$Variable[df_Stats$PValue < .05],
+  background = vars_Panel)
+signature <- AnnotateFeatureSignatures(prcomp(df_All[vars_Panel], scale. = TRUE)$rotation,
+  collections = sets, top_n = 2)
+evidence <- CreateFeatureEvidenceObj(df_Stats, ora = ora,
+  signatures = list(PCA = signature))
+evidence$EvidenceTable[, c("Variable", "Estimate", "FDR", "TestStatus")]
+```
+
+Include every tested feature eligible for selection in the ORA background.
+Grey WGCNA features stay in the background when using
+`ComputeModuleFeatureSetEnrichment(wgcna_obj, sets)`. View suggested
+labels alongside contributors and overlap before assigning biological names.
+
+## Rank a larger synthetic panel
+
+```{r}
+#| label: RankedSets
+if (requireNamespace("fgsea", quietly = TRUE)) {
+  ranks <- stats::setNames(seq(-13, 12), letters)
+  pathways <- list(First = letters[1:10], Second = letters[8:23])
+  ranked <- AnalyzeFeatureSetGSEA(pathways, ranks, algorithm = "simple",
+    nperm = 1000, seed = 42, min_size = 5, sensitivity_size = 15)
+  ranked$Results[, c("Term", "NES", "FDR", "SensitivityFDR")]
+}
+```
+
+Rank all finite tested statistics. Supply a list with FeatureSets and a
+Coverage table keyed by FeatureSet with Source and Term to separate databases.
+GSEA adjusts within source by default. ORA adjusts within group and source.
+The example requests the old sensitivity cutoff explicitly. By default,
+`Sensitivity` has zero rows and `SensitivityFDR` is omitted. A numeric
+cutoff re-adjusts retained tests without refitting. The default GSEA minimum
+is 10. Use 5 to include smaller pathways. Both methods add `Meets5`,
+`Meets10` and `Meets15` using distinct ranked or background members.
+Set `size_thresholds = NULL` to omit flags or supply custom positive integers.
+Filtering the table leaves the original FDR family intact.
+
+```{r}
+#| label: FilterPathways
+if (requireNamespace("DT", quietly = TRUE) && exists("ranked")) {
+  df_display <- ranked$Results
+  df_display$Source <- factor(df_display$Source)
+  FreezeTableHeader(df_display, filters = TRUE, height = "400px", digits = 3)
+}
+```
+
+Leading-edge scores selected using an outcome remain exploratory in the same
+cohort. Agreement across methods is descriptive.
+
+```{r}
+#| label: Reproducibility
+print(sessionInfo())
+# save.image()
+```

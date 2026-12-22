@@ -7,7 +7,7 @@
 PlotFeatureWGCNASoftThreshold(wgcna_obj)
 }
 \arguments{
-\item{wgcna_obj}{A \code{feature_wgcna_obj}.}
+\item{wgcna_obj}{A fitted WGCNA object.}
 }
 \value{
 A ggplot object.

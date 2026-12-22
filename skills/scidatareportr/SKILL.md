@@ -35,6 +35,7 @@ Read the workflow map for these task types:
 - Import, metadata, codebooks, cleaning, or data dictionaries.
 - Merge/harmonization QA or records linked across visits.
 - EDA, descriptive reporting, group comparisons, associations, regression, or biomarker performance.
+- Feature-set scores, WGCNA resolution and submodules, enrichment networks, regression effect units and sensitivity comparisons.
 - PCA, standardization/projection, normative scores, clustering, or longitudinal transitions.
 - Specialized scientific plots or report assembly.
 

@@ -95,13 +95,13 @@ PlotNumInteractionEffectsMatrix <- function(data,
   fdr_scope <- match.arg(fdr_scope)
 
   if (is.null(yVars)){
-    yVars = xVars
+    yVars <- xVars
   }
   if (is.null(xVarLabels)){
-    xVarLabels = xVars
+    xVarLabels <- xVars
   }
   if (is.null(yVarLabels)){
-    yVarLabels = yVars
+    yVarLabels <- yVars
   }
 
   if (is.null(interVar)) {

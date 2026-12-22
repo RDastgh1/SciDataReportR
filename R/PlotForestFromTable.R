@@ -83,10 +83,33 @@
 #' )
 #' PlotForestFromTable(urt_Logistic)
 #' }
+#' @param simple Logical. Plot a flat table with Variable, Estimate, ConfLow and ConfHigh around zero.
+#' @param codebook Optional labels for simple effects.
 #' @export
+#' @param TopN,SignificantOnly,variables Select by smallest PVar, significance or predictor names. Continuous volcano objects and ResultsTable are accepted directly.
 PlotForestFromTable <- function(UnivariateRegressionTables, pSize = 2, Flip = FALSE,
     PVar = "PValue", Pthresh = 0.05, show_interaction_p = FALSE,
-    facet_scales = c("fixed", "free", "free_x", "free_y"), xlim = NULL) {
+    facet_scales = c("fixed", "free", "free_x", "free_y"), xlim = NULL, simple = FALSE, codebook = NULL,
+    TopN = NULL, SignificantOnly = FALSE, variables = NULL) {
+  df_input <- UnivariateRegressionTables
+  if (!is.data.frame(df_input) && is.list(df_input) && !is.null(df_input$ResultsTable)) df_input <- df_input$ResultsTable
+  if (is.data.frame(df_input) && all(c("Effect","Variable","EffectScale","ConfLow","FDR") %in% names(df_input))) {
+    UnivariateRegressionTables <- dplyr::mutate(df_input, Predictor = .data$Variable,
+      Estimate = .data$Effect, OutcomeLabel = .data$EffectScale, TermLabel = .data$Label,
+      PValueFDR = .data$FDR, ReferenceValue = 0)
+  }
+  if (isTRUE(simple)) {
+    df_results <- UnivariateRegressionTables
+    if (!is.data.frame(df_results) || !all(c("Variable","Estimate","ConfLow","ConfHigh") %in% names(df_results)))
+      stop("Simple effects require Variable, Estimate, ConfLow and ConfHigh.")
+    df_results$Label <- vapply(as.character(df_results$Variable), FeatureDisplayLabel,
+      character(1), data = list(), codebook = codebook)
+    return(ggplot2::ggplot(df_results, ggplot2::aes(y = stats::reorder(.data$Label, .data$Estimate),
+      x = .data$Estimate, xmin = .data$ConfLow, xmax = .data$ConfHigh)) +
+      ggplot2::geom_vline(xintercept = 0, linetype = 2) + ggplot2::geom_errorbar(orientation = "y") +
+      ggplot2::geom_point(size = pSize) + ggplot2::theme_bw() + ggplot2::labs(x = "Effect estimate", y = NULL) +
+      ggplot2::coord_cartesian(xlim = xlim))
+  }
 
   if (!is.logical(Flip) || length(Flip) != 1 || is.na(Flip)) {
     stop("Flip must be TRUE or FALSE.")
@@ -110,6 +133,10 @@ PlotForestFromTable <- function(UnivariateRegressionTables, pSize = 2, Flip = FA
   if (!nrow(df_Combined)) stop("No estimates available to plot.")
   if (!PVar %in% names(df_Combined)) stop("Requested p-value column is unavailable: ", PVar)
   df_Combined$Significant <- !is.na(df_Combined[[PVar]]) & df_Combined[[PVar]] <= Pthresh
+  if (!is.null(variables)) df_Combined <- df_Combined[df_Combined$Predictor %in% variables, , drop = FALSE]
+  if (SignificantOnly) df_Combined <- df_Combined[df_Combined$Significant, , drop = FALSE]
+  if (!is.null(TopN)) df_Combined <- utils::head(df_Combined[order(df_Combined[[PVar]]), , drop = FALSE], TopN)
+  if (!nrow(df_Combined)) stop("No estimates match selection.")
   grouped <- "Group" %in% names(df_Combined) && length(unique(stats::na.omit(df_Combined$Group))) > 1L
   if (grouped) {
     df_Combined$Group <- factor(df_Combined$Group, levels = unique(df_Combined$Group))
@@ -158,6 +185,7 @@ PlotForestFromTable <- function(UnivariateRegressionTables, pSize = 2, Flip = FA
     "Estimate / odds ratio"
   }
 
+  if ("EffectScale" %in% names(df_Combined) && length(unique(df_Combined$EffectScale)) == 1 && (!"ExplicitScale" %in% names(df_Combined) || any(df_Combined$ExplicitScale))) x_label <- df_Combined$EffectScale[1]
   # Create the forest plot
   p <- df_Combined %>%
     ggplot(aes(x = Estimate, y = PlotRow, color = Significant)) +

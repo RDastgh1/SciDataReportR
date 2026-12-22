@@ -1,3 +1,23 @@
+# SciDataReportR 21.43.0
+
+* GSEA now skips sensitivity adjustment by default. Set `sensitivity_size = 15` to reproduce earlier reports. Disabled runs retain an empty `Sensitivity` table and omit `SensitivityFDR`.
+* GSEA and ORA report configurable tested membership flags. Use `size_thresholds = NULL` for the previous column layout.
+* `FreezeTableHeader()` accepts opt-in column filters and display rounding for scrollable HTML data frames.
+
+# SciDataReportR 21.42.2
+
+* Run ranked and overrepresentation tests on named sets supplied by any assay workflow.
+* Interpret WGCNA groups and PCA or PEER loadings. Compare outcomes and audit evidence across models.
+* Choose missing-data handling separately for each scoring method. Reuse training settings on projection.
+
+# SciDataReportR 21.42.0
+
+* Fit and project overlapping feature sets with training-based mean Z and oriented PC1 scores or optional GSVA ssGSEA. Inspect membership, missingness, coverage and method agreement before interpretation.
+* Use `Standardization = "predictor"` to preserve outcome units. Continuous volcano objects feed directly into `PlotForestFromTable()`.
+* Explore WGCNA parameter sensitivity and within-module networks without changing primary assignments.
+* Split enrichment plots by collection, cluster redundant sets and audit network inclusion.
+* Compare aligned estimates on a declared common scale with `CompareAnalysisResults()`.
+
 # SciDataReportR 21.41.13
 
 # SciDataReportR 21.41.12
@@ -51,7 +71,7 @@
 
 # SciDataReportR 21.39.0
 
-# Unreleased
+## Unreleased
 
 * `PlotDirectionalHeatmaps()` now maps binary-pair significance columns to
   the combined heatmap annotations. Binary-only heatmaps render correctly,

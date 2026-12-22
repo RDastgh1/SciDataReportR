@@ -193,6 +193,91 @@ names(Reg_Obj_ManyPredictors$ModelSummaries$Sortilin)
 summary(Reg_Obj_ManyPredictors$ModelSummaries$Sortilin$Ferritin)
 ```
 
+## Effect units and sensitivity analyses
+
+For a continuous outcome, `"predictor"` keeps the outcome in its original units. The coefficient describes a one-SD difference in the predictor. `"both"` also scales the outcome. `"none"` uses the input units. With a binary outcome, use logistic regression and check the event level. A categorical volcano estimates a group contrast.
+
+These examples use the same complete rows for each predictor's scaling and model fit. Adding a covariate can change those rows and the SD. Inspect N and the scaling audit before interpreting changes. Choose `"feature_observed"` to use all available measurements for each scaling parameter.
+
+```{r}
+#| label: CompareScreeningModels
+FitScreen <- function(covariates = NULL) {
+  MakeUnivariateRegressionTable(
+    data = df_Revalued, outcome_vars = "age", predictor_vars = vars_Outcomes,
+    covariates = covariates, Standardization = "predictor",
+    standardization_sample = "model_complete", fdr_scope = "per_outcome",
+    codebook = SampleVariableTypes
+  )$Results
+}
+
+comparison <- CompareAnalysisResults(
+  list(Unadjusted = FitScreen(), Adjusted = FitScreen("Diagnosis")),
+  id_var = "Predictor", codebook = SampleVariableTypes
+)
+comparison$Plots$Forest
+```
+
+Each table supplies its own BH adjustment across the four predictors. The comparison retains those values. A direction change near zero can give a large relative change, so check absolute changes and intervals alongside the direction flags.
+
+```{r}
+#| label: PlotScreeningEstimates
+volcano <- PlotVolcanoEffects(
+  df_Revalued, vars_Outcomes, "age", covariates = "Diagnosis",
+  Standardization = "predictor", codebook = SampleVariableTypes
+)
+PlotForestFromTable(volcano, TopN = 3)
+```
+
+## Scoring a panel for new participants
+
+Here the panel is illustrative. Only the training features enter the fit. Read coverage before interpreting the scores. An available mean can use different members for different people. For PCA, inspect the loading signs and the orientation flag. With imputation, the observed fraction still counts only original measurements.
+
+```{r}
+#| label: ProjectPanel
+training <- seq_len(floor(nrow(df_Revalued) * .8))
+panel <- CreateFeatureSetScoreObj(
+  df_Revalued[training, ], list(Example = vars_Outcomes),
+  methods = c("mean_z", "pca"), MissingDataStrategy = "impute",
+  codebook = SampleVariableTypes
+)
+validation <- ProjectFeatureSetScores(panel, df_Revalued[-training, ])
+panel$Coverage
+panel$ExplainedVariance
+validation$Plots$Completeness
+```
+
+For ssGSEA, supply the entire eligible background in `variables`. Use consistently transformed measurements. The default exponent is 0.25. Ties receive average ranks, so keep the panel order fixed. Unnormalized scores support single-participant projection. Cohort range normalization changes with the sets and participants. A targeted background can omit whole processes and makes scores panel-specific.
+
+## Exploring module resolution and redundant sets
+
+Use a complete participant-by-feature matrix for WGCNA. Supply a settings data frame with one row per cut. Repeated powers share a topology. The adjusted Rand index compares partitions independently of color names and treats grey as a group. Cross-solution eigengene correlations and feature counts help distinguish splits from color changes. These are sensitivity checks on the same participants. They cannot establish preservation in an independent cohort.
+
+```{r}
+#| label: ExploreResolution
+#| eval: false
+df_Settings <- expand.grid(soft_power = c(6, 8), deep_split = c(2, 3))
+network <- CreateWGCNAObj(
+  df_All, vars_Features, sample_id = "study_id",
+  AssessResolution = TRUE, ResolutionSettings = df_Settings,
+  AnalyzeSubmodules = TRUE, SubmoduleSelection = "largest"
+)
+network$Resolution$Summary
+network$Submodules$Status
+```
+
+Within each selected parent the network is rebuilt using the primary power and cut settings. Removing outside neighbors changes topological overlap. Inspect the parent correlations and hubs before testing child traits. Grey features remain unassigned.
+
+```{r}
+#| label: ExploreSetOverlap
+df_Members <- data.frame(
+  Set = c("A", "A", "B", "B", "C"), Member = c("x", "y", "y", "z", "w")
+)
+overlap <- CalculatePathwayOverlap(df_Members, "Set", "Member", cluster_cutoff = .3)
+overlap$nodes
+```
+
+The similarity matrix uses all supplied members before edge filtering. The representative has the highest average similarity within its complete-linkage group. Use a restricted long table for set-specific leading edges. For a common measured panel use `member_subset`. Keep isolated nodes when showing selected hits. Use `PlotPathwayEnrichment(collection_var = "Collection")` with limits from `CalculatePathwayLimits()` to return separate plots on common scales.
+
 ## Reproducibility
 
 ```{r}

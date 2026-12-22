@@ -45,6 +45,23 @@ code for every study.
 - Follows practical R package conventions from the tidyverse, usethis,
   roxygen2, and pkgdown ecosystem.
 
+## Feature-set analysis
+
+Start with named feature sets in the same identifier space as the measured panel.
+Use `AnalyzeFeatureSetGSEA()` for ranked associations and `AnalyzeFeatureSetORA()`
+for selected groups. `AnnotateFeatureSignatures()` and
+`ComputeModuleFeatureSetEnrichment()` use the same sets.
+Fit participant scores with `CreateFeatureSetScoreObj()`, compare models using
+`AnalyzeFeatureSetOutcomes()` and inspect shared support with
+`CreateFeatureEvidenceObj()`. See the FeatureSetInterpretation vignette for
+background selection, adjustment families and projection.
+
+For smaller panels, pass `min_size = 5` to GSEA (default 10). Both methods
+flag distinct tested members with `Meets5`, `Meets10` and `Meets15`.
+In HTML, use `FreezeTableHeader(fit$Results, filters = TRUE, digits = 3)`
+to explore results without changing FDR. For a separate restricted GSEA
+adjustment, request `sensitivity_size = 15` explicitly.
+
 ## Installation
 
 You can install the development version of SciDataReportR from

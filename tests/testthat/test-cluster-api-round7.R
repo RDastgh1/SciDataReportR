@@ -95,7 +95,11 @@ test_that("grid caps preserve the target and kappa remains descriptive", {
       TopographicError = .01, Trustworthiness = .95)), class = "SOMGridScreen")
   selected <- SelectSOMGrid(screen)
   expect_equal(selected$selection$side, 26L)
-  expect_setequal(names(selected$selection$ceilings), c("sparsity", "noise", "cap"))
+  expect_setequal(names(selected$selection$ceilings), c("sparsity", "cap"))
+  high_noise <- SelectSOMGrid(screen, noise_sd = 0.75)
+  expect_false(any(selected$table$FinerThanNoise))
+  expect_true(all(high_noise$table$FinerThanNoise))
+  expect_identical(high_noise$selection$side, selected$selection$side)
   expect_identical(selected$table$KappaJitter, screen$table$KappaJitter)
 })
 

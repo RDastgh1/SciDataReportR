@@ -12,7 +12,8 @@ AnalyzeFeatureModuleTraits(
   outcome = NULL,
   covariates = NULL,
   Pthresh = 0.05,
-  PVar = "PValue"
+  PVar = "PValue",
+  UseSubmodules = FALSE
 )
 }
 \arguments{
@@ -41,6 +42,8 @@ Explicit \code{Pthresh} takes precedence over \code{Alpha}, \code{FDRAlpha}, \co
 its legacy adjustment method unless \code{PVar} is supplied; \code{PVar = "PValueFDR"}
 always selects BH. \code{star_p = "none"} suppresses legacy pairwise stars.
 Stars retain conventional p-value tiers within the requested cutoff.}
+
+\item{UseSubmodules}{Test supported child eigengenes instead of primary modules.}
 }
 \value{
 A \code{feature_module_trait_obj} with association results and join audit.

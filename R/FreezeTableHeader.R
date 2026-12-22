@@ -37,14 +37,26 @@
 #'   `FALSE`.
 #' @param font_size Optional numeric font size passed to
 #'   `kableExtra::kable_styling()`.
+#' @param filters NULL preserves static output. For HTML data frames use TRUE
+#' for all columns or supply column names. Numeric ranges are inclusive,
+#' factors and logicals have selectors, and text and collapsed list columns
+#' support literal searches. Convert categorical strings to factors first.
+#' Filters combine locally and leave statistics unchanged. Interactive tables
+#' use DT with no pagination, default width 100 percent and height 60vh.
+#' Static styling options apply only to static tables.
+#' @param digits Optional number of decimal places for interactive numeric
+#' display. Sorting and filtering use the underlying numbers.
 #' @param ... Additional arguments passed to `kableExtra::kable_styling()`.
 #'
 #' @return A \pkg{kableExtra} HTML table object with a frozen header, suitable
-#'   for printing in a Quarto or R Markdown chunk.
+#'   for printing in a Quarto or R Markdown chunk, or a DT widget when filters are requested.
 #'
 #' @seealso [MakeComparisonTable()]
 #'
 #' @examples
+#' if (requireNamespace("DT", quietly = TRUE)) {
+#'   FreezeTableHeader(iris, filters = c("Species", "Sepal.Length"), digits = 2)
+#' }
 #' \donttest{
 #' data(SampleData)
 #' data(SampleVariableTypes)
@@ -75,7 +87,8 @@ FreezeTableHeader <- function(x,
     bootstrap_options = c("striped", "hover", "condensed"),
     full_width = FALSE,
     font_size = NULL,
-    ...) {
+    ..., filters = NULL, digits = NULL) {
+  if (!is.null(filters)) return(FilteredTable(x, filters, digits, height, width))
 
   if (!requireNamespace("kableExtra", quietly = TRUE)) {
     stop(
@@ -122,4 +135,36 @@ FreezeTableHeader <- function(x,
   }
 
   styled
+}
+
+FilteredTable <- function(x, filters, digits, height, width) {
+  if (!requireNamespace("DT", quietly = TRUE)) stop("Install DT for interactive filtering.")
+  if (!is.data.frame(x) || !ncol(x) || anyDuplicated(names(x))) stop("Supply a data frame with unique columns.")
+  if (isTRUE(filters)) filters <- names(x)
+  if (!is.character(filters) || !length(filters) || !all(filters %in% names(x))) {
+    stop("filters must be TRUE or existing column names.")
+  }
+  df_display <- as.data.frame(x)
+  for (key in names(df_display)) {
+    if (is.list(df_display[[key]])) {
+      df_display[[key]] <- vapply(df_display[[key]], paste, character(1), collapse = ", ")
+    }
+  }
+  types <- vapply(df_display, function(column) {
+    if (is.numeric(column)) return("number")
+    if (is.logical(column) || is.factor(column)) return("select")
+    "text"
+  }, character(1))
+  types[!names(types) %in% filters] <- ""
+  script <- readLines(system.file("js", "table-filters.js", package = "SciDataReportR", mustWork = TRUE))
+  callback <- DT::JS(paste0("const filterTypes = ['", paste(types, collapse = "','"), "'];"),
+    paste(script, collapse = "\n"))
+  widget <- DT::datatable(df_display, rownames = FALSE, width = if (is.null(width)) "100%" else width,
+    selection = "none", callback = callback, options = list(
+      dom = "ti", paging = FALSE, order = list(), scrollX = TRUE,
+      scrollY = if (is.null(height)) "60vh" else height, scrollCollapse = TRUE
+    ))
+  vars_numeric <- names(df_display)[vapply(df_display, is.numeric, logical(1))]
+  if (!is.null(digits) && length(vars_numeric)) widget <- DT::formatRound(widget, vars_numeric, digits)
+  widget
 }

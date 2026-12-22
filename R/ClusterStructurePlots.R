@@ -85,8 +85,8 @@
   df_Nodes <- ctx$nodes
   df_Edges <- ctx$edges
   if (side_by_side) {
-    df_Edges <- rbind(transform(df_Edges, Value = PcorA, Cohort = ctx$labels[1]),
-                      transform(df_Edges, Value = PcorB, Cohort = ctx$labels[2]))
+    df_Edges <- rbind(transform(df_Edges, Value = df_Edges$PcorA, Cohort = ctx$labels[1]),
+                      transform(df_Edges, Value = df_Edges$PcorB, Cohort = ctx$labels[2]))
     df_Edges <- df_Edges[is.finite(df_Edges$Value) & abs(df_Edges$Value) > ctx$edge_threshold, , drop = FALSE]
     df_Edges$Cohort <- factor(df_Edges$Cohort, levels = ctx$labels)
     df_Nodes <- rbind(transform(df_Nodes, Cohort = ctx$labels[1]), transform(df_Nodes, Cohort = ctx$labels[2]))

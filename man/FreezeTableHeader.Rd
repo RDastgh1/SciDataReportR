@@ -12,7 +12,9 @@ FreezeTableHeader(
   bootstrap_options = c("striped", "hover", "condensed"),
   full_width = FALSE,
   font_size = NULL,
-  ...
+  ...,
+  filters = NULL,
+  digits = NULL
 )
 }
 \arguments{
@@ -42,10 +44,21 @@ styling options passed to \code{kableExtra::kable_styling()}. Defaults to
 \code{kableExtra::kable_styling()}.}
 
 \item{...}{Additional arguments passed to \code{kableExtra::kable_styling()}.}
+
+\item{filters}{NULL preserves static output. For HTML data frames use TRUE
+for all columns or supply column names. Numeric ranges are inclusive,
+factors and logicals have selectors, and text and collapsed list columns
+support literal searches. Convert categorical strings to factors first.
+Filters combine locally and leave statistics unchanged. Interactive tables
+use DT with no pagination, default width 100 percent and height 60vh.
+Static styling options apply only to static tables.}
+
+\item{digits}{Optional number of decimal places for interactive numeric
+display. Sorting and filtering use the underlying numbers.}
 }
 \value{
 A \pkg{kableExtra} HTML table object with a frozen header, suitable
-for printing in a Quarto or R Markdown chunk.
+for printing in a Quarto or R Markdown chunk, or a DT widget when filters are requested.
 }
 \description{
 Render a table with a "sticky" header row that stays visible while the reader
@@ -69,6 +82,9 @@ Sticky headers only take effect in HTML output. In PDF or Word output the
 table renders normally without a frozen header.
 }
 \examples{
+if (requireNamespace("DT", quietly = TRUE)) {
+  FreezeTableHeader(iris, filters = c("Species", "Sepal.Length"), digits = 2)
+}
 \donttest{
 data(SampleData)
 data(SampleVariableTypes)

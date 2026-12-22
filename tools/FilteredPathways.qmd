@@ -1,0 +1,53 @@
+---
+title: "Filtering pathway results"
+author: "Raha Dastgheyb"
+title-block-banner: true
+date: "last-modified"
+format:
+  html:
+    embed-resources: true
+    toc: true
+    toc-location: left
+    smooth-scroll: true
+    theme: zephyr
+execute:
+  echo: false
+  message: false
+  warning: false
+  cache: false
+---
+
+```{r}
+#| label: LoadPackages
+library(SciDataReportR)
+```
+
+::: panel-tabset
+## About
+
+Synthetic results for checking browser filters. The first two FDR values
+both display as 0.04. Try an upper bound of 0.0415.
+
+## Pathways
+
+```{r}
+#| label: PathwayTable
+#| classes: column-page
+df_example <- data.frame(
+  Term = paste("Pathway", 1:40),
+  Source = factor(rep(c("Alpha", "Beta"), 20)),
+  Size = 5:44,
+  FDR = c(.042, .041, seq(.05, .42, by = .01)),
+  NES = seq(-2, 1.9, by = .1)
+)
+df_example$Meets10 <- df_example$Size >= 10
+df_example$Members <- rep(list(c("ABC", "XYZ"), c("DEF", "XYZ")), 20)
+FreezeTableHeader(df_example, filters = TRUE, height = "240px", digits = 2)
+```
+:::
+
+```{r}
+#| label: Reproducibility
+# save.image()
+print(sessionInfo())
+```

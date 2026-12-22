@@ -29,7 +29,16 @@ PlotVolcanoEffects(
   Covariates = lifecycle::deprecated(),
   Codebook = lifecycle::deprecated(),
   Pthresh = 0.05,
-  PVar = "PValue"
+  PVar = "PValue",
+  label_top_n = NULL,
+  outline_fdr = FALSE,
+  color_values = NULL,
+  xlim = NULL,
+  ylim = NULL,
+  max_labels = NULL,
+  label_strip = NULL,
+  Standardization = c("both", "predictor", "none"),
+  standardization_sample = c("model_complete", "feature_observed", "existing")
 )
 }
 \arguments{
@@ -47,8 +56,7 @@ and nonnumeric two-level outcomes are treated as categorical.}
 
 \item{EffectMetric}{Effect metric. One of \code{"auto"}, \code{"cohens_d"}, or
 \code{"log2fc"}. Used for two-group categorical outcomes. For continuous
-outcomes, the effect is always a standardized beta from a model using
-scaled predictor and scaled outcome.}
+outcomes the default scales both variables.}
 
 \item{AdjustMethod}{Multiple-comparison correction method passed to
 \code{stats::p.adjust()}. Default is \code{"fdr"}.}
@@ -114,6 +122,36 @@ Explicit \code{Pthresh} takes precedence over \code{Alpha}, \code{FDRAlpha}, \co
 its legacy adjustment method unless \code{PVar} is supplied; \code{PVar = "PValueFDR"}
 always selects BH. \code{star_p = "none"} suppresses legacy pairwise stars.
 Stars retain conventional p-value tiers within the requested cutoff.}
+
+\item{label_top_n}{Optional non-negative integer. Label every FDR-significant
+feature, then add features in ascending nominal p-value order until at least
+this many are labeled. FDR-significant labels are never capped by this value,
+including when it is zero. Uses codebook labels and requires \code{ggrepel}.
+NULL preserves the existing \code{LabelMode}/\code{TopN} behavior.}
+
+\item{outline_fdr}{Add black rings around points with FDR below \code{Alpha}.}
+
+\item{color_values}{Optional named vector of colors for annotation categories
+or significance groups. Names define the legend order; absent categories
+remain in the legend to support common legends across panels.}
+
+\item{xlim, ylim}{Optional finite increasing numeric pairs, applied as coordinate
+zooms to both plots. \code{ylim} uses the displayed negative log10 scale. When
+report controls are requested, zero p-values are displayed at
+\code{-log10(.Machine$double.xmin)} without changing the stored statistics.}
+
+\item{max_labels}{Optional non-negative integer cap. Overrides \code{label_top_n}
+and legacy label modes: select FDR-significant features first by nominal
+p-value, then fill with nominally significant features (p < \code{Alpha}). Never
+exceeds the cap; zero disables point labels. NULL preserves existing behavior.}
+
+\item{label_strip}{Optional regex removed from displayed point labels only.
+All matches are removed; ResultsTable (including PlotLabel), codebook labels,
+tooltips, and statistics are unchanged by this argument.}
+
+\item{Standardization}{Scale both, predictor only, or neither for continuous outcomes.}
+
+\item{standardization_sample}{Complete model rows (existing) or each observed column.}
 }
 \value{
 A named list with \code{RawPPlot}, \code{FDRPlot}, and \code{ResultsTable}.
@@ -138,6 +176,8 @@ Optional covariates are included in the model for each predictor.
 Missingness is handled pairwise by model, so each predictor is analyzed using
 all complete observations available for that predictor, the outcome, and any
 covariates. Invalid predictor variables are removed with a warning.
+
+Continuous models use the original standardized fit. A positive linear conversion of the estimate, SE and interval preserves the p-value. Metadata contains the fitting audit and EffectScaling records the displayed units, with zero center and unit SD for unscaled columns.
 }
 \section{Statistical results and provenance}{
 
@@ -207,4 +247,6 @@ PlotVolcanoEffects(
   ColorBy = category_vector,
   LabelMode = "fdr"
 )$FDRPlot
+screen <- PlotVolcanoEffects(mtcars, c("wt", "hp"), "mpg", Standardization = "predictor")
+PlotForestFromTable(screen, TopN = 1)
 }

@@ -1,6 +1,6 @@
 Package: SciDataReportR
 Title: Workflow Infrastructure for Reproducible Scientific Data Reporting
-Version: 21.41.13
+Version: 21.43.0
 Authors@R: 
     c(person("Raha", "Dastgheyb", , "raha@jhmi.edu", role = c("aut", "cre"),
            comment = c(ORCID = "0000-0002-4992-711X")),
@@ -17,8 +17,9 @@ URL: https://rdastgh1.github.io/SciDataReportR/,
     https://doi.org/10.5281/zenodo.19617868
 BugReports: https://github.com/RDastgh1/SciDataReportR/issues
 Imports:
+    withr,
     digest,
-    dplyr,
+    dplyr (>= 1.1.1),
     future,
     future.apply,
     ggplot2,
@@ -47,6 +48,18 @@ Imports:
     tidyselect,
     viridisLite
 Suggests:
+    BiocParallel,
+    fgsea,
+    GSVA (>= 1.50.0),
+    igraph,
+    ggraph,
+    uwot,
+    Rtsne,
+    peer,
+    lme4,
+    lmerTest,
+    mediation (>= 4.5.1),
+    medflex (>= 0.6-11),
     hms,
     fastshap (>= 0.1.1),
     svglite,
@@ -133,7 +146,6 @@ Suggests:
     rmarkdown,
     survey,
     survival,
-    withr,
     xml2
 Depends: 
     R (>= 4.1.0)

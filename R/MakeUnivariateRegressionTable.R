@@ -63,6 +63,17 @@
 #' @param predictor_vars Character vector of predictor variable names
 #' @param covariates Character vector of covariate variable names (default: NULL)
 #' @param Standardize Logical indicating whether to standardize numeric variables (default: FALSE)
+#' @param standardization_sample Which observations define scaling parameters:
+#'   `"existing"` preserves the current behavior, `"model_complete"` uses the
+#'   complete observations in each fitted model, and `"feature_observed"` uses
+#'   available values for each variable in the current group. Logistic outcomes
+#'   are never standardized. Scaling parameters and sample counts are returned
+#'   in `Metadata$Scaling`.
+#'   `Metadata$ModelDiagnostics` records failures, warnings, convergence,
+#'   rank deficiency, sparse outcomes (fewer than five observations in an
+#'   outcome category), and possible separation. The separation flag is a
+#'   heuristic based on extreme fitted probabilities or fitting warnings; it
+#'   does not prove or rule out separation.
 #' @param Method Character. Regression method to use. `"auto"` detects linear
 #'   regression for numeric outcomes and logistic regression for two-level
 #'   outcomes. `"lm"` and `"logistic"` force one model family for all outcomes.
@@ -198,6 +209,8 @@
 #' @inheritParams inference-results
 #' @section Statistical results and provenance:
 #' See [inference-results] for the shared `Results` and `Metadata` contract.
+#' @param Standardization Optional both, predictor or none. Overrides the default legacy flag. Binary outcomes remain unchanged. Odds ratio SE is on the log scale.
+#' @param codebook Optional Variable, Label and Units columns.
 MakeUnivariateRegressionTable <- function(data,
     outcome_vars,
     predictor_vars,
@@ -217,7 +230,14 @@ MakeUnivariateRegressionTable <- function(data,
     PVar = "PValue",
     group_var = NULL,
     include_pooled = TRUE,
-    fdr_scope = c("none", "per_predictor", "per_outcome", "matrix")) {
+    fdr_scope = c("none", "per_predictor", "per_outcome", "matrix"),
+    standardization_sample = c("existing", "model_complete", "feature_observed"),
+    Standardization = NULL, codebook = NULL) {
+  if (!is.null(Standardization)) {
+    if (!missing(Standardize)) stop("Supply only one standardization option.")
+    Standardization <- match.arg(Standardization, c("both","predictor","none"))
+    Standardize <- Standardization != "none"
+  }
   .scidr_inference <- ScidrStartInference("MakeUnivariateRegressionTable", match.call(), environment())
   on.exit({
     if (!is.null(returnValue())) {
@@ -249,6 +269,7 @@ MakeUnivariateRegressionTable <- function(data,
 
   Method <- match.arg(Method)
   fdr_scope <- match.arg(fdr_scope)
+  standardization_sample <- match.arg(standardization_sample)
   if (!is.logical(include_pooled) || length(include_pooled) != 1L || is.na(include_pooled)) stop("include_pooled must be TRUE or FALSE.")
   group_levels <- NA_character_
   if (!is.null(group_var)) {
@@ -264,6 +285,9 @@ MakeUnivariateRegressionTable <- function(data,
   scaling_records <- list()
   group_counts <- list()
   model_records <- list()
+  scaling_audit <- list()
+  diagnostics <- new.env(parent = emptyenv())
+  diagnostics$records <- list()
 
   if (!is.data.frame(Data)) {
     stop("Data must be a data frame.")
@@ -314,6 +338,7 @@ MakeUnivariateRegressionTable <- function(data,
   )
   Data <- prep$data
   display_labels <- ScidrDisplayLabels(Data, all_model_vars, Relabel)
+  if (Relabel && !is.null(codebook)) display_labels <- vapply(all_model_vars, FeatureDisplayLabel, character(1), data = Data, codebook = codebook)
 
   OutcomeVars <- ScidrDropUnavailableOutcomes(Data, OutcomeVars, PredictorVars, Covars)
 
@@ -334,37 +359,61 @@ MakeUnivariateRegressionTable <- function(data,
       for (current_group in model_groups) {
       base_covars <- Covars
       Covars <- if (!is.null(group_var) && current_group == "Pooled") unique(c(base_covars, group_var)) else base_covars
+      diagnostics$warnings <- character()
       tryCatch(expr = {
         f <- ScidrRegressionFormula(c(xVar, Covars), outcome = YVar)
         ModelData <- model_data_full
-        if (!is.null(group_var)) {
+        if (!is.null(group_var) && standardization_sample == "existing") {
           vars_Model <- unique(c(YVar, xVar, base_covars, group_var))
           ModelData <- ModelData[stats::complete.cases(ModelData[, vars_Model, drop = FALSE]), , drop = FALSE]
         }
+        if (!is.null(group_var) && current_group != "Pooled" && standardization_sample != "existing") {
+          ModelData <- ModelData[!is.na(ModelData[[group_var]]) & ModelData[[group_var]] == current_group, , drop = FALSE]
+        }
+        if (!is.null(group_var) && current_group == "Pooled" && standardization_sample != "existing") {
+          ModelData <- ModelData[!is.na(ModelData[[group_var]]), , drop = FALSE]
+        }
+        mode <- if (Standardize) "both" else "none"
+        if (identical(Standardization, "predictor") || (Standardize && outcome_family == "logistic")) mode <- "predictor"
+        scaling_center <- scaling_sd <- numeric()
         if (Standardize) {
           if (is.null(group_var)) ModelData <- ModelData %>% dplyr::select(dplyr::all_of(unique(c(YVar, xVar, Covars))))
           numeric_cols <- vapply(ModelData, is.numeric, logical(1)) & names(ModelData) %in% c(YVar, xVar, Covars)
-          if (outcome_family == "logistic") numeric_cols[YVar] <- FALSE
+          if (outcome_family == "logistic" || mode == "predictor") numeric_cols[YVar] <- FALSE
+          if (identical(Standardization, "predictor")) numeric_cols[names(ModelData) != xVar] <- FALSE
           if (any(numeric_cols)) {
-            if (!is.null(group_var)) {
+            df_Scaling <- ModelData
+            if (standardization_sample == "model_complete") {
+              vars_Model <- unique(c(YVar, xVar, Covars))
+              df_Scaling <- ModelData[stats::complete.cases(ModelData[, vars_Model, drop = FALSE]), , drop = FALSE]
+            }
+            vars_Scaling <- names(ModelData)[numeric_cols]
+            scaling_center <- vapply(df_Scaling[, vars_Scaling, drop = FALSE], function(x) mean(x, na.rm = TRUE), numeric(1))
+            scaling_sd <- vapply(df_Scaling[, vars_Scaling, drop = FALSE], function(x) stats::sd(x, na.rm = TRUE), numeric(1))
+            scaling_n <- vapply(df_Scaling[, vars_Scaling, drop = FALSE], function(x) sum(!is.na(x)), integer(1))
+            scaling_audit[[length(scaling_audit) + 1L]] <- tibble::tibble(
+              Outcome = YVar, Predictor = xVar, Group = current_group,
+              Variable = vars_Scaling, Center = unname(scaling_center), SD = unname(scaling_sd),
+              N = unname(scaling_n), Sample = standardization_sample)
+            if (!is.null(group_var) && standardization_sample == "existing") {
               scaling_records[[paste(YVar, xVar, sep = "\r")]] <- tibble::tibble(
                 Outcome = YVar, Predictor = xVar, Variable = names(ModelData)[numeric_cols],
                 SD = unname(vapply(ModelData[, numeric_cols, drop = FALSE], stats::sd, numeric(1))),
                 Center = unname(vapply(ModelData[, numeric_cols, drop = FALSE], mean, numeric(1))), N = nrow(ModelData))
             }
-            ModelData[, numeric_cols] <- ScidrObserveInference(scale(ModelData[, numeric_cols, drop = FALSE]))
+            ModelData[, numeric_cols] <- ScidrObserveInference(scale(ModelData[, numeric_cols, drop = FALSE], center = scaling_center, scale = scaling_sd))
           }
         }
-        if (!is.null(group_var) && current_group != "Pooled") {
+        if (!is.null(group_var) && current_group != "Pooled" && standardization_sample == "existing") {
           ModelData <- ModelData[ModelData[[group_var]] == current_group, , drop = FALSE]
         }
         group_counts[[length(group_counts) + 1L]] <- tibble::tibble(Outcome = YVar, Predictor = xVar,
           Group = current_group, N = nrow(ModelData[stats::complete.cases(ModelData[, unique(c(YVar, xVar, Covars)), drop = FALSE]), ]))
-        mod <- if (outcome_family == "logistic") {
+        mod <- withCallingHandlers(if (outcome_family == "logistic") {
           ScidrObserveInference(stats::glm(formula = f, data = ModelData, family = stats::binomial()))
         } else {
           ScidrObserveInference(stats::lm(formula = f, data = ModelData))
-        }
+        }, warning = function(w) { diagnostics$warnings <- c(diagnostics$warnings, conditionMessage(w)) })
         model_records[[length(model_records) + 1L]] <- tibble::tibble(
           Outcome = YVar, Predictor = xVar, Group = current_group,
           Formula = paste(deparse(stats::formula(mod)), collapse = " "), N = stats::nobs(mod))
@@ -451,6 +500,16 @@ MakeUnivariateRegressionTable <- function(data,
           TermLabel = term_label,
           N = stats::nobs(mod),
           Estimate = estimate,
+          Standardization = mode,
+          ExplicitScale = !is.null(Standardization) || !is.null(codebook),
+          PredictorSD = if (xVar %in% names(scaling_sd)) scaling_sd[[xVar]] else 1,
+          OutcomeSD = if (YVar %in% names(scaling_sd)) scaling_sd[[YVar]] else 1,
+          PredictorCenter = if (xVar %in% names(scaling_center)) scaling_center[[xVar]] else 0,
+          OutcomeCenter = if (YVar %in% names(scaling_center)) scaling_center[[YVar]] else 0,
+          EffectScale = if (outcome_family == "logistic") {
+            paste(if (LogisticExponentiate) "Odds ratio" else "Log odds", display_labels[[YVar]],
+                  if (!is.numeric(ModelData[[xVar]])) "contrast" else if (Standardize) "per predictor SD" else "per predictor unit")
+          } else if (!is.numeric(ModelData[[xVar]])) paste(display_labels[[YVar]], if (mode == "both") "SD contrast" else "contrast") else RegressionScaleLabel(YVar, Data, codebook, mode),
           StdError = std_error,
           ConfLow = conf_low,
           ConfHigh = conf_high,
@@ -460,7 +519,21 @@ MakeUnivariateRegressionTable <- function(data,
           stringsAsFactors = FALSE,
           row.names = NULL
         )
+        outcome_counts <- if (outcome_family == "logistic") table(stats::model.response(stats::model.frame(mod))) else integer()
+        diagnostics$records[[length(diagnostics$records) + 1L]] <- tibble::tibble(
+          Outcome = YVar, Predictor = xVar, Group = current_group, Status = "fitted",
+          N = stats::nobs(mod), Converged = if (outcome_family == "logistic") isTRUE(mod$converged) else NA,
+          Boundary = if (outcome_family == "logistic") isTRUE(mod$boundary) else NA,
+          RankDeficient = mod$rank < ncol(stats::model.matrix(mod)),
+          SparseOutcome = if (outcome_family == "logistic") length(outcome_counts) < 2L || any(outcome_counts < 5L) else NA,
+          PossibleSeparation = if (outcome_family == "logistic") any(stats::fitted(mod) < 1e-8 | stats::fitted(mod) > 1 - 1e-8) || any(grepl("fitted probabilities|did not converge", diagnostics$warnings)) else NA,
+          Warning = paste(diagnostics$warnings, collapse = "; "), Error = NA_character_)
       }, error = function(e) {
+        diagnostics$records[[length(diagnostics$records) + 1L]] <- tibble::tibble(
+          Outcome = YVar, Predictor = xVar, Group = current_group, Status = "failed",
+          N = NA_integer_, Converged = NA, Boundary = NA, RankDeficient = NA,
+          SparseOutcome = NA, PossibleSeparation = NA,
+          Warning = paste(diagnostics$warnings, collapse = "; "), Error = conditionMessage(e))
         warning(paste("Error processing", YVar, "and", xVar,
                    ": ", conditionMessage(e)), call. = FALSE)
       })
@@ -501,7 +574,9 @@ MakeUnivariateRegressionTable <- function(data,
     GroupN = dplyr::bind_rows(group_counts),
     GroupModels = dplyr::bind_rows(model_records),
     PooledScaling = dplyr::bind_rows(scaling_records),
-    ScalingScope = if (is.null(group_var)) "Existing ungrouped scaling" else "Pooled complete model sample, shared across groups",
+    Scaling = dplyr::bind_rows(scaling_audit),
+    ModelDiagnostics = dplyr::bind_rows(diagnostics$records),
+    ScalingScope = if (standardization_sample != "existing") standardization_sample else if (is.null(group_var)) "Existing ungrouped scaling" else "Pooled complete model sample, shared across groups",
     Outcomes = dplyr::bind_rows(outcome_metadata),
     AnalysisSettings = list(
       Method = Method,
@@ -509,6 +584,9 @@ MakeUnivariateRegressionTable <- function(data,
       PredictorVars = PredictorVars,
       Covars = Covars,
       Standardize = Standardize,
+      Standardization = Standardization,
+      standardization_sample = standardization_sample,
+      fdr_scope = fdr_scope,
       LogisticExponentiate = LogisticExponentiate,
       ReturnModels = ReturnModels
     )
@@ -582,6 +660,8 @@ ScidrUnivariateGtTable <- function(results, formatted = TRUE, IncludeTrendSymbol
       "Estimate (95% CI)"
     }
 
+    scales <- unique(stats::na.omit(outcome_results$EffectScale))
+    if (length(scales) == 1) effect_label <- paste(scales, "(95% CI)")
     if (formatted) {
       effect_column <- paste0(column_prefix, "_EffectCI")
       p_column <- paste0(column_prefix, "_P")
@@ -618,7 +698,7 @@ ScidrUnivariateGtTable <- function(results, formatted = TRUE, IncludeTrendSymbol
       large_columns <- c("N", "Estimate", "StdError", "ConfLow", "ConfHigh", "PValue")
       large_labels <- c(
         N = "N",
-        Estimate = if (identical(effect_type, "Odds ratio")) "Odds ratio" else "Estimate",
+        Estimate = if (length(scales) == 1) scales else if (identical(effect_type, "Odds ratio")) "Odds ratio" else "Estimate",
         StdError = "SE",
         ConfLow = "95% CI Low",
         ConfHigh = "95% CI High",
@@ -756,4 +836,13 @@ ScidrUnivariatePrepareOutcome <- function(x, outcome, outcome_family) {
     ReferenceLevel = outcome_levels[[1]],
     EventLevel = outcome_levels[[2]]
   )
+}
+
+RegressionScaleLabel <- function(y,data,codebook,mode){
+ label <- FeatureDisplayLabel(y,data,codebook)
+ for(column in intersect(c("Units","Unit","units","unit"),names(codebook))){
+ unit <- codebook[[column]][match(y,codebook$Variable)]
+ if(!is.na(unit)&&nzchar(unit)&&mode!="both") label <- paste0(label," (",unit,")")
+ }
+ switch(mode,both=paste(label,"SD per predictor SD"),predictor=paste(label,"per predictor SD"),none=paste(label,"per predictor unit"))
 }

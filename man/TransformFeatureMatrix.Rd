@@ -21,7 +21,9 @@ TransformFeatureMatrix(
 
 \item{pseudocount}{Numeric value added before plain-log transformations.}
 
-\item{glog_lambda}{Positive stabilization value for generalized log.}
+\item{glog_lambda}{Positive stabilization value. glog uses base 2 and
+\code{log2((x + sqrt(x^2 + glog_lambda^2)) / 2)}. log1p uses the natural log,
+log2 uses base 2 and log10 uses base 10.}
 }
 \value{
 A list with transformed \code{data}, a feature-level \code{summary}, and a

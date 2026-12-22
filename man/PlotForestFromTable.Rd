@@ -13,7 +13,12 @@ PlotForestFromTable(
   Pthresh = 0.05,
   show_interaction_p = FALSE,
   facet_scales = c("fixed", "free", "free_x", "free_y"),
-  xlim = NULL
+  xlim = NULL,
+  simple = FALSE,
+  codebook = NULL,
+  TopN = NULL,
+  SignificantOnly = FALSE,
+  variables = NULL
 )
 
 plotForestFromTable(UnivariateRegressionTables, pSize = 2, Flip = FALSE)
@@ -43,6 +48,12 @@ rows are present; simple slopes are displayed side by side by level.}
 \item{facet_scales}{Facet scales: "fixed", "free", "free_x", or "free_y".}
 
 \item{xlim}{Optional two-element x-axis display range; estimates are retained.}
+
+\item{simple}{Logical. Plot a flat table with Variable, Estimate, ConfLow and ConfHigh around zero.}
+
+\item{codebook}{Optional labels for simple effects.}
+
+\item{TopN, SignificantOnly, variables}{Select by smallest PVar, significance or predictor names. Continuous volcano objects and ResultsTable are accepted directly.}
 }
 \value{
 A ggplot object representing the forest plot.

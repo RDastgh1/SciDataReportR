@@ -25,7 +25,10 @@ MakeUnivariateRegressionTable(
   PVar = "PValue",
   group_var = NULL,
   include_pooled = TRUE,
-  fdr_scope = c("none", "per_predictor", "per_outcome", "matrix")
+  fdr_scope = c("none", "per_predictor", "per_outcome", "matrix"),
+  standardization_sample = c("existing", "model_complete", "feature_observed"),
+  Standardization = NULL,
+  codebook = NULL
 )
 
 UnivariateRegressionTable(
@@ -101,6 +104,22 @@ without stratification. The name "Pooled" is reserved.}
 \item{fdr_scope}{BH correction family: "none" (default, no adjustment),
 "per_predictor" (across outcomes), "per_outcome" (across predictors), or
 "matrix" (all tests). Each Group is corrected separately.}
+
+\item{standardization_sample}{Which observations define scaling parameters:
+\code{"existing"} preserves the current behavior, \code{"model_complete"} uses the
+complete observations in each fitted model, and \code{"feature_observed"} uses
+available values for each variable in the current group. Logistic outcomes
+are never standardized. Scaling parameters and sample counts are returned
+in \code{Metadata$Scaling}.
+\code{Metadata$ModelDiagnostics} records failures, warnings, convergence,
+rank deficiency, sparse outcomes (fewer than five observations in an
+outcome category), and possible separation. The separation flag is a
+heuristic based on extreme fitted probabilities or fitting warnings; it
+does not prove or rule out separation.}
+
+\item{Standardization}{Optional both, predictor or none. Overrides the default legacy flag. Binary outcomes remain unchanged. Odds ratio SE is on the log scale.}
+
+\item{codebook}{Optional Variable, Label and Units columns.}
 }
 \value{
 A list containing:

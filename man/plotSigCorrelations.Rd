@@ -9,7 +9,9 @@ plotSigCorrelations(
   CorrelationHeatmapObject,
   PVar = "PValue",
   Pthresh = 0.05,
-  DataFrame = lifecycle::deprecated()
+  DataFrame = lifecycle::deprecated(),
+  selected_pairs = NULL,
+  group_var = NULL
 )
 }
 \arguments{
@@ -23,6 +25,13 @@ plotSigCorrelations(
 \item{Pthresh}{The significance threshold (default is 0.05).}
 
 \item{DataFrame}{\strong{Deprecated} (since 19.15.0). Use \code{data} instead.}
+
+\item{selected_pairs}{Optional data frame with \code{XVar} and \code{YVar} columns;
+restricts plots to those pairs that also meet the P-value threshold.}
+
+\item{group_var}{Optional categorical variable for point colors. In this
+mode the line is a pooled ordinary least-squares fit, and the displayed
+association remains the one calculated in the supplied heatmap object.}
 }
 \value{
 A list of scatterplot objects for significant correlations.

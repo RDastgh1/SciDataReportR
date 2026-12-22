@@ -11,7 +11,8 @@ ProjectPCA(
   InputType = c("PCAObj", "LoadingTable"),
   center = TRUE,
   scale = TRUE,
-  Data = lifecycle::deprecated()
+  Data = lifecycle::deprecated(),
+  require_all_vars = FALSE
 )
 }
 \arguments{
@@ -37,6 +38,10 @@ For "PCAObj", the scaling choice is taken from PCAInput$ScaleParams$scale
 and this argument is ignored (with a warning if it conflicts).}
 
 \item{Data}{\strong{Deprecated} (since 19.15.0). Use \code{data} instead.}
+
+\item{require_all_vars}{If \code{TRUE}, require every fitted PCA variable for
+projection and reject nonnumeric variables. The default \code{FALSE} retains
+the historical partial-variable behavior.}
 }
 \value{
 A list with:

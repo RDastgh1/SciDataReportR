@@ -216,6 +216,7 @@ BuildSciDataReportRSkillReference <- function(
   }
 
   dir.create(dirname(output_file), recursive = TRUE, showWarnings = FALSE)
+  lines_Output <- lines_Output[seq_len(max(which(nzchar(lines_Output))))]
   writeLines(lines_Output, output_file, useBytes = TRUE)
 
   invisible(list(

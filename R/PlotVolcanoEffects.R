@@ -19,8 +19,9 @@
 #'   and nonnumeric two-level outcomes are treated as categorical.
 #' @param EffectMetric Effect metric. One of `"auto"`, `"cohens_d"`, or
 #'   `"log2fc"`. Used for two-group categorical outcomes. For continuous
-#'   outcomes, the effect is always a standardized beta from a model using
-#'   scaled predictor and scaled outcome.
+#'   outcomes the default scales both variables.
+#' @param Standardization Scale both, predictor only, or neither for continuous outcomes.
+#' @param standardization_sample Complete model rows (existing) or each observed column.
 #' @param AdjustMethod Multiple-comparison correction method passed to
 #'   `stats::p.adjust()`. Default is `"fdr"`.
 #' @param Alpha Significance threshold for raw and adjusted p-values. Default is
@@ -129,10 +130,34 @@
 #' @param yVar \strong{Deprecated} (since 19.15.0). Use \code{outcome_var} instead.
 #' @param Covariates \strong{Deprecated} (since 19.15.0). Use \code{covariates} instead.
 #' @param Codebook \strong{Deprecated} (since 19.15.0). Use \code{codebook} instead.
+#' @param label_top_n Optional non-negative integer. Label every FDR-significant
+#'   feature, then add features in ascending nominal p-value order until at least
+#'   this many are labeled. FDR-significant labels are never capped by this value,
+#'   including when it is zero. Uses codebook labels and requires `ggrepel`.
+#'   NULL preserves the existing `LabelMode`/`TopN` behavior.
+#' @param max_labels Optional non-negative integer cap. Overrides `label_top_n`
+#'   and legacy label modes: select FDR-significant features first by nominal
+#'   p-value, then fill with nominally significant features (p < `Alpha`). Never
+#'   exceeds the cap; zero disables point labels. NULL preserves existing behavior.
+#' @param label_strip Optional regex removed from displayed point labels only.
+#'   All matches are removed; ResultsTable (including PlotLabel), codebook labels,
+#'   tooltips, and statistics are unchanged by this argument.
+#' @param outline_fdr Add black rings around points with FDR below `Alpha`.
+#' @param color_values Optional named vector of colors for annotation categories
+#'   or significance groups. Names define the legend order; absent categories
+#'   remain in the legend to support common legends across panels.
+#' @param xlim,ylim Optional finite increasing numeric pairs, applied as coordinate
+#'   zooms to both plots. `ylim` uses the displayed negative log10 scale. When
+#'   report controls are requested, zero p-values are displayed at
+#'   `-log10(.Machine$double.xmin)` without changing the stored statistics.
 #' @export
 #' @inheritParams inference-results
 #' @section Statistical results and provenance:
 #' See [inference-results] for the shared `Results` and `Metadata` contract.
+#' @details Continuous models use the original standardized fit. A positive linear conversion of the estimate, SE and interval preserves the p-value. Metadata contains the fitting audit and EffectScaling records the displayed units, with zero center and unit SD for unscaled columns.
+#' @examples
+#' screen <- PlotVolcanoEffects(mtcars, c("wt", "hp"), "mpg", Standardization = "predictor")
+#' PlotForestFromTable(screen, TopN = 1)
 PlotVolcanoEffects <- function(data,
     predictor_vars,
     outcome_var,
@@ -156,11 +181,23 @@ PlotVolcanoEffects <- function(data,
     Covariates = lifecycle::deprecated(),
     Codebook = lifecycle::deprecated(),
     Pthresh = 0.05,
-    PVar = "PValue") {
+    PVar = "PValue", label_top_n = NULL, outline_fdr = FALSE,
+    color_values = NULL, xlim = NULL, ylim = NULL, max_labels = NULL, label_strip = NULL,
+    Standardization = c("both", "predictor", "none"),
+    standardization_sample = c("model_complete", "feature_observed", "existing")) {
+  Standardization <- match.arg(Standardization)
+  standardization_sample <- match.arg(standardization_sample)
+  ValidateVolcanoControls(label_top_n, outline_fdr, color_values, xlim, ylim, max_labels, label_strip)
   .scidr_inference <- ScidrStartInference("PlotVolcanoEffects", match.call(), environment())
   on.exit({
     if (!is.null(returnValue())) {
-      return(ScidrFinishInference(returnValue(), .scidr_inference, environment()))
+      output <- ScidrFinishInference(returnValue(), .scidr_inference, environment())
+      if ("EffectScale" %in% names(output$ResultsTable)) {
+        vars_scale <- c("Variable", "Outcome", "EffectScale", "Standardization", "ScalingSample",
+                        "PredictorCenter", "PredictorSD", "OutcomeCenter", "OutcomeSD")
+        output$Metadata$EffectScaling <- output$ResultsTable[, intersect(vars_scale, names(output$ResultsTable)), drop = FALSE]
+      }
+      return(output)
     }
   }, add = TRUE)
 
@@ -399,7 +436,7 @@ PlotVolcanoEffects <- function(data,
             as.character(.data$Label)
           )
         ) %>%
-        dplyr::select(.data$Variable, .data$Label)
+        dplyr::select("Variable", "Label")
 
       label_lookup[codebook_labels$Variable] <- codebook_labels$Label
     }
@@ -434,6 +471,9 @@ PlotVolcanoEffects <- function(data,
     stop("No numeric xVars remain after removing invalid predictors.")
   }
 
+  if (OutcomeType != "continuous" && Standardization != "both") stop("Scaling requires a continuous outcome.")
+  outcome_label <- FeatureDisplayLabel(yVar, Data, codebook)
+  axis_label <- RegressionScaleLabel(yVar, Data, codebook, Standardization)
   # Fit one model per predictor
 
   results <- purrr::map_dfr(xVars, function(this_var) {
@@ -475,13 +515,23 @@ PlotVolcanoEffects <- function(data,
         label_lookup = label_lookup
       )
 
+      # A linear change of units leaves inference and partial correlations intact.
+      df_scale <- if (standardization_sample == "feature_observed") Data else model_data
+      sx <- if (Standardization == "none") 1 else stats::sd(df_scale[[this_var]], na.rm = TRUE)
+      sy <- if (Standardization == "both") stats::sd(df_scale[[yVar]], na.rm = TRUE) else 1
+      multiplier <- if (Standardization == "both" && standardization_sample != "feature_observed") 1 else sx / stats::sd(model_data[[this_var]]) * stats::sd(model_data[[yVar]]) / sy
       return(continuous_result %>%
         dplyr::transmute(
           Variable = .data$Variable,
           Label = .data$Label,
           Outcome = yVar,
           OutcomeType = OutcomeType,
-          Effect = .data$Beta,
+          Effect = .data$Beta * multiplier,
+          StdError = .data$SE * multiplier,
+          ConfLow = .data$CILow * multiplier, ConfHigh = .data$CIHigh * multiplier,
+          PredictorSD = sx, OutcomeSD = sy,
+          PredictorCenter = if (Standardization == "none") 0 else mean(df_scale[[this_var]], na.rm = TRUE),
+          OutcomeCenter = if (Standardization == "both") mean(df_scale[[yVar]], na.rm = TRUE) else 0,
           EffectType = "Standardized beta",
           PValue = .data$PValue,
           N = .data$N,
@@ -666,6 +716,13 @@ PlotVolcanoEffects <- function(data,
     ensure_col("Group1Mean", NA_real_) %>%
     ensure_col("Group2Mean", NA_real_)
 
+  if (OutcomeType == "continuous") {
+    results <- results %>% ensure_col("ConfLow", NA_real_) %>% ensure_col("ConfHigh", NA_real_) %>% ensure_col("StdError", NA_real_)
+    results$EffectScale <- axis_label
+    results$Standardization <- Standardization
+    results$ScalingSample <- standardization_sample
+    if (Standardization != "both") results$EffectType <- axis_label
+  }
   # Extra tooltip lines depend on the outcome type, which is constant for the
   # whole call: correlations for continuous outcomes, group means for
   # categorical ones.
@@ -730,7 +787,7 @@ PlotVolcanoEffects <- function(data,
       Tooltip = paste0(
         "<b>", .data$Label, "</b>",
         "<br>Variable: ", .data$Variable,
-        "<br>Outcome: ", .data$Outcome,
+        "<br>Outcome: ", outcome_label,
         "<br>Effect type: ", .data$EffectType,
         "<br>Effect: ", round(.data$Effect, 3),
         tooltip_extra,
@@ -994,7 +1051,7 @@ PlotVolcanoEffects <- function(data,
       ) +
       ggplot2::labs(
         title = plot_title,
-        x = x_axis_label,
+        x = if (OutcomeType == "continuous") axis_label else x_axis_label,
         y = y_label,
         color = NULL
       ) +
@@ -1038,21 +1095,147 @@ PlotVolcanoEffects <- function(data,
     plot_data = results,
     y_col = "NegLog10P",
     y_label = expression(-log[10](italic(p))),
-    plot_title = paste0("Volcano plot using raw p-values: ", yVar)
+    plot_title = paste0("Volcano plot using raw p-values: ", outcome_label)
   )
 
   fdr_plot <- make_plot(
     plot_data = results,
     y_col = "NegLog10FDR",
     y_label = expression(-log[10]("FDR")),
-    plot_title = paste0("Volcano plot using FDR-adjusted p-values: ", yVar)
+    plot_title = paste0("Volcano plot using FDR-adjusted p-values: ", outcome_label)
   )
 
   # Return result
 
-  list(
+  volcano <- list(
     RawPPlot = raw_p_plot,
     FDRPlot = fdr_plot,
     ResultsTable = results
   )
+  report_controls <- !is.null(label_top_n) || !is.null(max_labels) || outline_fdr ||
+    !is.null(color_values) || !is.null(xlim) || !is.null(ylim)
+  if (!report_controls && is.null(label_strip)) {
+    return(volcano)
+  }
+  df_results <- volcano$ResultsTable
+  vars_labels <- character()
+  custom_labels <- !is.null(label_top_n) || !is.null(max_labels)
+  if (custom_labels) {
+    df_candidates <- df_results %>%
+      dplyr::filter(is.finite(.data$Effect), is.finite(.data$PValue)) %>%
+      dplyr::arrange(.data$PValue, .data$Variable)
+    vars_fdr <- df_candidates$Variable[df_candidates$FDRSignificant %in% TRUE]
+    if (is.null(max_labels)) {
+      vars_extra <- utils::head(setdiff(df_candidates$Variable, vars_fdr), max(0, label_top_n - length(vars_fdr)))
+      vars_labels <- c(vars_fdr, vars_extra)
+    } else {
+      vars_nominal <- df_candidates$Variable[df_candidates$Significant %in% TRUE]
+      vars_labels <- utils::head(c(vars_fdr, setdiff(vars_nominal, vars_fdr)), max_labels)
+    }
+    df_results$PlotLabel <- ifelse(df_results$Variable %in% vars_labels, as.character(df_results$Label), NA_character_)
+    volcano$ResultsTable <- df_results
+  }
+  for (plot_name in c("RawPPlot", "FDRPlot")) {
+    plot <- volcano[[plot_name]]
+    df_plot <- plot$data
+    # Zero p-values remain visible when report controls are requested.
+    if (report_controls) {
+      metric <- if (plot_name == "RawPPlot") df_plot$PValue else df_plot$FDR
+      zero <- !is.na(metric) & metric == 0
+      df_plot$PlotY[zero] <- -log10(.Machine$double.xmin)
+    }
+    plot$data <- df_plot
+    fdr_points <- df_results$FDRSignificant[match(df_plot$Variable, df_results$Variable)] %in% TRUE
+    if (!is.null(color_values)) {
+      if (!is.null(plot$scales$get_scales("colour")) &&
+          !plot$scales$get_scales("colour")$is_discrete()) {
+        stop("`color_values` requires discrete annotation or significance colors, not an effect gradient.", call. = FALSE)
+      }
+      # Replace the existing color scale without emitting ggplot's replacement message.
+      plot$scales$scales <- Filter(function(scale) !"colour" %in% scale$aesthetics, plot$scales$scales)
+      plot <- plot + ggplot2::scale_color_manual(values = color_values, limits = names(color_values),
+        drop = FALSE, na.value = "grey70")
+    }
+    if (outline_fdr) {
+      df_outline <- df_plot[fdr_points & is.finite(df_plot$Effect) & is.finite(df_plot$PlotY), , drop = FALSE]
+      plot <- plot + ggplot2::geom_point(data = df_outline,
+        mapping = ggplot2::aes(x = .data$Effect, y = .data$PlotY),
+        inherit.aes = FALSE, shape = 21, fill = NA, color = "black", size = 3.1,
+        stroke = 0.8, show.legend = FALSE)
+    }
+    if (custom_labels) {
+      # Replace upstream text layers so LabelMode cannot leave duplicate labels.
+      plot$layers <- Filter(function(layer) {
+        !inherits(layer$geom, c("GeomText", "GeomTextRepel", "GeomLabel", "GeomLabelRepel"))
+      }, plot$layers)
+      df_plot$PlotLabel <- df_results$PlotLabel[match(df_plot$Variable, df_results$Variable)]
+      plot$data <- df_plot
+      df_labels <- df_plot[df_plot$Variable %in% vars_labels & is.finite(df_plot$Effect) & is.finite(df_plot$PlotY), , drop = FALSE]
+      if (!is.null(max_labels)) df_labels <- df_labels[order(match(df_labels$Variable, vars_labels)), , drop = FALSE]
+      if (nrow(df_labels)) {
+        plot <- plot + ggrepel::geom_text_repel(data = df_labels,
+          mapping = ggplot2::aes(label = .data$PlotLabel), size = 3.3,
+          max.overlaps = Inf, show.legend = FALSE)
+      }
+    }
+    if (!is.null(label_strip)) {
+      for (i in seq_along(plot$layers)) {
+        layer <- plot$layers[[i]]
+        if (inherits(layer$geom, c("GeomText", "GeomTextRepel", "GeomLabel", "GeomLabelRepel")) &&
+            is.data.frame(layer$data) && "PlotLabel" %in% names(layer$data)) {
+          # Keep canonical labels and tooltip data intact; only the text aesthetic changes.
+          df_labels <- layer$data
+          df_labels$DisplayPlotLabel <- gsub(label_strip, "", df_labels$PlotLabel)
+          layer$data <- df_labels
+          layer$mapping$label <- ggplot2::aes(label = .data$DisplayPlotLabel)$label
+          plot$layers[[i]] <- layer
+        }
+      }
+    }
+    if (!is.null(xlim) || !is.null(ylim)) plot <- plot + ggplot2::coord_cartesian(xlim = xlim, ylim = ylim)
+    volcano[[plot_name]] <- plot
+  }
+  volcano
+}
+
+ValidateVolcanoControls <- function(label_top_n, outline_fdr, color_values, xlim, ylim,
+                                           max_labels = NULL, label_strip = NULL) {
+  if (!is.null(max_labels) && (!is.numeric(max_labels) || length(max_labels) != 1 ||
+      !is.finite(max_labels) || max_labels < 0 || max_labels != floor(max_labels))) {
+    stop("`max_labels` must be NULL or one non-negative integer.", call. = FALSE)
+  }
+  if (!is.null(label_strip)) {
+    if (!is.character(label_strip) || length(label_strip) != 1 || is.na(label_strip)) {
+      stop("`label_strip` must be NULL or one regex string.", call. = FALSE)
+    }
+    tryCatch(gsub(label_strip, "", ""),
+      warning = function(e) stop("Invalid `label_strip` regex.", call. = FALSE),
+      error = function(e) stop("Invalid `label_strip` regex.", call. = FALSE))
+  }
+  if (!is.null(label_top_n) && (!is.numeric(label_top_n) || length(label_top_n) != 1 ||
+      !is.finite(label_top_n) || label_top_n < 0 || label_top_n != floor(label_top_n))) {
+    stop("`label_top_n` must be NULL or one non-negative integer.", call. = FALSE)
+  }
+  if (!is.logical(outline_fdr) || length(outline_fdr) != 1 || is.na(outline_fdr)) {
+    stop("`outline_fdr` must be TRUE or FALSE.", call. = FALSE)
+  }
+  if (!is.null(color_values)) {
+    if (!is.character(color_values) || !length(color_values) || is.null(names(color_values)) ||
+        anyNA(color_values) || anyNA(names(color_values)) || any(!nzchar(names(color_values))) || anyDuplicated(names(color_values))) {
+      stop("`color_values` must be a non-empty named color vector with unique names.", call. = FALSE)
+    }
+    tryCatch(grDevices::col2rgb(color_values), error = function(e) {
+      stop("`color_values` contains an invalid color.", call. = FALSE)
+    })
+  }
+  for (limit in list(xlim = xlim, ylim = ylim)) {
+    if (!is.null(limit) && (!is.numeric(limit) || length(limit) != 2 || any(!is.finite(limit)) || limit[[1]] >= limit[[2]])) {
+      stop("`xlim` and `ylim` must be NULL or two increasing finite numbers.", call. = FALSE)
+    }
+  }
+  needs_repel <- if (is.null(max_labels)) !is.null(label_top_n) else max_labels > 0
+  if (needs_repel && !requireNamespace("ggrepel", quietly = TRUE)) {
+    stop("`label_top_n` and positive `max_labels` require optional package `ggrepel`; install.packages('ggrepel').", call. = FALSE)
+  }
+  invisible(NULL)
 }

@@ -4,7 +4,9 @@
 #' @param variables Character vector of numeric feature columns.
 #' @param method One of `"none"`, `"log1p"`, `"log2"`, `"log10"`, or `"glog"`.
 #' @param pseudocount Numeric value added before plain-log transformations.
-#' @param glog_lambda Positive stabilization value for generalized log.
+#' @param glog_lambda Positive stabilization value. glog uses base 2 and
+#'   `log2((x + sqrt(x^2 + glog_lambda^2)) / 2)`. log1p uses the natural log,
+#'   log2 uses base 2 and log10 uses base 10.
 #'
 #' @return A list with transformed `data`, a feature-level `summary`, and a
 #'   before/after skewness `plot`.

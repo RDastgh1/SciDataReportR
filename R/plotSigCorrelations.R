@@ -7,6 +7,11 @@
 #' @param PVar P-value column used to filter significance. Defaults to raw
 #'   `"PValue"`; use `"PValueFDR"` for BH-adjusted selection.
 #' @param Pthresh The significance threshold (default is 0.05).
+#' @param selected_pairs Optional data frame with `XVar` and `YVar` columns;
+#'   restricts plots to those pairs that also meet the P-value threshold.
+#' @param group_var Optional categorical variable for point colors. In this
+#'   mode the line is a pooled ordinary least-squares fit, and the displayed
+#'   association remains the one calculated in the supplied heatmap object.
 #' @return A list of scatterplot objects for significant correlations.
 #' @importFrom ggstatsplot ggscatterstats
 #' @importFrom dplyr filter
@@ -35,7 +40,9 @@ plotSigCorrelations <- function(data,
     CorrelationHeatmapObject,
     PVar = "PValue",
     Pthresh = 0.05,
-    DataFrame = lifecycle::deprecated()) {
+    DataFrame = lifecycle::deprecated(),
+    selected_pairs = NULL,
+    group_var = NULL) {
   .scidr_inference <- ScidrStartInference("plotSigCorrelations", match.call(), environment())
   on.exit({
     if (!is.null(returnValue())) {
@@ -56,16 +63,30 @@ plotSigCorrelations <- function(data,
   # Extract relevant data from the Plot object
   Relabeled <- Plot$Relabel
   SigVarCombos <- ScidrSignificantPairs(Plot, PVar, Pthresh, .scidr_inference, environment())
+  if (!is.null(selected_pairs)) {
+    if (!is.data.frame(selected_pairs) || !all(c("XVar", "YVar") %in% names(selected_pairs))) stop("selected_pairs must be a data frame with XVar and YVar columns.")
+    pair_keys <- paste(selected_pairs$XVar, selected_pairs$YVar, sep = "\r")
+    SigVarCombos <- SigVarCombos[paste(SigVarCombos$XVar, SigVarCombos$YVar, sep = "\r") %in% pair_keys, , drop = FALSE]
+  }
+  if (!is.null(group_var)) {
+    if (!is.character(group_var) || length(group_var) != 1L || is.na(group_var) || !group_var %in% names(DataFrame)) stop("group_var must name a column in data.")
+    if (is.numeric(DataFrame[[group_var]])) stop("group_var must be categorical.")
+  }
 
   # Initialize list to store scatterplot objects
   plist <- list()
 
   # Generate scatterplots for each significant correlation
   for (i in seq_len(nrow(SigVarCombos))) {
-    p <- ScidrTryInference(ggscatterstats(DataFrame, x = !!SigVarCombos$XVar[i], y = !!SigVarCombos$YVar[i],
+    p <- if (is.null(group_var)) ScidrTryInference(ggscatterstats(DataFrame, x = !!SigVarCombos$XVar[i], y = !!SigVarCombos$YVar[i],
                         xsidehistogram.args = list(fill = "#6C568CFF", color = "black", na.rm = TRUE),
                         ysidehistogram.args = list(fill = "#607345FF", color = "black", na.rm = TRUE)
-    ))
+    )) else {
+      ggplot2::ggplot(DataFrame, ggplot2::aes(x = .data[[SigVarCombos$XVar[i]]], y = .data[[SigVarCombos$YVar[i]]])) +
+        ggplot2::geom_point(ggplot2::aes(colour = .data[[group_var]]), na.rm = TRUE) +
+        ggplot2::geom_smooth(ggplot2::aes(group = 1), method = "lm", formula = y ~ x, na.rm = TRUE) +
+        ggplot2::theme_bw() + ggplot2::labs(colour = ScidrDisplayLabels(DataFrame, group_var, Relabeled)[[group_var]])
+    }
     if (is.null(p)) next
 
     # Customize subtitle with correlation information

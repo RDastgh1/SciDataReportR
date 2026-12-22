@@ -13,6 +13,9 @@
 #' @param center Logical; only used when InputType is "LoadingTable".
 #'   For "PCAObj", the centering choice is taken from PCAInput$ScaleParams$center
 #'   and this argument is ignored (with a warning if it conflicts).
+#' @param require_all_vars If `TRUE`, require every fitted PCA variable for
+#'   projection and reject nonnumeric variables. The default `FALSE` retains
+#'   the historical partial-variable behavior.
 #' @param scale Logical; only used when InputType is "LoadingTable".
 #'   For "PCAObj", the scaling choice is taken from PCAInput$ScaleParams$scale
 #'   and this argument is ignored (with a warning if it conflicts).
@@ -33,7 +36,8 @@ ProjectPCA <- function(data,
     InputType = c("PCAObj", "LoadingTable"),
     center = TRUE,
     scale = TRUE,
-    Data = lifecycle::deprecated()) {
+    Data = lifecycle::deprecated(),
+    require_all_vars = FALSE) {
   # Deprecated argument shims (SciDataReportR 19.15.0)
   if (lifecycle::is_present(Data)) {
     lifecycle::deprecate_warn("19.15.0", "ProjectPCA(Data)", "ProjectPCA(data)")
@@ -43,6 +47,7 @@ ProjectPCA <- function(data,
 
 
   InputType <- match.arg(InputType)
+  if (!is.logical(require_all_vars) || length(require_all_vars) != 1L || is.na(require_all_vars)) stop("require_all_vars must be TRUE or FALSE.")
 
   # 1. Resolve loadings/weights, variable names, and scale parameters ---------
   if (InputType == "PCAObj") {
@@ -112,6 +117,14 @@ ProjectPCA <- function(data,
   }
 
   # 2. Determine which variables to use --------------------------------------
+
+  if (require_all_vars) {
+    if (!is.null(VarsToReduce) && !setequal(VarsToReduce, all_pca_vars)) stop("require_all_vars requires all fitted PCA variables.")
+    missing_vars <- setdiff(all_pca_vars, names(Data))
+    if (length(missing_vars)) stop("Missing fitted PCA variables: ", paste(missing_vars, collapse = ", "))
+    if (!all(vapply(Data[all_pca_vars], is.numeric, logical(1)))) stop("All fitted PCA variables must be numeric.")
+    VarsToReduce <- all_pca_vars
+  }
 
   if (is.null(VarsToReduce)) {
     VarsToReduce <- intersect(all_pca_vars, names(Data))

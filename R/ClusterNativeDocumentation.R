@@ -107,7 +107,7 @@
 #' max(1, training mean absolute value), including constant-error cases.
 #'
 #' The two added summary rows are Median NoveltyP (in-sample), rounded to three
-#' decimals, and Profiles with NoveltyP (in-sample) ≤ 0.01, with count N,
+#' decimals, and Profiles with NoveltyP (in-sample) at or below 0.01, with count N,
 #' percentage Value and scorable OutOf. The fixed 0.01 screen is informational;
 #' it decides no flags or classes and is not evidence of a new phenotype group.
 #' Missing inputs, non-finite scores (including zero-likelihood patterns), or

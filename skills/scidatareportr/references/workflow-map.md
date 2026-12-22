@@ -81,3 +81,11 @@ that also detects overshoot near turning points in nonmonotone data.
 - `RevalueData()` produces the labelled analysis frame consumed by EDA, tables, and plots.
 - Result objects from correlation, regression, diagnostic-LR, pathway, and clustering workflows feed their documented annotation, visualization, and projection helpers.
 - The full generated catalog is the fallback for any export not named above.
+
+## Shared feature analyses
+
+- Fit overlapping panels with `CreateFeatureSetScoreObj()`. Inspect exclusions, participant coverage and orientation. Use `ProjectFeatureSetScores()` for validation. Supply the measured rank background explicitly for ssGSEA and keep normalization off for independent projection.
+- Request `Standardization = "predictor"` for original outcome units per predictor SD. Match `standardization_sample = "model_complete"` across regression tables and continuous volcano plots. Pass the volcano object directly to `PlotForestFromTable()`.
+- Use `CreateWGCNAObj()` with `AssessResolution` for parameter sensitivity or `AnalyzeSubmodules` for parent-specific networks. Inspect split status before `AnalyzeFeatureModuleTraits(UseSubmodules = TRUE)`.
+- Use `PlotPathwayEnrichment(collection_var = ...)` for separate plots. `CalculatePathwayOverlap(cluster_cutoff = ...)` supplies nodes and edges to `PlotPathwayOverlapNetwork(return_data = TRUE)`.
+- Use `CompareAnalysisResults()` on named tables with unique keys and matching effect units. For odds ratios specify a null of one.
