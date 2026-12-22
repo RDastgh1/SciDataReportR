@@ -1,3 +1,5 @@
+# SciDataReportR 22.0.0
+
 # SciDataReportR 21.43.0
 
 * GSEA now skips sensitivity adjustment by default. Set `sensitivity_size = 15` to reproduce earlier reports. Disabled runs retain an empty `Sensitivity` table and omit `SensitivityFDR`.
