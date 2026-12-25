@@ -143,8 +143,9 @@ If `return_data = TRUE`, returns a list with:
 
 ## Details
 
-Visits are sorted within participant by `date_var` if provided,
-otherwise by `time_var`.
+Visits are sorted by numeric visit for the visit axis. Date-based axes
+use date and then visit to break ties. Resolve duplicate visit keys
+first.
 
 Transition rules are defined as:
 
@@ -184,6 +185,21 @@ based on their earliest observed date.
 
 When `interactive = TRUE`, the function returns a `plotly` object and
 uses the internally prepared tooltip text for hover labels.
+
+## References
+
+Interactive plots use
+[`plotly::ggplotly()`](https://rdrr.io/pkg/plotly/man/ggplotly.html).
+
+Sievert C (2020). Interactive Web-Based Data Visualization with R,
+plotly, and shiny. Chapman and Hall/CRC. ISBN 9781138331457.
+[doi:10.1201/9780429447273](https://doi.org/10.1201/9780429447273)
+
+## See also
+
+[`PlotTimeSwimmer()`](https://rdastgh1.github.io/SciDataReportR/reference/PlotTimeSwimmer.md),
+[`SummarizeTransitions()`](https://rdastgh1.github.io/SciDataReportR/reference/SummarizeTransitions.md),
+[`PlotTimeDistribution()`](https://rdastgh1.github.io/SciDataReportR/reference/PlotTimeDistribution.md)
 
 ## Examples
 

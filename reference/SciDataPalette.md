@@ -24,6 +24,12 @@ SciDataPalette(n = NULL, names = TRUE)
 
 A character vector of hexadecimal color values.
 
+## See also
+
+[ColorScales](https://rdastgh1.github.io/SciDataReportR/reference/ColorScales.md),
+[PValueScales](https://rdastgh1.github.io/SciDataReportR/reference/PValueScales.md),
+[`geom_starcaption()`](https://rdastgh1.github.io/SciDataReportR/reference/geom_starcaption.md)
+
 ## Examples
 
 ``` r

@@ -1,9 +1,10 @@
 # Prepare ordinal variables for analysis
 
-Applies a consistent ordinal-treatment policy to selected variables.
-Ordinal score mappings recorded by
+Use ordered factors as categories or score them by level. For example,
+low, moderate and high are scored 1, 2 and 3 even if the original codes
+in
 [`RevalueData()`](https://rdastgh1.github.io/SciDataReportR/reference/RevalueData.md)
-are used when available; otherwise ordered-factor ranks are used.
+were 0, 2 and 10. Missing observations stay missing.
 
 ## Usage
 
@@ -59,51 +60,73 @@ ConvertOrdinalToNumeric(
 A transformed data frame, or a metadata list when
 `ReturnMetadata = TRUE`.
 
-## The four policies
+## Handling ordinal variables
 
-`"Continuous"` replaces each level with its rank. `"Categorical"` and
-`"Exclude"` both leave the values alone; they differ in whether the
-variable is offered to the analysis at all. `"Both"` produces one column
-of each.
+The order of the factor levels determines the ranks. For example, if
+severity is recorded as None, Mild, Moderate and Severe, the ranks are
+1, 2, 3 and 4. Severe is still 4 if no one reports moderate symptoms.
+Use
+[`RevalueData()`](https://rdastgh1.github.io/SciDataReportR/reference/RevalueData.md)
+first if your data contain numeric codes.
 
-With `ReturnMetadata = TRUE` the derived column names come back
-alongside the data, so downstream functions know which column carries
-which treatment without having to guess from the naming convention.
+- `"Continuous"`:
+
+  Replace the ordered factor with its ranks.
+
+- `"Categorical"`:
+
+  Keep the ordered factor.
+
+- `"Both"`:
+
+  Keep the original column and add a categorical and a numeric version.
+  Use `variable_map` to find their names.
+
+- `"Exclude"`:
+
+  Remove the variable from the analysis list. The original column stays
+  in the data frame. Use `ReturnMetadata = TRUE` and select the columns
+  in `variables` to see the effect.
+
+Using ranks as a linear predictor assumes the same change in the outcome
+for each increase of one level. Use categories if the change from mild
+to moderate symptoms may differ from the change from moderate to severe.
+
+## See also
+
+[`RevalueData()`](https://rdastgh1.github.io/SciDataReportR/reference/RevalueData.md),
+[`CreateBinaryMapping()`](https://rdastgh1.github.io/SciDataReportR/reference/CreateBinaryMapping.md)
 
 ## Examples
 
 ``` r
-# \donttest{
-df <- data.frame(
-  id = 1:6,
-  Severity = factor(
-    c("None", "Mild", "Severe", "Mild", "Moderate", "None"),
-    levels = c("None", "Mild", "Moderate", "Severe"), ordered = TRUE
-  ),
-  Education = factor(
-    c("HighSchool", "College", "Graduate", "College", "Graduate", "HighSchool"),
-    levels = c("HighSchool", "College", "Graduate"), ordered = TRUE
-  )
+df_Visits <- data.frame(
+  age = c(52, 61, 77, 48),
+  severity = ordered(c("None", "Mild", "Severe", NA),
+    levels = c("None", "Mild", "Moderate", "Severe"))
 )
+ConvertOrdinalToNumeric(df_Visits)
+#>   age severity
+#> 1  52        1
+#> 2  61        2
+#> 3  77        4
+#> 4  48       NA
 
-# The four policies, applied to the same ordinal variable
-df_Both <- ConvertOrdinalToNumeric(df, TreatOrdinalAs = "Both")
+both <- ConvertOrdinalToNumeric(df_Visits, TreatOrdinalAs = "Both",
+  ReturnMetadata = TRUE)
+both$data[both$variable_map$severity]
+#>   .scidr_ordinal_categorical_severity .scidr_ordinal_continuous_severity
+#> 1                                None                                  1
+#> 2                                Mild                                  2
+#> 3                              Severe                                  4
+#> 4                                <NA>                                 NA
 
-df_Policies <- data.frame(
-  id = df$id,
-  Original = as.character(df$Severity),
-  Continuous = ConvertOrdinalToNumeric(df, TreatOrdinalAs = "Continuous")$Severity,
-  Categorical = as.character(
-    ConvertOrdinalToNumeric(df, TreatOrdinalAs = "Categorical")$Severity
-  ),
-  Both_Categorical = as.character(df_Both$.scidr_ordinal_categorical_Severity),
-  Both_Continuous = df_Both$.scidr_ordinal_continuous_Severity
-)
-
-htmltools::browsable(htmltools::HTML(as.character(
-  FreezeTableHeader(df_Policies, full_width = TRUE)
-)))
-
-
- id 
+selected <- ConvertOrdinalToNumeric(df_Visits, TreatOrdinalAs = "Exclude",
+  ReturnMetadata = TRUE)
+selected$data[selected$variables]
+#>   age
+#> 1  52
+#> 2  61
+#> 3  77
+#> 4  48
 ```

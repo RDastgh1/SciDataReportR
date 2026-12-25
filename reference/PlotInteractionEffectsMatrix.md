@@ -1,8 +1,8 @@
 # Plot Interaction Effects Matrix
 
-Creates a heatmap visualization of interaction effects between
-continuous variables, showing whether interactions result in slope
-reversals or maintain the same direction.
+Compare simple slopes or test the interaction between each predictor and
+the moderator. Each row represents an outcome and each column a
+predictor.
 
 ## Usage
 
@@ -14,7 +14,7 @@ PlotInteractionEffectsMatrix(
   predictor_vars = NULL,
   covariates = NULL,
   Relabel = TRUE,
-  Ordinal = lifecycle::deprecated(),
+  Ordinal = NULL,
   TreatOrdinalAs = "Exclude",
   Data = lifecycle::deprecated(),
   outcomeVars = lifecycle::deprecated(),
@@ -23,7 +23,10 @@ PlotInteractionEffectsMatrix(
   covars = lifecycle::deprecated(),
   Pthresh = 0.05,
   PVar = "PValue",
-  covariate_interactions = FALSE
+  covariate_interactions = FALSE,
+  mode = c("auto", "slopes", "coefficients"),
+  xVarLabels = NULL,
+  yVarLabels = NULL
 )
 ```
 
@@ -57,7 +60,8 @@ PlotInteractionEffectsMatrix(
 
 - Ordinal:
 
-  **Deprecated** (since 20.20.0). Use `TreatOrdinalAs` instead.
+  TRUE uses `TreatOrdinalAs = "Continuous"`. FALSE excludes ordered
+  factors.
 
 - TreatOrdinalAs:
 
@@ -95,7 +99,8 @@ PlotInteractionEffectsMatrix(
 
   Interaction significance cutoff, default 0.05. Cells are displayed
   when their raw (unadjusted plot) or BH-adjusted (FDR plot) interaction
-  p-value is less than or equal to this cutoff.
+  p-value is at or below this cutoff in slope mode. Coefficient mode
+  uses a strict cutoff (p \< Pthresh).
 
 - PVar:
 
@@ -108,9 +113,27 @@ PlotInteractionEffectsMatrix(
   Logical, default FALSE. Interact every covariate with the moderator,
   allowing moderator-specific covariate effects.
 
+- mode:
+
+  By default, numeric predictors use simple slopes. If any predictor is
+  categorical, the entire matrix uses interaction tests. A categorical
+  moderator alone does not change the choice. Use factors for numeric
+  category codes. Set "coefficients" for interaction tests with numeric
+  predictors. Terms with multiple coefficients use a joint F-test.
+  Metadata\$InteractionMode records the choice.
+
+- xVarLabels, yVarLabels:
+
+  Optional axis labels in predictor and outcome order for coefficient
+  mode. By default, use variable labels when available.
+
 ## Value
 
-A list containing:
+In coefficient mode, `Results` contains one interaction test per pair
+and `Coefficients` contains the individual terms. `C` and `pvals`
+contain estimates and raw p-values. `p` uses `PVar`. `p_FDR` and
+`pvals_FDR` use BH-adjusted p-values. Slope mode returns the following
+components:
 
 - Unadjusted:
 
@@ -171,13 +194,14 @@ A list containing:
 
 ## Details
 
-Models use `outcome ~ predictor * interVar + covariates` by default.
-With `covariate_interactions = TRUE`, every covariate also interacts
-with the moderator. For categorical moderators, point estimates of group
-slopes then equal separate within-group linear fits on the same complete
-cases. Their standard errors use the pooled model residual variance,
-rather than separate group residual variances. The interaction test
-differs from the common-covariate-effects model.
+The following describes slope mode. Models use
+`outcome ~ predictor * interVar + covariates` by default. With
+`covariate_interactions = TRUE`, every covariate also interacts with the
+moderator. For categorical moderators, point estimates of group slopes
+then equal separate within-group linear fits on the same complete cases.
+Their standard errors use the pooled model residual variance, rather
+than separate group residual variances. The interaction test differs
+from the common-covariate-effects model.
 
 Standardized slopes multiply raw slopes by SD(predictor)/SD(outcome).
 Both SDs come from all complete cases of the fitted model, pooled across
@@ -234,7 +258,29 @@ separate family from interaction tests, using the same `fdr_scope`.
 
 See
 [inference-results](https://rdastgh1.github.io/SciDataReportR/reference/inference-results.md)
-for the shared `Results` and `Metadata` contract.
+for the columns in `Results` and the model settings in `Metadata`.
+
+## Reading the plot
+
+- **Rows** show outcomes.
+
+- **Columns** show predictors.
+
+- **Color** shows the standardized slope difference in slope mode. In
+  coefficient mode it shows direction and significance. Purple indicates
+  a joint test.
+
+- **Shape and size** are fixed for the tiles. Stars show significance in
+  slope mode. Hatching marks a change in sign.
+
+- **Missing cells**. White can indicate a result above the display
+  threshold. Grey marks a failed or unavailable test. Check `Results`
+  before interpreting a blank cell.
+
+## See also
+
+[`PlotInteractionEffectsContinuous()`](https://rdastgh1.github.io/SciDataReportR/reference/PlotInteractionEffectsContinuous.md),
+[`PlotSigInteractions()`](https://rdastgh1.github.io/SciDataReportR/reference/PlotSigInteractions.md)
 
 ## Examples
 
@@ -244,7 +290,7 @@ data(SampleData)
 data(SampleVariableTypes)
 
 # Attach labels and factor levels for readable axes
-Labelled <- RevalueData(SampleData, SampleVariableTypes)$RevaluedData
+df_All <- RevalueData(SampleData, SampleVariableTypes)$RevaluedData
 
 outcomes <- c("age", "ACE_CD143_Angiotensin_Converti",
               "ACTH_Adrenocorticotropic_Hormon", "AXL", "Adiponectin",
@@ -255,9 +301,15 @@ predictors <- c("Alpha_2_Macroglobulin", "Angiopoietin_2_ANG_2",
                 "Apolipoprotein_A2", "Apolipoprotein_B", "Apolipoprotein_CI",
                 "Apolipoprotein_CIII", "Apolipoprotein_D", "Apolipoprotein_E")
 
+# Test the interaction for each predictor and outcome
+df_Tests <- PlotInteractionEffectsMatrix(
+  data = df_All, interVar = "sex",
+  predictor_vars = "Diagnosis", outcome_vars = outcomes
+)$Results
+
 # With a categorical interaction variable (Diagnosis)
 results <- PlotInteractionEffectsMatrix(
-  data = Labelled,
+  data = df_All,
   interVar = "Diagnosis",
   outcome_vars = outcomes,
   predictor_vars = predictors
@@ -265,7 +317,7 @@ results <- PlotInteractionEffectsMatrix(
 
 # With a continuous interaction variable (age)
 results_cont <- PlotInteractionEffectsMatrix(
-  data = Labelled,
+  data = df_All,
   interVar = "age",
   outcome_vars = setdiff(outcomes, "age"),
   predictor_vars = predictors

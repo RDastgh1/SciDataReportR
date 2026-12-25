@@ -1,10 +1,7 @@
-# Fit a hierarchical clustering model with frozen medoid projection
+# Perform hierarchical clustering
 
-Clusters numeric participant profiles with an agglomerative dendrogram.
-Exploratory mode compares fixed-k cuts of one tree; finalized models
-project new participants to the nearest frozen training medoid.
-Projection is an approximation to the training partition, not a native
-prediction from hierarchical clustering.
+Perform hierarchical clustering using continuous variables. Each merge
+joins two groups in the dendrogram.
 
 ## Usage
 
@@ -20,9 +17,11 @@ CreateClusterModel_Hierarchical(
   ZScoreType = NULL,
   ClusterVariableName = "Cluster",
   stability_resamples = 0L,
-  seed_stability = 93422L,
+  seed = 23492L,
   stability_progress = FALSE,
-  stability_cores = NULL
+  stability_cores = NULL,
+  k = NULL,
+  crossfit_folds = 5L
 )
 ```
 
@@ -70,9 +69,11 @@ CreateClusterModel_Hierarchical(
 
   Number of full-pipeline 90% participant subsample refits.
 
-- seed_stability:
+- seed:
 
-  Seed for participant subsampling.
+  Root seed, default 23492L. Participant subsampling uses seed + 1,
+  modulo the largest R integer; derived seeds are in
+  Specification\$seeds.
 
 - stability_progress:
 
@@ -82,14 +83,26 @@ CreateClusterModel_Hierarchical(
 
   Worker count, or `NULL` for the shared memory-aware policy.
 
+- k:
+
+  Selected cluster count for finalize, accepted directly from
+  Specification\$selected; do not also supply final_k.
+
+- crossfit_folds:
+
+  Balanced held-out novelty folds (default 5L). Only the selected
+  returned model is calibrated; each fold refits the finalized
+  specification and preprocessing without re-selection. Candidate,
+  stability and benchmark refits do not recursively calibrate.
+
 ## Value
 
 A `Pipeline_Hierarchical` object with `ModelInfo`,
 `ModelInfo_Hierarchical`, `fit_plot`, `Preprocessing`, `Specification`,
 and `Stability`. `ModelInfo` contains the tree, fit table, medoids,
 silhouette, profile plots, dendrogram, and frozen distance diagnostics.
-Finalized models also contain `DataWithClusters` and `ProbFit`.
-`ProbFit` holds distances and margins, not posterior probabilities.
+Finalized models also contain `DataWithClusters` and `ModelFit`.
+`ModelFit` holds distances and margins, not posterior probabilities.
 
 ## Details
 
@@ -103,6 +116,41 @@ measures, not calibrated tests of cluster membership or novelty.
 Pairwise training distances require quadratic memory in the number of
 complete participants.
 
+## Data requirements
+
+Name ordered factors explicitly in `variables` to include them. The
+model uses their level ranks and applies the same ranks to new
+participants.
+
+Use one row per participant and one numeric column per measurement.
+Standardize measurements recorded in different units.
+
+## Choosing the number of clusters
+
+Use `method = "exploratory"` to compare cluster counts in `k_range`. Use
+`method = "finalize"` with `final_k` to fit the selected solution.
+
+## Evaluating cluster quality
+
+Compare the dendrogram cuts, cluster sizes and average silhouette
+widths. Use `stability_resamples` to assess how often the groups recur
+in subsamples.
+
+## Assigning new participants
+
+Pass the fitted model and the new data to
+[`Cluster_Project()`](https://rdastgh1.github.io/SciDataReportR/reference/Cluster_Project.md).
+Hierarchical clustering has no built-in prediction rule. Each new
+participant is assigned to the closest training medoid. The medoid is
+the participant with the smallest total distance to the other members of
+that cluster.
+
+## Limitations
+
+The nearest medoid can give a different assignment from cutting the
+original tree. The linkage and distance measure also affect the
+solution.
+
 ## Stability output
 
 Stability assesses internal reproducibility by full-pipeline 90%
@@ -112,10 +160,10 @@ reduction (PCA, MCA, or SOM), and the selected clustering method are
 refit. Most pipelines compare assignments for sampled participants.
 SOM + Mclust instead maps the complete reference cohort onto every refit
 and compares the resulting full participant partition.
-`Stability$settings$comparison_scope` records the policy used. It is an
-internal sensitivity analysis, not independent-cohort validation.
+`Specification$stability$comparison_scope` records the policy used. It
+is an internal sensitivity analysis, not independent-cohort validation.
 
-`Stability$settings` records the analysis provenance:
+`Specification$stability` records the analysis provenance:
 
 - `resamples`: requested number of 90% subsample refits.
 
@@ -223,7 +271,7 @@ entry has a `status` of `"available"`, `"skipped"`, or
 the pairwise probability that two complete reference participants are
 assigned together across successful subsample refits; and `.row_id` maps
 matrix rows and columns to the same identifiers returned in
-`DataWithClusters` and `ProbFit$individual`. Higher matrix values mean
+`DataWithClusters` and `DataWithClusters`. Higher matrix values mean
 more consistent pairwise co-membership. Where more than one candidate is
 summarized, entries are named by its `Model_Classes` key. The matrix is
 diagnostic only and is never used for selection.
@@ -255,18 +303,86 @@ Metric sources: Hubert and Arabie (1985) define ARI; Jaccard (1901)
 defines the overlap coefficient; and Monti et al. (2003) describe
 resampling-based consensus co-assignment.
 
-## Examples
+## Native output scheme
 
-``` r
-df_Example <- data.frame(x = c(1:6, 21:26), y = c(2:7, 22:27))
-model <- CreateClusterModel_Hierarchical(
-  df_Example, c("x", "y"), method = "finalize", final_k = 2)
-projected <- ProjectCluster(model, df_Example)
-projected$ProjectionFit$summary
-#> # A tibble: 1 × 9
-#>       n mean_distance median_distance high_distance_cutoff prop_high_distance
-#>   <int>         <dbl>           <dbl>                <dbl>              <dbl>
-#> 1    12         0.200           0.200                0.400             0.0833
-#> # ℹ 4 more variables: prop_good_fit <dbl>, prop_uncertain <dbl>,
-#> #   prop_poor_fit <dbl>, prop_potential_novel <dbl>
-```
+`DataWithClusters` retains the input rows in order. The `Cluster` column
+contains integer assignments. HDBSCAN uses 0 for noise. MCA can retain
+missing categories during training.
+[`Cluster_Project()`](https://rdastgh1.github.io/SciDataReportR/reference/Cluster_Project.md)
+uses available measurements when the minimum coverage requirement is
+met. Probabilistic workflows (Mclust, PCA + Mclust, MCA + Mclust and
+latent class) provide MembershipProbability (largest assigned-class
+posterior), Prob_1, Prob_2, etc. (person-level class posteriors),
+Entropy (normalized to 0-1), Margin (largest minus second-largest
+posterior), Flag_BoundaryParticipant (Margin below
+boundary_margin_threshold OR Entropy above boundary_entropy_threshold)
+and BoundaryReason (low_margin, high_entropy, both, or NA for a
+non-boundary or unmapped person). Threshold defaults are 0.2 and 0.6,
+stored in Specification\$projection and frozen for projection. The
+boundary flag determines Membership, after distance/group precedence in
+FitClass. Redundant Uncertainty is removed from person tables; a
+non-redundant value is retained as ClassificationUncertainty. User
+inputs in hard workflows are retained rather than being mistaken for
+probability diagnostics. Latent-class fit diagnostics still measure 1 -
+MembershipProbability internally. Hard pipelines (k-means, PCA +
+k-means, Gower + PAM, hierarchical and HDBSCAN) have no class-posterior,
+entropy, margin or boundary columns. HDBSCAN's DensityMembershipStrength
+is its training density-support strength, not a posterior probability.
+AssignmentMargin in hard pipelines is a distance difference, not a
+probability margin.
+
+Native models now calibrate one selected returned specification by
+balanced cross-fitting (crossfit_folds = 5L) in exploratory and finalize
+modes. NoveltyP ranks held-out scores; projected scores use the full
+fitted model. Training ranks exclude self (resolution 1/n_ref);
+projections use (1 + count(reference \>= score))/(n_ref+1). Ties are
+conservative. This is approximate held-out calibration, not an exact
+guarantee for a refitted full model. Score definitions are unchanged:
+mixture negative log density, latent-class negative log marginal
+likelihood, centroid/medoid/core distance, plus the
+training-standardized reconstruction term for PCA/MCA when available.
+Fold normalization uses fold-training rows only. The full normalization
+is frozen for projection. MCA's new scorer can use fitted missing
+modalities; NoveltyP_InSample keeps its original complete-input
+handling.
+
+DistanceFit is Typical above unusual_alpha = 0.01, Unusual down to
+outlier_alpha = 0.001, then Outlier. Thresholds below finite-reference
+resolution use the minimum NoveltyP tail with a message and an explicit
+rule in Specification. Membership follows Flag_BoundaryParticipant in
+probabilistic methods; hard methods use Not assessed. Combined FitClass
+priority is Not mapped, candidate-group member (unused natively),
+Outlier, Unusual profile, Uncertain membership, Good fit. Native
+posterior/distance candidate heuristics and percentile outlier policies
+have been removed. Cluster assignments, probabilities, entropy, margin
+and boundary flags are unchanged.
+
+ModelInfo\_\* ProjectionReference stores row-aligned crossfit scores and
+frozen full-model score normalization. Specification stores fold
+settings, seeds and covariance fallback deviations. Gaussian folds try
+VVV -\> EEE -\> EEI, or VVI -\> EEI, at the same k. Terminal fit/scoring
+failure errors; no folds are silently dropped. All-noise HDBSCAN final
+models cannot calibrate without usable cores. Saved native models
+lacking the reference require a refit. The user's seed remains in
+Specification\$seed; seed_crossfit is derived as seed + 2 modulo the
+largest R integer and stored under Specification\$seeds. The added
+calibration phase restores the caller's random stream.
+
+## References
+
+[`stats::hclust()`](https://rdrr.io/r/stats/hclust.html) performs
+hierarchical clustering. Silhouette widths use
+[`cluster::silhouette()`](https://rdrr.io/pkg/cluster/man/silhouette.html).
+
+R Core Team (2026). R: A Language and Environment for Statistical
+Computing. R Foundation for Statistical Computing, Vienna, Austria.
+
+Maechler M, Rousseeuw P, Struyf A, Hubert M, Hornik K (2026). cluster:
+Cluster Analysis Basics and Extensions. R package version 2.1.8.2.
+[doi:10.32614/CRAN.package.cluster](https://doi.org/10.32614/CRAN.package.cluster)
+
+## See also
+
+[`Cluster_Project()`](https://rdastgh1.github.io/SciDataReportR/reference/Cluster_Project.md),
+[`Cluster_CompareModels()`](https://rdastgh1.github.io/SciDataReportR/reference/Cluster_CompareModels.md),
+[`Cluster_CompareMethodStability()`](https://rdastgh1.github.io/SciDataReportR/reference/Cluster_CompareMethodStability.md)

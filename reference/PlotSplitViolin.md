@@ -49,7 +49,8 @@ PlotSplitViolin(
 
 - Var:
 
-  Numeric outcome variable (tidy-eval).
+  Numeric outcome variable (tidy-eval). Ordered measurements use level
+  ranks (1, 2, 3, ...).
 
 - group_var:
 
@@ -158,17 +159,9 @@ PlotSplitViolin(
 
 - PVar:
 
-  P-value column used for significance decisions. Defaults to raw
-  `"PValue"`; select `"PValueFDR"` to use Benjamini-Hochberg adjusted
-  values. Explicit legacy p-column names remain accepted. Existing,
-  explicitly named FDR plots and adjusted-value columns are retained.
-
-  Explicit `Pthresh` takes precedence over `Alpha`, `FDRAlpha`,
-  `label_q`, or `adjusted_significance_threshold`. Pairwise
-  `star_p = "adjusted"` retains its legacy adjustment method unless
-  `PVar` is supplied; `PVar = "PValueFDR"` always selects BH.
-  `star_p = "none"` suppresses legacy pairwise stars. Stars retain
-  conventional p-value tiers within the requested cutoff.
+  P-values used to determine significance. Use `"PValue"` for raw
+  p-values or `"PValueFDR"` for Benjamini-Hochberg (BH) adjusted
+  p-values.
 
 ## Value
 
@@ -193,7 +186,26 @@ existing restrictions on the required number of groups still apply.
 
 See
 [inference-results](https://rdastgh1.github.io/SciDataReportR/reference/inference-results.md)
-for the shared `Results` and `Metadata` contract.
+for the columns in `Results` and the model settings in `Metadata`.
+
+## References
+
+The half violins use code adapted from Frederik Tiedemann's
+[`gghalves::geom_half_violin()`](https://rdrr.io/pkg/gghalves/man/geom_half_violin.html).
+The parametric comparison uses `emmeans`.
+
+Tiedemann F (2022). gghalves: Compose Half-Half Plots Using Your
+Favourite Geoms. R package version 0.1.4.
+[doi:10.32614/CRAN.package.gghalves](https://doi.org/10.32614/CRAN.package.gghalves)
+
+Lenth R, Piaskowski J (2026). emmeans: Estimated Marginal Means, aka
+Least-Squares Means. R package version 2.0.3.
+[doi:10.32614/CRAN.package.emmeans](https://doi.org/10.32614/CRAN.package.emmeans)
+
+## See also
+
+[`PlotGroupBoxplot()`](https://rdastgh1.github.io/SciDataReportR/reference/PlotGroupBoxplot.md),
+[`PlotContinuousDistributions()`](https://rdastgh1.github.io/SciDataReportR/reference/PlotContinuousDistributions.md)
 
 ## Examples
 
@@ -201,13 +213,13 @@ for the shared `Results` and `Metadata` contract.
 data(SampleData)
 data(SampleVariableTypes)
 
-Labelled <- RevalueData(SampleData, SampleVariableTypes)$RevaluedData
+df_All <- RevalueData(SampleData, SampleVariableTypes)$RevaluedData
 
 # Ab_42 has a clear Diagnosis-group difference in the bundled teaching data.
-PlotSplitViolin(Labelled, Var = "Ab_42", group_var = "Diagnosis")
+PlotSplitViolin(df_All, Var = "Ab_42", group_var = "Diagnosis")
 
 
 # Pre-specify the direction through factor order before requesting a one-sided test.
-Labelled$Diagnosis <- factor(Labelled$Diagnosis, levels = c("Control", "Impaired"))
-PlotSplitViolin(Labelled, Var = "Ab_42", group_var = "Diagnosis", alternative = "greater")
+df_All$Diagnosis <- factor(df_All$Diagnosis, levels = c("Control", "Impaired"))
+PlotSplitViolin(df_All, Var = "Ab_42", group_var = "Diagnosis", alternative = "greater")
 ```

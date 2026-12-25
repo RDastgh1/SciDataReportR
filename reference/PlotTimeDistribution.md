@@ -1,6 +1,6 @@
 # Plot Time Distribution
 
-This function plots the distribution of time-based data.
+Plot the distribution of time-based data.
 
 ## Usage
 
@@ -30,6 +30,24 @@ PlotTimeDistribution(
 ## Value
 
 A ggplot object displaying the distribution of time-based data.
+
+## References
+
+The distribution and dot layers use
+[`ggdist::stat_halfeye()`](https://mjskay.github.io/ggdist/reference/stat_halfeye.html)
+and
+[`ggdist::stat_dots()`](https://mjskay.github.io/ggdist/reference/stat_dots.html).
+
+Kay M (2024). ggdist: Visualizations of Distributions and Uncertainty in
+the Grammar of Graphics. IEEE Transactions on Visualization and Computer
+Graphics, 30(1), 414-424.
+[doi:10.1109/TVCG.2023.3327195](https://doi.org/10.1109/TVCG.2023.3327195)
+
+## See also
+
+[`PlotSwimmerTransitions()`](https://rdastgh1.github.io/SciDataReportR/reference/PlotSwimmerTransitions.md),
+[`PlotTimeSwimmer()`](https://rdastgh1.github.io/SciDataReportR/reference/PlotTimeSwimmer.md),
+[`SummarizeTransitions()`](https://rdastgh1.github.io/SciDataReportR/reference/SummarizeTransitions.md)
 
 ## Examples
 

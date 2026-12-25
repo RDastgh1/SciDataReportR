@@ -1,9 +1,9 @@
 # Make a pairwise referent heatmap
 
-Build a heatmap of pairwise group contrasts against a required referent
-group. Continuous outcomes are always transformed using the referent
-group before modeling: Z-scores when `Parametric = TRUE`, and M-scores
-when `Parametric = FALSE`.
+Compare each group with a named referent for continuous outcomes.
+Positive values mean the comparison group has a higher mean. Color shows
+the difference in referent SD or MAD units. Tests use the original
+analysis scale.
 
 ## Usage
 
@@ -16,9 +16,9 @@ MakePairwiseHeatmap(
   covariates = NULL,
   Parametric = TRUE,
   alternative = c("two.sided", "greater", "less"),
-  adjust_scope = c("per_group", "per_variable", "matrix", "none"),
-  p_adjust_method = c("fdr", "bonferroni", "holm", "none"),
-  star_p = c("raw", "adjusted", "none"),
+  adjust_scope = c("per_variable", "per_group", "matrix", "none"),
+  adjust_method = c("none", "bonferroni", "fdr", "holm"),
+  star_p = c("adjusted", "raw", "none"),
   adjusted_outline = FALSE,
   adjusted_significance_threshold = 0.05,
   adjusted_outline_color = "black",
@@ -38,7 +38,13 @@ MakePairwiseHeatmap(
   star_size = 4,
   IncludeTrendSymbol = FALSE,
   Pthresh = 0.05,
-  PVar = "PValue"
+  PVar = "PValue",
+  ancova_method = c("HC3", "classical", "HC3_residual"),
+  diagnostics = TRUE,
+  log_vars = NULL,
+  id_var = NULL,
+  continuous_vars = NULL,
+  p_adjust_method = lifecycle::deprecated()
 )
 ```
 
@@ -54,7 +60,8 @@ MakePairwiseHeatmap(
 
 - variables:
 
-  Character vector of continuous outcome variables.
+  Character vector of continuous outcome variables. Ordered factors
+  selected here use level ranks (1, 2, 3, ...).
 
 - Referent:
 
@@ -66,15 +73,15 @@ MakePairwiseHeatmap(
 
 - Parametric:
 
-  Logical. If `TRUE`, outcomes are Z-scored before modeling.
+  Use Welch tests and Z-score colors when TRUE, or Wilcoxon rank-sum
+  tests and M-score colors when FALSE. With covariates this selects only
+  the color scale. Use `ancova_method` for inference.
 
 - alternative:
 
-  Hypothesis alternative for an exact two-group contrast. `"greater"`
-  tests the second factor level against the first. With a one-sided
-  test, `Referent` must be the first factor level. If `FALSE`, outcomes
-  are M-scored and HC3 robust covariance is used for estimated marginal
-  mean contrasts.
+  For two groups, `"greater"` tests the second factor level against the
+  first regardless of which group is displayed as the referent. With
+  more groups, contrasts remain two-sided.
 
 - adjust_scope:
 
@@ -83,15 +90,19 @@ MakePairwiseHeatmap(
   adjusts across group contrasts within each variable; `"matrix"`
   adjusts across all displayed cells; `"none"` applies no correction.
 
-- p_adjust_method:
+- adjust_method:
 
   Method passed to
-  [`stats::p.adjust()`](https://rdrr.io/r/stats/p.adjust.html). Use
-  `"none"` for no correction.
+  [`stats::p.adjust()`](https://rdrr.io/r/stats/p.adjust.html). The
+  default `"none"` leaves p-values uncorrected. Scope alone does not
+  enable correction.
 
 - star_p:
 
-  Which p-values should drive cell stars: raw, adjusted, or none.
+  By default, stars use `AdjustedPValue`. With `adjust_method = "none"`
+  this equals the raw p-value. For BH across biomarkers within each
+  group comparison, set `adjust_method = "fdr"` and
+  `adjust_scope = "per_group"`. Use `star_p = "none"` to hide stars.
 
 - adjusted_outline:
 
@@ -99,7 +110,8 @@ MakePairwiseHeatmap(
 
 - adjusted_significance_threshold:
 
-  Threshold for adjusted-significant outlines.
+  Threshold for adjusted-significant outlines. Defaults to `Pthresh`
+  unless set separately.
 
 - adjusted_outline_color, adjusted_outline_linewidth:
 
@@ -137,7 +149,8 @@ MakePairwiseHeatmap(
 
 - return_models:
 
-  Logical; include fitted model objects in the return.
+  Include analysis-scale linear models for adjusted comparisons.
+  Unadjusted two-sample tests do not fit a linear model.
 
 - star_color, star_size:
 
@@ -154,33 +167,81 @@ MakePairwiseHeatmap(
 
 - PVar:
 
-  P-value column used for significance decisions. Defaults to raw
-  `"PValue"`; select `"PValueFDR"` to use Benjamini-Hochberg adjusted
-  values. Explicit legacy p-column names remain accepted. Existing,
-  explicitly named FDR plots and adjusted-value columns are retained.
+  Choose `"PValue"` for raw main tests or `"PValueFDR"` for
+  Benjamini–Hochberg (BH) adjustment across testable outcomes.
+  `addQ = TRUE` displays the q-value column. `PairwiseMethod` controls
+  comparisons within each outcome separately.
 
-  Explicit `Pthresh` takes precedence over `Alpha`, `FDRAlpha`,
-  `label_q`, or `adjusted_significance_threshold`. Pairwise
-  `star_p = "adjusted"` retains its legacy adjustment method unless
-  `PVar` is supplied; `PVar = "PValueFDR"` always selects BH.
-  `star_p = "none"` suppresses legacy pairwise stars. Stars retain
-  conventional p-value tiers within the requested cutoff.
+- ancova_method:
+
+  Adjusted continuous inference. Use `"HC3"` for robust inference with
+  small-sample contrast degrees of freedom, `"classical"` for ordinary
+  Type II ANCOVA, or `"HC3_residual"` for the previous HC3 tests
+  (residual degrees of freedom for two-sided tests and normal one-sided
+  tests).
+
+- diagnostics:
+
+  Include group-level `Diagnostics` and flag concerns in analysis notes.
+  Flags include fewer than 10 complete observations, 20% exclusions or a
+  10 percentage point gap, a twofold SD ratio, absolute standardized
+  third moment of at least 1.5, observations beyond three IQRs from
+  either quartile, observed or expected cells below five, and group
+  indicator R-squared of at least 0.9 on the covariates. These are
+  screening heuristics. SD and skew describe observed outcomes among
+  complete cases.
+
+- log_vars:
+
+  Optional names of strictly positive continuous outcomes. Use their
+  natural logs throughout summaries, diagnostics, tests and effect
+  sizes. This changes the estimand. Choose the scale before looking at
+  results. Nonpositive or infinite values cause an error. Missing values
+  stay missing.
+
+- id_var:
+
+  Optional participant ID column name. Rejects missing or repeated IDs
+  when supplied.
+
+- continuous_vars:
+
+  Optional names of numeric outcomes to treat as continuous even when
+  only two distinct values are observed.
+
+- p_adjust_method:
+
+  Deprecated. Use `adjust_method`.
 
 ## Value
 
-An object of class `"SciDataReportRPairwiseHeatmap"` with `Plot`,
-`Results`, `Models`, `Settings`, `ScalingParameters`, and `Warnings`.
-`Results` includes readable audit columns such as `Test`, `Contrast`,
-`Adjustment`, and `ModelFormula`.
+Use `$Plot` for the heatmap and `$Results` for individual contrasts.
+`AnalysisDifference` is in analysis units and `Estimate` is in referent
+units. Check `$ScalingParameters`, `$Diagnostics` when enabled, and
+`$Warnings` for unavailable cells. The object also includes `$Settings`,
+`$AxisOrder`, `$Models` and `$Metadata`.
 
 ## Details
 
-Each cell is an estimated marginal mean contrast from the model
-`referent_scaled_outcome ~ group_var + covariates`, computed as
-`Group - Referent`. Scaling parameters are estimated in the referent
-group and projected onto the full dataset before modeling. With the
-defaults, adjusted p-values use FDR correction within each
-group-vs-referent contrast across variables.
+Each contrast is comparison group minus referent. Without covariates,
+only those two groups contribute observations. Adjusted comparisons use
+a common complete-case model per outcome across groups. The default HC3
+tests use approximate Satterthwaite degrees of freedom.
+
+`AnalysisDifference` is the mean difference on the analysis scale.
+`Estimate`, `EstimatedMeanDifference`, standard errors and two-sided 95%
+intervals use the referent scale. For rank tests the displayed
+difference is descriptive and no mean-difference standard error or
+interval is given. Scaling uses observed referent values before
+covariate filtering. A zero or unavailable scale produces failed cells
+with zero fitted observations.
+
+By default stars use raw p-values and `AdjustedPValue` equals `PValue`.
+Set `adjust_method = "bonferroni"` to match the default table correction
+within each outcome. `PValueFDR` always gives BH within the requested
+scope (matrix if scope is none). For the previous correction and
+annotation settings use
+`adjust_scope = "per_group", adjust_method = "fdr", star_p = "raw"`.
 
 Categorical input safeguards apply to `group_var`. Numeric columns are
 converted locally to factors, with a warning, only when all observed
@@ -194,81 +255,85 @@ and continue. Entirely missing columns produce unavailable statistical
 requests; unsupported types error. Caller data are unchanged, and
 existing restrictions on the required number of groups still apply.
 
-## When to use it
+## Comparing groups
 
-This plot earns its keep when the grouping has several levels. With only
-two groups it is a single column of cells and a comparison table says
-the same thing more compactly. A cluster assignment is the typical case:
-the clusters already exist, and the question is what actually
-distinguishes each one from the reference cluster.
-
-The result is one column per non-referent group and one row per measure,
-so a block structure in the cells *is* the phenotype definition - each
-group standing apart on its own set of variables, and variables that
-separate nothing left blank across the whole row.
-
-Every cell is backed by an auditable row in `Results`: the contrast, the
-model that produced it, the group sizes, the raw and adjusted p-values,
-and the correction that was applied.
-
-## Options that change the estimates
-
-**`covariates`** turns each contrast into the group difference that
-survives holding the named variables constant.
-
-**`Parametric = FALSE`** switches from Z-scores to M-scores with robust
-(HC3) standard errors, for outcomes with outliers or heavy tails.
-
-**`adjust_scope`** decides what counts as one family of tests. The
-default corrects across variables within each group-vs-referent
-contrast; `"matrix"` corrects across every cell shown, which is stricter
-and appropriate when the whole heatmap is being scanned for anything
-significant.
-
-**`cluster_rows`** groups variables that behave alike across contrasts,
-so the blocks can be read straight off the axis.
+Each column compares one group with the referent. `cluster_rows` changes
+the order of the variables. To compare results with
+[`MakeComparisonTable()`](https://rdastgh1.github.io/SciDataReportR/reference/MakeComparisonTable.md),
+use the same outcomes, reference group, covariates, analysis scale, test
+and adjustment method. Set `adjust_scope = "per_variable"` to adjust
+within each outcome.
 
 ## Statistical results and provenance
 
 See
 [inference-results](https://rdastgh1.github.io/SciDataReportR/reference/inference-results.md)
-for the shared `Results` and `Metadata` contract.
+for the columns in `Results` and the model settings in `Metadata`.
+
+## Reading the plot
+
+- **Rows** show measurements.
+
+- **Columns** show groups compared with `Referent`.
+
+- **Color** shows the signed difference on the reference group scale.
+
+- **Shape and size** are fixed for the tiles. Read the significance
+  symbols separately from the direction of the difference.
+
+- **Missing cells**. A contrast requires data from both groups and a
+  usable reference scale.
+
+## References
+
+Adjusted contrasts use `emmeans`. Robust standard errors use
+[`sandwich::vcovHC()`](https://sandwich.R-Forge.R-project.org/reference/vcovHC.html).
+
+Lenth R, Piaskowski J (2026). emmeans: Estimated Marginal Means, aka
+Least-Squares Means. R package version 2.0.3.
+[doi:10.32614/CRAN.package.emmeans](https://doi.org/10.32614/CRAN.package.emmeans)
+
+Zeileis A (2004). Econometric Computing with HC and HAC Covariance
+Matrix Estimators. Journal of Statistical Software, 11(10), 1-17.
+[doi:10.18637/jss.v011.i10](https://doi.org/10.18637/jss.v011.i10)
+
+## See also
+
+[`ApplyFDRCorrection()`](https://rdastgh1.github.io/SciDataReportR/reference/ApplyFDRCorrection.md),
+[`MakeComparisonTable()`](https://rdastgh1.github.io/SciDataReportR/reference/MakeComparisonTable.md),
+[`PlotPairwiseMiningMatrix()`](https://rdastgh1.github.io/SciDataReportR/reference/PlotPairwiseMiningMatrix.md),
+[`PlotMiningMatrix()`](https://rdastgh1.github.io/SciDataReportR/reference/PlotMiningMatrix.md)
 
 ## Examples
 
 ``` r
-# \donttest{
-data(SimulatedPhenotypeData)
-
-vars_Numeric <- paste0("Var", 1:12)
-
+data(SampleData)
+data(SampleVariableTypes)
+df_All <- RevalueData(SampleData, SampleVariableTypes)$RevaluedData
+# Only two participants have E2E2.
+df_Genotypes <- subset(df_All, Genotype != "E2E2")
+vars_Biomarkers <- c("Apolipoprotein_E", "Ab_42", "tau", "p_tau")
 res <- MakePairwiseHeatmap(
-  data = SimulatedPhenotypeData,
-  group_var = "TruthCluster",
-  variables = vars_Numeric,
-  Referent = "Cluster 4"
+  df_Genotypes, group_var = "Genotype", variables = vars_Biomarkers,
+  Referent = "E3E3", adjust_method = "fdr", adjust_scope = "matrix"
 )
-
-# One column per non-referent cluster, one row per measure
 res$Plot
 
-
-# The auditable row behind every cell
-htmltools::browsable(htmltools::HTML(as.character(
-  FreezeTableHeader(
-    dplyr::mutate(
-      dplyr::select(
-        res$Results,
-        Variable, Group, Referent, NGroup, NReferent,
-        EstimatedMeanDifference, PValue, AdjustedPValue,
-        SignificanceLabel, Test, Adjustment
-      ),
-      dplyr::across(dplyr::where(is.numeric), \(x) round(x, 4))
-    ),
-    height = "320px", full_width = TRUE
-  )
-)))
-
-
- Variable 
+head(res$Results)
+#> # A tibble: 6 × 56
+#>   Outcome   Predictor TestRole ComparisonLevel ReferenceLevel Term  Test  NGroup
+#>   <chr>     <chr>     <chr>    <chr>           <chr>          <chr> <chr>  <int>
+#> 1 Apolipop… Genotype  Pairwise E2E3            E3E3           E2E3… Welc…     37
+#> 2 Apolipop… Genotype  Pairwise E2E4            E3E3           E2E4… Welc…      8
+#> 3 Apolipop… Genotype  Pairwise E3E4            E3E3           E3E4… Welc…    106
+#> 4 Apolipop… Genotype  Pairwise E4E4            E3E3           E4E4… Welc…     13
+#> 5 Ab_42     Genotype  Pairwise E2E3            E3E3           E2E3… Welc…     26
+#> 6 Ab_42     Genotype  Pairwise E2E4            E3E3           E2E4… Welc…      7
+#> # ℹ 48 more variables: NReferent <int>, N <int>, GroupMean <dbl>,
+#> #   ReferenceMean <dbl>, Estimate <dbl>, StandardError <dbl>, ConfLow <dbl>,
+#> #   ConfHigh <dbl>, PValue <dbl>, Status <chr>, Reason <chr>, Variable <chr>,
+#> #   VariableLabel <chr>, TransformedVariable <chr>, ScoreType <chr>,
+#> #   GroupLabel <chr>, Group <chr>, ReferentLabel <chr>, Referent <chr>,
+#> #   Contrast <chr>, NCompleteModel <int>, ModelStatus <chr>, Notes <chr>,
+#> #   DroppedGroupLevels <chr>, ModelFormulaInternal <chr>, ModelFormula <chr>, …
 ```

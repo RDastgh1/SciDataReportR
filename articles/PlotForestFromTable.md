@@ -1,33 +1,17 @@
 # Forest Plots from Univariate Regression Tables
 
-## 1 Overview
-
+Which biomarkers differ by diagnosis, and how precise are the estimates?
+Start with the fitted models from [the regression
+example](https://rdastgh1.github.io/SciDataReportR/articles/MakeUnivariateRegressionTable.md).
+Pass the result directly to
 [`PlotForestFromTable()`](https://rdastgh1.github.io/SciDataReportR/reference/PlotForestFromTable.md)
-visualizes the estimates and confidence intervals from a
-[`MakeUnivariateRegressionTable()`](https://rdastgh1.github.io/SciDataReportR/reference/MakeUnivariateRegressionTable.md)
-object. It plots from the tidy `Results` dataframe that
-[`MakeUnivariateRegressionTable()`](https://rdastgh1.github.io/SciDataReportR/reference/MakeUnivariateRegressionTable.md)
-returns, and it also accepts that dataframe directly, so you can filter
-or reorder results before plotting.
+to keep the labels and confidence limits from the table.
 
-The default layout is:
+Each panel represents one outcome. The rows identify the predictors or
+factor levels. Use `Flip = TRUE` to put the outcomes on the rows
+instead.
 
-- facets = outcomes
-- rows = predictors or predictor levels
-- x-axis = regression estimate
-
-Use `Flip = TRUE` when it is easier to read outcomes as rows and
-predictors as facets.
-
-> **Note**
->
-> [`PlotForestFromTable()`](https://rdastgh1.github.io/SciDataReportR/reference/PlotForestFromTable.md)
-> was previously named
-> [`plotForestFromTable()`](https://rdastgh1.github.io/SciDataReportR/reference/PlotForestFromTable.md).
-> The old name still works as a backwards-compatible synonym, so
-> existing scripts continue to run.
-
-## 2 Load packages
+## 1 Load packages
 
 ``` r
 
@@ -35,7 +19,7 @@ library(SciDataReportR)
 library(dplyr)
 ```
 
-## 3 Load example data
+## 2 Load example data
 
 The examples use `SampleData` and `SampleVariableTypes`, then apply
 labels and recoding with
@@ -54,7 +38,7 @@ RevaluedObj <- RevalueData(
 df_Revalued <- RevaluedObj$RevaluedData
 ```
 
-## 4 Many outcomes and predictors
+## 3 Many outcomes and predictors
 
 This is a common screening pattern: several outcomes tested against
 several predictors.
@@ -77,11 +61,11 @@ Reg_Obj_Outcomes <- MakeUnivariateRegressionTable(
   data = df_Revalued,
   outcome_vars = vars_Outcomes,
   predictor_vars = vars_Predictors,
-  Standardize = TRUE
+  standardize = TRUE
 )
 ```
 
-## 5 Default forest plot
+## 4 Default forest plot
 
 The default plot keeps outcomes as facets and terms as rows.
 
@@ -92,10 +76,12 @@ PlotForestFromTable(Reg_Obj_Outcomes)
 
 ![](PlotForestFromTable_files/figure-html/PlotDefaultForest-1.png)
 
-Black points indicate `p < 0.05`; grey points are not significant. The
-dashed vertical line is the null value for linear estimates.
+The dashed line is at zero. Find the age row and read across the four
+outcomes. The points are standardized coefficients. The horizontal lines
+show how precisely each model estimates the association. A wide interval
+spanning zero can include both positive and negative effects.
 
-## 6 Plot from the Results dataframe
+## 5 Plot from the Results dataframe
 
 The plot is drawn from `Reg_Obj_Outcomes$Results`, and you can pass that
 dataframe (or any subset of it) directly. This makes it easy to plot
@@ -110,7 +96,7 @@ Reg_Obj_Outcomes$Results %>%
 
 ![](PlotForestFromTable_files/figure-html/PlotFilteredResults-1.png)
 
-## 7 Flip outcomes and predictors
+## 6 Flip outcomes and predictors
 
 When there are many outcomes and a small predictor set, `Flip = TRUE` is
 often easier to read.
@@ -128,7 +114,7 @@ PlotForestFromTable(
 With `Flip = TRUE`, predictors or predictor levels become facets, and
 outcomes become rows.
 
-## 8 Many predictors, one outcome
+## 7 Many predictors, one outcome
 
 For one outcome and many predictors, the default layout is usually
 already compact.
@@ -139,7 +125,7 @@ Reg_Obj_Predictors <- MakeUnivariateRegressionTable(
   data = df_Revalued,
   outcome_vars = "Sortilin",
   predictor_vars = c("Diagnosis", "age", "Calbindin", "Ferritin", "MMP7"),
-  Standardize = TRUE
+  standardize = TRUE
 )
 ```
 
@@ -150,7 +136,7 @@ PlotForestFromTable(Reg_Obj_Predictors)
 
 ![](PlotForestFromTable_files/figure-html/PlotManyPredictors-1.png)
 
-## 9 Labels
+## 8 Labels
 
 Forest plot facets and rows use labels inherited from
 `SampleVariableTypes` through
@@ -171,7 +157,7 @@ Reg_Obj_Outcomes$Metadata$Outcomes
 Categorical and dichotomous predictors are shown with the modeled level,
 for example `Diagnosis : Impaired`.
 
-## 10 Logistic models
+## 9 Logistic models
 
 [`MakeUnivariateRegressionTable()`](https://rdastgh1.github.io/SciDataReportR/reference/MakeUnivariateRegressionTable.md)
 uses logistic regression automatically for two-level outcomes and
@@ -183,7 +169,7 @@ Reg_Obj_Logistic <- MakeUnivariateRegressionTable(
   data = df_Revalued,
   outcome_vars = "Diagnosis",
   predictor_vars = c("age", "Calbindin", "Ferritin", "MMP7"),
-  Standardize = TRUE
+  standardize = TRUE
 )
 
 Reg_Obj_Logistic$FormattedTable
@@ -206,11 +192,12 @@ PlotForestFromTable(Reg_Obj_Logistic)
 
 ![](PlotForestFromTable_files/figure-html/PlotLogisticForest-1.png)
 
-For logistic models, check the event level in `Metadata$Outcomes` before
-interpreting odds ratios. Mixed linear and logistic forest plots can be
-visually convenient, but they combine different effect scales.
+The reference line for odds ratios is 1. Here the event is impairment.
+For a one standard deviation increase in age the odds ratio was 0.93
+(95% CI 0.73 to 1.18). Check `Metadata$Outcomes` before interpreting the
+direction if the outcome levels have been recoded.
 
-## 11 Reproducibility
+## 10 Reproducibility
 
 ``` r
 
@@ -218,51 +205,51 @@ visually convenient, but they combine different effect scales.
 print(sessionInfo())
 ```
 
-    R version 4.6.2 (2026-10-29)
-    Platform: x86_64-pc-linux-gnu
-    Running under: Ubuntu 26.04.1 LTS
+    R version 4.5.3 (2026-03-11)
+    Platform: aarch64-apple-darwin20
+    Running under: macOS Tahoe 26.5.1
 
     Matrix products: default
-    BLAS:   /usr/lib/x86_64-linux-gnu/openblas-pthread/libblas.so.3
-    LAPACK: /usr/lib/x86_64-linux-gnu/openblas-pthread/libopenblasp-r0.3.32.so;  LAPACK version 3.12.0
+    BLAS:   /Library/Frameworks/R.framework/Versions/4.5-arm64/Resources/lib/libRblas.0.dylib
+    LAPACK: /Library/Frameworks/R.framework/Versions/4.5-arm64/Resources/lib/libRlapack.dylib;  LAPACK version 3.12.1
 
     locale:
-     [1] LC_CTYPE=C.UTF-8       LC_NUMERIC=C           LC_TIME=C.UTF-8
-     [4] LC_COLLATE=C.UTF-8     LC_MONETARY=C.UTF-8    LC_MESSAGES=C.UTF-8
-     [7] LC_PAPER=C.UTF-8       LC_NAME=C              LC_ADDRESS=C
-    [10] LC_TELEPHONE=C         LC_MEASUREMENT=C.UTF-8 LC_IDENTIFICATION=C
+    [1] C.UTF-8/C.UTF-8/C.UTF-8/C/C.UTF-8/C.UTF-8
 
-    time zone: UTC
-    tzcode source: system (glibc)
+    time zone: America/New_York
+    tzcode source: internal
 
     attached base packages:
     [1] stats     graphics  grDevices utils     datasets  methods   base
 
     other attached packages:
-    [1] dplyr_1.2.1            SciDataReportR_21.27.0
+    [1] dplyr_1.2.1           SciDataReportR_23.0.0
 
     loaded via a namespace (and not attached):
-     [1] gt_1.4.0               sass_0.4.10            generics_0.1.4
-     [4] tidyr_1.3.2            xml2_1.6.0             rstatix_1.1.0
-     [7] gtsummary_2.6.1        lattice_0.23-1         hms_1.1.4
-    [10] digest_0.6.39          magrittr_2.0.5         evaluate_1.0.5
-    [13] grid_4.6.2             estimability_2.0.0     RColorBrewer_1.1-3
-    [16] mvtnorm_1.4-2          fastmap_1.2.0          jsonlite_2.0.0
-    [19] backports_1.5.1        Formula_1.2-6          rematch2_2.1.2
-    [22] purrr_1.2.2            scales_1.4.0           abind_1.4-8
-    [25] cli_3.6.6              labelled_2.16.1        rlang_1.3.0
-    [28] withr_3.0.3            yaml_2.3.12            otel_0.3.0
-    [31] statsExpressions_2.2.2 tools_4.6.2            datawizard_1.5.0
-    [34] rstantools_2.7.1       ggstatsplot_1.1.4      coda_0.19-4.1
-    [37] ggplot2_4.0.4          sjlabelled_1.2.0       bayestestR_0.20.0
-    [40] forcats_1.0.1          broom_1.0.13           paletteer_1.7.0
-    [43] vctrs_0.7.3            R6_2.6.1               lifecycle_1.0.5
-    [46] emmeans_2.0.4          snakecase_0.11.1       fs_2.1.0
-    [49] car_3.1-5              insight_1.7.0          pkgconfig_2.0.3
-    [52] RcppParallel_6.2.1     pillar_1.11.1          gtable_0.3.6
-    [55] glue_1.8.1             haven_2.5.5            xfun_0.62
-    [58] tibble_3.3.1           tidyselect_1.2.1       parameters_0.30.0
-    [61] knitr_1.52             dichromat_2.0-1        farver_2.1.2
-    [64] xtable_1.8-8           htmltools_0.5.9        labeling_0.4.3
-    [67] carData_3.0-6          rmarkdown_2.32         compiler_4.6.2
-    [70] S7_0.2.2              
+     [1] gtable_0.3.6           xfun_0.64              bayestestR_0.20.0
+     [4] ggplot2_4.0.5          insight_1.8.0          rstatix_1.1.0
+     [7] lattice_0.22-9         paletteer_1.7.1        vctrs_0.7.4
+    [10] tools_4.5.3            generics_0.1.4         datawizard_1.5.0
+    [13] sandwich_3.1-1         tibble_3.3.1           pkgconfig_2.0.3
+    [16] Matrix_1.7-5           RColorBrewer_1.1-3     S7_1.0.1
+    [19] gt_1.4.0               RcppParallel_6.2.2     lifecycle_1.0.5
+    [22] compiler_4.5.3         farver_2.1.2           codetools_0.2-20
+    [25] snakecase_0.11.1       carData_3.0-6          sass_0.5.0
+    [28] htmltools_0.5.9        yaml_2.3.12            Formula_1.2-6
+    [31] car_3.1-5              pillar_1.11.1          tidyr_1.3.2
+    [34] MASS_7.3-65            statsExpressions_2.2.2 abind_1.4-8
+    [37] multcomp_1.4-30        sjlabelled_1.2.0       tidyselect_1.2.1
+    [40] digest_0.6.39          mvtnorm_1.5-0          gtsummary_2.7.0
+    [43] purrr_1.3.0            rematch2_2.1.2         labeling_0.4.3
+    [46] forcats_1.0.1          splines_4.5.3          ggstatsplot_1.1.4
+    [49] labelled_2.16.1        fastmap_1.2.0          grid_4.5.3
+    [52] cli_3.6.6              magrittr_2.0.5         dichromat_2.0-0.1
+    [55] survival_3.8-6         broom_1.0.13           TH.data_1.1-5
+    [58] withr_3.0.3            scales_1.4.0           backports_1.5.1
+    [61] estimability_2.0.0     rmarkdown_2.32         emmeans_2.0.3
+    [64] otel_0.2.0             zoo_1.9-1              hms_1.1.4
+    [67] lpSolve_5.6.23         coda_0.19-4.1          evaluate_1.0.5
+    [70] knitr_1.52             haven_2.6.0            parameters_0.31.0
+    [73] rstantools_2.7.1       rlang_1.3.0            xtable_1.8-8
+    [76] glue_1.8.1             xml2_1.6.0             jsonlite_2.0.0
+    [79] R6_2.6.1               fs_2.1.0              

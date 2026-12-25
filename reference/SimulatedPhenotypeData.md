@@ -24,19 +24,12 @@ through `CatVar3`, density coordinates, truth fields, and the fixed
 cohort split. `SimulatedPhenotypeVariableTypes` is its complete labelled
 codebook.
 
-## Why the benchmark works
+## Simulated groups
 
-The twelve numeric variables are organized in blocks, and each cluster
-is high on a different block. That is the structure a clustering method
-is supposed to recover, and the reason a method that finds nothing here
-is genuinely failing rather than facing an impossible problem.
-
-`DensityX` and `DensityY` are a separate and deliberately harder
-problem: two groups of unequal density plus a noise group, for methods
-that are meant to detect outliers rather than partition everything.
-
-`TruthCluster` and `TruthDensityGroup` exist only so results can be
-scored. They must never be used as clustering features.
+Each cluster has higher values for a different subset of the 12 numeric
+variables. `DensityX` and `DensityY` define two groups with different
+densities and a noise group. Use `TruthCluster` and `TruthDensityGroup`
+to evaluate the results. Exclude both columns when fitting the model.
 
 ## See also
 
@@ -46,47 +39,3 @@ for the labelling and reporting examples, and
 or
 [`CreateClusterModel_PCA_KMeans()`](https://rdastgh1.github.io/SciDataReportR/reference/CreateClusterModel_PCA_KMeans.md)
 for the pipelines this benchmark was built for.
-
-## Examples
-
-``` r
-data(SimulatedPhenotypeData)
-
-# 480 participants, with the truth clusters balanced across both cohorts
-dim(SimulatedPhenotypeData)
-#> [1] 480  21
-table(SimulatedPhenotypeData$Cohort, SimulatedPhenotypeData$TruthCluster)
-#>             
-#>              Cluster 1 Cluster 2 Cluster 3 Cluster 4
-#>   Projection        40        40        40        40
-#>   Training          80        80        80        80
-
-# \donttest{
-data(SimulatedPhenotypeVariableTypes)
-
-ShowTable <- function(x, caption = NULL, height = NULL) {
-  htmltools::browsable(htmltools::HTML(as.character(
-    kableExtra::kable_styling(
-      knitr::kable(x, format = "html", caption = caption, row.names = FALSE),
-      bootstrap_options = c("striped", "hover", "condensed"),
-      full_width = FALSE
-    )
-  )))
-}
-
-# A slice: identifiers, clustering variables, and the truth labels
-ShowTable(
-  utils::head(
-    SimulatedPhenotypeData[, c(
-      "ParticipantID", "Cohort", "TruthCluster",
-      paste0("Var", 1:6), "CatVar1", "DensityX", "DensityY"
-    )],
-    8
-  ),
-  "First eight participants"
-)
-
-First eight participants
- 
- ParticipantID 
-```

@@ -1,12 +1,9 @@
 # Plot correlations within two strata as split triangles
 
-Each cell represents the same predictor-outcome pair in two strata of
-long data. The first selected stratum occupies the top-left triangle and
-the second occupies the bottom-right triangle. Correlations are
-calculated by
-[`PlotCorrelationsHeatmap()`](https://rdastgh1.github.io/SciDataReportR/reference/PlotCorrelationsHeatmap.md)
-independently within each stratum, including covariate adjustment and
-FDR correction.
+Display within-group correlations for two groups in opposite halves of
+one matrix. BH correction is applied separately within each group. To
+test whether the correlations differ between independent groups, use
+[`PlotCorrelationComparisons()`](https://rdastgh1.github.io/SciDataReportR/reference/PlotCorrelationComparisons.md).
 
 ## Usage
 
@@ -75,17 +72,9 @@ PlotSplitCorrelationHeatmap(
 
 - PVar:
 
-  P-value column used for significance decisions. Defaults to raw
-  `"PValue"`; select `"PValueFDR"` to use Benjamini-Hochberg adjusted
-  values. Explicit legacy p-column names remain accepted. Existing,
-  explicitly named FDR plots and adjusted-value columns are retained.
-
-  Explicit `Pthresh` takes precedence over `Alpha`, `FDRAlpha`,
-  `label_q`, or `adjusted_significance_threshold`. Pairwise
-  `star_p = "adjusted"` retains its legacy adjustment method unless
-  `PVar` is supplied; `PVar = "PValueFDR"` always selects BH.
-  `star_p = "none"` suppresses legacy pairwise stars. Stars retain
-  conventional p-value tiers within the requested cutoff.
+  P-values used to determine significance. Use `"PValue"` for raw
+  p-values or `"PValueFDR"` for Benjamini-Hochberg (BH) adjusted
+  p-values.
 
 ## Value
 
@@ -100,11 +89,11 @@ results. Optional widgets are in `Interactive$Plotly$Unadjusted` and
 ## Details
 
 Stars test the correlation within each stratum, not the difference
-between strata. This function performs no between-stratum comparison
-test. Missing split values are excluded with a warning. Unavailable
-correlations remain visible as gray triangles, with counts and status in
-`Results`. `Unadjusted` refers to raw p-values; requested covariate
-adjustment is retained in both output branches.
+between strata. No between-stratum test is performed. Missing split
+values are excluded with a warning. Unavailable correlations remain
+visible as gray triangles, with counts and status in `Results`.
+`Unadjusted` refers to raw p-values; requested covariate adjustment is
+retained in both output branches.
 
 Labels are inherited from the source correlation results (normally
 attached from a codebook using
@@ -128,7 +117,39 @@ existing restrictions on the required number of groups still apply.
 
 See
 [inference-results](https://rdastgh1.github.io/SciDataReportR/reference/inference-results.md)
-for the shared `Results` and `Metadata` contract.
+for the columns in `Results` and the model settings in `Metadata`.
+
+## Reading the plot
+
+- **Rows** show predictors.
+
+- **Columns** show outcomes.
+
+- **Color** shows the correlation within each stratum. Match each part
+  of the tile to the legend.
+
+- **Shape and size** are fixed for the tiles. Stars apply to each
+  stratum separately. Use
+  [`PlotCorrelationComparisons()`](https://rdastgh1.github.io/SciDataReportR/reference/PlotCorrelationComparisons.md)
+  to test the difference.
+
+- **Missing cells**. A missing portion indicates an unavailable
+  correlation in that stratum.
+
+## References
+
+Interactive plots use
+[`plotly::ggplotly()`](https://rdrr.io/pkg/plotly/man/ggplotly.html).
+
+Sievert C (2020). Interactive Web-Based Data Visualization with R,
+plotly, and shiny. Chapman and Hall/CRC. ISBN 9781138331457.
+[doi:10.1201/9780429447273](https://doi.org/10.1201/9780429447273)
+
+## See also
+
+[`PlotCorrelationComparisons()`](https://rdastgh1.github.io/SciDataReportR/reference/PlotCorrelationComparisons.md),
+[`PlotCorrelationsHeatmap()`](https://rdastgh1.github.io/SciDataReportR/reference/PlotCorrelationsHeatmap.md),
+[`PlotSigCorrelations()`](https://rdastgh1.github.io/SciDataReportR/reference/PlotSigCorrelations.md)
 
 ## Author
 
@@ -137,28 +158,28 @@ Aparna Bhattacharyya (original split-triangle wrapper).
 ## Examples
 
 ``` r
-set.seed(42)
-df_Example <- data.frame(
-  Compartment = factor(rep(c("Plasma", "CSF"), each = 30)),
-  IL6 = rnorm(60), TNF = rnorm(60), Cognition = rnorm(60),
-  Age = runif(60, 25, 75)
-)
-df_Example$IL6 <- sjlabelled::set_label(df_Example$IL6, "Interleukin-6")
-df_Example$TNF <- sjlabelled::set_label(df_Example$TNF, "Tumor necrosis factor")
-df_Example$Cognition <- sjlabelled::set_label(
-  df_Example$Cognition, "Cognitive score"
-)
-result <- PlotSplitCorrelationHeatmap(
-  df_Example, predictor_vars = c("IL6", "TNF"),
-  outcome_vars = "Cognition", split_var = "Compartment",
-  split_levels = c("Plasma", "CSF"), covariates = "Age"
-)
-result$FDRCorrected$plot
+library(dplyr)
 
-# Optional interactive version:
-# result <- PlotSplitCorrelationHeatmap(
-#   df_Example, c("IL6", "TNF"), "Cognition", "Compartment",
-#   covariates = "Age", interactive = "plotly"
-# )
-# result$Interactive$Plotly$FDRCorrected
+data(SampleData)
+data(SampleVariableTypes)
+df_All <- RevalueData(SampleData, SampleVariableTypes)$RevaluedData
+
+vars_Biomarkers <- c("Ferritin", "Calbindin", "Cortisol", "Insulin",
+                    "Adiponectin", "Leptin", "Fibrinogen", "MMP7")
+fit <- PlotSplitCorrelationHeatmap(
+  data = df_All, predictor_vars = vars_Biomarkers,
+  split_var = "sex", split_levels = c("Female", "Male")
+)
+fit$FDRCorrected$plot
+
+fit$Results %>% dplyr::select(Group, Outcome, Predictor, PValueFDR) %>% head()
+#> # A tibble: 6 × 4
+#>   Group  Outcome  Predictor   PValueFDR
+#>   <chr>  <chr>    <chr>           <dbl>
+#> 1 Female Ferritin Calbindin    3.66e-12
+#> 2 Female Ferritin Cortisol     4.41e- 1
+#> 3 Female Ferritin Insulin      8.33e- 7
+#> 4 Female Ferritin Adiponectin  9.68e- 2
+#> 5 Female Ferritin Leptin       7.77e- 1
+#> 6 Female Ferritin Fibrinogen   4.45e- 2
 ```

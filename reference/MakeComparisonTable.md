@@ -1,9 +1,12 @@
 # Make comparison table with covariate adjustment, effect sizes, and pairwise contrasts
 
-Create a label-aware comparison table using
-[`gtsummary::tbl_summary()`](https://www.danieldsjoberg.com/gtsummary/reference/tbl_summary.html)
-with optional global hypothesis tests, covariate-adjusted tests, effect
-sizes, and pairwise comparisons.
+This wrapper around Daniel Sjoberg and colleagues' `gtsummary` package
+summarizes a cohort or compares independent groups. With `group_var`,
+the function selects a test for each row based on the outcome type,
+number of groups, covariates and requested method. Use
+`covariates = c("age", "sex")` to adjust the comparisons and
+`AddEffectSize = TRUE` to display effect sizes. Group summaries describe
+the observed data. Each adjusted model uses its own complete cases.
 
 ## Usage
 
@@ -44,7 +47,17 @@ MakeComparisonTable(
   EffectSizeDigits = lifecycle::deprecated(),
   addQ = FALSE,
   Pthresh = 0.05,
-  PVar = "PValue"
+  PVar = "PValue",
+  continuous_vars = NULL,
+  id_var = NULL,
+  fisher_seed = 1L,
+  anova_method = c("welch", "classical"),
+  ancova_method = c("HC3", "classical", "HC3_residual"),
+  binary_method = c("standard", "firth"),
+  diagnostics = TRUE,
+  log_vars = NULL,
+  SignedEffectSize = FALSE,
+  continuity_correction = FALSE
 )
 ```
 
@@ -80,7 +93,8 @@ MakeComparisonTable(
 
 - AddEffectSize:
 
-  Logical; add effect-size columns.
+  Show effect sizes in the table. Changing this option leaves the
+  statistics in `$Results` unchanged.
 
 - effect_size_digits:
 
@@ -92,11 +106,17 @@ MakeComparisonTable(
 
 - PairwiseMethod:
 
-  P-value adjustment method. Use `"none"` for no adjustment.
+  Within-outcome adjustment for valid pairwise tests. Pairwise columns,
+  bolding and pairwise `Significant` flags use this method and
+  `Pthresh`. `PVar` controls the main tests. `PValue` retains the
+  original test, `AdjustedPValue` the displayed correction and
+  `PValueFDR` separate BH values. Use `"none"` to show uncorrected
+  pairwise p-values.
 
 - Parametric:
 
-  Logical; use parametric tests for continuous outcomes.
+  Logical. Choose mean or rank tests without covariates. With covariates
+  this sets the default display only.
 
 - alternative:
 
@@ -108,7 +128,7 @@ MakeComparisonTable(
 - ParametricDisplay:
 
   Logical; display continuous summaries as mean (SD). If `FALSE`,
-  display median [IQR](https://rdrr.io/r/stats/IQR.html). Defaults to
+  display the median and interquartile range (IQR). Defaults to
   `Parametric`.
 
 - IncludeOverallN:
@@ -125,7 +145,11 @@ MakeComparisonTable(
 
 - Referent:
 
-  Optional reference group for pairwise comparisons.
+  Optional reference group. When specified, contrasts use comparison
+  minus referent, as in
+  [`MakePairwiseHeatmap()`](https://rdastgh1.github.io/SciDataReportR/reference/MakePairwiseHeatmap.md).
+  One-sided hypotheses still follow factor order. With no referent,
+  two-sided pairs retain the order of the factor levels.
 
 - IncludeOverallStats:
 
@@ -133,12 +157,17 @@ MakeComparisonTable(
 
 - ShowPositiveBinaryOnLabel:
 
-  Logical; for binary variables, show only the positive level where
-  identifiable.
+  Logical; for binary variables, show only the second factor level
+  (larger numeric value or TRUE), the event used for directional tests.
+  Set to FALSE to display both levels.
 
 - CatMethod:
 
-  Categorical test method. One of `"auto"`, `"chisq"`, `"fisher"`.
+  For two-sided unadjusted categorical comparisons, `"auto"` selects
+  Fisher's test when any expected count is below five. Otherwise it uses
+  Pearson's chi-squared test. Choose `"chisq"` or `"fisher"` to override
+  this rule. Fisher's test is exact for two-by-two tables and simulated
+  for larger tables. Check `Test` and `MinExpected` in `Results`.
 
 - MultiCatAdjusted:
 
@@ -197,8 +226,8 @@ MakeComparisonTable(
   Logical; add Benjamini-Hochberg FDR q-values across valid main outcome
   tests. Defaults to `FALSE`. Uses the reported main p-values, including
   covariate adjustment when applicable. Missing tests are excluded.
-  Q-values appear only on main outcome rows, with values \<= 0.05 bolded
-  independently of p-values. Pairwise columns are unchanged.
+  Q-values appear only on main outcome rows, with values below `Pthresh`
+  bolded independently of p-values. Pairwise columns are unchanged.
   Summary-only tables omit q-values.
 
 - Pthresh:
@@ -208,32 +237,118 @@ MakeComparisonTable(
 
 - PVar:
 
-  P-value column used for significance decisions. Defaults to raw
-  `"PValue"`; select `"PValueFDR"` to use Benjamini-Hochberg adjusted
-  values. Explicit legacy p-column names remain accepted. Existing,
-  explicitly named FDR plots and adjusted-value columns are retained.
+  Choose `"PValue"` for raw main tests or `"PValueFDR"` for
+  Benjamini–Hochberg (BH) adjustment across testable outcomes.
+  `addQ = TRUE` displays the q-value column. `PairwiseMethod` controls
+  comparisons within each outcome separately.
 
-  Explicit `Pthresh` takes precedence over `Alpha`, `FDRAlpha`,
-  `label_q`, or `adjusted_significance_threshold`. Pairwise
-  `star_p = "adjusted"` retains its legacy adjustment method unless
-  `PVar` is supplied; `PVar = "PValueFDR"` always selects BH.
-  `star_p = "none"` suppresses legacy pairwise stars. Stars retain
-  conventional p-value tiers within the requested cutoff.
+- continuous_vars:
+
+  Optional names of numeric outcomes to treat as continuous even when
+  only two distinct values are observed.
+
+- id_var:
+
+  Optional participant ID column name. Rejects missing or repeated IDs
+  when supplied.
+
+- fisher_seed:
+
+  Local random seed for simulated Fisher tests on larger tables (10,000
+  replicates). Use NULL to follow the caller's random stream.
+
+- anova_method:
+
+  Unadjusted parametric comparisons with three or more groups use
+  `"welch"` by default. Use `"classical"` for pooled ANOVA.
+
+- ancova_method:
+
+  Adjusted continuous inference. Use `"HC3"` for robust inference with
+  small-sample contrast degrees of freedom, `"classical"` for ordinary
+  Type II ANCOVA, or `"HC3_residual"` for the previous HC3 tests
+  (residual degrees of freedom for two-sided tests and normal one-sided
+  tests).
+
+- binary_method:
+
+  Adjusted binary models use `"standard"` maximum likelihood or
+  `"firth"` penalized likelihood via the optional logistf package. Firth
+  tests use penalized likelihood ratios and signed roots for directional
+  tests. Select the method in advance. No automatic fallback.
+
+- diagnostics:
+
+  Include group-level `Diagnostics` and flag concerns in analysis notes.
+  Flags include fewer than 10 complete observations, 20% exclusions or a
+  10 percentage point gap, a twofold SD ratio, absolute standardized
+  third moment of at least 1.5, observations beyond three IQRs from
+  either quartile, observed or expected cells below five, and group
+  indicator R-squared of at least 0.9 on the covariates. These are
+  screening heuristics. SD and skew describe observed outcomes among
+  complete cases.
+
+- log_vars:
+
+  Optional names of strictly positive continuous outcomes. Use their
+  natural logs throughout summaries, diagnostics, tests and effect
+  sizes. This changes the estimand. Choose the scale before looking at
+  results. Nonpositive or infinite values cause an error. Missing values
+  stay missing.
+
+- SignedEffectSize:
+
+  If `TRUE`, show signed two-group effects where available. Positive
+  values indicate higher values or ranks in the second factor level.
+  Cramer's V and Cohen's f are always unsigned.
+
+- continuity_correction:
+
+  Apply Yates' correction to two-by-two chi-squared p-values (default
+  `FALSE`). This does not affect Cramer's V or Fisher's exact test. Use
+  the same setting when comparing functions.
 
 ## Value
 
-A `gtsummary` object.
+Print `comparison` to see the table. Use `comparison$Results` for
+estimates, p-values and test status. Check `comparison$Diagnostics` for
+counts, exclusions and flags by outcome and group.
+`comparison$Metadata$Failed` records unavailable tests.
+
+Diagnostics are on by default for group comparisons. Summary-only calls,
+including a grouping variable with just one retained level, return
+before this component is added.
 
 ## Details
 
 Continuous variables are numeric variables with more than two unique
 non-missing values. Numeric variables with exactly two unique values are
-treated as dichotomous categorical variables.
+treated as dichotomous categorical variables unless listed in
+`continuous_vars`. Comparisons assume independent participants. For
+repeated measures use a paired or longitudinal analysis. Summaries use
+available observations while each adjusted model uses its own complete
+cases. Failed adjusted tests return missing p-values and are excluded
+from BH correction. Binary logistic models fitted by maximum likelihood
+are checked for complete and quasi-complete separation by linear
+programming.
 
-When covariates are supplied, continuous outcomes are tested using
-ANCOVA with Type II tests. If `Parametric = FALSE`, robust HC3
-covariance is used for the group-level Wald test and adjusted pairwise
-comparisons.
+For three or more independent groups, parametric comparisons use Welch
+ANOVA by default. With covariates the default is an HC3 Wald test of the
+group effect. Single contrasts use approximate Satterthwaite degrees of
+freedom obtained by matching the first two moments of the HC3 variance
+under a homoskedastic normal working model. Joint tests use an
+approximate Hotelling F with a scaled Wishart approximation matching the
+total variance of the standardized HC3 covariance under the same working
+model. These are approximate tests for independent rows. Effect sizes
+retain their usual pooled or model-based definitions.
+
+Diagnostics do not choose a test or remove observations. Review the
+outcome scale and group distributions before interpreting means.
+Consider a prespecified log scale for positive multiplicative outcomes,
+or rank tests for distributional questions. Different spreads can affect
+ranks even with equal medians. Investigate exclusions and perform
+sensitivity analyses when missingness may depend on the outcome. Small
+samples and limited overlap can leave a study underpowered.
 
 For parametric continuous outcomes, effect sizes are reported as
 absolute Cohen's d for two-group comparisons and Cohen's f for omnibus
@@ -247,13 +362,10 @@ For unadjusted nonparametric continuous outcomes, two-group Wilcoxon
 rank-sum comparisons report absolute rank-biserial correlation, while
 Kruskal-Wallis comparisons with more than two groups report Cohen's f on
 pooled average ranks: sqrt(epsilon_R^2 / (1 - epsilon_R^2)), where
-epsilon_R^2 = H / (n - 1). This is computed using
-[`effectsize::rank_epsilon_squared()`](https://easystats.github.io/effectsize/reference/rank_epsilon_squared.html)
-and
-[`effectsize::eta2_to_f()`](https://easystats.github.io/effectsize/reference/eta2_to_f2.html).
-It describes separation on ranks, whereas ordinary Cohen's f describes
-separation on the analyzed measurement scale. Perfect rank separation
-returns Inf; undefined estimates return NA.
+epsilon_R^2 = H / (n - 1). It describes separation on ranks, whereas
+ordinary Cohen's f describes separation on the analyzed measurement
+scale. Perfect rank separation returns Inf; undefined estimates return
+NA.
 
 Rank-biserial correlation and Cramer's V retain their own scales;
 neither should be interpreted using Cohen's d magnitude thresholds.
@@ -279,78 +391,89 @@ and continue. Entirely missing columns produce unavailable statistical
 requests; unsupported types error. Caller data are unchanged, and
 existing restrictions on the required number of groups still apply.
 
-## Choosing the options
+## Reading the results
 
-The defaults produce one test per variable, chosen from that variable's
-type: a t-test for continuous variables, a chi-squared test for
-categorical ones. The remaining arguments each answer a specific
-question the default table cannot.
+`Estimate`, `ConfLow` and `ConfHigh` describe the original test where
+available. For example, the two-sided Welch test reports the first group
+mean minus the second. The separate `effect_size` column gives the
+absolute effect. `signed_effect_size` uses the second group minus the
+first, regardless of `Referent`. See `Group1`, `Group2` and `ES_Method`
+for the order and method. If the levels are Control and Treatment, a
+signed d of -0.5 means the treatment mean is half a standard deviation
+lower. With covariates, the difference is adjusted and the standard
+deviation comes from the model. Cramer's V describes the observed counts
+in the analysis sample, even when the p-value comes from a regression
+model. It uses Pearson's chi-squared statistic without a continuity or
+small-sample bias correction.
 
-**`AddEffectSize`** adds the standardized magnitude beside the p-value.
-A p-value says whether a difference is detectable, not whether it is
-large, and effect sizes are what make two significant rows comparable to
-each other.
+## Group comparisons
 
-**`AddPairwise`** matters as soon as there are more than two groups. The
-omnibus test only says "these groups are not all the same"; it never
-says which pair differs. Pairwise contrasts answer that, corrected
-across the contrasts so that hunting through them does not inflate the
-error rate. `PairwiseMethod` selects the correction - Bonferroni by
-default, `"fdr"` when there are many contrasts, `"none"` for exploratory
-work. `Referent` compares every group against one reference level
-instead of against each other, which is usually what a control group is
-for.
-
-**`addQ = TRUE`** adds Benjamini-Hochberg FDR q-values across the main
-outcome tests, counting each tested outcome once. Pairwise p-values
-retain their separate within-outcome correction selected by
-`PairwiseMethod`.
-
-**`covariates`** replaces the simple test with a model-based one that
-holds the named variables constant. An unadjusted group difference in a
-biomarker may only reflect that the groups differ in age or sex;
-adjusting reports the group difference that remains.
-
-**`Parametric = FALSE`** switches continuous comparisons to rank-based
-tests (Wilcoxon, or Kruskal-Wallis for more than two groups), which is
-the right choice for skewed measures or small, uneven groups.
-
-**`IncludeOverallN`** and **`IncludeMissing`** add an overall column and
-explicit missing-value counts, for a table that has to stand on its own
-in a manuscript.
+Use `AddEffectSize` to include effect sizes and `AddPairwise` to compare
+individual groups. Set `Referent` to limit comparisons to one reference
+group. `PairwiseMethod` controls adjustment within each outcome.
 
 ## Statistical results and provenance
 
 See
 [inference-results](https://rdastgh1.github.io/SciDataReportR/reference/inference-results.md)
-for the shared `Results` and `Metadata` contract.
+for the columns in `Results` and the model settings in `Metadata`.
 
 ## References
 
-This function wraps gtsummary. Please cite:
+[`gtsummary::tbl_summary()`](https://www.danieldsjoberg.com/gtsummary/reference/tbl_summary.html)
+creates the descriptive table. Depending on the analysis, adjusted tests
+use `car`, `sandwich`, `nnet` or `logistf`. Pairwise contrasts use
+`emmeans`.
 
-Sjoberg, D. D., Whiting, K., Curry, M., Lavery, J. A., & Larmarange, J.
-(2021). Reproducible summary tables with the gtsummary package. *The R
-Journal*, 13(1), 570-580.
+Sjoberg D, Whiting K, Curry M, Lavery J, Larmarange J (2021).
+Reproducible Summary Tables with the gtsummary Package. The R Journal,
+13(1), 570-580.
 [doi:10.32614/RJ-2021-053](https://doi.org/10.32614/RJ-2021-053)
+
+Fox J, Weisberg S (2019). An R Companion to Applied Regression, Third
+edition. Sage, Thousand Oaks CA.
+
+Zeileis A (2004). Econometric Computing with HC and HAC Covariance
+Matrix Estimators. Journal of Statistical Software, 11(10), 1-17.
+[doi:10.18637/jss.v011.i10](https://doi.org/10.18637/jss.v011.i10)
+
+Lenth R, Piaskowski J (2026). emmeans: Estimated Marginal Means, aka
+Least-Squares Means. R package version 2.0.3.
+[doi:10.32614/CRAN.package.emmeans](https://doi.org/10.32614/CRAN.package.emmeans)
+
+Venables WN, Ripley BD (2002). Modern Applied Statistics with S, Fourth
+edition. Springer, New York. ISBN 0-387-95457-0.
+[doi:10.1007/978-0-387-21706-2](https://doi.org/10.1007/978-0-387-21706-2)
+
+Heinze G, Ploner M, Jiricka L, Steiner G (2025). logistf: Firth's
+Bias-Reduced Logistic Regression. R package version 1.26.1.
+[doi:10.32614/CRAN.package.logistf](https://doi.org/10.32614/CRAN.package.logistf)
+
+## See also
+
+[See full
+example](https://rdastgh1.github.io/SciDataReportR/articles/MakeComparisonTable.html)
+
+[`ApplyFDRCorrection()`](https://rdastgh1.github.io/SciDataReportR/reference/ApplyFDRCorrection.md),
+[`MakePairwiseHeatmap()`](https://rdastgh1.github.io/SciDataReportR/reference/MakePairwiseHeatmap.md),
+[`CreateStatisticsTable()`](https://rdastgh1.github.io/SciDataReportR/reference/CreateStatisticsTable.md),
+[`CreateSummaryTable()`](https://rdastgh1.github.io/SciDataReportR/reference/CreateSummaryTable.md)
 
 ## Examples
 
 ``` r
-# \donttest{
+library(dplyr)
+
 data(SampleData)
 data(SampleVariableTypes)
+df_All <- RevalueData(SampleData, SampleVariableTypes)$RevaluedData
 
-Labelled <- RevalueData(SampleData, SampleVariableTypes)$RevaluedData
-
-vars_Compare <- c("age", "sex", "AXL", "Adiponectin", "tau", "p_tau")
-
-# Two groups, default tests
-MakeComparisonTable(
-  data = Labelled,
-  group_var = "Diagnosis",
-  variables = vars_Compare
+vars_Biomarkers <- c("AXL", "Adiponectin")
+comparison <- MakeComparisonTable(
+  data = df_All, group_var = "Diagnosis",
+  variables = vars_Biomarkers, addQ = TRUE
 )
+comparison
 
 
   

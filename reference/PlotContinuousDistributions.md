@@ -1,7 +1,10 @@
 # Plot Continuous Distributions
 
-Creates rain-cloud plots (half-violin + box/median + scatter) for one or
-more continuous variables, with optional group-wise colouring.
+Inspect the distribution of each continuous variable before comparing
+groups. Each panel combines individual observations, a boxplot and a
+half violin. Use `Fill` to show groups and
+`FacetLabelStyle = "label_only"` to display the labels attached by
+[`RevalueData()`](https://rdastgh1.github.io/SciDataReportR/reference/RevalueData.md).
 
 ## Usage
 
@@ -11,9 +14,9 @@ PlotContinuousDistributions(
   variables = NULL,
   Fill = NULL,
   Relabel = TRUE,
-  FacetLabelStyle = c("both", "label_only", "variable_only", "auto"),
+  FacetLabelStyle = c("auto", "both", "label_only", "variable_only"),
   ncol = 3,
-  Ordinal = lifecycle::deprecated(),
+  Ordinal = NULL,
   TreatOrdinalAs = "Categorical",
   DataFrame = lifecycle::deprecated(),
   Variables = lifecycle::deprecated()
@@ -40,7 +43,9 @@ PlotContinuousDistributions(
 
 - FacetLabelStyle:
 
-  One of "both", "label_only", "variable_only", "auto".
+  One of "auto" (default: the label when the variable has one, otherwise
+  the name), "both", "label_only", "variable_only". Variables with the
+  same label also show their names to keep panels separate.
 
 - ncol:
 
@@ -48,7 +53,8 @@ PlotContinuousDistributions(
 
 - Ordinal:
 
-  Deprecated logical compatibility option; use `TreatOrdinalAs` instead.
+  TRUE uses `TreatOrdinalAs = "Continuous"`. FALSE excludes ordered
+  factors.
 
 - TreatOrdinalAs:
 
@@ -82,40 +88,33 @@ and continue. Entirely missing or unsupported columns error. Caller data
 are unchanged, and existing restrictions on the required number of
 groups still apply.
 
+## References
+
+Raincloud plots use
+[`ggrain::geom_rain()`](https://rdrr.io/pkg/ggrain/man/geom_rain.html).
+
+Allen M, Poggiali D, Whitaker K, Marshall TR, van Langen J, Kievit RA
+(2021). Raincloud plots: a multi-platform tool for robust data
+visualization. Wellcome Open Research, 4(63).
+[doi:10.12688/wellcomeopenres.15191.2](https://doi.org/10.12688/wellcomeopenres.15191.2)
+
+## See also
+
+[`IQROutliers()`](https://rdastgh1.github.io/SciDataReportR/reference/IQROutliers.md),
+[`Winsorize()`](https://rdastgh1.github.io/SciDataReportR/reference/Winsorize.md),
+[`PlotSplitViolin()`](https://rdastgh1.github.io/SciDataReportR/reference/PlotSplitViolin.md),
+[`PlotGroupBoxplot()`](https://rdastgh1.github.io/SciDataReportR/reference/PlotGroupBoxplot.md)
+
 ## Examples
 
 ``` r
 data(SampleData)
 data(SampleVariableTypes)
+df_All <- RevalueData(SampleData, SampleVariableTypes)$RevaluedData
 
-Labelled <- RevalueData(SampleData, SampleVariableTypes)$RevaluedData
-
-# Eight variables across three columns show wrapped labels and multi-row facets.
 PlotContinuousDistributions(
-  data = Labelled,
-  variables = c("AXL", "Adiponectin", "Alpha_1_Antitrypsin", "Ferritin",
-                "Gamma_Interferon_induced_Monokin", "MMP7", "tau", "p_tau"),
-  ncol = 3
+  data = df_All, variables = c("AXL", "Adiponectin"),
+  Fill = "Diagnosis", FacetLabelStyle = "label_only"
 )
-#> Warning: Removed 100 rows containing non-finite outside the scale range
-#> (`stat_half_ydensity()`).
-#> Warning: Removed 100 rows containing non-finite outside the scale range
-#> (`stat_boxplot()`).
-#> Warning: Removed 100 rows containing missing values or values outside the scale range
-#> (`geom_point_sorted()`).
 
-
-# Grouped rain-clouds use the Diagnosis fill to compare distributions.
-PlotContinuousDistributions(
-  data = Labelled,
-  variables = c("Ab_42", "p_tau", "tau", "GRO_alpha", "MMP10", "TRAIL_R3"),
-  Fill = "Diagnosis",
-  ncol = 3
-)
-#> Warning: Removed 200 rows containing non-finite outside the scale range
-#> (`stat_half_ydensity()`).
-#> Warning: Removed 200 rows containing non-finite outside the scale range
-#> (`stat_boxplot()`).
-#> Warning: Removed 200 rows containing missing values or values outside the scale range
-#> (`geom_point_sorted()`).
 ```

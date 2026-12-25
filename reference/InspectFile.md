@@ -59,5 +59,22 @@ Invisibly returns a list containing file inspection metadata.
 
 ## Details
 
-This function does not modify the file or the imported data. It only
-reports what it finds.
+The file and imported data remain unchanged. The report lists what it
+finds.
+
+## See also
+
+[`ReadSciData()`](https://rdastgh1.github.io/SciDataReportR/reference/ReadSciData.md),
+[`Codebook_CreateTemplate()`](https://rdastgh1.github.io/SciDataReportR/reference/Codebook_CreateTemplate.md)
+
+## Examples
+
+``` r
+fn_Data <- tempfile(fileext = ".csv")
+utils::write.csv(head(iris), fn_Data, row.names = FALSE)
+InspectFile(fn_Data, preview_rows = 3)
+#> File inspection: file8a2d1ad86c8a.csv
+#> Type: .csv | Size: 0 MB
+#> No obvious import issues detected.
+unlink(fn_Data)
+```

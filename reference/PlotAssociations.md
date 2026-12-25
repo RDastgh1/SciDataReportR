@@ -1,7 +1,8 @@
-# Plot Associations
+# Plot the association between two variables
 
-This function generates scatter plots or box plots to visualize the
-relationship between two variables.
+`PlotAssociations()` is a wrapper for three functions in the
+`ggstatsplot` package. It chooses the plot and statistical test based on
+the types of variables you select.
 
 ## Usage
 
@@ -10,11 +11,15 @@ PlotAssociations(
   data,
   Var1,
   Var2,
-  Ordinal = FALSE,
+  Ordinal = NULL,
   IncludeTrendSymbol = FALSE,
   DataFrame = lifecycle::deprecated(),
   Pthresh = 0.05,
-  PVar = "PValue"
+  PVar = "PValue",
+  TreatOrdinalAs = "Categorical",
+  CatMethod = c("auto", "chisq", "fisher"),
+  fisher_seed = 1L,
+  ShowBarTests = FALSE
 )
 ```
 
@@ -22,23 +27,22 @@ PlotAssociations(
 
 - data:
 
-  The data frame containing the variables of interest.
+  A data frame with one row per observation.
 
-- Var1:
+- Var1, Var2:
 
-  The name of the first variable.
-
-- Var2:
-
-  The name of the second variable.
+  Column names supplied as strings.
 
 - Ordinal:
 
-  Logical, indicating whether ordinal variables should be included.
+  Older option for ordered factors. `TRUE` treats them as groups.
+  `FALSE` excludes them and cannot be used if either variable is
+  ordered.
 
 - IncludeTrendSymbol:
 
-  Logical; append a plus sign to a nominal-trend subtitle.
+  Add a plus sign when the overall p-value is above 0.05 and at most
+  0.10.
 
 - DataFrame:
 
@@ -51,35 +55,86 @@ PlotAssociations(
 
 - PVar:
 
-  P-value column used for significance decisions. Defaults to raw
-  `"PValue"`; select `"PValueFDR"` to use Benjamini-Hochberg adjusted
-  values. Explicit legacy p-column names remain accepted. Existing,
-  explicitly named FDR plots and adjusted-value columns are retained.
+  P-values used to determine significance. Use `"PValue"` for raw
+  p-values or `"PValueFDR"` for Benjamini-Hochberg (BH) adjusted
+  p-values.
 
-  Explicit `Pthresh` takes precedence over `Alpha`, `FDRAlpha`,
-  `label_q`, or `adjusted_significance_threshold`. Pairwise
-  `star_p = "adjusted"` retains its legacy adjustment method unless
-  `PVar` is supplied; `PVar = "PValueFDR"` always selects BH.
-  `star_p = "none"` suppresses legacy pairwise stars. Stars retain
-  conventional p-value tiers within the requested cutoff.
+- TreatOrdinalAs:
+
+  Use `"Categorical"` for ordered groups (default) or `"Continuous"` for
+  their level ranks. Supply only one ordinal option.
+
+- CatMethod:
+
+  Use `"auto"` to select Fisher's test if any expected count is below
+  five and Pearson's chi-squared test otherwise. Use `"fisher"` or
+  `"chisq"` to choose the test. Fisher's test is exact for two-by-two
+  tables and uses 10,000 simulations for larger tables.
+
+- fisher_seed:
+
+  Local seed for simulated Fisher tests. Use `NULL` to use the current
+  random number stream.
+
+- ShowBarTests:
+
+  Show tests of equal proportions within each bar.
 
 ## Value
 
-A ggplot object representing the relationship between the variables.
+A ggplot. Use `plot$Results` to extract the statistical result and
+`plot$Metadata` to review the analysis settings. For two categorical
+variables, `Test` identifies the overall test, `MinExpected` is the
+smallest expected count and `Estimate` is Cramer's V. The chi-squared
+test uses no continuity correction.
+
+## Details
+
+- **Two continuous variables**.
+  [`ggstatsplot::ggscatterstats()`](https://www.indrapatil.com/ggstatsplot/reference/ggscatterstats.html)
+  plots `Var1` on the x-axis and `Var2` on the y-axis. The subtitle
+  reports the Pearson correlation.
+
+- **Two categorical variables**.
+  [`ggstatsplot::ggbarstats()`](https://www.indrapatil.com/ggstatsplot/reference/ggbarstats.html)
+  shows the distribution of `Var1` within each level of `Var2`. Each bar
+  adds up to 100%. The subtitle tests whether the two variables are
+  associated. For example, it compares diagnosis across all genotypes.
+  Optional tests above the bars compare proportions within each genotype
+  with equal proportions. These answer a different question.
+
+- **One categorical and one continuous variable**.
+  [`ggstatsplot::ggbetweenstats()`](https://www.indrapatil.com/ggstatsplot/reference/ggbetweenstats.html)
+  plots the individual observations, boxplots and distributions by
+  group. The categorical variable is always on the x-axis. The subtitle
+  reports Welch's t-test for two groups or Welch's ANOVA for more than
+  two groups.
+
+Use
+[`RevalueData()`](https://rdastgh1.github.io/SciDataReportR/reference/RevalueData.md)
+to attach codebook labels and convert numeric group codes to factors.
+Without a label, the plot uses the column name. For two categorical
+variables, missing values are included as a separate level when present.
+The continuous and mixed plots use complete pairs.
 
 ## Statistical results and provenance
 
 See
 [inference-results](https://rdastgh1.github.io/SciDataReportR/reference/inference-results.md)
-for the shared `Results` and `Metadata` contract.
+for the columns in `Results` and the model settings in `Metadata`.
 
 ## References
 
-This function wraps ggstatsplot. Please cite:
-
-Patil, I. (2021). Visualizations with statistical details: The
-'ggstatsplot' approach. *Journal of Open Source Software*, 6(61), 3167.
+Patil I (2021). Visualizations with statistical details: The
+'ggstatsplot' approach. Journal of Open Source Software, 6(61), 3167.
 [doi:10.21105/joss.03167](https://doi.org/10.21105/joss.03167)
+
+## See also
+
+[`PlotSigAssociations()`](https://rdastgh1.github.io/SciDataReportR/reference/PlotSigAssociations.md),
+[`PlotPartialRegressionScatter()`](https://rdastgh1.github.io/SciDataReportR/reference/PlotPartialRegressionScatter.md),
+[`PlotBlandAltman()`](https://rdastgh1.github.io/SciDataReportR/reference/PlotBlandAltman.md),
+[`PlotCorrelationsHeatmap()`](https://rdastgh1.github.io/SciDataReportR/reference/PlotCorrelationsHeatmap.md)
 
 ## Examples
 
@@ -87,16 +142,29 @@ Patil, I. (2021). Visualizations with statistical details: The
 data(SampleData)
 data(SampleVariableTypes)
 
-Labelled <- RevalueData(SampleData, SampleVariableTypes)$RevaluedData
+df_All <- RevalueData(SampleData, SampleVariableTypes)$RevaluedData
 
-# Two categorical variables (grouped bar chart)
-PlotAssociations(Labelled, "Diagnosis", "Genotype")
+# Percentage of participants in each diagnostic group by APOE genotype
+PlotAssociations(df_All, "Diagnosis", "Genotype")
 
 
 # Two continuous variables (scatter plot with correlation)
-PlotAssociations(Labelled, "age", "AXL")
+association <- PlotAssociations(df_All, "age", "AXL")
+association
 
+association$Results
+#> # A tibble: 1 × 32
+#>   parameter1 parameter2 effectsize        estimate conf.level conf.low conf.high
+#>   <chr>      <chr>      <chr>                <dbl>      <dbl>    <dbl>     <dbl>
+#> 1 age        AXL        Pearson correlat…   0.0958       0.95  -0.0137     0.203
+#> # ℹ 25 more variables: statistic <dbl>, df.error <int>, p.value <dbl>,
+#> #   method <chr>, n.obs <int>, conf.method <chr>, expression <list>,
+#> #   Outcome <chr>, Predictor <chr>, Group <chr>, Term <chr>, Estimate <dbl>,
+#> #   ConfLow <dbl>, ConfHigh <dbl>, PValue <dbl>, N <dbl>, PValueFDR <dbl>,
+#> #   OutcomeLabel <chr>, PredictorLabel <chr>, TermLabel <chr>,
+#> #   EffectType <chr>, ReferenceValue <dbl>, Status <chr>, Reason <chr>,
+#> #   Significant <lgl>
 
 # One continuous and one categorical variable (box/violin plot)
-PlotAssociations(Labelled, "Diagnosis", "AXL")
+PlotAssociations(df_All, "Diagnosis", "AXL")
 ```

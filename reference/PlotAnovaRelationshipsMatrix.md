@@ -1,12 +1,9 @@
 # Plot ANOVA Relationships Matrix
 
-This function plots the relationship between continuous and categorical
-variables using ANOVA or Kruskal-Wallis tests. It generates a "heatmap"
-with points colored and shaped based on statistical significance and
-effect size. When generalized eta-squared is unavailable, raw p-values
-are colored with
-[`scale_color_pvalue()`](https://rdastgh1.github.io/SciDataReportR/reference/scale_color_pvalue.md);
-the FDR-corrected plot uses adjusted p-values.
+Compare each continuous outcome across levels of each categorical
+variable. Use ANOVA by default, ANCOVA for covariate-adjusted
+comparisons, or `Parametric = FALSE` for unadjusted Kruskal–Wallis
+tests.
 
 ## Usage
 
@@ -18,7 +15,7 @@ PlotAnovaRelationshipsMatrix(
   covariates = NULL,
   Relabel = TRUE,
   Parametric = TRUE,
-  Ordinal = FALSE,
+  Ordinal = NULL,
   min_n = 4,
   eps = 1e-08,
   Data = lifecycle::deprecated(),
@@ -26,7 +23,8 @@ PlotAnovaRelationshipsMatrix(
   IncludeTrendSymbol = FALSE,
   Covariates = lifecycle::deprecated(),
   Pthresh = 0.05,
-  PVar = "PValue"
+  PVar = "PValue",
+  TreatOrdinalAs = "ByRole"
 )
 ```
 
@@ -60,7 +58,7 @@ PlotAnovaRelationshipsMatrix(
 
 - Ordinal:
 
-  Logical, indicating whether ordinal variables should be considered.
+  Set to TRUE to include ordered factors or FALSE to exclude them.
 
 - min_n:
 
@@ -69,7 +67,9 @@ PlotAnovaRelationshipsMatrix(
 
 - eps:
 
-  Small positive value used to avoid zero-size plotting artifacts.
+  Skip comparisons with an outcome SD at or below this tolerance.
+  Parametric fits also require a finite residual sum of squares above
+  the tolerance.
 
 - Data:
 
@@ -77,11 +77,10 @@ PlotAnovaRelationshipsMatrix(
 
 - fdr_scope:
 
-  Either `"matrix"` (default) or `"per_outcome"`, passed to
-  [`ApplyFDRCorrection()`](https://rdastgh1.github.io/SciDataReportR/reference/ApplyFDRCorrection.md).
-  `"matrix"` corrects across all p-values at once (historical behavior).
-  `"per_outcome"` corrects separately within each outcome: outcomes are
-  the continuous variables (`ContVars`).
+  Use `"matrix"` for all displayed group effects, `"per_outcome"` across
+  `CatVars` within one continuous outcome, or `"per_predictor"` across
+  `ContVars` within one categorical variable. Covariate terms are
+  excluded.
 
 - IncludeTrendSymbol:
 
@@ -98,25 +97,33 @@ PlotAnovaRelationshipsMatrix(
 
 - PVar:
 
-  P-value column used for significance decisions. Defaults to raw
-  `"PValue"`; select `"PValueFDR"` to use Benjamini-Hochberg adjusted
-  values. Explicit legacy p-column names remain accepted. Existing,
-  explicitly named FDR plots and adjusted-value columns are retained.
+  P-values used to determine significance. Use `"PValue"` for raw
+  p-values or `"PValueFDR"` for Benjamini-Hochberg (BH) adjusted
+  p-values.
 
-  Explicit `Pthresh` takes precedence over `Alpha`, `FDRAlpha`,
-  `label_q`, or `adjusted_significance_threshold`. Pairwise
-  `star_p = "adjusted"` retains its legacy adjustment method unless
-  `PVar` is supplied; `PVar = "PValueFDR"` always selects BH.
-  `star_p = "none"` suppresses legacy pairwise stars. Stars retain
-  conventional p-value tiers within the requested cutoff.
+- TreatOrdinalAs:
+
+  Keep groups in `CatVars` and use ordered level ranks in `ContVars`.
+  Options are `"ByRole"`, `"Exclude"`. Supply only one ordinal option.
 
 ## Value
 
-A list containing three ggplot objects: p (scatter plot without multiple
-comparison correction), p_FDR (scatter plot with FDR correction), and
-pvaltable (data frame of p-values and significance).
+`fit$Unadjusted` and `fit$FDRCorrected` each contain `$plot` and
+`$PvalTable`. Use `fit$FDRCorrected$plot` for BH-adjusted results.
+`fit$p` and `fit$p_fdr` are aliases for the two lists. Use `fit$Results`
+for numerical results and `fit$Metadata` for analysis settings.
 
 ## Details
+
+ANOVA compares group means and assumes independent observations,
+approximately normal residuals and similar residual variances across
+groups. Kruskal-Wallis compares ranks. Differences in spread or shape
+can affect the test. Interpret it as a location shift only when the
+distributions have similar shapes.
+
+For Kruskal-Wallis, `eta2_H` is `(H - k + 1) / (n - k)` using complete
+observations for each pair. Covariate adjustment requires
+`Parametric = TRUE`.
 
 Categorical input safeguards apply to `CatVars`. Numeric columns are
 converted locally to factors, with a warning, only when all observed
@@ -130,100 +137,78 @@ and continue. Entirely missing columns produce unavailable statistical
 requests; unsupported types error. Caller data are unchanged, and
 existing restrictions on the required number of groups still apply.
 
-## Parametric and non-parametric tests
-
-ANOVA assumes roughly normal residuals and similar variance across
-groups. Biomarker concentrations are often right-skewed, and group sizes
-are often uneven, both of which make the F-test unreliable.
-
-`Parametric = FALSE` switches to Kruskal-Wallis, which compares ranks
-rather than means and assumes neither normality nor equal variance. The
-matrix is built and read exactly the same way. Its p-value table
-includes `eta2_H`, calculated as (H - k + 1) / (n - k) on pairwise
-complete observations.
-
-Comparing the two p-value tables shows which conclusions depended on the
-choice of test. Relationships that hold under both are the ones to
-trust. Where they disagree, the direction is informative: significant
-only under ANOVA suggests the result is being carried by skew or a few
-extreme values, while significant only under Kruskal-Wallis suggests a
-real shift in the bulk of the distribution that outliers were masking
-from the mean-based test.
-
-Kruskal-Wallis is a rank test and has no ANCOVA form, so `covariates`
-requires `Parametric = TRUE`.
-
 ## Statistical results and provenance
 
 See
 [inference-results](https://rdastgh1.github.io/SciDataReportR/reference/inference-results.md)
-for the shared `Results` and `Metadata` contract.
+for the columns in `Results` and the model settings in `Metadata`.
+
+## Reading the plot
+
+- **Rows** show continuous outcomes.
+
+- **Columns** show categorical grouping variables.
+
+- **Color** shows the effect size when available, otherwise the p-value.
+
+- **Shape and size** indicate the significance category. Check the
+  subtitle for the adjustment used.
+
+- **Missing cells**. A comparison can be skipped if too few complete
+  observations remain, only one group remains or the outcome has no
+  variation.
+
+## References
+
+Group comparisons use
+[`rstatix::anova_test()`](https://rpkgs.datanovia.com/rstatix/reference/anova_test.html)
+or
+[`rstatix::kruskal_test()`](https://rpkgs.datanovia.com/rstatix/reference/kruskal_test.html).
+
+Kassambara A (2026). rstatix: Pipe-Friendly Framework for Basic
+Statistical Tests. R package version 1.1.0.
+[doi:10.32614/CRAN.package.rstatix](https://doi.org/10.32614/CRAN.package.rstatix)
+
+## See also
+
+[`PlotChiSqCovar()`](https://rdastgh1.github.io/SciDataReportR/reference/PlotChiSqCovar.md),
+[`PlotMiningMatrix()`](https://rdastgh1.github.io/SciDataReportR/reference/PlotMiningMatrix.md)
 
 ## Examples
 
 ``` r
+library(dplyr)
+
 data(SampleData)
 data(SampleVariableTypes)
+df_All <- RevalueData(SampleData, SampleVariableTypes)$RevaluedData
 
-# Attach labels and factor levels for readable axes
-Labelled <- RevalueData(SampleData, SampleVariableTypes)$RevaluedData
-
-result <- PlotAnovaRelationshipsMatrix(
-  Labelled,
-  CatVars = c("Diagnosis", "sex", "Genotype"),
-  ContVars = c("age", "ACE_CD143_Angiotensin_Converti",
-               "ACTH_Adrenocorticotropic_Hormon", "AXL", "Adiponectin",
-               "Alpha_1_Antichymotrypsin", "Alpha_1_Antitrypsin",
-               "Alpha_1_Microglobulin", "Alpha_2_Macroglobulin",
-               "Apolipoprotein_A1")
+fit <- PlotAnovaRelationshipsMatrix(
+  data = df_All, CatVars = c("Diagnosis", "sex"),
+  ContVars = c("Ferritin", "Calbindin", "Cortisol", "Insulin",
+                    "Adiponectin", "Leptin", "Fibrinogen", "MMP7"), covariates = "age",
+  fdr_scope = "per_outcome"
 )
+fit$FDRCorrected$plot
 
-# Raw p-value associations
-result$Unadjusted$plot
-
-
-# FDR-adjusted associations
-result$FDRCorrected$plot
-
-
-# The same matrix using Kruskal-Wallis instead of ANOVA
-result_NonParametric <- PlotAnovaRelationshipsMatrix(
-  Labelled,
-  CatVars = c("Diagnosis", "sex", "Genotype"),
-  ContVars = c("age", "ACE_CD143_Angiotensin_Converti",
-               "ACTH_Adrenocorticotropic_Hormon", "AXL", "Adiponectin",
-               "Alpha_1_Antichymotrypsin", "Alpha_1_Antitrypsin",
-               "Alpha_1_Microglobulin", "Alpha_2_Macroglobulin",
-               "Apolipoprotein_A1"),
-  Parametric = FALSE
-)
-
-result_NonParametric$Unadjusted$plot
-
-result_NonParametric$FDRCorrected$plot
-
-
-# Where the two tests disagree
-cols_Key <- c("CategoricalVariable", "ContinuousVariable", "p")
-df_Compare <- merge(
-  result$Unadjusted$PvalTable[, cols_Key],
-  result_NonParametric$Unadjusted$PvalTable[, cols_Key],
-  by = c("CategoricalVariable", "ContinuousVariable"),
-  suffixes = c("_ANOVA", "_KruskalWallis")
-)
-df_Compare$AgreesAt05 <-
-  (df_Compare$p_ANOVA < 0.05) == (df_Compare$p_KruskalWallis < 0.05)
-
-htmltools::browsable(htmltools::HTML(as.character(
-  FreezeTableHeader(
-    dplyr::mutate(
-      df_Compare,
-      dplyr::across(dplyr::where(is.numeric), \(x) signif(x, 3))
-    ),
-    height = "320px", full_width = TRUE
-  )
-)))
-
-
- CategoricalVariable 
+fit$Results %>% dplyr::select(Outcome, Predictor, PValue, PValueFDR)
+#> # A tibble: 16 × 4
+#>    Outcome     Predictor   PValue PValueFDR
+#>    <chr>       <chr>        <dbl>     <dbl>
+#>  1 Adiponectin Diagnosis 7.04e- 2  1.41e- 1
+#>  2 Adiponectin sex       5.52e- 1  5.52e- 1
+#>  3 Calbindin   Diagnosis 7.22e- 2  7.22e- 2
+#>  4 Calbindin   sex       5.62e- 4  1.12e- 3
+#>  5 Cortisol    Diagnosis 4.76e- 4  9.52e- 4
+#>  6 Cortisol    sex       9.62e- 1  9.62e- 1
+#>  7 Ferritin    Diagnosis 4.54e- 2  4.54e- 2
+#>  8 Ferritin    sex       3.90e- 3  7.80e- 3
+#>  9 Fibrinogen  Diagnosis 7.10e- 6  7.10e- 6
+#> 10 Fibrinogen  sex       4.90e- 7  9.80e- 7
+#> 11 Insulin     Diagnosis 3.24e- 1  3.24e- 1
+#> 12 Insulin     sex       3.31e- 4  6.62e- 4
+#> 13 Leptin      Diagnosis 1.15e- 1  1.15e- 1
+#> 14 Leptin      sex       1.36e-21  2.72e-21
+#> 15 MMP7        Diagnosis 1.14e- 5  2.28e- 5
+#> 16 MMP7        sex       2.63e- 2  2.63e- 2
 ```

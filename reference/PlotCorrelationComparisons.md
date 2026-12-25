@@ -1,11 +1,10 @@
 # Compare correlations between two independent groups
 
-Computes correlations or partial correlations separately within two
-independent groups, compares corresponding correlations, and visualizes
-the between-group difference as a heatmap. Tile color represents
-`DeltaR = r_comparison - r_reference`, significance stars represent the
-statistical test comparing the two correlations, and striped tiles
-indicate correlations with opposite signs between groups.
+Compare the same correlation in two independent groups. `DeltaR` is the
+comparison group correlation minus the reference group correlation. A
+positive value means the correlation is more positive in the comparison
+group. Check `TestAvailable` and `ComparisonStatus` before reporting a
+p-value. Stripes mark a change of sign.
 
 ## Usage
 
@@ -154,17 +153,9 @@ PlotCorrelationComparisons(
 
 - PVar:
 
-  P-value column used for significance decisions. Defaults to raw
-  `"PValue"`; select `"PValueFDR"` to use Benjamini-Hochberg adjusted
-  values. Explicit legacy p-column names remain accepted. Existing,
-  explicitly named FDR plots and adjusted-value columns are retained.
-
-  Explicit `Pthresh` takes precedence over `Alpha`, `FDRAlpha`,
-  `label_q`, or `adjusted_significance_threshold`. Pairwise
-  `star_p = "adjusted"` retains its legacy adjustment method unless
-  `PVar` is supplied; `PVar = "PValueFDR"` always selects BH.
-  `star_p = "none"` suppresses legacy pairwise stars. Stars retain
-  conventional p-value tiers within the requested cutoff.
+  P-values used to determine significance. Use `"PValue"` for raw
+  p-values or `"PValueFDR"` for Benjamini-Hochberg (BH) adjusted
+  p-values.
 
 ## Value
 
@@ -203,17 +194,13 @@ A list containing:
 
 ## Details
 
-Correlations are calculated using
-[`PlotCorrelationsHeatmap()`](https://rdastgh1.github.io/SciDataReportR/reference/PlotCorrelationsHeatmap.md)
-so variable handling, covariate adjustment, ordinal handling, labels,
-and missing-data behavior remain consistent with the SciDataReportR
-correlation workflow.
-
 Pearson correlations without covariates use the usual
 independent-samples Fisher-z comparison. Spearman and residualized
 partial-correlation comparisons use an approximate Fisher-z calculation;
 inspect `Results$InferenceStatus` or `Metadata$InferenceStatus` before
-interpreting those p-values.
+interpreting those p-values. Perfect correlations retain the descriptive
+difference but the Fisher test is unavailable. Inspect `Diagnostics` for
+failures.
 
 When `comparison_group` and `reference_group` are both omitted for a
 two-level factor, the first factor level is used as the reference group
@@ -237,24 +224,100 @@ existing restrictions on the required number of groups still apply.
 
 See
 [inference-results](https://rdastgh1.github.io/SciDataReportR/reference/inference-results.md)
-for the shared `Results` and `Metadata` contract.
+for the columns in `Results` and the model settings in `Metadata`.
+
+## Reading the plot
+
+- **Rows** show predictors.
+
+- **Columns** show outcomes.
+
+- **Color** shows the comparison group correlation minus the reference
+  group correlation.
+
+- **Shape and size** are fixed for the tiles. Symbols refer to the
+  difference between correlations.
+
+- **Missing cells**. Check `ComparisonStatus` when either group has too
+  few observations or a constant variable.
+
+## References
+
+Patterned tiles use `ggpattern`. Interactive plots use `ggiraph` or
+`plotly`.
+
+Mike FC, Davis T, ggplot2 authors (2026). ggpattern: 'ggplot2' Pattern
+Geoms. R package version 1.3.1.
+[doi:10.32614/CRAN.package.ggpattern](https://doi.org/10.32614/CRAN.package.ggpattern)
+
+Gohel D, Skintzos P (2026). ggiraph: Make 'ggplot2' Graphics
+Interactive. R package version 0.9.6.
+[doi:10.32614/CRAN.package.ggiraph](https://doi.org/10.32614/CRAN.package.ggiraph)
+
+Sievert C (2020). Interactive Web-Based Data Visualization with R,
+plotly, and shiny. Chapman and Hall/CRC. ISBN 9781138331457.
+[doi:10.1201/9780429447273](https://doi.org/10.1201/9780429447273)
+
+## See also
+
+[`PlotCorrelationsHeatmap()`](https://rdastgh1.github.io/SciDataReportR/reference/PlotCorrelationsHeatmap.md),
+[`PlotSplitCorrelationHeatmap()`](https://rdastgh1.github.io/SciDataReportR/reference/PlotSplitCorrelationHeatmap.md),
+[`PlotSigCorrelations()`](https://rdastgh1.github.io/SciDataReportR/reference/PlotSigCorrelations.md)
 
 ## Examples
 
 ``` r
+library(dplyr)
+#> 
+#> Attaching package: ‘dplyr’
+#> The following objects are masked from ‘package:stats’:
+#> 
+#>     filter, lag
+#> The following objects are masked from ‘package:base’:
+#> 
+#>     intersect, setdiff, setequal, union
+
+data(SampleData)
+data(SampleVariableTypes)
+df_All <- RevalueData(SampleData, SampleVariableTypes)$RevaluedData
+
+vars_Biomarkers <- c("Ferritin", "Calbindin", "Cortisol", "Insulin",
+                     "Adiponectin", "Leptin", "Fibrinogen", "MMP7")
+fit <- PlotCorrelationComparisons(
+  data = df_All, predictor_vars = vars_Biomarkers,
+  outcome_vars = vars_Biomarkers, group_var = "Diagnosis",
+  triangle = "upper",
+  reference_group = "Control", comparison_group = "Impaired"
+)
+#> Comparing Impaired to Control: DeltaR = r(Impaired) - r(Control).
+fit$FDRCorrected$plot
+
+fit$Results %>%
+  dplyr::select(Predictor, Outcome, DeltaR, PValue, TestAvailable, ComparisonStatus) %>%
+  head()
+#> # A tibble: 6 × 6
+#>   Predictor Outcome      DeltaR PValue TestAvailable ComparisonStatus
+#>   <chr>     <chr>         <dbl>  <dbl> <lgl>         <chr>           
+#> 1 Ferritin  Calbindin    0.0663  0.498 TRUE          Testable        
+#> 2 Ferritin  Cortisol    -0.153   0.218 TRUE          Testable        
+#> 3 Ferritin  Insulin     -0.0457  0.678 TRUE          Testable        
+#> 4 Ferritin  Adiponectin -0.130   0.293 TRUE          Testable        
+#> 5 Ferritin  Leptin      -0.132   0.275 TRUE          Testable        
+#> 6 Ferritin  Fibrinogen   0.0855  0.474 TRUE          Testable        
+
 data(SampleData)
 
-# If Sex is a factor with levels c("Male", "Female"),
+# If sex is a factor with levels c("Male", "Female"),
 # Male is automatically the reference and Female the comparison.
 #
 # res <- PlotCorrelationComparisons(
-#   data = SampleData,
+#   data = df_All,
 #   predictor_vars = c("age", "AXL", "Ferritin", "IL_6"),
 #   outcome_vars = c("Cortisol", "Insulin"),
-#   group_var = "Sex",
-#   covariates = "education",
+#   group_var = "sex",
+#   covariates = "Diagnosis",
 #   method = "spearman",
-#   triangle = "upper"
+#   triangle = "full"
 # )
 #
 # res$FDRCorrected$plot

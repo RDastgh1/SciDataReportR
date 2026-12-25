@@ -1,7 +1,8 @@
 # Create Summary Table
 
-Generate a descriptive summary table for specified variables in a
-dataset.
+Summarize numeric variables and flag potential problems with missingness
+or distribution shape. Use the default HTML table in a report or set
+`Output = "data"` to filter the statistics and flags in R.
 
 ## Usage
 
@@ -11,12 +12,17 @@ CreateSummaryTable(
   variables = NULL,
   digits = 2,
   Relabel = TRUE,
-  Ordinal = lifecycle::deprecated(),
-  TreatOrdinalAs = "Categorical",
+  Ordinal = NULL,
+  TreatOrdinalAs = "Continuous",
   ScrollBoxHeight = "700px",
   Data = lifecycle::deprecated(),
   Variables = lifecycle::deprecated(),
-  numdecimals = lifecycle::deprecated()
+  numdecimals = lifecycle::deprecated(),
+  Output = c("html", "data"),
+  SkewnessThreshold = 10,
+  KurtosisThreshold = 10,
+  MissingThreshold = lifecycle::deprecated(),
+  max_missing = 0.3
 )
 ```
 
@@ -41,7 +47,8 @@ CreateSummaryTable(
 
 - Ordinal:
 
-  Deprecated logical compatibility option; use `TreatOrdinalAs` instead.
+  TRUE uses `TreatOrdinalAs = "Continuous"`. FALSE excludes ordered
+  factors.
 
 - TreatOrdinalAs:
 
@@ -64,33 +71,71 @@ CreateSummaryTable(
 
   **Deprecated** (since 19.15.0). Use `digits` instead.
 
+- Output:
+
+  Return a formatted HTML table (`"html"`) or a plain data frame
+  (`"data"`).
+
+- SkewnessThreshold, KurtosisThreshold:
+
+  Absolute values above these thresholds are flagged. Kurtosis is excess
+  kurtosis from
+  [`summarytools::descr()`](https://rdrr.io/pkg/summarytools/man/descr.html),
+  with 0 as the normal reference.
+
+- MissingThreshold:
+
+  Deprecated. Use `max_missing` (proportion missing). The old value is
+  the percentage valid.
+
+- max_missing:
+
+  Flag a variable when the proportion missing exceeds this value. For
+  example, 0.30 flags more than 30% missing. Rounding does not affect
+  the flag.
+
 ## Value
 
-A formatted HTML table displaying summary statistics.
+A formatted HTML table, or a base data frame with one row per variable,
+rounded statistics, display labels, and logical diagnostic flags.
+
+## References
+
+[`summarytools::descr()`](https://rdrr.io/pkg/summarytools/man/descr.html)
+calculates the descriptive statistics. `kableExtra` formats the HTML
+table.
+
+Comtois D (2026). summarytools: Tools to Quickly and Neatly Summarize
+Data. R package version 1.1.5.
+[doi:10.32614/CRAN.package.summarytools](https://doi.org/10.32614/CRAN.package.summarytools)
+
+Zhu H (2024). kableExtra: Construct Complex Table with 'kable' and Pipe
+Syntax. R package version 1.4.0.
+[doi:10.32614/CRAN.package.kableExtra](https://doi.org/10.32614/CRAN.package.kableExtra)
+
+## See also
+
+[`CreateStatisticsTable()`](https://rdastgh1.github.io/SciDataReportR/reference/CreateStatisticsTable.md),
+[`MakeTable1()`](https://rdastgh1.github.io/SciDataReportR/reference/MakeTable1.md),
+[`MakeComparisonTable()`](https://rdastgh1.github.io/SciDataReportR/reference/MakeComparisonTable.md),
+[`PlotCategoricalDistributions()`](https://rdastgh1.github.io/SciDataReportR/reference/PlotCategoricalDistributions.md)
 
 ## Examples
 
 ``` r
-# \donttest{
+library(dplyr)
+
 data(SampleData)
 data(SampleVariableTypes)
+df_All <- RevalueData(SampleData, SampleVariableTypes)$RevaluedData
 
-df_Labelled <- RevalueData(SampleData, SampleVariableTypes)$RevaluedData
-
-# Distribution diagnostics for six biomarkers
-summary_table <- CreateSummaryTable(
-  data = df_Labelled,
-  variables = c("AXL", "Adiponectin", "Ferritin", "MMP7", "tau", "p_tau"),
-  digits = 2,
-  ScrollBoxHeight = "320px"
+df_Summary <- CreateSummaryTable(
+  data = df_All, variables = c("AXL", "Adiponectin", "tau"),
+  Output = "data"
 )
-#> Warning: no DISPLAY variable so Tk is not available
-
-# `browsable()` is what renders the HTML on this page; printing suffices
-# in Quarto or R Markdown
-htmltools::browsable(htmltools::HTML(as.character(summary_table)))
-
-Descriptive Summary Table. IQR, Skewness, and Kurtosis are highlighted in yellow if they are indicative of a non-normal distribution. Pct.Valid is highlighted in red if over 30% of data is missing
- 
-   
+df_Summary %>% dplyr::select(Variable, N, PctValid, FlagMissing)
+#>      Variable   N PctValid FlagMissing
+#> 1         AXL 333   100.00       FALSE
+#> 2 Adiponectin 333   100.00       FALSE
+#> 3         tau 233    69.97        TRUE
 ```

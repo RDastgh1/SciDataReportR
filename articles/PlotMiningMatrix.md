@@ -1,35 +1,11 @@
-# Exploratory discovery with PlotMiningMatrix()
+# Comparing continuous and categorical variables with PlotMiningMatrix()
 
-## 1 Overview
-
+Which biomarkers vary with age? Do any of the same biomarkers differ by
+diagnosis? Use
 [`PlotMiningMatrix()`](https://rdastgh1.github.io/SciDataReportR/reference/PlotMiningMatrix.md)
-is designed for exploratory data mining and hypothesis generation.
+to review both questions in one figure.
 
-Rather than requiring separate correlation analyses, ANOVA models, and
-chi-square tests, the function automatically identifies appropriate
-statistical relationships based on variable type and summarizes the
-results in a single visualization.
-
-This function is particularly useful for:
-
-- Identifying unexpected relationships
-- Detecting potential confounders and covariates
-- Discovering clusters of related variables
-- Generating hypotheses for future analyses
-- Performing exploratory quality control
-- Prioritizing variables for downstream modeling
-
-Unlike a traditional correlation matrix,
-[`PlotMiningMatrix()`](https://rdastgh1.github.io/SciDataReportR/reference/PlotMiningMatrix.md)
-can simultaneously evaluate:
-
-- Continuous vs continuous relationships
-- Categorical vs continuous relationships
-- Categorical vs categorical relationships
-
-using appropriate statistical methods for each comparison.
-
-## 2 Load packages
+## 1 Load packages
 
 ``` r
 
@@ -38,198 +14,156 @@ library(dplyr)
 library(plotly)
 ```
 
-## 3 Load example data
+## 2 Load example data
 
 ``` r
 
 data("SampleData")
 data("SampleVariableTypes")
-
-RevaluedObj <- RevalueData(
-  SampleData,
-  SampleVariableTypes
-)
-
-df_Revalued <- RevaluedObj$RevaluedData
 ```
 
-## 4 Create a mining matrix
-
-For exploratory mining it is often useful to evaluate a clinically
-meaningful subset of variables. Full-dataset matrices are better
-explored interactively because labels become unreadable in a static
-report.
+> **Note**
+>
+> The examples use `SampleData` and its codebook `SampleVariableTypes`.
+> Apply the missing codes and attach the variable labels before testing.
 
 ``` r
 
-vars_mining <- c(
-  "Diagnosis",
-  "age",
-  "sex",
-  "AXL",
-  "Calbindin",
-  "Ferritin",
-  "MMP7"
-)
-
-length(vars_mining)
+df_Revalued <- RevalueData(SampleData, SampleVariableTypes)$RevaluedData
 ```
 
-    [1] 7
+## 3 Which biomarkers vary with age, sex, diagnosis or genotype?
+
+Use one row per biomarker and one column per clinical variable. This
+gives 48 comparisons. Read across a row to see how the same biomarker
+relates to each of the four variables.
+
+``` r
+
+vars_Biomarkers <- c(
+  "Ab_42", "Calbindin", "Cortisol", "Insulin",
+  "Adiponectin", "Leptin", "Fibrinogen", "MMP7",
+  "MCP_1", "Resistin", "IL_6", "IL_8"
+)
+vars_Clinical <- c("age", "sex", "Diagnosis", "Genotype")
+```
 
 ``` r
 
 MiningObj <- PlotMiningMatrix(
   data = df_Revalued,
-  outcome_vars = vars_mining
+  predictor_vars = vars_Biomarkers,
+  outcome_vars = vars_Clinical,
+  fdr_scope = "matrix",
+  PVar = "PValueFDR"
 )
-
 MiningObj$Unadjusted$plot
 ```
 
 ![](PlotMiningMatrix_files/figure-html/PlotTargetedMiningMatrix-1.png)
 
-The resulting visualization summarizes associations among the selected
-clinical and biomarker variables.
+## 4 Reading the amyloid beta 42 row
 
-Color intensity represents effect size magnitude, while symbol size and
-shape represent statistical significance.
-
-## 5 Understanding the statistical tests
-
-[`PlotMiningMatrix()`](https://rdastgh1.github.io/SciDataReportR/reference/PlotMiningMatrix.md)
-automatically selects appropriate analyses based on variable type.
-
-| Variable Types             | Statistical Test |
-|----------------------------|------------------|
-| Continuous vs Continuous   | Correlation      |
-| Categorical vs Continuous  | ANOVA            |
-| Categorical vs Categorical | Chi-square       |
-
-This allows mixed datasets to be explored without manually specifying
-separate analyses.
-
-## 6 Interpreting the mining matrix
-
-The mining matrix is best viewed as a discovery tool rather than a
-confirmatory analysis.
-
-Questions it can help answer include:
-
-- Which biomarkers appear related to diagnosis?
-- Which demographic variables may act as covariates?
-- Which variables tend to cluster together?
-- Are there unexpected associations worth investigating?
-- Are there patterns suggesting data quality issues?
-
-Large effect sizes combined with strong significance often represent
-promising targets for follow-up analyses.
-
-## 7 Parametric analyses
-
-By default, parametric analyses are used.
+Color shows the magnitude of the association. Shape and size show the
+range of the adjusted p-value. To check the test and sample size for
+each comparison, select amyloid beta 42 from the results.
 
 ``` r
 
-MiningParametric <- PlotMiningMatrix(
+df_Amyloid <- MiningObj$Results %>%
+  filter(Predictor == "Ab_42") %>%
+  select(Outcome, OutcomeLabel, Test, N, Estimate, PValue, PValueFDR)
+df_Amyloid %>% select(-Outcome)
+```
+
+    # A tibble: 4 × 6
+      OutcomeLabel Test            N   Estimate   PValue PValueFDR
+      <chr>        <chr>       <dbl>      <dbl>    <dbl>     <dbl>
+    1 Diagnosis    ANOVA         233 0.2        7.13e-13  1.71e-11
+    2 Genotype     ANOVA         233 0.175      2.52e- 8  4.03e- 7
+    3 Age          Correlation   226 0.0145     8.28e- 1  9.46e- 1
+    4 Sex          ANOVA         233 0.00000853 9.65e- 1  9.93e- 1
+
+Age and amyloid beta 42 were both available for 226 participants. The
+absolute Pearson correlation was 0.01. For the direction of the
+association, use
+[PlotCorrelationsHeatmap()](https://rdastgh1.github.io/SciDataReportR/articles/PlotCorrelationsHeatmap.md).
+
+The comparison by diagnosis included 233 participants. The ANOVA p-value
+was 7.13e-13 before correction and 1.71e-11 after Benjamini-Hochberg
+correction across the matrix. The ANOVA effect size and the absolute
+correlation measure different things. Compare colors within the same
+type of test.
+
+Why does the raw p-value differ from [the comparison
+table](https://rdastgh1.github.io/SciDataReportR/articles/MakeComparisonTable.md)?
+Both use the same 233 participants. The one-way ANOVA here assumes equal
+group variances. The default Welch test in
+[`MakeComparisonTable()`](https://rdastgh1.github.io/SciDataReportR/reference/MakeComparisonTable.md)
+allows the variances to differ. Check the test before comparing the FDR
+corrections.
+
+If a cell is blank, check `MiningObj$Unadjusted$Missing` for pairs that
+could not be tested.
+
+## 5 Optional comparisons
+
+### 5.1 What changes with fewer biomarkers?
+
+Repeat the example from the help file with eight biomarkers and three
+clinical variables. This changes which tests are included in the
+correction.
+
+``` r
+
+MiningSubset <- PlotMiningMatrix(
   data = df_Revalued,
-  outcome_vars = vars_mining,
-  Parametric = TRUE
+  predictor_vars = vars_Biomarkers[1:8],
+  outcome_vars = vars_Clinical[1:3],
+  fdr_scope = "matrix",
+  PVar = "PValueFDR"
 )
-
-MiningParametric$Unadjusted$plot
+bind_rows(
+  Smaller = MiningSubset$Results,
+  Expanded = MiningObj$Results,
+  .id = "Panel"
+) %>%
+  filter(Predictor == "Ab_42", Outcome == "Diagnosis") %>%
+  select(Panel, N, PValue, PValueFDR)
 ```
 
-![](PlotMiningMatrix_files/figure-html/unnamed-chunk-1-1.png)
+    # A tibble: 2 × 4
+      Panel        N   PValue PValueFDR
+      <chr>    <dbl>    <dbl>     <dbl>
+    1 Smaller    233 7.13e-13  8.55e-12
+    2 Expanded   233 7.13e-13  1.71e-11
 
-For continuous variables this uses Pearson correlations and parametric
-group comparisons.
+The participants and the raw p-value for this comparison stay the same.
+The adjusted p-value depends on the other tests included in the panel.
+Choose the set of comparisons before reviewing the results.
 
-## 8 Nonparametric analyses
+To display the raw p-values, set `PVar = "PValue"`. Both versions of the
+plot are returned in `$Unadjusted$plot`. Here, unadjusted refers to
+covariates. Listing a variable in `covariates` excludes it from the
+axes. To compare amyloid beta 42 by diagnosis while adjusting for age,
+use
+[MakeComparisonTable()](https://rdastgh1.github.io/SciDataReportR/articles/MakeComparisonTable.md).
 
-For skewed variables or datasets containing substantial outliers,
-nonparametric methods may be preferable.
+### 5.2 Which test is used for each pair?
 
-``` r
+| Pair | Default test | With `Parametric = FALSE` |
+|----|----|----|
+| Age and amyloid beta 42 | Pearson correlation | Spearman correlation |
+| Diagnosis and amyloid beta 42 | One-way ANOVA | Kruskal-Wallis test |
+| Diagnosis and sex | Chi-squared test | Chi-squared test |
 
-MiningNonParametric <- PlotMiningMatrix(
-  data = df_Revalued,
-  outcome_vars = vars_mining,
-  Parametric = FALSE
-)
+To include pairs such as diagnosis and sex, pass all the variables to
+`outcome_vars` and omit `predictor_vars`. Each pair is counted once for
+matrix-wide correction.
 
-MiningNonParametric$Unadjusted$plot
-```
+### 5.3 Interactive exploration
 
-![](PlotMiningMatrix_files/figure-html/unnamed-chunk-2-1.png)
-
-This switches continuous-variable analyses to Spearman correlations and
-uses nonparametric group comparisons where applicable.
-
-## 9 Unadjusted significance
-
-The default plot displays significance based on unadjusted p-values.
-
-``` r
-
-MiningObj$Unadjusted$plot
-```
-
-![](PlotMiningMatrix_files/figure-html/unnamed-chunk-3-1.png)
-
-This view is useful for exploratory analyses and hypothesis generation.
-
-## 10 FDR-corrected significance
-
-Because large mining matrices may involve hundreds or thousands of
-statistical tests, multiple-testing correction is often recommended.
-
-``` r
-
-MiningObj$FDRCorrected$plot
-```
-
-    NULL
-
-The FDR-corrected visualization highlights relationships that remain
-significant after accounting for multiple comparisons.
-
-In exploratory studies, investigators often review both unadjusted and
-FDR-corrected results.
-
-## 11 Examining the underlying results
-
-The statistical results are stored in the returned object.
-
-``` r
-
-head(
-  MiningObj$Unadjusted$PvalTable
-)
-```
-
-    # A tibble: 6 × 11
-      XVar      YVar             p EffectSize Test         p_adj stars XLabel YLabel
-      <chr>     <chr>        <dbl>      <dbl> <chr>        <dbl> <fct> <fct>  <fct>
-    1 AXL       Calbindin 1.09e-24   0.522    Correlat… 1.15e-23 ***   AXL r… Calbi…
-    2 AXL       Diagnosis 2.62e- 1   0.004    ANOVA     3.67e- 1 ns    AXL r… Diagn…
-    3 AXL       Ferritin  1.60e-29   0.565    Correlat… 3.37e-28 ***   AXL r… Ferri…
-    4 AXL       MMP7      6.56e- 3   0.149    Correlat… 1.72e- 2 **    AXL r… Matri…
-    5 AXL       sex       6.52e- 1   0.000616 ANOVA     6.74e- 1 ns    AXL r… Sex
-    6 Calbindin Diagnosis 6.9 e- 2   0.01     ANOVA     1.20e- 1 ns    Calbi… Diagn…
-    # ℹ 2 more variables: EffectSizeAbs <dbl>, size_val <dbl>
-
-The table includes:
-
-- Variables involved in the association
-- Effect size estimates
-- Raw p-values
-- FDR-adjusted p-values
-- Statistical test type
-
-## 12 Interactive exploration
-
-Large mining matrices can be easier to interpret interactively.
+Use `plotly` to zoom in on a larger matrix.
 
 ``` r
 
@@ -239,156 +173,59 @@ ggplotly(
 )
 ```
 
-Interactive plots allow users to:
-
-- Hover over relationships
-- Zoom into regions of interest
-- Explore large datasets more efficiently
-
-Interactive exploration is particularly useful for large omics and
-clinical datasets.
-
-## 13 Identifying potential covariates
-
-One common use of
-[`PlotMiningMatrix()`](https://rdastgh1.github.io/SciDataReportR/reference/PlotMiningMatrix.md)
-is identifying variables that may need to be included as covariates in
-downstream analyses.
-
-For example:
-
-- Age may be associated with multiple biomarkers.
-- Education may be associated with cognitive outcomes.
-- Site may be associated with assay measurements.
-
-Variables showing broad associations throughout the mining matrix often
-deserve consideration as potential confounders.
-
-## 14 Targeted mining
-
-Although
-[`PlotMiningMatrix()`](https://rdastgh1.github.io/SciDataReportR/reference/PlotMiningMatrix.md)
-can evaluate nearly an entire dataset, it can also be restricted to a
-subset of variables.
+## 6 Reproducibility
 
 ``` r
 
-selected_vars <- c(
-  "Diagnosis",
-  "age",
-  "sex",
-  "AXL",
-  "Calbindin",
-  "Ferritin",
-  "MMP7"
-)
-
-MiningSubset <- PlotMiningMatrix(
-  Data = df_Revalued,
-  OutcomeVars = selected_vars
-)
-
-MiningSubset$Unadjusted$plot
+# save.image()
+print(sessionInfo())
 ```
 
-![](PlotMiningMatrix_files/figure-html/unnamed-chunk-7-1.png)
-
-This approach is useful when focusing on a particular biological pathway
-or clinical domain.
-
-## 15 Recommended workflow
-
-A common SciDataReportR workflow is:
-
-1.  Use
-    [`PlotMiningMatrix()`](https://rdastgh1.github.io/SciDataReportR/reference/PlotMiningMatrix.md)
-    to identify potentially interesting relationships.
-2.  Review FDR-corrected results.
-3.  Identify potential covariates.
-4.  Visualize significant findings using
-    [`plotSigAssociations()`](https://rdastgh1.github.io/SciDataReportR/reference/plotSigAssociations.md).
-5.  Perform targeted follow-up analyses using:
-    - [`MakeComparisonTable()`](https://rdastgh1.github.io/SciDataReportR/reference/MakeComparisonTable.md)
-    - [`PlotCorrelationsHeatmap()`](https://rdastgh1.github.io/SciDataReportR/reference/PlotCorrelationsHeatmap.md)
-    - Regression models
-    - Longitudinal analyses
-
-## 16 Summary
-
-[`PlotMiningMatrix()`](https://rdastgh1.github.io/SciDataReportR/reference/PlotMiningMatrix.md)
-provides a rapid overview of relationships within a dataset and is
-particularly useful for exploratory analyses and hypothesis generation.
-
-Key features include:
-
-- Automatic test selection
-- Mixed continuous and categorical variables
-- Effect size visualization
-- FDR correction
-- Identification of candidate covariates
-- Interactive exploration
-- Follow-up visualization workflows
-
-## 17 Related functions
-
-- [`PlotCorrelationsHeatmap()`](https://rdastgh1.github.io/SciDataReportR/reference/PlotCorrelationsHeatmap.md)
-- [`PlotAnovaRelationshipsMatrix()`](https://rdastgh1.github.io/SciDataReportR/reference/PlotAnovaRelationshipsMatrix.md)
-- [`PlotChiSqCovar()`](https://rdastgh1.github.io/SciDataReportR/reference/PlotChiSqCovar.md)
-- [`plotSigAssociations()`](https://rdastgh1.github.io/SciDataReportR/reference/plotSigAssociations.md)
-- [`MakeComparisonTable()`](https://rdastgh1.github.io/SciDataReportR/reference/MakeComparisonTable.md)
-
-## 18 Session information
-
-``` r
-
-sessionInfo()
-```
-
-    R version 4.6.2 (2026-10-29)
-    Platform: x86_64-pc-linux-gnu
-    Running under: Ubuntu 26.04.1 LTS
+    R version 4.5.3 (2026-03-11)
+    Platform: aarch64-apple-darwin20
+    Running under: macOS Tahoe 26.5.1
 
     Matrix products: default
-    BLAS:   /usr/lib/x86_64-linux-gnu/openblas-pthread/libblas.so.3
-    LAPACK: /usr/lib/x86_64-linux-gnu/openblas-pthread/libopenblasp-r0.3.32.so;  LAPACK version 3.12.0
+    BLAS:   /Library/Frameworks/R.framework/Versions/4.5-arm64/Resources/lib/libRblas.0.dylib
+    LAPACK: /Library/Frameworks/R.framework/Versions/4.5-arm64/Resources/lib/libRlapack.dylib;  LAPACK version 3.12.1
 
     locale:
-     [1] LC_CTYPE=C.UTF-8       LC_NUMERIC=C           LC_TIME=C.UTF-8
-     [4] LC_COLLATE=C.UTF-8     LC_MONETARY=C.UTF-8    LC_MESSAGES=C.UTF-8
-     [7] LC_PAPER=C.UTF-8       LC_NAME=C              LC_ADDRESS=C
-    [10] LC_TELEPHONE=C         LC_MEASUREMENT=C.UTF-8 LC_IDENTIFICATION=C
+    [1] C.UTF-8/C.UTF-8/C.UTF-8/C/C.UTF-8/C.UTF-8
 
-    time zone: UTC
-    tzcode source: system (glibc)
+    time zone: America/New_York
+    tzcode source: internal
 
     attached base packages:
     [1] stats     graphics  grDevices utils     datasets  methods   base
 
     other attached packages:
-    [1] plotly_4.12.1          ggplot2_4.0.4          dplyr_1.2.1
-    [4] SciDataReportR_21.27.0
+    [1] plotly_4.12.0.9000    ggplot2_4.0.5         dplyr_1.2.1
+    [4] SciDataReportR_23.0.0
 
     loaded via a namespace (and not attached):
-     [1] utf8_1.2.6             generics_0.1.4         tidyr_1.3.2
-     [4] rstatix_1.1.0          gtsummary_2.6.1        lattice_0.23-1
-     [7] hms_1.1.4              digest_0.6.39          magrittr_2.0.5
-    [10] evaluate_1.0.5         grid_4.6.2             estimability_2.0.0
-    [13] RColorBrewer_1.1-3     mvtnorm_1.4-2          fastmap_1.2.0
-    [16] jsonlite_2.0.0         backports_1.5.1        Formula_1.2-6
-    [19] rematch2_2.1.2         httr_1.4.9             purrr_1.2.2
-    [22] viridisLite_0.4.3      scales_1.4.0           abind_1.4-8
-    [25] cli_3.6.6              labelled_2.16.1        rlang_1.3.0
-    [28] withr_3.0.3            yaml_2.3.12            otel_0.3.0
-    [31] statsExpressions_2.2.2 tools_4.6.2            datawizard_1.5.0
-    [34] rstantools_2.7.1       ggstatsplot_1.1.4      coda_0.19-4.1
-    [37] sjlabelled_1.2.0       bayestestR_0.20.0      forcats_1.0.1
-    [40] broom_1.0.13           paletteer_1.7.0        vctrs_0.7.3
-    [43] R6_2.6.1               lifecycle_1.0.5        emmeans_2.0.4
-    [46] snakecase_0.11.1       htmlwidgets_1.6.4      car_3.1-5
-    [49] insight_1.7.0          pkgconfig_2.0.3        RcppParallel_6.2.1
-    [52] pillar_1.11.1          gtable_0.3.6           data.table_1.18.6.1
-    [55] glue_1.8.1             haven_2.5.5            xfun_0.62
-    [58] tibble_3.3.1           tidyselect_1.2.1       parameters_0.30.0
-    [61] knitr_1.52             dichromat_2.0-1        farver_2.1.2
-    [64] xtable_1.8-8           htmltools_0.5.9        carData_3.0-6
-    [67] rmarkdown_2.32         compiler_4.6.2         S7_0.2.2              
+     [1] gtable_0.3.6           xfun_0.64              bayestestR_0.20.0
+     [4] htmlwidgets_1.6.4      insight_1.8.0          rstatix_1.1.0
+     [7] lattice_0.22-9         paletteer_1.7.1        vctrs_0.7.4
+    [10] tools_4.5.3            generics_0.1.4         datawizard_1.5.0
+    [13] sandwich_3.1-1         tibble_3.3.1           pkgconfig_2.0.3
+    [16] Matrix_1.7-5           data.table_1.18.4      RColorBrewer_1.1-3
+    [19] S7_1.0.1               RcppParallel_6.2.2     lifecycle_1.0.5
+    [22] compiler_4.5.3         farver_2.1.2           codetools_0.2-20
+    [25] snakecase_0.11.1       carData_3.0-6          htmltools_0.5.9
+    [28] yaml_2.3.12            Formula_1.2-6          car_3.1-5
+    [31] pillar_1.11.1          tidyr_1.3.2            MASS_7.3-65
+    [34] statsExpressions_2.2.2 abind_1.4-8            multcomp_1.4-30
+    [37] sjlabelled_1.2.0       tidyselect_1.2.1       digest_0.6.39
+    [40] mvtnorm_1.5-0          gtsummary_2.7.0        purrr_1.3.0
+    [43] rematch2_2.1.2         forcats_1.0.1          splines_4.5.3
+    [46] ggstatsplot_1.1.4      labelled_2.16.1        fastmap_1.2.0
+    [49] grid_4.5.3             cli_3.6.6              magrittr_2.0.5
+    [52] utf8_1.2.6             dichromat_2.0-0.1      survival_3.8-6
+    [55] broom_1.0.13           TH.data_1.1-5          withr_3.0.3
+    [58] scales_1.4.0           backports_1.5.1        estimability_2.0.0
+    [61] httr_1.4.8             rmarkdown_2.32         emmeans_2.0.3
+    [64] otel_0.2.0             zoo_1.9-1              hms_1.1.4
+    [67] coda_0.19-4.1          evaluate_1.0.5         knitr_1.52
+    [70] haven_2.6.0            parameters_0.31.0      viridisLite_0.4.3
+    [73] rstantools_2.7.1       rlang_1.3.0            xtable_1.8-8
+    [76] glue_1.8.1             jsonlite_2.0.0         R6_2.6.1              

@@ -12,7 +12,8 @@ KeepEnv(
   Env = parent.frame(),
   DryRun = FALSE,
   Invert = FALSE,
-  Quiet = FALSE
+  quiet = FALSE,
+  Quiet = lifecycle::deprecated()
 )
 ```
 
@@ -34,6 +35,10 @@ KeepEnv(
 - Invert:
 
   If TRUE, removes only `Keep` and keeps everything else.
+
+- quiet:
+
+  If TRUE, suppresses messages.
 
 - Quiet:
 
@@ -61,6 +66,11 @@ remembered to add them to the [`rm()`](https://rdrr.io/r/base/rm.html).
 Run it with `DryRun = TRUE` first. It reports exactly what would be
 removed without touching anything, which is worth doing whenever the
 environment holds something expensive to recompute.
+
+## See also
+
+[`use_GetStartedScript()`](https://rdastgh1.github.io/SciDataReportR/reference/use_GetStartedScript.md),
+[`CreateProjectFolders()`](https://rdastgh1.github.io/SciDataReportR/reference/CreateProjectFolders.md)
 
 ## Examples
 

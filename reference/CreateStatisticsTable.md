@@ -12,7 +12,9 @@ CreateStatisticsTable(
   alternative = c("two.sided", "greater", "less"),
   Data = lifecycle::deprecated(),
   Pthresh = 0.05,
-  PVar = "PValue"
+  PVar = "PValue",
+  TreatOrdinalAs = "Categorical",
+  continuity_correction = FALSE
 )
 ```
 
@@ -42,21 +44,26 @@ CreateStatisticsTable(
 
 - PVar:
 
-  P-value column used for significance decisions. Defaults to raw
-  `"PValue"`; select `"PValueFDR"` to use Benjamini-Hochberg adjusted
-  values. Explicit legacy p-column names remain accepted. Existing,
-  explicitly named FDR plots and adjusted-value columns are retained.
+  P-values used to determine significance. Use `"PValue"` for raw
+  p-values or `"PValueFDR"` for Benjamini-Hochberg (BH) adjusted
+  p-values.
 
-  Explicit `Pthresh` takes precedence over `Alpha`, `FDRAlpha`,
-  `label_q`, or `adjusted_significance_threshold`. Pairwise
-  `star_p = "adjusted"` retains its legacy adjustment method unless
-  `PVar` is supplied; `PVar = "PValueFDR"` always selects BH.
-  `star_p = "none"` suppresses legacy pairwise stars. Stars retain
-  conventional p-value tiers within the requested cutoff.
+- TreatOrdinalAs:
+
+  Compare ordered measurements as groups or use `"Continuous"` for their
+  level ranks.
+
+- continuity_correction:
+
+  Apply Yates' correction to two-by-two chi-squared p-values (default
+  `FALSE`). This does not affect Cramer's V or Fisher's exact test. Use
+  the same setting when comparing functions.
 
 ## Value
 
-A formatted HTML table displaying statistics.
+An HTML table. Use `$Results` for unrounded statistics and `$Metadata`
+for the analysis settings. The highlighted p-values use `PVar` and
+`Pthresh`. Only the main row of each variable has a p-value.
 
 ## Details
 
@@ -76,7 +83,29 @@ existing restrictions on the required number of groups still apply.
 
 See
 [inference-results](https://rdastgh1.github.io/SciDataReportR/reference/inference-results.md)
-for the shared `Results` and `Metadata` contract.
+for the columns in `Results` and the model settings in `Metadata`.
+
+## References
+
+[`arsenal::tableby()`](https://mayoverse.github.io/arsenal/reference/tableby.html)
+supplies descriptive summaries.
+[`MakeComparisonTable()`](https://rdastgh1.github.io/SciDataReportR/reference/MakeComparisonTable.md)
+calculates the p-values. `kableExtra` formats the HTML table.
+
+Heinzen E, Sinnwell J, Atkinson E, Gunderson T, Dougherty G (2021).
+arsenal: An Arsenal of 'R' Functions for Large-Scale Statistical
+Summaries. R package version 3.6.3.
+[doi:10.32614/CRAN.package.arsenal](https://doi.org/10.32614/CRAN.package.arsenal)
+
+Zhu H (2024). kableExtra: Construct Complex Table with 'kable' and Pipe
+Syntax. R package version 1.4.0.
+[doi:10.32614/CRAN.package.kableExtra](https://doi.org/10.32614/CRAN.package.kableExtra)
+
+## See also
+
+[`CreateSummaryTable()`](https://rdastgh1.github.io/SciDataReportR/reference/CreateSummaryTable.md),
+[`MakeTable1()`](https://rdastgh1.github.io/SciDataReportR/reference/MakeTable1.md),
+[`MakeComparisonTable()`](https://rdastgh1.github.io/SciDataReportR/reference/MakeComparisonTable.md)
 
 ## Examples
 
@@ -109,88 +138,88 @@ statistics_table
 #>  </thead>
 #> <tbody>
 #>   <tr>
-#>    <td style="text-align:left;"> **Age** </td>
+#>    <td style="text-align:left;"> <strong>Age</strong> </td>
 #>    <td style="text-align:left;">  </td>
 #>    <td style="text-align:left;">  </td>
 #>    <td style="text-align:left;">  </td>
-#>    <td style="text-align:left;"> <span style="border-radius: 4px; padding-right: 4px; padding-left: 4px; background-color:  !important;">NA</span> </td>
+#>    <td style="text-align:left;"> <span style="     border-radius: 4px; padding-right: 4px; padding-left: 4px; background-color:  !important;">0.553</span> </td>
 #>   </tr>
 #>   <tr>
-#>    <td style="text-align:left;">    N-Miss </td>
+#>    <td style="text-align:left;"> -  N-Miss </td>
 #>    <td style="text-align:left;"> 10.0 </td>
 #>    <td style="text-align:left;"> 1.0 </td>
 #>    <td style="text-align:left;"> 11.0 </td>
-#>    <td style="text-align:left;"> <span style="border-radius: 4px; padding-right: 4px; padding-left: 4px; background-color:  !important;">NA</span> </td>
+#>    <td style="text-align:left;"> <span style="     border-radius: 4px; padding-right: 4px; padding-left: 4px; background-color:  !important;"></span> </td>
 #>   </tr>
 #>   <tr>
-#>    <td style="text-align:left;">    Mean (SD) </td>
+#>    <td style="text-align:left;"> -  Mean (SD) </td>
 #>    <td style="text-align:left;"> 72.750 (13.261) </td>
 #>    <td style="text-align:left;"> 71.778 (13.116) </td>
 #>    <td style="text-align:left;"> 72.478 (13.207) </td>
-#>    <td style="text-align:left;"> <span style="border-radius: 4px; padding-right: 4px; padding-left: 4px; background-color:  !important;">NA</span> </td>
+#>    <td style="text-align:left;"> <span style="     border-radius: 4px; padding-right: 4px; padding-left: 4px; background-color:  !important;"></span> </td>
 #>   </tr>
 #>   <tr>
-#>    <td style="text-align:left;"> **AXL receptor tyrosine kinase** </td>
+#>    <td style="text-align:left;"> <strong>AXL receptor tyrosine kinase</strong> </td>
 #>    <td style="text-align:left;">  </td>
 #>    <td style="text-align:left;">  </td>
 #>    <td style="text-align:left;">  </td>
-#>    <td style="text-align:left;"> <span style="border-radius: 4px; padding-right: 4px; padding-left: 4px; background-color:  !important;">NA</span> </td>
+#>    <td style="text-align:left;"> <span style="     border-radius: 4px; padding-right: 4px; padding-left: 4px; background-color:  !important;">0.238</span> </td>
 #>   </tr>
 #>   <tr>
-#>    <td style="text-align:left;">    N-Miss </td>
+#>    <td style="text-align:left;"> -  N-Miss </td>
 #>    <td style="text-align:left;"> 0.0 </td>
 #>    <td style="text-align:left;"> 0.0 </td>
 #>    <td style="text-align:left;"> 0.0 </td>
-#>    <td style="text-align:left;"> <span style="border-radius: 4px; padding-right: 4px; padding-left: 4px; background-color:  !important;">NA</span> </td>
+#>    <td style="text-align:left;"> <span style="     border-radius: 4px; padding-right: 4px; padding-left: 4px; background-color:  !important;"></span> </td>
 #>   </tr>
 #>   <tr>
-#>    <td style="text-align:left;">    Mean (SD) </td>
+#>    <td style="text-align:left;"> -  Mean (SD) </td>
 #>    <td style="text-align:left;"> 0.281 (0.461) </td>
 #>    <td style="text-align:left;"> 0.343 (0.413) </td>
 #>    <td style="text-align:left;"> 0.298 (0.449) </td>
-#>    <td style="text-align:left;"> <span style="border-radius: 4px; padding-right: 4px; padding-left: 4px; background-color:  !important;">NA</span> </td>
+#>    <td style="text-align:left;"> <span style="     border-radius: 4px; padding-right: 4px; padding-left: 4px; background-color:  !important;"></span> </td>
 #>   </tr>
 #>   <tr>
-#>    <td style="text-align:left;"> **Amyloid beta 42** </td>
+#>    <td style="text-align:left;"> <strong>Amyloid beta 42</strong> </td>
 #>    <td style="text-align:left;">  </td>
 #>    <td style="text-align:left;">  </td>
 #>    <td style="text-align:left;">  </td>
-#>    <td style="text-align:left;"> <span style="border-radius: 4px; padding-right: 4px; padding-left: 4px; background-color:  !important;">NA</span> </td>
+#>    <td style="text-align:left;"> <span style="     border-radius: 4px; padding-right: 4px; padding-left: 4px; background-color: yellow !important;">&lt;0.001</span> </td>
 #>   </tr>
 #>   <tr>
-#>    <td style="text-align:left;">    N-Miss </td>
+#>    <td style="text-align:left;"> -  N-Miss </td>
 #>    <td style="text-align:left;"> 76.0 </td>
 #>    <td style="text-align:left;"> 24.0 </td>
 #>    <td style="text-align:left;"> 100.0 </td>
-#>    <td style="text-align:left;"> <span style="border-radius: 4px; padding-right: 4px; padding-left: 4px; background-color:  !important;">NA</span> </td>
+#>    <td style="text-align:left;"> <span style="     border-radius: 4px; padding-right: 4px; padding-left: 4px; background-color:  !important;"></span> </td>
 #>   </tr>
 #>   <tr>
-#>    <td style="text-align:left;">    Mean (SD) </td>
+#>    <td style="text-align:left;"> -  Mean (SD) </td>
 #>    <td style="text-align:left;"> 12.802 (1.409) </td>
 #>    <td style="text-align:left;"> 11.274 (1.335) </td>
 #>    <td style="text-align:left;"> 12.363 (1.549) </td>
-#>    <td style="text-align:left;"> <span style="border-radius: 4px; padding-right: 4px; padding-left: 4px; background-color:  !important;">NA</span> </td>
+#>    <td style="text-align:left;"> <span style="     border-radius: 4px; padding-right: 4px; padding-left: 4px; background-color:  !important;"></span> </td>
 #>   </tr>
 #>   <tr>
-#>    <td style="text-align:left;"> **Phosphorylated tau protein** </td>
+#>    <td style="text-align:left;"> <strong>Phosphorylated tau protein</strong> </td>
 #>    <td style="text-align:left;">  </td>
 #>    <td style="text-align:left;">  </td>
 #>    <td style="text-align:left;">  </td>
-#>    <td style="text-align:left;"> <span style="border-radius: 4px; padding-right: 4px; padding-left: 4px; background-color:  !important;">NA</span> </td>
+#>    <td style="text-align:left;"> <span style="     border-radius: 4px; padding-right: 4px; padding-left: 4px; background-color: yellow !important;">&lt;0.001</span> </td>
 #>   </tr>
 #>   <tr>
-#>    <td style="text-align:left;">    N-Miss </td>
+#>    <td style="text-align:left;"> -  N-Miss </td>
 #>    <td style="text-align:left;"> 0.0 </td>
 #>    <td style="text-align:left;"> 0.0 </td>
 #>    <td style="text-align:left;"> 0.0 </td>
-#>    <td style="text-align:left;"> <span style="border-radius: 4px; padding-right: 4px; padding-left: 4px; background-color:  !important;">NA</span> </td>
+#>    <td style="text-align:left;"> <span style="     border-radius: 4px; padding-right: 4px; padding-left: 4px; background-color:  !important;"></span> </td>
 #>   </tr>
 #>   <tr>
-#>    <td style="text-align:left;">    Mean (SD) </td>
+#>    <td style="text-align:left;"> -  Mean (SD) </td>
 #>    <td style="text-align:left;"> 3.942 (0.419) </td>
 #>    <td style="text-align:left;"> 4.303 (0.480) </td>
 #>    <td style="text-align:left;"> 4.040 (0.465) </td>
-#>    <td style="text-align:left;"> <span style="border-radius: 4px; padding-right: 4px; padding-left: 4px; background-color:  !important;">NA</span> </td>
+#>    <td style="text-align:left;"> <span style="     border-radius: 4px; padding-right: 4px; padding-left: 4px; background-color:  !important;"></span> </td>
 #>   </tr>
 #> </tbody>
 #> </table></div>

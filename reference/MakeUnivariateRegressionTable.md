@@ -1,12 +1,9 @@
 # Univariate Regression Table
 
-Creates a list of univariate regression tables with variable labels and
-standardized coefficients (if specified).
-
-`UnivariateRegressionTable()` was renamed to
-`MakeUnivariateRegressionTable()` in SciDataReportR 20.5.0 to match the
-package's `Make*` naming convention. It remains available as a
-backwards-compatible synonym.
+Fit one model per outcome–predictor pair, with the same optional
+covariates in each model. Use this for screening. Use
+[`MultivariableRegressionTable()`](https://rdastgh1.github.io/SciDataReportR/reference/MultivariableRegressionTable.md)
+to include the predictors together.
 
 ## Usage
 
@@ -16,10 +13,10 @@ MakeUnivariateRegressionTable(
   outcome_vars,
   predictor_vars,
   covariates = NULL,
-  Standardize = FALSE,
+  standardize = FALSE,
   Method = c("auto", "lm", "logistic"),
   LogisticExponentiate = TRUE,
-  ReturnModels = FALSE,
+  return_models = FALSE,
   Relabel = TRUE,
   TreatOrdinalAs = "Categorical",
   IncludeTrendSymbol = FALSE,
@@ -31,22 +28,12 @@ MakeUnivariateRegressionTable(
   PVar = "PValue",
   group_var = NULL,
   include_pooled = TRUE,
-  fdr_scope = c("none", "per_predictor", "per_outcome", "matrix")
-)
-
-UnivariateRegressionTable(
-  data,
-  outcome_vars,
-  predictor_vars,
-  covariates = NULL,
-  Standardize = FALSE,
-  Method = c("auto", "lm", "logistic"),
-  LogisticExponentiate = TRUE,
-  ReturnModels = FALSE,
-  Data = lifecycle::deprecated(),
-  OutcomeVars = lifecycle::deprecated(),
-  PredictorVars = lifecycle::deprecated(),
-  Covars = lifecycle::deprecated()
+  fdr_scope = c("none", "per_predictor", "per_outcome", "matrix"),
+  standardization_sample = c("existing", "model_complete", "feature_observed"),
+  Standardization = NULL,
+  codebook = NULL,
+  Standardize = lifecycle::deprecated(),
+  ReturnModels = lifecycle::deprecated()
 )
 ```
 
@@ -54,7 +41,7 @@ UnivariateRegressionTable(
 
 - data:
 
-  Dataframe containing the variables
+  Data frame containing the variables
 
 - outcome_vars:
 
@@ -68,24 +55,24 @@ UnivariateRegressionTable(
 
   Character vector of covariate variable names (default: NULL)
 
-- Standardize:
+- standardize:
 
   Logical indicating whether to standardize numeric variables (default:
   FALSE)
 
 - Method:
 
-  Character. Regression method to use. `"auto"` detects linear
-  regression for numeric outcomes and logistic regression for two-level
-  outcomes. `"lm"` and `"logistic"` force one model family for all
-  outcomes.
+  With `"auto"`, numeric outcomes use linear regression, including
+  numeric 0/1 outcomes. Use a two-level factor or specify
+  `Method = "logistic"` for a binary outcome. Check the event level
+  before interpreting the estimate.
 
 - LogisticExponentiate:
 
   Logical. If `TRUE`, logistic regression estimates are exponentiated
   and reported as odds ratios.
 
-- ReturnModels:
+- return_models:
 
   Logical. If `TRUE`, return fitted model objects in `ModelSummaries`.
   Default is `FALSE` to keep large screening runs lighter.
@@ -125,17 +112,10 @@ UnivariateRegressionTable(
 
 - PVar:
 
-  P-value column used for significance decisions. Defaults to raw
-  `"PValue"`; select `"PValueFDR"` to use Benjamini-Hochberg adjusted
-  values. Explicit legacy p-column names remain accepted. Existing,
-  explicitly named FDR plots and adjusted-value columns are retained.
-
-  Explicit `Pthresh` takes precedence over `Alpha`, `FDRAlpha`,
-  `label_q`, or `adjusted_significance_threshold`. Pairwise
-  `star_p = "adjusted"` retains its legacy adjustment method unless
-  `PVar` is supplied; `PVar = "PValueFDR"` always selects BH.
-  `star_p = "none"` suppresses legacy pairwise stars. Stars retain
-  conventional p-value tiers within the requested cutoff.
+  The default `"PValue"` uses raw p-values. To highlight BH-adjusted
+  results, set both `PVar = "PValueFDR"` and a correction scope such as
+  `fdr_scope = "matrix"`. The default `fdr_scope = "none"` leaves BH
+  values unavailable.
 
 - group_var:
 
@@ -153,6 +133,37 @@ UnivariateRegressionTable(
   (across outcomes), "per_outcome" (across predictors), or "matrix" (all
   tests). Each Group is corrected separately.
 
+- standardization_sample:
+
+  Which observations define scaling parameters: `"existing"` preserves
+  the current behavior, `"model_complete"` uses the complete
+  observations in each fitted model, and `"feature_observed"` uses
+  available values for each variable in the current group. Logistic
+  outcomes are never standardized. Scaling parameters and sample counts
+  are returned in `Metadata$Scaling`. `Metadata$ModelDiagnostics`
+  records failures, warnings, convergence, rank deficiency, sparse
+  outcomes (fewer than five observations in an outcome category), and
+  possible separation. The separation flag is a heuristic based on
+  extreme fitted probabilities or fitting warnings; it does not prove or
+  rule out separation.
+
+- Standardization:
+
+  Optional both, predictor or none. Overrides the default legacy flag.
+  Binary outcomes remain unchanged. Odds ratio SE is on the log scale.
+
+- codebook:
+
+  Optional Variable, Label and Units columns.
+
+- Standardize:
+
+  Deprecated. Use `standardize`.
+
+- ReturnModels:
+
+  Deprecated. Use `return_models`.
+
 ## Value
 
 A list containing:
@@ -161,85 +172,33 @@ A list containing:
 
 - LargeTable: A `gt` table with unformatted regression results
 
-- Results: A tidy dataframe with one row per estimated term. Columns:
+- Results: A tidy data frame with one row per estimated term. Columns:
   `Outcome`, `OutcomeLabel`, `OutcomeFamily`, `EffectType`, `Predictor`,
   `PredictorLabel`, `Term`, `Level`, `TermLabel`, `N`, `Estimate`,
   `StdError`, `ConfLow`, `ConfHigh`, `PValue`, `Significant`, and
-  `ReferenceValue`. This dataframe can be filtered and passed directly
-  to
+  `ReferenceValue`. Filter this data frame before passing it to
   [`PlotForestFromTable()`](https://rdastgh1.github.io/SciDataReportR/reference/PlotForestFromTable.md).
 
 - ModelSummaries: A list of fitted model objects when
-  `ReturnModels = TRUE`, otherwise `NULL`
+  `return_models = TRUE`, otherwise `NULL`
 
 - Metadata: Outcome families and analysis settings
 
 ## Details
 
-Fits one model per outcome-predictor pair and collects every result into
-a single table. "Univariate" means each predictor is tested on its own:
-for three outcomes and eight predictors this is 24 separate models, not
-one model with eight terms. That is the screening step - finding which
-associations exist at all - and it is deliberately different from
-[`MultivariableRegressionTable()`](https://rdastgh1.github.io/SciDataReportR/reference/MultivariableRegressionTable.md),
-which puts all the predictors in one model and reports each one adjusted
-for the others.
+For three outcomes and eight predictors, the function fits 24 models.
+Each model uses complete cases for its outcome, predictor and
+covariates. Check `N` before comparing estimates. Logistic models report
+odds ratios by default. Set `LogisticExponentiate = FALSE` for log odds.
 
-The model family is chosen per outcome. With `Method = "auto"` (the
-default), numeric outcomes get linear regression and two-level outcomes
-get logistic regression, so a mixed set of outcomes can be screened in
-one call and each is still modeled correctly. `"lm"` or `"logistic"`
-force one family for everything.
-
-## Three views of the same results
-
-The return value carries the same estimates in three shapes, for three
-different jobs:
-
-- `FormattedTable` - a wide `gt` table with one spanner per outcome,
-  confidence intervals, stars, and significant results emphasized.
-
-- `LargeTable` - the same wide layout with the individual model
-  statistics, when the raw numbers matter more than the presentation.
-
-- `Results` - one tidy row per estimated term, with `Estimate`,
-  `StdError`, confidence bounds, `PValue`, and the labels. This is the
-  one to work with programmatically: filter it, correct it with
-  [`ApplyFDRCorrection()`](https://rdastgh1.github.io/SciDataReportR/reference/ApplyFDRCorrection.md),
-  or pass it straight to
-  [`PlotForestFromTable()`](https://rdastgh1.github.io/SciDataReportR/reference/PlotForestFromTable.md).
-
-Categorical predictors contribute one row per non-reference level, with
-the level in `Level` and the level being compared against in
-`ReferenceValue`.
-
-## Options that change the estimates
-
-`Standardize = TRUE` z-scores the numeric variables first, so
-coefficients come back in standard deviations per standard deviation.
-Use it when predictors are on scales that are not comparable to each
-other - it is what makes "which predictor matters more" a meaningful
-question.
-
-`covariates` adds the named variables to every model, turning a screen
-of raw associations into a screen of associations adjusted for them.
-This is usually the difference between "these biomarkers track with the
-outcome" and "these biomarkers track with the outcome beyond age and
-sex".
-
-`LogisticExponentiate = TRUE` (the default) reports logistic results as
-odds ratios rather than log-odds, so the null value in the table is 1
-rather than 0. `ReturnModels = TRUE` keeps the fitted model objects for
-residual checks; it is off by default because a large screen would
-otherwise hold hundreds of models in memory.
-
-Running many models at once means many p-values. The default fdr_scope =
-"none" leaves PValueFDR unavailable. Select a correction scope to
-compute BH-adjusted p-values within each Group.
+Complete or quasi-complete separation, rank deficiency and
+non-convergence suppress inference. Numeric 0/1 outcomes remain linear
+under automatic selection. Use a factor or explicitly request logistic
+regression.
 
 ## Stratified scaling
 
-With group_var and Standardize = TRUE, numeric model variables use the
+With group_var and standardize = TRUE, numeric model variables use the
 same pooled complete-case means and SDs in every group. Logistic
 outcomes are not scaled. Metadata records pooled scaling, model
 formulas, and group N.
@@ -248,9 +207,20 @@ formulas, and group N.
 
 See
 [inference-results](https://rdastgh1.github.io/SciDataReportR/reference/inference-results.md)
-for the shared `Results` and `Metadata` contract.
+for the columns in `Results` and the model settings in `Metadata`.
+
+## References
+
+Linear models use [`stats::lm()`](https://rdrr.io/r/stats/lm.html) and
+logistic models use [`stats::glm()`](https://rdrr.io/r/stats/glm.html).
+
+R Core Team (2026). R: A Language and Environment for Statistical
+Computing. R Foundation for Statistical Computing, Vienna, Austria.
 
 ## See also
+
+[See full
+example](https://rdastgh1.github.io/SciDataReportR/articles/MakeUnivariateRegressionTable.html)
 
 [`PlotForestFromTable()`](https://rdastgh1.github.io/SciDataReportR/reference/PlotForestFromTable.md)
 to visualize `Results`,
@@ -262,31 +232,19 @@ for multiple-comparison correction.
 ## Examples
 
 ``` r
-# \donttest{
+library(dplyr)
+
 data(SampleData)
 data(SampleVariableTypes)
+df_All <- RevalueData(SampleData, SampleVariableTypes)$RevaluedData
 
-Labelled <- RevalueData(SampleData, SampleVariableTypes)$RevaluedData
-# Make the reference example deterministic: age is visibly associated with
-# AXL, so the displayed table includes a clear significant result.
-ExampleData <- Labelled
-set.seed(20260810)
-ExampleData$AXL <- as.numeric(scale(ExampleData$age)) * 2 +
-  stats::rnorm(nrow(ExampleData), sd = 0.25)
-attr(ExampleData$AXL, "label") <- sjlabelled::get_label(Labelled$AXL)
-
-vars_Outcomes <- c("AXL", "tau", "p_tau")
-vars_Predictors <- c("age", "sex", "Adiponectin", "Cortisol")
-
-# Three outcomes by four predictors: twelve separate models, one table
-urt <- MakeUnivariateRegressionTable(
-  data = ExampleData,
-  outcome_vars = vars_Outcomes,
-  predictor_vars = vars_Predictors
+vars_Biomarkers <- c("AXL", "Adiponectin")
+fit <- MakeUnivariateRegressionTable(
+  data = df_All, outcome_vars = "Diagnosis",
+  predictor_vars = vars_Biomarkers, covariates = "age",
+  fdr_scope = "matrix", PVar = "PValueFDR"
 )
-
-# Format 1: the report-ready table
-urt$FormattedTable
+fit$FormattedTable
 
 
   

@@ -1,11 +1,11 @@
 # Add a Caption Explaining Star Annotations
 
-This function adds a caption to a ggplot explaining the meaning of star
-annotations (\*, \*\*, \*\*\*). It is most commonly added to correlation
-heatmaps produced by
+Add a caption to a ggplot explaining the meaning of star annotations
+(\*, \*\*, \*\*\*). It is most commonly added to correlation heatmaps
+produced by
 [`PlotCorrelationsHeatmap()`](https://rdastgh1.github.io/SciDataReportR/reference/PlotCorrelationsHeatmap.md)
 or to downstream plots derived from that function with
-[`add_r_and_stars()`](https://rdastgh1.github.io/SciDataReportR/reference/add_r_and_stars.md).
+[`add_r_and_stars()`](https://rdastgh1.github.io/SciDataReportR/reference/PlotAnnotations.md).
 
 ## Usage
 
@@ -30,7 +30,13 @@ SciDataReportR heatmaps that use star annotations.
 ggplot with `+`, typically a plot returned inside the list created by
 [`PlotCorrelationsHeatmap()`](https://rdastgh1.github.io/SciDataReportR/reference/PlotCorrelationsHeatmap.md)
 or a plot returned by
-[`add_r_and_stars()`](https://rdastgh1.github.io/SciDataReportR/reference/add_r_and_stars.md).
+[`add_r_and_stars()`](https://rdastgh1.github.io/SciDataReportR/reference/PlotAnnotations.md).
+
+## See also
+
+[ColorScales](https://rdastgh1.github.io/SciDataReportR/reference/ColorScales.md),
+[`SciDataPalette()`](https://rdastgh1.github.io/SciDataReportR/reference/SciDataPalette.md),
+[PValueScales](https://rdastgh1.github.io/SciDataReportR/reference/PValueScales.md)
 
 ## Examples
 

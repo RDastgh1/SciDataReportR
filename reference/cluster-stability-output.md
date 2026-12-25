@@ -18,10 +18,10 @@ reduction (PCA, MCA, or SOM), and the selected clustering method are
 refit. Most pipelines compare assignments for sampled participants.
 SOM + Mclust instead maps the complete reference cohort onto every refit
 and compares the resulting full participant partition.
-`Stability$settings$comparison_scope` records the policy used. It is an
-internal sensitivity analysis, not independent-cohort validation.
+`Specification$stability$comparison_scope` records the policy used. It
+is an internal sensitivity analysis, not independent-cohort validation.
 
-`Stability$settings` records the analysis provenance:
+`Specification$stability` records the analysis provenance:
 
 - `resamples`: requested number of 90% subsample refits.
 
@@ -129,7 +129,7 @@ entry has a `status` of `"available"`, `"skipped"`, or
 the pairwise probability that two complete reference participants are
 assigned together across successful subsample refits; and `.row_id` maps
 matrix rows and columns to the same identifiers returned in
-`DataWithClusters` and `ProbFit$individual`. Higher matrix values mean
+`DataWithClusters` and `DataWithClusters`. Higher matrix values mean
 more consistent pairwise co-membership. Where more than one candidate is
 summarized, entries are named by its `Model_Classes` key. The matrix is
 diagnostic only and is never used for selection.
@@ -170,3 +170,8 @@ florale. *Bulletin de la Societe Vaudoise des Sciences Naturelles*.
 clustering: a resampling-based method for class discovery and
 visualization of gene expression microarray data. *Machine Learning*.
 2003;52:91-118.
+
+## See also
+
+[`Cluster_CompareMethodStability()`](https://rdastgh1.github.io/SciDataReportR/reference/Cluster_CompareMethodStability.md),
+[`Cluster_ConfirmMethodStability()`](https://rdastgh1.github.io/SciDataReportR/reference/Cluster_ConfirmMethodStability.md)

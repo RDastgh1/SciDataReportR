@@ -32,7 +32,8 @@ AssemblePlots(
   LabelSize = 14,
   SuggestedBaseWidth = 4,
   SuggestedBaseHeight = 4,
-  ReturnMetadata = FALSE
+  ReturnMetadata = FALSE,
+  CommonLimits = FALSE
 )
 ```
 
@@ -61,7 +62,8 @@ AssemblePlots(
 
 - CollectLegend:
 
-  Logical; combine legends into a shared legend.
+  Use the first plot's legend for all panels. Set to FALSE if the panels
+  use different variables, palettes or legend labels.
 
 - LegendPosition:
 
@@ -124,6 +126,17 @@ AssemblePlots(
 
   Logical; if `TRUE`, returns plot plus metadata.
 
+- CommonLimits:
+
+  Use `"x"`, `"y"` or `"both"` to share axis limits. TRUE shares
+  continuous axes and leaves categorical axes alone. To match point
+  sizes or continuous colors, specify the scales together, e.g.,
+  `c("x", "size", "color")` or `c("y", "fill")`. The default is FALSE.
+  Use the same units and transformation in each panel. Axis limits use
+  the plotted layers after applying `GlobalLayers`. Set manual limits
+  consistently across panels or omit them. Only Cartesian axes are
+  supported.
+
 ## Value
 
 If `ReturnMetadata = FALSE`, returns a ggplot object.
@@ -154,6 +167,10 @@ If `ReturnMetadata = TRUE`, returns a list containing:
 
   Number of plots
 
+- CommonLimits:
+
+  Shared ranges in data units, when requested.
+
 ## Details
 
 Compared with calling cowplot directly, `AssemblePlots()` accepts
@@ -183,6 +200,17 @@ Supports:
 
 - Suggested figure dimensions
 
+## References
+
+Wilke C (2025). cowplot: Streamlined Plot Theme and Plot Annotations for
+'ggplot2'. R package version 1.2.0.
+[doi:10.32614/CRAN.package.cowplot](https://doi.org/10.32614/CRAN.package.cowplot)
+
+## See also
+
+[`PlotGroupHeatmap()`](https://rdastgh1.github.io/SciDataReportR/reference/PlotGroupHeatmap.md),
+[`PlotGroupBoxplot()`](https://rdastgh1.github.io/SciDataReportR/reference/PlotGroupBoxplot.md)
+
 ## Examples
 
 ``` r
@@ -204,5 +232,14 @@ AssemblePlots(
   CollectLegend = FALSE,
   Labels = c("A", "B")
 )
+
+
+# Compare fuel economy across transmission types.
+plots <- lapply(split(mtcars, mtcars$am), function(df_Cars) {
+  ggplot2::ggplot(df_Cars, ggplot2::aes(wt, mpg)) +
+    ggplot2::geom_point() +
+    ggplot2::labs(x = "Weight (1,000 lb)", y = "Miles per gallon")
+})
+AssemblePlots(plots, CommonLimits = TRUE, Labels = c("Automatic", "Manual"))
 
 ```

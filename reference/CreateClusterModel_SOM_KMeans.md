@@ -1,9 +1,7 @@
 # Fit covariance-aware K-means clusters on a frozen SOM
 
-Trains the established SOM, then fits K-means to equally weighted,
-whitened node profiles. The frozen regularized node covariance defines a
-shared Mahalanobis metric for node clustering. SOM training and
-best-matching-node assignment retain their original geometry.
+Fit a self-organizing map (SOM), then group its nodes using K-means on
+the transformed node profiles.
 
 ## Usage
 
@@ -17,10 +15,12 @@ CreateClusterModel_SOM_KMeans(
   nstart = 50L,
   covariance_shrinkage = 0.05,
   ClusterVariableName = "Cluster",
-  seed_som = 934521L,
-  seed_kmeans = 93421L,
+  seed = 23492L,
+  som_xdim = NULL,
+  som_ydim = NULL,
+  map_from = NULL,
+  grid_screen_args = list(),
   stability_resamples = 0L,
-  seed_stability = seed_som + 1L,
   stability_progress = FALSE,
   stability_cores = NULL,
   ...
@@ -63,21 +63,55 @@ CreateClusterModel_SOM_KMeans(
 
   Name of the appended cluster column.
 
-- seed_som:
+- seed:
 
-  Seed for SOM training.
+  Root seed, default 23492L. Derived seeds preserve the previous SOM
+  (934521), node-clustering (93421) and cross-fit (934523) streams. The
+  derived stability seed defaults to 934522; all seeds are stored in
+  Specification.
 
-- seed_kmeans:
+- som_xdim, som_ydim:
 
-  Seed for node K-means fits; candidate k uses seed_kmeans + k.
+  Optional integers for SOM grid dimensions. If NULL (and no
+  `map_from`), the grid is chosen from the map alone by
+  [`SOM_ScreenGrid()`](https://rdastgh1.github.io/SciDataReportR/reference/SOM_ScreenGrid.md)
+  before any mixture is fitted, so no value of k and no covariance model
+  influences it: a floor of 3 nodes per clustering variable and a
+  ceiling from sparse nodes, measurement noise and the node cap. The
+  nominal 30-nodes-per-variable cap is raised to include the target;
+  only an explicit max_nodes can reduce it below the target. The 5 \*
+  sqrt(n) target is moved into that range. The screen is returned in
+  `ModelInfo_SOM$grid_screen`; review it with
+  [`plot()`](https://rdrr.io/r/graphics/plot.default.html) and override
+  the choice by supplying both dimensions. Explicit dimensions are never
+  resized; a warning is given when they fall below the
+  3-nodes-per-variable floor.
+
+- map_from:
+
+  Optional exploratory `Pipeline_SOM_MClust` object. In a finalized fit,
+  reuse only its resolved dimensions, topology, neighbourhood, and SOM
+  seed. Clustering-variable names and order must match. Training
+  preprocessing is deliberately recomputed on `data`; pass
+  `ZScoreType = "ZScoreObj"` to reuse scaling explicitly.
+
+- grid_screen_args:
+
+  Named automatic-screen overrides: sides = NULL; refits = NULL (5, or 3
+  above 5000 complete people); jitter_sd = 0.25; reliability = NULL;
+  noise_sd = NULL (measurement noise defaults to 0.25 independently of
+  jitter; reliability gives sqrt(1 - reliability));
+  min_nodes_per_variable = 3; max_nodes_per_variable = 30; max_nodes =
+  NULL; max_one_person_prop = 0.10; max_empty_prop = 0.05; low_density_n
+  = 3L; pair_sample = 20000L; trust_sample = 1000L; trust_k = 10L;
+  select = "target"; progress = FALSE; cores = 1L (inherits
+  stability_cores when supplied). Seed, topology, neighbourhood and
+  epochs come from the model. Ignored with explicit dimensions or
+  map_from.
 
 - stability_resamples:
 
   Number of full-pipeline 90% participant subsample refits.
-
-- seed_stability:
-
-  Seed for participant subsampling.
 
 - stability_progress:
 
@@ -93,13 +127,14 @@ CreateClusterModel_SOM_KMeans(
   [`CreateClusterModel_SOM_MClust()`](https://rdastgh1.github.io/SciDataReportR/reference/CreateClusterModel_SOM_MClust.md),
   including `ZScoreType`, `som_xdim`, `som_ydim`, `som_epochs`, and
   `Relabel`. Assignment is hard and node weighting is uniform; mixture
-  and stability controls in `...` are rejected.
+  and stability controls in `...` are rejected. Unknown forwarded
+  argument names error.
 
 ## Value
 
 A `Pipeline_SOM_KMeans` object with `ModelInfo`, `ModelInfo_KMeans`,
 `ModelInfo_SOM`, `fit_plot`, `Specification`, and `Stability`. Finalized
-models include `DataWithClusters` and `ProbFit`. `ModelInfo$Whitening`
+models include `DataWithClusters` and `ModelFit`. `ModelInfo$Whitening`
 freezes the node mean, raw and regularized covariance, and transforms.
 `ModelInfo$fit_table` reports whitened-node WSS, silhouette,
 Calinski-Harabasz, minimum node and participant counts, and size
@@ -125,6 +160,38 @@ dimensions. It accompanies the initial recommendation without changing
 node labels after map assembly. External preprocessing supplied by the
 caller remains externally fixed during refits.
 
+## Data requirements
+
+Name ordered factors explicitly in `variables` to include them. The
+model uses their level ranks and applies the same ranks to new
+participants.
+
+Use one row per participant and numeric columns on comparable scales.
+Check the number of complete rows available to train the map.
+
+## Choosing the number of clusters
+
+Use `method = "exploratory"` to compare cluster counts in `k_range`. Use
+`method = "finalize"` with `final_k` to fit the selected solution.
+
+## Evaluating cluster quality
+
+Compare the number of participants and nodes per group. Review the group
+profiles and stability. Use `stability_resamples` to assess how often
+the groups recur in subsamples.
+
+## Assigning new participants
+
+Pass the fitted model and the new data to
+[`Cluster_Project()`](https://rdastgh1.github.io/SciDataReportR/reference/Cluster_Project.md).
+Find each participant’s best-matching node on the training map and use
+its saved cluster assignment.
+
+## Limitations
+
+Each node has equal weight in K-means, even when participant counts
+differ.
+
 ## Stability output
 
 Stability assesses internal reproducibility by full-pipeline 90%
@@ -134,10 +201,10 @@ reduction (PCA, MCA, or SOM), and the selected clustering method are
 refit. Most pipelines compare assignments for sampled participants.
 SOM + Mclust instead maps the complete reference cohort onto every refit
 and compares the resulting full participant partition.
-`Stability$settings$comparison_scope` records the policy used. It is an
-internal sensitivity analysis, not independent-cohort validation.
+`Specification$stability$comparison_scope` records the policy used. It
+is an internal sensitivity analysis, not independent-cohort validation.
 
-`Stability$settings` records the analysis provenance:
+`Specification$stability` records the analysis provenance:
 
 - `resamples`: requested number of 90% subsample refits.
 
@@ -245,7 +312,7 @@ entry has a `status` of `"available"`, `"skipped"`, or
 the pairwise probability that two complete reference participants are
 assigned together across successful subsample refits; and `.row_id` maps
 matrix rows and columns to the same identifiers returned in
-`DataWithClusters` and `ProbFit$individual`. Higher matrix values mean
+`DataWithClusters` and `DataWithClusters`. Higher matrix values mean
 more consistent pairwise co-membership. Where more than one candidate is
 summarized, entries are named by its `Model_Classes` key. The matrix is
 diagnostic only and is never used for selection.
@@ -277,45 +344,27 @@ Metric sources: Hubert and Arabie (1985) define ARI; Jaccard (1901)
 defines the overlap coefficient; and Monti et al. (2003) describe
 resampling-based consensus co-assignment.
 
-## Examples
+## References
 
-``` r
-# \donttest{
-data("SimulatedPhenotypeData")
-model <- CreateClusterModel_SOM_KMeans(
-  SimulatedPhenotypeData, paste0("Var", 1:6), method = "finalize",
-  final_k = 4, som_xdim = 6, som_ydim = 6)
-#> Warning: Explicit SOM dimensions (6 x 6 = 36 nodes) are below the floor of 10 nodes per clustering variable (60 nodes for 6 variables); diagnostics are retained for review.
-projected <- ProjectCluster(model, SimulatedPhenotypeData)
-#> far-from-map people, no group found; no far-from-map excess
-projected$ProjectionFit$summary
-#> # A tibble: 18 × 2
-#>    metric                                      value
-#>    <chr>                                       <dbl>
-#>  1 n_total                                 480      
-#>  2 n_complete                              480      
-#>  3 n_missing                                 0      
-#>  4 training_mean_som_distance                0.612  
-#>  5 projected_mean_som_distance               0.567  
-#>  6 training_median_som_distance              0.590  
-#>  7 projected_median_som_distance             0.545  
-#>  8 mean_distance_ratio                       0.926  
-#>  9 high_distance_burden                      0.0271 
-#> 10 cluster_high_distance_burden              0.0292 
-#> 11 phenotype_drift_index                     0.0767 
-#> 12 excess_high_distance                     -0.0229 
-#> 13 cluster_occupancy_js_divergence           0      
-#> 14 node_occupancy_js_divergence              0      
-#> 15 one_person_node_share                     0.00417
-#> 16 rough_expected_rate_unfamiliar_profiles   0.00417
-#> 17 chance_flag_rate                          0.05   
-#> 18 far_from_map_share                        0.0312 
-projected$ProjectionFit$centroid_fit$summary
-#> # A tibble: 1 × 9
-#>       n mean_distance median_distance high_distance_cutoff prop_high_distance
-#>   <int>         <dbl>           <dbl>                <dbl>              <dbl>
-#> 1   480          2.14            2.09                 3.44               0.05
-#> # ℹ 4 more variables: prop_good_fit <dbl>, prop_uncertain <dbl>,
-#> #   prop_poor_fit <dbl>, prop_potential_novel <dbl>
-# }
-```
+The model uses
+[`kohonen::supersom()`](https://rdrr.io/pkg/kohonen/man/supersom.html)
+for the map and [`stats::kmeans()`](https://rdrr.io/r/stats/kmeans.html)
+for clustering. Silhouette widths use
+[`cluster::silhouette()`](https://rdrr.io/pkg/cluster/man/silhouette.html).
+
+Wehrens R, Kruisselbrink J (2018). Flexible Self-Organizing Maps in
+kohonen 3.0. Journal of Statistical Software, 87(7), 1-18.
+[doi:10.18637/jss.v087.i07](https://doi.org/10.18637/jss.v087.i07)
+
+R Core Team (2026). R: A Language and Environment for Statistical
+Computing. R Foundation for Statistical Computing, Vienna, Austria.
+
+Maechler M, Rousseeuw P, Struyf A, Hubert M, Hornik K (2026). cluster:
+Cluster Analysis Basics and Extensions. R package version 2.1.8.2.
+[doi:10.32614/CRAN.package.cluster](https://doi.org/10.32614/CRAN.package.cluster)
+
+## See also
+
+[`Cluster_Project()`](https://rdastgh1.github.io/SciDataReportR/reference/Cluster_Project.md),
+[`Cluster_CompareModels()`](https://rdastgh1.github.io/SciDataReportR/reference/Cluster_CompareModels.md),
+[`Cluster_CompareMethodStability()`](https://rdastgh1.github.io/SciDataReportR/reference/Cluster_CompareMethodStability.md)

@@ -15,18 +15,18 @@ PlotVolcanoEffects(
   predictor_vars,
   outcome_var,
   covariates = NULL,
-  OutcomeType = c("auto", "continuous", "categorical"),
+  outcome_type = c("auto", "continuous", "categorical"),
   EffectMetric = c("auto", "cohens_d", "log2fc"),
-  AdjustMethod = "fdr",
+  adjust_method = "fdr",
   Alpha = 0.05,
   Format = c("tiered", "classic", "fdr_only", "directional", "effect_gradient",
     "minimal", "neon"),
   LabelMode = c("none", "top_n", "raw", "significant", "fdr", "extreme"),
-  TopN = 10,
+  top_n = 10,
   Relabel = TRUE,
   codebook = NULL,
   InteractiveLabels = TRUE,
-  ColorBy = NULL,
+  color_by = NULL,
   TooltipData = NULL,
   TooltipFields = NULL,
   Data = lifecycle::deprecated(),
@@ -35,7 +35,21 @@ PlotVolcanoEffects(
   Covariates = lifecycle::deprecated(),
   Codebook = lifecycle::deprecated(),
   Pthresh = 0.05,
-  PVar = "PValue"
+  PVar = "PValue",
+  label_top_n = NULL,
+  outline_fdr = FALSE,
+  color_values = NULL,
+  xlim = NULL,
+  ylim = NULL,
+  max_labels = NULL,
+  label_strip = NULL,
+  Standardization = c("both", "predictor", "none"),
+  standardization_sample = c("model_complete", "feature_observed", "existing"),
+  AdjustMethod = lifecycle::deprecated(),
+  TopN = lifecycle::deprecated(),
+  TreatOrdinalAs = "Categorical",
+  OutcomeType = lifecycle::deprecated(),
+  ColorBy = lifecycle::deprecated()
 )
 ```
 
@@ -57,7 +71,7 @@ PlotVolcanoEffects(
 
   Optional character vector of covariate variable names.
 
-- OutcomeType:
+- outcome_type:
 
   Outcome type. One of `"auto"`, `"continuous"`, or `"categorical"`. If
   `"auto"`, numeric outcomes are treated as continuous and nonnumeric
@@ -66,15 +80,20 @@ PlotVolcanoEffects(
 - EffectMetric:
 
   Effect metric. One of `"auto"`, `"cohens_d"`, or `"log2fc"`. Used for
-  two-group categorical outcomes. For continuous outcomes, the effect is
-  always a standardized beta from a model using scaled predictor and
-  scaled outcome.
+  two-group categorical outcomes. For continuous outcomes the default
+  scales both variables. For two groups, `"cohens_d"` scales the
+  biomarker by the overall SD of the complete model observations. With
+  no covariates, the effect is the second group mean minus the first,
+  divided by that SD. Factors follow their observed levels in factor
+  order. Other values follow their natural sort order. Check
+  `Group2Level` and `Group1Level` in `ResultsTable` to see which group
+  is subtracted from which.
 
-- AdjustMethod:
+- adjust_method:
 
   Multiple-comparison correction method passed to
-  [`stats::p.adjust()`](https://rdrr.io/r/stats/p.adjust.html). Default
-  is `"fdr"`.
+  [`stats::p.adjust()`](https://rdrr.io/r/stats/p.adjust.html) for
+  `AdjustedPValue`. `FDR` and `PValueFDR` always use BH.
 
 - Alpha:
 
@@ -93,7 +112,7 @@ PlotVolcanoEffects(
   `PValue < Alpha`; `"significant"` is retained as an alias for `"raw"`.
   `"fdr"` labels variables with `FDR < Alpha`. The default is `"none"`.
 
-- TopN:
+- top_n:
 
   Number of variables to label when `LabelMode` is `"top_n"` or
   `"extreme"`. Default is `10`.
@@ -113,7 +132,7 @@ PlotVolcanoEffects(
   Logical. If `TRUE`, a `text` aesthetic is added for compatibility with
   `plotly::ggplotly(tooltip = "text")`. Default is `TRUE`.
 
-- ColorBy:
+- color_by:
 
   Optional category mapping used to color points in both `RawPPlot` and
   `FDRPlot`. Supply either a data frame with `Variable` and `Category`
@@ -159,30 +178,87 @@ PlotVolcanoEffects(
 
 - PVar:
 
-  P-value column used for significance decisions. Defaults to raw
-  `"PValue"`; select `"PValueFDR"` to use Benjamini-Hochberg adjusted
-  values. Explicit legacy p-column names remain accepted. Existing,
-  explicitly named FDR plots and adjusted-value columns are retained.
+  Select `"PValue"` for raw p-values, `"PValueFDR"` for BH or
+  `"AdjustedPValue"` for the method specified by `adjust_method`. With
+  `adjust_method = "none"`, `AdjustedPValue` equals `PValue`. The BH
+  column is still calculated.
 
-  Explicit `Pthresh` takes precedence over `Alpha`, `FDRAlpha`,
-  `label_q`, or `adjusted_significance_threshold`. Pairwise
-  `star_p = "adjusted"` retains its legacy adjustment method unless
-  `PVar` is supplied; `PVar = "PValueFDR"` always selects BH.
-  `star_p = "none"` suppresses legacy pairwise stars. Stars retain
-  conventional p-value tiers within the requested cutoff.
+- label_top_n:
+
+  Optional non-negative integer. Label every FDR-significant feature,
+  then add features in ascending nominal p-value order until at least
+  this many are labeled. FDR-significant labels are never capped by this
+  value, including when it is zero. Uses codebook labels and requires
+  `ggrepel`. NULL preserves the existing `LabelMode`/`top_n` behavior.
+
+- outline_fdr:
+
+  Add black rings around points with FDR below `Alpha`.
+
+- color_values:
+
+  Optional named vector of colors for annotation categories or
+  significance groups. Names define the legend order; absent categories
+  remain in the legend to support common legends across panels.
+
+- xlim, ylim:
+
+  Optional finite increasing numeric pairs, applied as coordinate zooms
+  to both plots. `ylim` uses the displayed negative log10 scale. When
+  report controls are requested, zero p-values are displayed at
+  `-log10(.Machine$double.xmin)` without changing the stored statistics.
+
+- max_labels:
+
+  Optional non-negative integer cap. Overrides `label_top_n` and legacy
+  label modes: select FDR-significant features first by nominal p-value,
+  then fill with nominally significant features (p \< `Alpha`). Never
+  exceeds the cap; zero disables point labels. NULL preserves existing
+  behavior.
+
+- label_strip:
+
+  Optional regex removed from displayed point labels only. All matches
+  are removed; ResultsTable (including PlotLabel), codebook labels,
+  tooltips, and statistics are unchanged by this argument.
+
+- Standardization:
+
+  Scale both, predictor only, or neither for continuous outcomes.
+
+- standardization_sample:
+
+  Complete model rows (existing) or each observed column.
+
+- AdjustMethod:
+
+  Deprecated. Use `adjust_method`.
+
+- TopN:
+
+  Deprecated. Use `top_n`.
+
+- TreatOrdinalAs:
+
+  Use ordered levels as groups for the outcome by default. Use
+  `"Continuous"` to analyze their ranks (1, 2, 3, ...). Numeric
+  predictors use ranks.
+
+- OutcomeType:
+
+  Deprecated. Use `outcome_type`.
+
+- ColorBy:
+
+  Deprecated. Use `color_by`.
 
 ## Value
 
-A named list with `RawPPlot`, `FDRPlot`, and `ResultsTable`. `RawPPlot`
-uses `-log10(PValue)` on the y-axis. `FDRPlot` uses `-log10(FDR)` on the
-y-axis. `ResultsTable` is a tibble with one row per analyzed predictor.
-For continuous outcomes it includes `R` (the zero-order Pearson
-correlation between the predictor and outcome) and `AdjustedR` (the
-covariate-adjusted partial correlation, `NA` when no covariates are
-given). For two-group categorical outcomes it includes `Group1Level`,
-`Group2Level`, `Group1Mean`, and `Group2Mean` (the raw predictor means
-within each outcome group). These values are also surfaced in the
-`Tooltip` column used by `plotly::ggplotly(tooltip = "text")`.
+`$RawPPlot` uses raw p-values on the vertical axis. `$FDRPlot` uses BH
+values. `$ResultsTable` contains the plotted effects, `RawSignificant`,
+`FDRSignificant` and the selected `Significant` flag. Use `$Results` for
+standardized result columns and `$Metadata` to review the model and
+effect scaling.
 
 ## Details
 
@@ -191,11 +267,26 @@ using all complete observations available for that predictor, the
 outcome, and any covariates. Invalid predictor variables are removed
 with a warning.
 
+Continuous models use the original standardized fit. A positive linear
+conversion of the estimate, SE and interval preserves the p-value.
+Metadata contains the fitting audit and EffectScaling records the
+displayed units, with zero center and unit SD for unscaled columns.
+
 ## Statistical results and provenance
 
 See
 [inference-results](https://rdastgh1.github.io/SciDataReportR/reference/inference-results.md)
-for the shared `Results` and `Metadata` contract.
+for the columns in `Results` and the model settings in `Metadata`.
+
+## See also
+
+For a continuous outcome,
+[`PlotForestFromTable()`](https://rdastgh1.github.io/SciDataReportR/reference/PlotForestFromTable.md)
+displays confidence intervals from the fitted models.
+[`PlotBetaProfile()`](https://rdastgh1.github.io/SciDataReportR/reference/PlotBetaProfile.md)
+fits separate standardized models and groups predictors by category. See
+also
+[`DifferentialAbundance_Analyze()`](https://rdastgh1.github.io/SciDataReportR/reference/DifferentialAbundance_Analyze.md).
 
 ## Examples
 
@@ -204,7 +295,7 @@ data(SampleData)
 data(SampleVariableTypes)
 
 # Attach labels and factor levels for readable point labels
-Labelled <- RevalueData(SampleData, SampleVariableTypes)$RevaluedData
+df_All <- RevalueData(SampleData, SampleVariableTypes)$RevaluedData
 
 predictors <- c(
   "ACE_CD143_Angiotensin_Converti", "ACTH_Adrenocorticotropic_Hormon",
@@ -218,13 +309,13 @@ predictors <- c(
 
 # Continuous outcome, adjusted for age
 cont <- PlotVolcanoEffects(
-  data = Labelled,
+  data = df_All,
   predictor_vars = predictors,
   outcome_var = "AXL",
   covariates = "age",
-  OutcomeType = "continuous",
+  outcome_type = "continuous",
   LabelMode = "top_n",
-  TopN = 3
+  top_n = 3
 )
 # Raw and FDR-adjusted continuous-outcome volcano plots
 cont$RawPPlot
@@ -234,13 +325,13 @@ cont$FDRPlot
 
 # Categorical outcome (Diagnosis), Cohen's d effect metric
 cat_res <- PlotVolcanoEffects(
-  data = Labelled,
+  data = df_All,
   predictor_vars = predictors,
   outcome_var = "Diagnosis",
-  OutcomeType = "categorical",
+  outcome_type = "categorical",
   EffectMetric = "cohens_d",
   LabelMode = "top_n",
-  TopN = 3
+  top_n = 3
 )
 # Raw and FDR-adjusted categorical-outcome volcano plots
 cat_res$RawPPlot
@@ -254,8 +345,8 @@ category_df <- data.frame(
   Category = rep(c("Inflammatory", "Metabolic"), length.out = length(predictors))
 )
 PlotVolcanoEffects(
-  Labelled, predictors, "AXL",
-  ColorBy = category_df,
+  df_All, predictors, "AXL",
+  color_by = category_df,
   LabelMode = "raw"
 )$RawPPlot
 
@@ -263,8 +354,11 @@ PlotVolcanoEffects(
 # A named vector is also accepted; use FDR-adjusted labels
 category_vector <- stats::setNames(category_df$Category, category_df$Variable)
 PlotVolcanoEffects(
-  Labelled, predictors, "AXL",
-  ColorBy = category_vector,
+  df_All, predictors, "AXL",
+  color_by = category_vector,
   LabelMode = "fdr"
 )$FDRPlot
+
+screen <- PlotVolcanoEffects(mtcars, c("wt", "hp"), "mpg", Standardization = "predictor")
+PlotForestFromTable(screen, top_n = 1)
 ```

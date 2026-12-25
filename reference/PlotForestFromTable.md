@@ -1,44 +1,51 @@
-# Create a Forest Plot from Univariate Regression Tables
+# Plot regression estimates and confidence intervals
 
-This function generates a forest plot from the results of
-[`MakeUnivariateRegressionTable()`](https://rdastgh1.github.io/SciDataReportR/reference/MakeUnivariateRegressionTable.md).
-
-`plotForestFromTable()` was renamed to `PlotForestFromTable()` in
-SciDataReportR 20.5.0 to match the package's `Plot*` naming convention.
-It remains available as a backwards-compatible synonym.
+Plot estimates and confidence intervals from
+[`MakeUnivariateRegressionTable()`](https://rdastgh1.github.io/SciDataReportR/reference/MakeUnivariateRegressionTable.md)
+or a continuous-outcome
+[`PlotVolcanoEffects()`](https://rdastgh1.github.io/SciDataReportR/reference/PlotVolcanoEffects.md)
+analysis. The forest plot uses the estimates and units from the original
+analysis.
 
 ## Usage
 
 ``` r
 PlotForestFromTable(
   UnivariateRegressionTables,
-  pSize = 2,
+  p_size = 2,
   Flip = FALSE,
   PVar = "PValue",
   Pthresh = 0.05,
   show_interaction_p = FALSE,
   facet_scales = c("fixed", "free", "free_x", "free_y"),
-  xlim = NULL
+  xlim = NULL,
+  simple = FALSE,
+  codebook = NULL,
+  top_n = NULL,
+  SignificantOnly = FALSE,
+  variables = NULL,
+  TopN = lifecycle::deprecated(),
+  pSize = lifecycle::deprecated()
 )
-
-plotForestFromTable(UnivariateRegressionTables, pSize = 2, Flip = FALSE)
 ```
 
 ## Arguments
 
 - UnivariateRegressionTables:
 
-  Either the full list returned by
+  The result from
+  [`PlotVolcanoEffects()`](https://rdastgh1.github.io/SciDataReportR/reference/PlotVolcanoEffects.md)
+  for a continuous outcome, its `ResultsTable`, or the full list
+  returned by
   [`MakeUnivariateRegressionTable()`](https://rdastgh1.github.io/SciDataReportR/reference/MakeUnivariateRegressionTable.md)
-  (its `Results` dataframe is used directly), or a dataframe with the
-  `Results` columns. Passing a dataframe lets you filter, reorder, or
-  relabel `Results` before plotting; required columns are
-  `OutcomeLabel`, `TermLabel`, `Estimate`, `ConfLow`, `ConfHigh`, and
-  `PValue` (`Significant` and `ReferenceValue` are recomputed if
-  absent). Lists created by older package versions (without a `Results`
-  element) are still supported.
+  or its `Results` data frame. To filter or reorder terms, edit
+  `Results` before plotting. Required columns are `OutcomeLabel`,
+  `TermLabel`, `Estimate`, `ConfLow`, `ConfHigh`, and `PValue`
+  (`Significant` and `ReferenceValue` are recomputed if absent). Lists
+  created by older package versions (without a `Results` element) are
+  still supported.
 
-- pSize:
+- p_size:
 
   Numeric. Size of the points in the plot. Default is 2.
 
@@ -49,7 +56,11 @@ plotForestFromTable(UnivariateRegressionTables, pSize = 2, Flip = FALSE)
 
 - PVar:
 
-  Significance column: "PValue" (default) or "PValueFDR".
+  Use `"PValue"` or `"PValueFDR"` for point highlighting and filtering.
+  Supply a table that already contains the chosen values. For
+  [`MakeUnivariateRegressionTable()`](https://rdastgh1.github.io/SciDataReportR/reference/MakeUnivariateRegressionTable.md),
+  request a nonempty BH family when fitting, for example
+  `fdr_scope = "matrix"`. The forest plot uses the supplied p-values.
 
 - Pthresh:
 
@@ -68,9 +79,37 @@ plotForestFromTable(UnivariateRegressionTables, pSize = 2, Flip = FALSE)
 
   Optional two-element x-axis display range; estimates are retained.
 
+- simple:
+
+  Logical. Plot a flat table with Variable, Estimate, ConfLow and
+  ConfHigh around zero.
+
+- codebook:
+
+  Optional labels for simple effects.
+
+- top_n, SignificantOnly, variables:
+
+  Select by smallest PVar, significance or predictor names. Continuous
+  volcano objects and ResultsTable are accepted directly.
+
+- TopN:
+
+  Deprecated. Use `top_n`.
+
+- pSize:
+
+  Deprecated. Use `p_size`.
+
 ## Value
 
 A ggplot object representing the forest plot.
+
+## Details
+
+Points show estimates and horizontal lines show confidence intervals.
+The null value is 0 for regression coefficients and 1 for odds ratios
+and hazard ratios. Keep `EffectType` when combining model results.
 
 ## Grouped inputs
 
@@ -79,23 +118,14 @@ nonsignificant estimates have reduced opacity. A named list of Results
 tables or regression outputs is bound using list names as Group labels.
 Facet labels wrap at 25 characters.
 
-## Reading the plot
+## See also
 
-The forest plot earns its place when several predictors are screened
-against several outcomes at once: one panel per outcome, the same
-predictors down every panel, so a predictor that matters for one outcome
-and not the others is visible in a single glance.
+[See full
+example](https://rdastgh1.github.io/SciDataReportR/articles/PlotForestFromTable.html)
 
-`Flip = TRUE` swaps the roles - one panel per predictor, outcomes down
-the rows. Use it to ask "what does age predict?" rather than "what
-predicts tau?": the same estimates, organized around the other question.
-
-Passing the `Results` dataframe instead of the whole object means the
-plot can be filtered first, for instance to the associations that
-survive FDR correction across the whole screen. Standardized estimates
-put every predictor on the same axis, which is what makes the widths of
-the intervals comparable across rows. A binary outcome gives odds
-ratios, and the reference line moves from 0 to 1.
+[`PlotVolcanoEffects()`](https://rdastgh1.github.io/SciDataReportR/reference/PlotVolcanoEffects.md),
+[`PlotBetaProfile()`](https://rdastgh1.github.io/SciDataReportR/reference/PlotBetaProfile.md),
+[`MultivariableRegressionTable()`](https://rdastgh1.github.io/SciDataReportR/reference/MultivariableRegressionTable.md)
 
 ## Examples
 
@@ -104,13 +134,14 @@ ratios, and the reference line moves from 0 to 1.
 data(SampleData)
 data(SampleVariableTypes)
 
-Labelled <- RevalueData(SampleData, SampleVariableTypes)$RevaluedData
+df_All <- RevalueData(SampleData, SampleVariableTypes)$RevaluedData
 
 # Several predictors screened against several outcomes
 urt <- MakeUnivariateRegressionTable(
-  data = Labelled,
+  data = df_All,
   outcome_vars = c("AXL", "tau", "p_tau", "Ferritin"),
-  predictor_vars = c("age", "sex", "Adiponectin", "Cortisol", "Insulin")
+  predictor_vars = c("age", "sex", "Adiponectin", "Cortisol", "Insulin"),
+  fdr_scope = "matrix"
 )
 
 PlotForestFromTable(urt)
@@ -120,24 +151,23 @@ PlotForestFromTable(urt)
 PlotForestFromTable(urt, Flip = TRUE)
 
 
-# Filtered to associations surviving FDR correction
-urt$Results$PValueFDR <- ApplyFDRCorrection(urt$Results$PValue)
-PlotForestFromTable(urt$Results[urt$Results$PValueFDR < 0.05, ])
+# BH adjustment across all models
+PlotForestFromTable(urt, PVar = "PValueFDR")
 
 
 # Standardized estimates
 urt_Std <- MakeUnivariateRegressionTable(
-  data = Labelled,
+  data = df_All,
   outcome_vars = c("AXL", "tau", "p_tau", "Ferritin"),
   predictor_vars = c("age", "sex", "Adiponectin", "Cortisol", "Insulin"),
-  Standardize = TRUE
+  standardize = TRUE
 )
 PlotForestFromTable(urt_Std)
 
 
 # A binary outcome: odds ratios
 urt_Logistic <- MakeUnivariateRegressionTable(
-  data = Labelled,
+  data = df_All,
   outcome_vars = "Diagnosis",
   predictor_vars = c("age", "sex", "AXL", "tau", "p_tau")
 )

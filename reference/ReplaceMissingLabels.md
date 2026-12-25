@@ -1,7 +1,7 @@
-# Replace Missing Labels in Dataframe Columns
+# Fill in missing variable labels
 
-This function iterates through the columns of a dataframe and assigns
-the column name as the label to any column that does not have a label.
+Use the column name when a variable label is missing, empty or contains
+only spaces. Existing labels are retained.
 
 ## Usage
 
@@ -13,7 +13,7 @@ ReplaceMissingLabels(data, df = lifecycle::deprecated())
 
 - data:
 
-  A dataframe.
+  A data frame.
 
 - df:
 
@@ -21,34 +21,28 @@ ReplaceMissingLabels(data, df = lifecycle::deprecated())
 
 ## Value
 
-The input dataframe with missing labels replaced.
+The data frame with variable labels added where needed.
+
+## See also
+
+[`RevalueData()`](https://rdastgh1.github.io/SciDataReportR/reference/RevalueData.md)
 
 ## Examples
 
 ``` r
-# A data frame where only some columns carry a variable label
-df <- data.frame(
-  age    = c(52, 61, 77),
-  bmi    = c(24.1, 29.7, 22.0),
-  smoker = c(0, 1, 0)
-)
-labelled::var_label(df$age) <- "Age (years)"
+df_Visits <- data.frame(age = c(52, 61, 77), bmi = c(24, 30, 22), smoker = c(0, 1, 0))
+labelled::var_label(df_Visits$age) <- "Age (years)"
+labelled::var_label(df_Visits$bmi) <- ""
 
-# Before: bmi and smoker have no label
-sapply(df, function(x) sjlabelled::get_label(x))
+df_Labelled <- ReplaceMissingLabels(df_Visits)
+labelled::var_label(df_Labelled)
 #> $age
 #> [1] "Age (years)"
 #> 
 #> $bmi
-#> NULL
+#> [1] "bmi"
 #> 
 #> $smoker
-#> NULL
+#> [1] "smoker"
 #> 
-
-# After: unlabelled columns are labelled with their column name
-filled <- ReplaceMissingLabels(df)
-sapply(filled, function(x) sjlabelled::get_label(x))
-#>           age           bmi        smoker 
-#> "Age (years)"         "bmi"      "smoker" 
 ```

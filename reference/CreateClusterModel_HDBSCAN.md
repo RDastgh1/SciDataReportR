@@ -1,7 +1,7 @@
 # Fit a projectable HDBSCAN model
 
-Best for irregularly shaped numeric clusters, variable density, and data
-where a meaningful noise/outlier group is expected.
+Use HDBSCAN to identify dense groups of participants and flag
+observations outside those groups as noise.
 
 ## Usage
 
@@ -17,12 +17,13 @@ CreateClusterModel_HDBSCAN(
   ZScoreType = NULL,
   Scaling = NULL,
   ClusterVariableName = "Cluster",
-  seed = 93421L,
+  seed = 23492L,
   stability_resamples = 0L,
-  seed_stability = seed + 1L,
   stability_progress = FALSE,
   stability_cores = NULL,
-  stability_seed = lifecycle::deprecated()
+  minPts = NULL,
+  epsilon = NULL,
+  crossfit_folds = 5L
 )
 ```
 
@@ -66,17 +67,14 @@ CreateClusterModel_HDBSCAN(
 
 - seed:
 
-  Random seed retained for reproducibility.
+  Root random seed; stability uses seed + 1. Random seed retained for
+  reproducibility.
 
 - stability_resamples:
 
   Number of 90% participant subsample refits used to estimate candidate
   reproducibility. Subsamples are drawn without replacement. Use `0` to
   disable stability analysis.
-
-- seed_stability:
-
-  Seed controlling participant subsampling.
 
 - stability_progress:
 
@@ -89,9 +87,21 @@ CreateClusterModel_HDBSCAN(
   RAM. Explicit values warn when their estimated memory exceeds this
   budget.
 
-- stability_seed:
+- minPts:
 
-  Deprecated alias for `seed_stability`.
+  Selected density minPts for finalize; do not also supply final_minPts.
+
+- epsilon:
+
+  Selected density epsilon for finalize; do not also supply
+  final_cluster_selection_epsilon.
+
+- crossfit_folds:
+
+  Balanced held-out novelty folds (default 5L). Only the selected
+  returned model is calibrated; each fold refits the finalized
+  specification and preprocessing without re-selection. Candidate,
+  stability and benchmark refits do not recursively calibrate.
 
 ## Value
 
@@ -106,9 +116,43 @@ sit beside what they describe: `fit_plot` reviews the density grid;
 `cluster_persistence`, and `profiles`; `ModelInfo$FitDiagnostics$plots`
 holds the nearest-core-distance histogram and
 `outlier_score_by_cluster`, both measured against the same frozen
-reference a projected case is triaged on; `ProbFit$plots` holds
+reference a projected case is triaged on; `ModelFit$plots` holds
 membership-probability figures; and `Stability$plots` holds subsample
 agreement, per-cluster recovery, and noise recovery.
+
+## Data requirements
+
+Name ordered factors explicitly in `variables` to include them. The
+model uses their level ranks and applies the same ranks to new
+participants.
+
+Use one row per participant and one numeric column per measurement.
+Standardize measurements recorded in different units.
+
+## Choosing the number of clusters
+
+HDBSCAN determines the number of clusters. Use `method = "exploratory"`
+to compare `minPts_range` and `cluster_selection_epsilon_range`. With
+`method = "finalize"`, specify `final_minPts` and
+`final_cluster_selection_epsilon`.
+
+## Evaluating cluster quality
+
+Compare cluster sizes, the proportion assigned to noise and stability
+across settings. Use `stability_resamples` to assess how often the
+groups recur in subsamples.
+
+## Assigning new participants
+
+Pass the fitted model and the new data to
+[`Cluster_Project()`](https://rdastgh1.github.io/SciDataReportR/reference/Cluster_Project.md).
+Use the nearest training core point and the fitted distance rule. A
+participant can remain unassigned.
+
+## Limitations
+
+Projection approximates the density-based fit. A cluster specific to the
+new cohort cannot be discovered by projection.
 
 ## Stability output
 
@@ -119,10 +163,10 @@ reduction (PCA, MCA, or SOM), and the selected clustering method are
 refit. Most pipelines compare assignments for sampled participants.
 SOM + Mclust instead maps the complete reference cohort onto every refit
 and compares the resulting full participant partition.
-`Stability$settings$comparison_scope` records the policy used. It is an
-internal sensitivity analysis, not independent-cohort validation.
+`Specification$stability$comparison_scope` records the policy used. It
+is an internal sensitivity analysis, not independent-cohort validation.
 
-`Stability$settings` records the analysis provenance:
+`Specification$stability` records the analysis provenance:
 
 - `resamples`: requested number of 90% subsample refits.
 
@@ -230,7 +274,7 @@ entry has a `status` of `"available"`, `"skipped"`, or
 the pairwise probability that two complete reference participants are
 assigned together across successful subsample refits; and `.row_id` maps
 matrix rows and columns to the same identifiers returned in
-`DataWithClusters` and `ProbFit$individual`. Higher matrix values mean
+`DataWithClusters` and `DataWithClusters`. Higher matrix values mean
 more consistent pairwise co-membership. Where more than one candidate is
 summarized, entries are named by its `Model_Classes` key. The matrix is
 diagnostic only and is never used for selection.
@@ -262,65 +306,85 @@ Metric sources: Hubert and Arabie (1985) define ARI; Jaccard (1901)
 defines the overlap coefficient; and Monti et al. (2003) describe
 resampling-based consensus co-assignment.
 
+## Native output scheme
+
+`DataWithClusters` retains the input rows in order. The `Cluster` column
+contains integer assignments. HDBSCAN uses 0 for noise. MCA can retain
+missing categories during training.
+[`Cluster_Project()`](https://rdastgh1.github.io/SciDataReportR/reference/Cluster_Project.md)
+uses available measurements when the minimum coverage requirement is
+met. Probabilistic workflows (Mclust, PCA + Mclust, MCA + Mclust and
+latent class) provide MembershipProbability (largest assigned-class
+posterior), Prob_1, Prob_2, etc. (person-level class posteriors),
+Entropy (normalized to 0-1), Margin (largest minus second-largest
+posterior), Flag_BoundaryParticipant (Margin below
+boundary_margin_threshold OR Entropy above boundary_entropy_threshold)
+and BoundaryReason (low_margin, high_entropy, both, or NA for a
+non-boundary or unmapped person). Threshold defaults are 0.2 and 0.6,
+stored in Specification\$projection and frozen for projection. The
+boundary flag determines Membership, after distance/group precedence in
+FitClass. Redundant Uncertainty is removed from person tables; a
+non-redundant value is retained as ClassificationUncertainty. User
+inputs in hard workflows are retained rather than being mistaken for
+probability diagnostics. Latent-class fit diagnostics still measure 1 -
+MembershipProbability internally. Hard pipelines (k-means, PCA +
+k-means, Gower + PAM, hierarchical and HDBSCAN) have no class-posterior,
+entropy, margin or boundary columns. HDBSCAN's DensityMembershipStrength
+is its training density-support strength, not a posterior probability.
+AssignmentMargin in hard pipelines is a distance difference, not a
+probability margin.
+
+Native models now calibrate one selected returned specification by
+balanced cross-fitting (crossfit_folds = 5L) in exploratory and finalize
+modes. NoveltyP ranks held-out scores; projected scores use the full
+fitted model. Training ranks exclude self (resolution 1/n_ref);
+projections use (1 + count(reference \>= score))/(n_ref+1). Ties are
+conservative. This is approximate held-out calibration, not an exact
+guarantee for a refitted full model. Score definitions are unchanged:
+mixture negative log density, latent-class negative log marginal
+likelihood, centroid/medoid/core distance, plus the
+training-standardized reconstruction term for PCA/MCA when available.
+Fold normalization uses fold-training rows only. The full normalization
+is frozen for projection. MCA's new scorer can use fitted missing
+modalities; NoveltyP_InSample keeps its original complete-input
+handling.
+
+DistanceFit is Typical above unusual_alpha = 0.01, Unusual down to
+outlier_alpha = 0.001, then Outlier. Thresholds below finite-reference
+resolution use the minimum NoveltyP tail with a message and an explicit
+rule in Specification. Membership follows Flag_BoundaryParticipant in
+probabilistic methods; hard methods use Not assessed. Combined FitClass
+priority is Not mapped, candidate-group member (unused natively),
+Outlier, Unusual profile, Uncertain membership, Good fit. Native
+posterior/distance candidate heuristics and percentile outlier policies
+have been removed. Cluster assignments, probabilities, entropy, margin
+and boundary flags are unchanged.
+
+ModelInfo\_\* ProjectionReference stores row-aligned crossfit scores and
+frozen full-model score normalization. Specification stores fold
+settings, seeds and covariance fallback deviations. Gaussian folds try
+VVV -\> EEE -\> EEI, or VVI -\> EEI, at the same k. Terminal fit/scoring
+failure errors; no folds are silently dropped. All-noise HDBSCAN final
+models cannot calibrate without usable cores. Saved native models
+lacking the reference require a refit. The user's seed remains in
+Specification\$seed; seed_crossfit is derived as seed + 2 modulo the
+largest R integer and stored under Specification\$seeds. The added
+calibration phase restores the caller's random stream.
+
 ## References
+
+[`dbscan::hdbscan()`](https://rdrr.io/pkg/dbscan/man/hdbscan.html)
+identifies clusters and noise points.
+
+Hahsler M, Piekenbrock M, Doran D (2019). dbscan: Fast Density-Based
+Clustering with R. Journal of Statistical Software, 91(1), 1-30.
+[doi:10.18637/jss.v091.i01](https://doi.org/10.18637/jss.v091.i01)
 
 McInnes L, Healy J, Astels S. hdbscan: Hierarchical density based
 clustering. *J Open Source Softw.* 2017;2(11):205.
 
-## Examples
+## See also
 
-``` r
-# \donttest{
-data("SimulatedPhenotypeData")
-df_Training <- dplyr::filter(SimulatedPhenotypeData, .data$Cohort == "Training")
-df_Projection <- dplyr::filter(SimulatedPhenotypeData, .data$Cohort == "Projection")
-review <- CreateClusterModel_HDBSCAN(
-  df_Training, c("DensityX", "DensityY"), minPts_range = c(6, 10),
-  cluster_selection_epsilon_range = c(0, 0.05),
-  stability_resamples = 2
-)
-review$ModelInfo$fit_table
-#> # A tibble: 4 × 26
-#>   Classes MinPts Epsilon Persistence NoiseProportion MeanMembershipProbability
-#>     <int>  <dbl>   <dbl>       <dbl>           <dbl>                     <dbl>
-#> 1       3      6    0           774.          0.0688                     0.710
-#> 2       2     10    0          1112.          0.134                      0.654
-#> 3       3      6    0.05        774.          0.0688                     0.710
-#> 4       2     10    0.05       1112.          0.134                      0.654
-#> # ℹ 20 more variables: MinClusterN <int>, SizeBalance <dbl>,
-#> #   StabilitySuccessRate <dbl>, StabilityARI_Mean <dbl>,
-#> #   StabilityARI_P05 <dbl>, StabilityJaccard_Mean <dbl>,
-#> #   StabilityJaccard_Min <dbl>, NoiseSensitivity <dbl>, NoiseSpecificity <dbl>,
-#> #   ReproducibilityScore <dbl>, Persistence_scaled <dbl>,
-#> #   MeanMembershipProbability_scaled <dbl>, MinClusterN_scaled <dbl>,
-#> #   SizeBalance_scaled <dbl>, ReproducibilityScore_scaled <dbl>, …
-review$ModelInfo$AHP$recommendation
-#> [1] "AHP-style review recommends HDBSCAN density setting (Classes = 2, MinPts = 10, Epsilon = 0). Review this advisory choice alongside the candidate plots."
-review$fit_plot
-
-review$ModelInfo$plots$density_review
-
-model <- CreateClusterModel_HDBSCAN(
-  df_Training, c("DensityX", "DensityY"), method = "finalize",
-  final_minPts = 10, final_cluster_selection_epsilon = 0,
-  stability_resamples = 2
-)
-model$ModelInfo$plots$density_review
-#> `geom_line()`: Each group consists of only one observation.
-#> ℹ Do you need to adjust the group aesthetic?
-#> `geom_line()`: Each group consists of only one observation.
-#> ℹ Do you need to adjust the group aesthetic?
-#> `geom_line()`: Each group consists of only one observation.
-#> ℹ Do you need to adjust the group aesthetic?
-#> `geom_line()`: Each group consists of only one observation.
-#> ℹ Do you need to adjust the group aesthetic?
-
-model$ModelInfo$plots$cluster_persistence
-
-model$ModelInfo$FitDiagnostics$plots$outlier_score_by_cluster
-
-projected <- ProjectCluster(model, df_Projection)
-projected$ProjectionFit$plots$nearest_core_support
-
-# }
-```
+[`Cluster_Project()`](https://rdastgh1.github.io/SciDataReportR/reference/Cluster_Project.md),
+[`Cluster_CompareModels()`](https://rdastgh1.github.io/SciDataReportR/reference/Cluster_CompareModels.md),
+[`Cluster_CompareMethodStability()`](https://rdastgh1.github.io/SciDataReportR/reference/Cluster_CompareMethodStability.md)

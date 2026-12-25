@@ -2,7 +2,7 @@
 
 Calculates point-biserial correlations (binary vs continuous) with
 explicit 0/1 coding where 1 == PositiveLevel from
-[`createBinaryMapping()`](https://rdastgh1.github.io/SciDataReportR/reference/createBinaryMapping.md),
+[`CreateBinaryMapping()`](https://rdastgh1.github.io/SciDataReportR/reference/CreateBinaryMapping.md),
 and renders heatmap-style tiles.
 
 ## Usage
@@ -14,7 +14,7 @@ PlotPointCorrelationsHeatmap(
   ContVars,
   covariates = NULL,
   Relabel = TRUE,
-  Ordinal = TRUE,
+  Ordinal = NULL,
   binary_map = NULL,
   fdr_scope = c("matrix", "per_outcome", "per_predictor"),
   cluster_rows = FALSE,
@@ -23,7 +23,8 @@ PlotPointCorrelationsHeatmap(
   Data = lifecycle::deprecated(),
   Covariates = lifecycle::deprecated(),
   Pthresh = 0.05,
-  PVar = "PValue"
+  PVar = "PValue",
+  TreatOrdinalAs = "ByRole"
 )
 ```
 
@@ -31,7 +32,7 @@ PlotPointCorrelationsHeatmap(
 
 - data:
 
-  A dataframe.
+  A data frame.
 
 - CatVars:
 
@@ -48,8 +49,9 @@ PlotPointCorrelationsHeatmap(
   [`PlotCorrelationsHeatmap()`](https://rdastgh1.github.io/SciDataReportR/reference/PlotCorrelationsHeatmap.md).
   Tests use residual degrees of freedom `n - rank(design) - 1`,
   including the intercept in the design rank. Complete cases are
-  selected separately for each pair and its covariates. Collapsed or
-  unestimable designs follow the general heatmap fallback rules.
+  selected separately for each pair and its covariates. Failed
+  adjustments and pairs with fewer than three observations are
+  unavailable.
 
 - Relabel:
 
@@ -57,21 +59,19 @@ PlotPointCorrelationsHeatmap(
 
 - Ordinal:
 
-  Logical; reserved for future use.
+  Set to TRUE to include ordered factors or FALSE to exclude them.
 
 - binary_map:
 
   Optional mapping as returned by
-  [`createBinaryMapping()`](https://rdastgh1.github.io/SciDataReportR/reference/createBinaryMapping.md).
+  [`CreateBinaryMapping()`](https://rdastgh1.github.io/SciDataReportR/reference/CreateBinaryMapping.md).
   If NULL, a mapping is created internally for `CatVars`.
 
 - fdr_scope:
 
-  Either `"matrix"` (default) or `"per_outcome"`, passed to
-  [`ApplyFDRCorrection()`](https://rdastgh1.github.io/SciDataReportR/reference/ApplyFDRCorrection.md).
-  `"matrix"` corrects across all p-values at once (historical behavior).
-  `"per_outcome"` corrects separately within each continuous variable:
-  outcomes are the continuous variables (`ContVars`).
+  Use `"matrix"` to adjust across all pairs, `"per_outcome"` across
+  binary variables within each continuous outcome, or `"per_predictor"`
+  across continuous outcomes within each binary variable.
 
 - cluster_rows, cluster_columns:
 
@@ -97,50 +97,66 @@ PlotPointCorrelationsHeatmap(
 
 - PVar:
 
-  P-value column used for significance decisions. Defaults to raw
-  `"PValue"`; select `"PValueFDR"` to use Benjamini-Hochberg adjusted
-  values. Explicit legacy p-column names remain accepted. Existing,
-  explicitly named FDR plots and adjusted-value columns are retained.
+  P-values used to determine significance. Use `"PValue"` for raw
+  p-values or `"PValueFDR"` for Benjamini-Hochberg (BH) adjusted
+  p-values.
 
-  Explicit `Pthresh` takes precedence over `Alpha`, `FDRAlpha`,
-  `label_q`, or `adjusted_significance_threshold`. Pairwise
-  `star_p = "adjusted"` retains its legacy adjustment method unless
-  `PVar` is supplied; `PVar = "PValueFDR"` always selects BH.
-  `star_p = "none"` suppresses legacy pairwise stars. Stars retain
-  conventional p-value tiers within the requested cutoff.
+- TreatOrdinalAs:
+
+  Keep binary groups in `CatVars` and use ordered level ranks in
+  `ContVars`. Options are `"ByRole"`, `"Exclude"`. Supply only one
+  ordinal option.
 
 ## Value
 
-A list with Unadjusted, FDRCorrected, method ("R_pb"), Relabel,
-Covariates, BinaryMapping.
+Check `$BinaryMapping` before interpreting the sign. With no covariates,
+a positive point-biserial correlation means the group coded 1 has a
+higher mean. Use `$Unadjusted$plot` or `$FDRCorrected$plot` for the
+heatmap. Review `$Results`, `$Diagnostics` and `$Metadata` for
+individual tests.
 
 ## Statistical results and provenance
 
 See
 [inference-results](https://rdastgh1.github.io/SciDataReportR/reference/inference-results.md)
-for the shared `Results` and `Metadata` contract.
+for the columns in `Results` and the model settings in `Metadata`.
+
+## Reading the plot
+
+- **Rows** show continuous measurements.
+
+- **Columns** show binary variables.
+
+- **Color** shows the point-biserial correlation. Check which binary
+  level was coded as 1.
+
+- **Shape and size** are fixed for the tiles. Stars indicate
+  significance.
+
+- **Missing cells**. A correlation cannot be estimated if a variable is
+  constant or too few paired observations remain. Check whether the
+  display hides one triangle of a symmetric matrix.
+
+## See also
+
+[`PlotDirectionalHeatmaps()`](https://rdastgh1.github.io/SciDataReportR/reference/PlotDirectionalHeatmaps.md),
+[`PlotPhiHeatmap()`](https://rdastgh1.github.io/SciDataReportR/reference/PlotPhiHeatmap.md)
 
 ## Examples
 
 ``` r
 data(SampleData)
 data(SampleVariableTypes)
+df_All <- RevalueData(SampleData, SampleVariableTypes)$RevaluedData
 
-Labelled <- RevalueData(SampleData, SampleVariableTypes)$RevaluedData
-
-# CatVars must be binary (exactly two unique non-NA values). These markers
-# separate on Diagnosis (Ab_42, tau, p_tau) or on sex (Leptin, PAI_1,
-# NT_proBNP), so both rows of the heatmap carry signal in both directions.
-result <- PlotPointCorrelationsHeatmap(
-  Labelled,
-  CatVars = c("Diagnosis", "sex"),
-  ContVars = c("Ab_42", "tau", "p_tau", "Leptin", "PAI_1", "NT_proBNP")
+fit <- PlotPointCorrelationsHeatmap(
+  data = df_All, CatVars = c("Diagnosis", "sex"),
+  ContVars = c("Ferritin", "Calbindin", "Cortisol", "Insulin",
+                    "Adiponectin", "Leptin", "Fibrinogen", "MMP7"), fdr_scope = "per_predictor"
 )
-
-# Raw p-value point-biserial heatmap
-result$Unadjusted$plot
-
-
-# FDR-adjusted point-biserial heatmap
-result$FDRCorrected$plot
+fit$BinaryMapping
+#>    Variable     Label PositiveLevel NegativeLevel
+#> 1 Diagnosis Diagnosis      Impaired       Control
+#> 2       sex       Sex          Male        Female
+fit$FDRCorrected$plot
 ```

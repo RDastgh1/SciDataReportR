@@ -25,7 +25,7 @@ PlotCorrelationsHeatmap(
   covariates = NULL,
   method = "pearson",
   Relabel = TRUE,
-  Ordinal = lifecycle::deprecated(),
+  Ordinal = NULL,
   TreatOrdinalAs = "Categorical",
   min_n = 3,
   eps = 1e-12,
@@ -65,7 +65,12 @@ PlotCorrelationsHeatmap(
 
 - method:
 
-  pearson/spearman/kendall
+  Pearson, Spearman or Kendall. Adjusted Spearman uses average ranks for
+  both variables and numeric covariates before residualization, with
+  approximate t inference using residual degrees of freedom. Adjusted
+  Kendall is unavailable. Pearson intervals use the Fisher
+  transformation. Failed adjustments are excluded from testing and
+  correction.
 
 - Relabel:
 
@@ -73,7 +78,8 @@ PlotCorrelationsHeatmap(
 
 - Ordinal:
 
-  Deprecated logical compatibility option; use `TreatOrdinalAs` instead.
+  TRUE uses `TreatOrdinalAs = "Continuous"`. FALSE excludes ordered
+  factors.
 
 - TreatOrdinalAs:
 
@@ -86,17 +92,13 @@ PlotCorrelationsHeatmap(
 
 - eps:
 
-  variance tolerance
+  Minimum residual variance after standardizing both variables.
 
 - fdr_scope:
 
-  Either `"matrix"` (default) or `"per_outcome"`, passed to
-  [`ApplyFDRCorrection()`](https://rdastgh1.github.io/SciDataReportR/reference/ApplyFDRCorrection.md).
-  With `"matrix"`, FDR correction is applied across the whole p-value
-  matrix at once (historical behavior). With `"per_outcome"`, correction
-  is applied separately within each outcome: in this function outcomes
-  are the columns of the p-value matrix, i.e. `outcome_vars`
-  (`outcome_margin = 2`).
+  BH across distinct testable pairs (`"matrix"`), within each column
+  (`"per_outcome"`) or within each row (`"per_predictor"`). Variables
+  are never tested against themselves.
 
 - cluster_rows, cluster_columns:
 
@@ -138,29 +140,49 @@ PlotCorrelationsHeatmap(
 
 - PVar:
 
-  P-value column used for significance decisions. Defaults to raw
-  `"PValue"`; select `"PValueFDR"` to use Benjamini-Hochberg adjusted
-  values. Explicit legacy p-column names remain accepted. Existing,
-  explicitly named FDR plots and adjusted-value columns are retained.
-
-  Explicit `Pthresh` takes precedence over `Alpha`, `FDRAlpha`,
-  `label_q`, or `adjusted_significance_threshold`. Pairwise
-  `star_p = "adjusted"` retains its legacy adjustment method unless
-  `PVar` is supplied; `PVar = "PValueFDR"` always selects BH.
-  `star_p = "none"` suppresses legacy pairwise stars. Stars retain
-  conventional p-value tiers within the requested cutoff.
+  P-values used to determine significance. Use `"PValue"` for raw
+  p-values or `"PValueFDR"` for Benjamini-Hochberg (BH) adjusted
+  p-values.
 
 ## Value
 
-A list. `Unadjusted` and `FDRCorrected` each contain `r`, `p`, `npairs`,
-and `plot`. The standardized aliases `p` (same as `Unadjusted`) and
-`p_fdr` (same as `FDRCorrected`) are also included.
+Use `$Unadjusted$plot` and `$FDRCorrected$plot` to view the heatmaps.
+Each branch contains `r`, `p` and `npairs` matrices. Check `npairs` for
+the number of observations contributing to each cell and `$Diagnostics`
+for unavailable comparisons. `$Results` and `$Metadata` contain the
+long-form results and settings. `$p` and `$p_fdr` alias the two
+branches.
 
 ## Statistical results and provenance
 
 See
 [inference-results](https://rdastgh1.github.io/SciDataReportR/reference/inference-results.md)
-for the shared `Results` and `Metadata` contract.
+for the columns in `Results` and the model settings in `Metadata`.
+
+## Reading the plot
+
+- **Rows** show predictors.
+
+- **Columns** show outcomes.
+
+- **Color** shows the signed correlation.
+
+- **Shape and size** are fixed for the tiles. Stars indicate
+  significance.
+
+- **Missing cells**. A correlation cannot be estimated if a variable is
+  constant or too few paired observations remain. Check whether the
+  display hides one triangle of a symmetric matrix.
+
+## See also
+
+[See full
+example](https://rdastgh1.github.io/SciDataReportR/articles/PlotCorrelationsHeatmap.html)
+
+[`PlotBlandAltman()`](https://rdastgh1.github.io/SciDataReportR/reference/PlotBlandAltman.md),
+[`PlotAssociations()`](https://rdastgh1.github.io/SciDataReportR/reference/PlotAssociations.md),
+[`PlotCorrelationComparisons()`](https://rdastgh1.github.io/SciDataReportR/reference/PlotCorrelationComparisons.md),
+[`PlotSplitCorrelationHeatmap()`](https://rdastgh1.github.io/SciDataReportR/reference/PlotSplitCorrelationHeatmap.md)
 
 ## Examples
 
@@ -169,17 +191,17 @@ data(SampleData)
 data(SampleVariableTypes)
 
 # Attach labels for readable axes
-Labelled <- RevalueData(SampleData, SampleVariableTypes)$RevaluedData
+df_All <- RevalueData(SampleData, SampleVariableTypes)$RevaluedData
 
 # Square heatmap: the same 10 variables on both axes
-vars <- c("age", "AXL", "Adiponectin", "Alpha_1_Antitrypsin",
+vars_Biomarkers <- c("age", "AXL", "Adiponectin", "Alpha_1_Antitrypsin",
           "Alpha_2_Macroglobulin", "Apolipoprotein_A1", "Apolipoprotein_B",
           "C_Reactive_Protein", "Cortisol", "Insulin")
 
 square <- PlotCorrelationsHeatmap(
-  Labelled,
-  predictor_vars = vars,
-  outcome_vars = vars
+  df_All,
+  predictor_vars = vars_Biomarkers,
+  outcome_vars = vars_Biomarkers
 )
 square$Unadjusted$plot
 
@@ -188,9 +210,9 @@ square$FDRCorrected$plot
 
 # Show each symmetric pair once; estimates and p-value matrices stay full.
 upper <- PlotCorrelationsHeatmap(
-  Labelled,
-  predictor_vars = vars,
-  outcome_vars = vars,
+  df_All,
+  predictor_vars = vars_Biomarkers,
+  outcome_vars = vars_Biomarkers,
   triangle = "upper"
 )
 upper$FDRCorrected$plot
@@ -198,7 +220,7 @@ upper$FDRCorrected$plot
 
 # Rectangular heatmap: different variables on x and y
 rectangular <- PlotCorrelationsHeatmap(
-  Labelled,
+  df_All,
   predictor_vars = c("age", "AXL", "Adiponectin", "Cortisol", "Insulin"),
   outcome_vars = c("Apolipoprotein_A1", "Apolipoprotein_B",
                    "C_Reactive_Protein", "Ferritin", "Leptin")

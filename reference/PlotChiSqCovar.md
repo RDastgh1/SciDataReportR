@@ -1,12 +1,7 @@
-# Plot Chi-Square Tests for Categorical Associations (optionally stratified by covariates)
+# Compare categorical variables using chi-squared tests
 
-Conducts Chi-square tests between sets of categorical variables and
-visualizes the results. NOTE: Chi-square tests do not natively "adjust"
-for covariates. If `covars` are provided, this function can (optionally)
-run tests *within strata* (each combination of covariate levels), and
-combine p-values across strata (Fisher's method) for a single summary
-p-value per pair. If you need true covariate adjustment, use
-regression-based models (logistic/multinomial).
+Test whether the distribution of one categorical variable differs across
+levels of another. The plot shows Cramer's V for each pair.
 
 ## Usage
 
@@ -17,7 +12,7 @@ PlotChiSqCovar(
   outcome_vars,
   covariates = NULL,
   Relabel = TRUE,
-  Ordinal = TRUE,
+  Ordinal = NULL,
   min_n = 4,
   Data = lifecycle::deprecated(),
   xVars = lifecycle::deprecated(),
@@ -26,7 +21,9 @@ PlotChiSqCovar(
   IncludeTrendSymbol = FALSE,
   covars = lifecycle::deprecated(),
   Pthresh = 0.05,
-  PVar = "PValue"
+  PVar = "PValue",
+  TreatOrdinalAs = "Categorical",
+  continuity_correction = TRUE
 )
 ```
 
@@ -42,12 +39,13 @@ PlotChiSqCovar(
 
 - outcome_vars:
 
-  Character vector of y-axis categorical variables. If NULL, uses xVars.
+  Names of categorical variables on the y-axis. Pass `NULL` explicitly
+  to reuse `predictor_vars`.
 
 - covariates:
 
-  Optional character vector of covariate variables used for
-  stratification (not adjustment).
+  Optional categorical columns required to be nonmissing. These columns
+  restrict the sample. They do not stratify or adjust the test.
 
 - Relabel:
 
@@ -55,7 +53,7 @@ PlotChiSqCovar(
 
 - Ordinal:
 
-  Logical; included for backward compatibility (currently unused here).
+  Set to TRUE to include ordered factors or FALSE to exclude them.
 
 - min_n:
 
@@ -76,11 +74,9 @@ PlotChiSqCovar(
 
 - fdr_scope:
 
-  Either `"matrix"` (default) or `"per_outcome"`, passed to
-  [`ApplyFDRCorrection()`](https://rdastgh1.github.io/SciDataReportR/reference/ApplyFDRCorrection.md).
-  `"matrix"` corrects across all p-values at once (historical behavior).
-  `"per_outcome"` corrects separately within each outcome: outcomes are
-  the y-axis variables (`outcome_vars`).
+  Use `"matrix"` across all tests, `"per_outcome"` across predictors for
+  each y-axis outcome, or `"per_predictor"` across outcomes for each
+  x-axis predictor.
 
 - IncludeTrendSymbol:
 
@@ -97,17 +93,21 @@ PlotChiSqCovar(
 
 - PVar:
 
-  P-value column used for significance decisions. Defaults to raw
-  `"PValue"`; select `"PValueFDR"` to use Benjamini-Hochberg adjusted
-  values. Explicit legacy p-column names remain accepted. Existing,
-  explicitly named FDR plots and adjusted-value columns are retained.
+  P-values used to determine significance. Use `"PValue"` for raw
+  p-values or `"PValueFDR"` for Benjamini-Hochberg (BH) adjusted
+  p-values.
 
-  Explicit `Pthresh` takes precedence over `Alpha`, `FDRAlpha`,
-  `label_q`, or `adjusted_significance_threshold`. Pairwise
-  `star_p = "adjusted"` retains its legacy adjustment method unless
-  `PVar` is supplied; `PVar = "PValueFDR"` always selects BH.
-  `star_p = "none"` suppresses legacy pairwise stars. Stars retain
-  conventional p-value tiers within the requested cutoff.
+- TreatOrdinalAs:
+
+  Compare counts across levels. The chi-squared test does not test for
+  an ordered trend. Options are `"Categorical"`, `"Exclude"`. Supply
+  only one ordinal option.
+
+- continuity_correction:
+
+  Apply Yates' correction to two-by-two chi-squared p-values (default
+  `TRUE`). This does not affect Cramer's V or Fisher's exact test. Use
+  the same setting when comparing functions.
 
 ## Value
 
@@ -129,22 +129,28 @@ A list with:
 
   wide table of FDR-adjusted p-values
 
-- details:
+- Results:
 
-  long table with diagnostics (n, warnings, strata info)
+  One row per requested pair with the sample size, p-value, Cramer's V
+  and the smallest expected cell count (`MinExpected`) for tested pairs.
 
 ## Details
 
+For example, to compare diagnosis by sex, each participant contributes
+to one cell of the diagnosis by sex table. If you include study site in
+`covariates`, participants missing site are excluded. The test still
+pools the sites. Use a regression model to adjust for study site.
+
 Categorical input safeguards apply to categorical `predictor_vars`,
-`outcome_vars`, and stratification `covariates`. Numeric columns are
-converted locally to factors, with a warning, only when all observed
-values are finite whole-number codes and there are at most 10 distinct
-non-missing values. Other numeric inputs error: explicitly convert the
-column to a factor first if categorical treatment is intended (for
-example, `df_All$cohort <- factor(df_All$cohort)`). Few unique values
-alone do not establish categorical meaning. Factors, character columns,
-and logical columns are accepted; more than 10 observed categories warn
-and continue. Entirely missing columns produce unavailable statistical
+`outcome_vars`, and `covariates`. Numeric columns are converted locally
+to factors, with a warning, only when all observed values are finite
+whole-number codes and there are at most 10 distinct non-missing values.
+Other numeric inputs error: explicitly convert the column to a factor
+first if categorical treatment is intended (for example,
+`df_All$cohort <- factor(df_All$cohort)`). Few unique values alone do
+not establish categorical meaning. Factors, character columns, and
+logical columns are accepted; more than 10 observed categories warn and
+continue. Entirely missing columns produce unavailable statistical
 requests; unsupported types error. Caller data are unchanged, and
 existing restrictions on the required number of groups still apply.
 
@@ -152,45 +158,59 @@ existing restrictions on the required number of groups still apply.
 
 See
 [inference-results](https://rdastgh1.github.io/SciDataReportR/reference/inference-results.md)
-for the shared `Results` and `Metadata` contract.
+for the columns in `Results` and the model settings in `Metadata`.
+
+## Interpreting the test
+
+P-values use
+[`stats::chisq.test()`](https://rdrr.io/r/stats/chisq.test.html) with
+the selected continuity correction for two-by-two tables. Cramer's V
+uses the uncorrected Pearson statistic for the same complete
+observations. If expected counts are small, the chi-squared
+approximation may be inaccurate. Review `Results$MinExpected` and
+consider Fisher's exact test for sparse tables.
+
+## Reading the plot
+
+- **Rows** show categorical outcomes.
+
+- **Columns** show categorical predictors.
+
+- **Color** shows Cramer's V, the strength of association.
+
+- **Shape and size** indicate the significance category. Size increases
+  with minus log10 of the p-value up to 5.
+
+- **Missing cells**. Self-comparisons are omitted. Check the contingency
+  table if a test is unavailable.
+
+## See also
+
+[`PlotAnovaRelationshipsMatrix()`](https://rdastgh1.github.io/SciDataReportR/reference/PlotAnovaRelationshipsMatrix.md),
+[`PlotMiningMatrix()`](https://rdastgh1.github.io/SciDataReportR/reference/PlotMiningMatrix.md)
 
 ## Examples
 
 ``` r
-data(SampleData)
-data(SampleVariableTypes)
-
-Labelled <- RevalueData(SampleData, SampleVariableTypes)$RevaluedData
-
-# Derive a few more categorical variables so the matrix has off-diagonal
-# structure to read; self-associations are dropped.
-Labelled$APOE4 <- ifelse(
-  grepl("E4", as.character(Labelled$Genotype)), "Carrier", "Non-carrier")
-Labelled$AgeGroup <- cut(
-  Labelled$age, breaks = c(-Inf, 65, 80, Inf),
-  labels = c("<65", "65-79", "80+"))
-Labelled$TauTertile <- cut(
-  Labelled$tau,
-  breaks = stats::quantile(Labelled$tau, c(0, 1 / 3, 2 / 3, 1), na.rm = TRUE),
-  labels = c("Low", "Middle", "High"), include.lowest = TRUE)
-
-result <- PlotChiSqCovar(
-  Labelled,
-  predictor_vars = c("Diagnosis", "sex", "APOE4"),
-  outcome_vars = c("Genotype", "AgeGroup", "TauTertile")
+# Compare recorded symptoms across sites and treatment groups
+set.seed(12)
+df_Study <- data.frame(
+  Site = factor(rep(c("East", "West", "North"), each = 120)),
+  Treatment = factor(rep(c("Active", "Placebo"), 180))
 )
-#> Warning: There were 3 warnings in `dplyr::summarise()`.
-#> The first warning was:
-#> ℹ In argument: `test = list(...)`.
-#> ℹ In group 2: `XVar = "APOE4"`, `YVar = "Genotype"`.
-#> Caused by warning in `stats::chisq.test()`:
-#> ! Chi-squared approximation may be incorrect
-#> ℹ Run `dplyr::last_dplyr_warnings()` to see the 2 remaining warnings.
+df_Study$Fatigue <- factor(rbinom(360, 1, 0.4))
+df_Study$Headache <- factor(rbinom(360, 1, 0.25))
+df_Study$Nausea <- factor(rbinom(360, 1, ifelse(df_Study$Treatment == "Active", 0.5, 0.2)))
+fit <- PlotChiSqCovar(
+  data = df_Study, predictor_vars = c("Site", "Treatment"),
+  outcome_vars = c("Fatigue", "Headache", "Nausea")
+)
+fit$p_FDR
 
-# Raw p-value associations
-result$p
-
-
-# FDR-adjusted associations
-result$p_FDR
+fit$pvaltable
+#> # A tibble: 2 × 4
+#>   XVar      Fatigue Headache       Nausea
+#>   <chr>       <dbl>    <dbl>        <dbl>
+#> 1 Site        0.609    0.952 0.855       
+#> 2 Treatment   0.591    1     0.0000000759
 ```

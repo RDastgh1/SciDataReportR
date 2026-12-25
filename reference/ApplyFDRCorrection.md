@@ -1,10 +1,7 @@
 # Apply multiple-comparison correction across a p-value matrix
 
-Central helper used by the SciDataReportR heatmap/matrix family to apply
-multiple-comparison correction (FDR by default) with a selectable scope.
-All non-finite p-values (`NA`, `NaN`) are left untouched and excluded
-from the correction, matching the long-standing behavior of the plotting
-functions that now delegate to this helper.
+Adjust p-values across the entire matrix or separately for each outcome
+or predictor. Missing p-values are excluded from the adjustment.
 
 ## Usage
 
@@ -86,28 +83,18 @@ containing adjusted p-values. Non-finite entries remain `NA`.
 
 ## Symmetric matrices
 
-When a variable set is correlated against itself, the resulting p-value
-matrix is symmetric: every pair appears twice, above and below the
-diagonal, and the diagonal holds self-comparisons that were never
-tested. Correcting across every cell therefore describes a family of
-`n * (n - 1)` tests when only `n * (n - 1) / 2` were actually run - 90
-instead of 45 for ten variables.
+If you correlate ten variables with each other, there are 45 pairs. Each
+pair appears twice in the matrix. The diagonal compares each variable
+with itself. By default, the adjustment uses the 45 pairs once.
 
-How much that matters depends on the method, and on what sits on the
-diagonal:
+Repeating every p-value the same number of times leaves the
+Benjamini-Hochberg results unchanged. Bonferroni, Holm and Hochberg
+adjustments can change. The size of the change depends on the method and
+the p-values. For example, Hochberg adjusts 0.06, 0.11 and 0.19 to 0.18,
+0.19 and 0.19. Counting each pair twice gives 0.19 for all six cells.
 
-- Benjamini-Hochberg (`method = "fdr"`, the default) is invariant to
-  exact duplication, because doubling both a p-value's rank and the
-  family size cancels out. Adjusted values are unchanged.
-
-- `"bonferroni"`, `"holm"`, and `"hochberg"` are not invariant. Counting
-  each pair twice made every adjusted p-value exactly twice as large as
-  it should be.
-
-- A diagonal carrying real values is the damaging case in every method.
-  A self-correlation p-value of 0 enters the family as the most
-  significant test there is, which drags the whole ranking down and
-  makes the off-diagonal results look *stronger* than they are.
+Including zeros from the diagonal also changes the number of tests and
+can change their ranks. Leave the diagonal out for correlations.
 
 `symmetric = "auto"` (the default) detects symmetry and corrects the
 unique pairs once, then mirrors the adjusted values back into the lower
@@ -126,6 +113,23 @@ Under `"per_outcome"` or `"per_predictor"` scope each row or column is
 already a family of unique tests, so symmetric input only has its
 diagonal excluded. The result of a per-group correction on a symmetric
 matrix is not itself symmetric.
+
+## References
+
+Multiple testing adjustments use
+[`stats::p.adjust()`](https://rdrr.io/r/stats/p.adjust.html).
+
+R Core Team (2026). R: A Language and Environment for Statistical
+Computing. R Foundation for Statistical Computing, Vienna, Austria.
+
+## See also
+
+[See full
+example](https://rdastgh1.github.io/SciDataReportR/articles/fdr-correction.html)
+
+[`MakeComparisonTable()`](https://rdastgh1.github.io/SciDataReportR/reference/MakeComparisonTable.md),
+[`MakePairwiseHeatmap()`](https://rdastgh1.github.io/SciDataReportR/reference/MakePairwiseHeatmap.md),
+[`MakeUnivariateRegressionTable()`](https://rdastgh1.github.io/SciDataReportR/reference/MakeUnivariateRegressionTable.md)
 
 ## Examples
 
@@ -153,32 +157,32 @@ ApplyFDRCorrection(c(0.01, 0.04, 0.02, 0.03),
 #> [1] 0.02 0.04 0.03 0.03
 
 # A symmetric matrix: six filled cells, but only three pairs tested
-vars <- c("mmse", "trails", "digit_span")
+vars <- c("CRP", "IL6", "TNF")
 pm_sym <- matrix(NA_real_, 3, 3, dimnames = list(vars, vars))
 pm_sym[lower.tri(pm_sym)] <- c(0.001, 0.020, 0.040)
 pm_sym[upper.tri(pm_sym)] <- t(pm_sym)[upper.tri(pm_sym)]
 pm_sym
-#>             mmse trails digit_span
-#> mmse          NA  0.001       0.02
-#> trails     0.001     NA       0.04
-#> digit_span 0.020  0.040         NA
+#>       CRP   IL6  TNF
+#> CRP    NA 0.001 0.02
+#> IL6 0.001    NA 0.04
+#> TNF 0.020 0.040   NA
 
 # Detected automatically: three tests in the family, diagonal excluded
 ApplyFDRCorrection(pm_sym)
-#>             mmse trails digit_span
-#> mmse          NA  0.003       0.03
-#> trails     0.003     NA       0.04
-#> digit_span 0.030  0.040         NA
+#>       CRP   IL6  TNF
+#> CRP    NA 0.003 0.03
+#> IL6 0.003    NA 0.04
+#> TNF 0.030 0.040   NA
 
 # Bonferroni, corrected once per pair and then against all six cells
 ApplyFDRCorrection(pm_sym, method = "bonferroni")
-#>             mmse trails digit_span
-#> mmse          NA  0.003       0.06
-#> trails     0.003     NA       0.12
-#> digit_span 0.060  0.120         NA
+#>       CRP   IL6  TNF
+#> CRP    NA 0.003 0.06
+#> IL6 0.003    NA 0.12
+#> TNF 0.060 0.120   NA
 ApplyFDRCorrection(pm_sym, method = "bonferroni", symmetric = FALSE)
-#>             mmse trails digit_span
-#> mmse          NA  0.006       0.12
-#> trails     0.006     NA       0.24
-#> digit_span 0.120  0.240         NA
+#>       CRP   IL6  TNF
+#> CRP    NA 0.006 0.12
+#> IL6 0.006    NA 0.24
+#> TNF 0.120 0.240   NA
 ```

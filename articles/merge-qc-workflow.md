@@ -1,81 +1,27 @@
-# Merge QC workflow
+# Comparing and Merging Datasets
 
-Merging datasets is where many analysis errors are born: silently
-duplicated rows, IDs that never match, and `.x` / `.y` column pairs that
-nobody resolves. The damage is quiet — a join that duplicates rows
-inflates your sample without error, and the analysis that follows is
-wrong in a way no downstream check will catch.
+## What does one row represent?
 
-SciDataReportR wraps the merge-and-audit cycle into a small workflow:
+A participant can have one baseline record and several laboratory
+visits. If the analysis uses one row per visit, the participant ID will
+repeat after the join. If the analysis uses one row per participant,
+first decide which visit to keep.
 
-- [`safe_merge()`](https://rdastgh1.github.io/SciDataReportR/reference/safe_merge.md)
-  performs a left join (exact-key or closest-time) and immediately
-  audits the result with
-  [`ValidateMerge()`](https://rdastgh1.github.io/SciDataReportR/reference/ValidateMerge.md).
-- [`merge_detail()`](https://rdastgh1.github.io/SciDataReportR/reference/merge_detail.md)
-  prints plain-text diagnostic tables for one merge.
-- [`PlotMergeValidation()`](https://rdastgh1.github.io/SciDataReportR/reference/PlotMergeValidation.md)
-  draws the same diagnostics as figures.
-- [`ExploreMergeValidation()`](https://rdastgh1.github.io/SciDataReportR/reference/ExploreMergeValidation.md)
-  renders an interactive dashboard for one merge.
-- [`merge_summary_table()`](https://rdastgh1.github.io/SciDataReportR/reference/merge_summary_table.md)
-  stacks the one-row logs from many merges into a pipeline-level rollup.
+Use
+[`Merge_SafeMerge()`](https://rdastgh1.github.io/SciDataReportR/reference/Merge_SafeMerge.md)
+to join the data and check the result. Set `expected_relationship`
+before merging. For example, `"one-to-many"` allows several laboratory
+records for each baseline ID.
 
-## The workflow
-
-Every merge goes through the same four steps. The point of the workflow
-is that step 2 is never skipped, and that the answer is written down
-rather than eyeballed.
-
-**1. State what you expect before merging.** `expected_relationship` is
-the argument that turns an assumption into a check. If you believe each
-left-hand row matches at most one right-hand row, say `"many-to-one"`;
-the audit then compares that against what actually happened instead of
-leaving you to notice.
-
-**2. Merge and audit in one call.**
-[`safe_merge()`](https://rdastgh1.github.io/SciDataReportR/reference/safe_merge.md)
-joins and validates together, so an unaudited merge is not something you
-can produce by forgetting a line.
-
-**3. Read the log, then drill into whatever it flags.** The one-row
-`$log` is the verdict;
-[`merge_detail()`](https://rdastgh1.github.io/SciDataReportR/reference/merge_detail.md),
-[`PlotMergeValidation()`](https://rdastgh1.github.io/SciDataReportR/reference/PlotMergeValidation.md),
-and
-[`ExploreMergeValidation()`](https://rdastgh1.github.io/SciDataReportR/reference/ExploreMergeValidation.md)
-are three views of the same underlying `$validation` object, for three
-different situations.
-
-**4. Roll the logs up at the end.**
-`merge_summary_table(..., flagged_only = TRUE)` over every merge in the
-pipeline is the gate: an empty table means every merge passed.
-
-### What to check, and what it means
-
-| Check | The question it answers | When to worry |
-|----|----|----|
-| **Row count** (`RowsBefore` / `RowsAfter`) | Did the join duplicate rows? | Any increase you did not intend. This is the silent killer: no error, larger sample, wrong analysis |
-| **Relationship** (`DetectedRelationship`) | Was the join one-to-one, many-to-one, one-to-many? | It disagrees with `expected_relationship` |
-| **Match rate** (`MatchRate`) | What fraction of left-hand keys found a match? | Below what the study design implies — a low rate usually means a key-format problem, not genuinely absent data |
-| **Key types** (`KeyHarmonization`) | Were the keys the same type on both sides? | IDs stored as integer in one file and double or character in another; coercion happened, so check it was the coercion you wanted |
-| **Duplicate keys** (`DuplicateKeyGroups`) | Does the key uniquely identify a row after merging? | Depends entirely on intent: fatal for one-row-per-participant data, expected for longitudinal data |
-| **Unresolved duplicate variables** (`UnresolvedDupVars`) | Did the merge leave `.x` / `.y` column pairs? | Always. Every one is a column whose correct value nobody has decided on |
-| **Value conflicts** | Where a variable came from both sources, do they agree? | Disagreement means the two sources disagree about a fact; find out which is right before analyzing either |
-
-### Choosing a review surface
-
-The three review functions read the same `$validation` object and differ
-only in how they present it:
-
-| Function | Output | Reach for it when |
-|----|----|----|
-| [`merge_detail()`](https://rdastgh1.github.io/SciDataReportR/reference/merge_detail.md) | Static [`knitr::kable()`](https://rdrr.io/pkg/knitr/man/kable.html) tables | The merge is part of a rendered report or log, and the record needs to survive in the document |
-| [`PlotMergeValidation()`](https://rdastgh1.github.io/SciDataReportR/reference/PlotMergeValidation.md) | ggplot figures | Coverage and conflict *patterns* matter more than exact counts, or the result is going in a slide |
-| [`ExploreMergeValidation()`](https://rdastgh1.github.io/SciDataReportR/reference/ExploreMergeValidation.md) | Interactive HTML dashboard | You are working through a problem merge yourself and want to expand, sort, and filter rather than re-run code |
-
-For a merge that passes, the `$log` alone is enough and none of the
-three is needed.
+| Question | Function |
+|:---|:---|
+| Did anything change in the new export? | [`Dataset_Compare()`](https://rdastgh1.github.io/SciDataReportR/reference/Dataset_Compare.md) and `comparison$Plots` |
+| Are parts of the same form on separate rows? | [`Merge_FragmentedRecords()`](https://rdastgh1.github.io/SciDataReportR/reference/Merge_FragmentedRecords.md) |
+| What happens to the number of participants and visits after the join? | [`Merge_SafeMerge()`](https://rdastgh1.github.io/SciDataReportR/reference/Merge_SafeMerge.md) |
+| Which draw was closest to the visit and within the allowed window? | [`Merge_ByClosestTime()`](https://rdastgh1.github.io/SciDataReportR/reference/Merge_ByClosestTime.md) |
+| Someone already merged the files. Does the result agree with the source files? | [`Merge_Validate()`](https://rdastgh1.github.io/SciDataReportR/reference/Merge_Validate.md) |
+| Which records need review? | [`Merge_Detail()`](https://rdastgh1.github.io/SciDataReportR/reference/Merge_Detail.md), [`Merge_PlotValidation()`](https://rdastgh1.github.io/SciDataReportR/reference/Merge_PlotValidation.md) and [`Merge_ExploreValidation()`](https://rdastgh1.github.io/SciDataReportR/reference/Merge_ExploreValidation.md) |
+| Which joins in the report need follow-up? | [`Merge_SummaryTable()`](https://rdastgh1.github.io/SciDataReportR/reference/Merge_SummaryTable.md) |
 
 ``` r
 
@@ -83,7 +29,101 @@ library(SciDataReportR)
 library(survival)
 ```
 
-## Example 1: a real longitudinal merge (survival::pbc + pbcseq)
+## Comparing two exports
+
+Check what changed between two exports before replacing the old file.
+Here each row is one participant. Both exports have five rows, but one
+participant left the dataset and another was added.
+
+``` r
+
+df_Old <- data.frame(
+  ParticipantID = 1:5, Ab_42 = c(30, 42, 37, 49, 51),
+  Visit = rep("Baseline", 5)
+)
+df_New <- data.frame(
+  ParticipantID = 2:6, Ab_42 = c(42, 39, 49, 51, 55),
+  CollectionYear = rep(2025, 5)
+)
+comparison <- Dataset_Compare(df_Old, df_New, keys = "ParticipantID")
+comparison$Summary
+#> # A tibble: 1 × 31
+#>   OldRows NewRows RowDifference OldColumns NewColumns ColumnDifference
+#>     <int>   <int>         <int>      <int>      <int>            <int>
+#> 1       5       5             0          3          3                0
+#> # ℹ 25 more variables: OldUniqueKeys <int>, NewUniqueKeys <int>,
+#> #   MatchingKeys <int>, OldMatchRate <dbl>, NewMatchRate <dbl>,
+#> #   AddedRecords <int>, RemovedRecords <int>, AddedVariables <int>,
+#> #   RemovedVariables <int>, SchemaChangeCount <int>,
+#> #   NameRepairDifferences <int>, VariablesSkippedFromCellComparison <int>,
+#> #   CommonVariablesMapped <int>, CommonVariablesCompared <int>,
+#> #   ComparedKeys <int>, ComparedCells <int>, DuplicateKeyGroups_Old <int>, …
+comparison$ModifiedValues
+#> # A tibble: 1 × 9
+#>   ParticipantID Variable OldVariable NewVariable OldValue NewValue OldClass
+#>   <chr>         <chr>    <chr>       <chr>       <chr>    <chr>    <chr>   
+#> 1 3             Ab_42    Ab_42       Ab_42       37       39       numeric 
+#> # ℹ 2 more variables: NewClass <chr>, ChangeType <chr>
+```
+
+Both files have unique IDs and no missing IDs. Participant 1 is missing
+from the new export and participant 6 is new. Amyloid beta 42 (`Ab_42`)
+changed from 37 to 39 for participant 3. The new export dropped Visit
+and added CollectionYear.
+
+``` r
+
+comparison$Plots$StructureChanges
+```
+
+![](merge-qc-workflow_files/figure-html/PlotExportChanges-1.png)
+
+The figure shows one addition and one removal. Use
+`comparison$Plots$TopChangedVariables` to see which measurements changed
+most. For hover details, set `interactive = TRUE` in
+[`Dataset_Compare()`](https://rdastgh1.github.io/SciDataReportR/reference/Dataset_Compare.md).
+Check the IDs and example values in the hover text before sharing the
+report. Set `return_plots = FALSE` to skip the figures.
+
+For a larger file, use `Dataset_ExploreComparison(comparison)` to review
+individual changes.
+
+## Are these two visits or one incomplete form?
+
+Participant 1 has a pulse recorded on one row and a fatigue score on
+another. Both entries came from the same visit. Keeping the first row
+would drop the fatigue score.
+
+``` r
+
+df_Parts <- data.frame(
+  id = c(1L, 1L, 2L), day = c(0L, 0L, 0L), part = c(1L, 2L, 1L),
+  Pulse = c(76, NA, 74), Fatigue = c(NA, 4, 5)
+)
+stopifnot(!anyNA(df_Parts[c("id", "day", "part")]),
+          !anyDuplicated(df_Parts[c("id", "day", "part")]))
+df_Visits <- Merge_FragmentedRecords(
+  df_Parts, id_var = "id", date_var = "day", session_var = "part",
+  conflicts = "error"
+)
+stopifnot(setequal(df_Visits$id, df_Parts$id),
+          !anyDuplicated(df_Visits[c("id", "day")]),
+          sum(df_Visits$n_rows_collapsed) == nrow(df_Parts))
+df_Visits
+#> # A tibble: 2 × 6
+#>      id   day first_session n_rows_collapsed Pulse Fatigue
+#>   <int> <int>         <int>            <int> <dbl>   <dbl>
+#> 1     1     0             1                2    76       4
+#> 2     2     0             1                1    74       5
+```
+
+Three rows become two visits. Both participants are accounted for.
+`first_session` identifies the first part and `n_rows_collapsed` gives
+the number of source records. If both rows have a pulse and the values
+differ, `conflicts = "error"` stops the analysis. Check the collection
+times. Two separate measurements on the same day may both be valid.
+
+## Match baseline records to all visits
 
 The `survival` package ships two related datasets from the Mayo Clinic
 primary biliary cholangitis trial:
@@ -93,26 +133,24 @@ primary biliary cholangitis trial:
 - `pbcseq`: longitudinal follow-up labs, multiple rows per patient (only
   the 312 trial participants).
 
-Merging them by patient `id` is a completely ordinary task — and it
-surfaces real coverage gaps and duplicate-key situations that were not
-staged for this vignette.
+Use `id` to match participants across the two datasets.
 
 ``` r
 
-pbc_baseline <- pbc[, c("id", "age", "sex", "trt", "stage")]
-pbc_labs <- pbcseq[, c("id", "day", "bili", "albumin", "platelet")]
+df_Baseline <- pbc[, c("id", "age", "sex", "trt", "stage")]
+df_Labs <- pbcseq[, c("id", "day", "bili", "albumin", "platelet")]
 
-m_pbc <- safe_merge(
-  pbc_baseline,
-  pbc_labs,
+m_pbc <- Merge_SafeMerge(
+  df_Baseline,
+  df_Labs,
   by = "id",
-  name = "pbc baseline + follow-up labs"
+  name = "pbc baseline + follow-up labs",
+  expected_relationship = "one-to-many"
 )
 ```
 
-[`safe_merge()`](https://rdastgh1.github.io/SciDataReportR/reference/safe_merge.md)
-returns four elements and prints nothing on its own. The one-row `log`
-is the pipeline-friendly view:
+The merged data are in `m_pbc$data`. Review the number of matched IDs,
+rows and columns in `m_pbc$log`.
 
 ``` r
 
@@ -120,7 +158,7 @@ m_pbc$log
 #> # A tibble: 1 × 27
 #>   Merge        Status ReadyForAnalysis RowsBefore RowsAfter ColsBefore ColsAfter
 #>   <chr>        <chr>  <lgl>                 <int>     <int>      <int>     <int>
-#> 1 pbc baselin… FAIL   FALSE                   418      2051          5         9
+#> 1 pbc baselin… WARNI… TRUE                    418      2051          5         9
 #> # ℹ 20 more variables: ExpectedColsAdded <int>, ActualColsAdded <int>,
 #> #   ExpectedRelationship <chr>, DetectedRelationship <chr>,
 #> #   RelationshipMatchesExpected <lgl>, MatchedKeys <int>, LeftUniqueKeys <int>,
@@ -130,8 +168,7 @@ m_pbc$log
 #> #   NewUnresolvedDupVars <int>, InheritedUnresolvedDupVars <int>, …
 ```
 
-The `summary` element is a ready-made
-[`knitr::kable()`](https://rdrr.io/pkg/knitr/man/kable.html):
+Use `m_pbc$summary` to display the checks in a report.
 
 ``` r
 
@@ -140,16 +177,16 @@ m_pbc$summary
 
 | Metric | Value |
 |:---|:---|
-| Status | FAIL |
+| Status | WARNING |
 | Rows (before -\> after) | 418 -\> 2051 |
 | Columns (before -\> after) | 5 -\> 9 |
 | Columns added (expected vs actual) | expected +4; actual +4 |
-| Expected relationship | one-to-one |
+| Expected relationship | one-to-many |
 | Detected relationship | one-to-many |
-| Relationship matches expected | FALSE |
+| Relationship matches expected | TRUE |
 | Keys matched | 312 / 418 |
 | Match rate | 74.6% |
-| Duplicate key blockers | 570 |
+| Duplicate key blockers | 0 |
 | Duplicate key groups left/right/merged | 0 / 285 / 285 |
 | Unresolved duplicate variables before merge | 0 |
 | Unresolved duplicate variables after merge | 0 |
@@ -158,49 +195,60 @@ m_pbc$summary
 | Overlapping variables before merge | 0 |
 | Key harmonization | Key types already compatible. |
 | Duplicate variable note | No unresolved duplicate variable pairs detected. |
-| Note | Rows changed after merge, but expected_relationship should preserve left-side row count. |
+| Note | Match rate below threshold: 74.6% matched; threshold is 95%. |
 
 pbc baseline + follow-up labs {.table .table
 style="width: auto !important; margin-left: auto; margin-right: auto;"}
 
-The audit correctly reports this merge as `FAIL` — not because the code
-is wrong, but because the result needs a decision from you before
-analysis:
+Of 418 baseline participants, 312 have a record in `pbcseq`. The 106
+unmatched participants were outside the randomized trial. The match rate
+of 74.6% is below the default 95% threshold, so the log reports a
+warning.
 
-- **Coverage**: 106 patients exist only in the baseline data (the
-  non-trial patients who have no follow-up labs).
-- **Duplicate keys**: `pbcseq` has many rows per patient, so `id` alone
-  does not uniquely identify a row after the merge. If you intended a
-  one-row-per- patient dataset, this is a genuine error; if you intended
-  a longitudinal dataset, you now have written confirmation of what
-  happened.
-
-### Drilling in with merge_detail()
-
-[`merge_detail()`](https://rdastgh1.github.io/SciDataReportR/reference/merge_detail.md)
-prints plain kable tables for the checks, the unmatched keys on each
-side, overlapping variables, and suspicious conflicts, skipping any
-empty section. In R Markdown, use a chunk with `results = "asis"`:
+Neither file has missing IDs. All baseline IDs are unique and 285 IDs
+have multiple visits. The join adds 1,633 rows and four columns. The
+2,051 rows in the result include the 106 participants without follow-up
+measurements.
 
 ``` r
 
-merge_detail(m_pbc, TopN = 5)
+sum(is.na(df_Baseline$id))
+#> [1] 0
+sum(is.na(df_Labs$id))
+#> [1] 0
+sum(duplicated(df_Baseline$id))
+#> [1] 0
+sum(table(df_Labs$id) > 1)
+#> [1] 285
+length(setdiff(df_Labs$id, df_Baseline$id))
+#> [1] 0
+dim(m_pbc$data)
+#> [1] 2051    9
+```
+
+Use
+[`Merge_Detail()`](https://rdastgh1.github.io/SciDataReportR/reference/Merge_Detail.md)
+to see the first five unmatched IDs.
+
+``` r
+
+Merge_Detail(m_pbc, top_n = 5)
 ```
 
 | Check | Count | Status | Details |
 |:---|---:|:---|:---|
 | Key Types | 0.000 | PASS | Key storage classes match across datasets. |
 | Missing Keys | 0.000 | PASS | No missing key rows detected. |
-| Expected Relationship | 570.000 | FAIL | Detected relationship is one-to-many, but expected_relationship = ‘one-to-one’. Duplicate key blockers: 570. |
-| Duplicate Keys | 570.000 | FAIL | Duplicate complete key combinations violate the expected relationship. |
+| Expected Relationship | 0.000 | PASS | Detected relationship matches expected_relationship = ‘one-to-many’. |
+| Duplicate Keys | 0.000 | PASS | No duplicate key blockers detected for the expected relationship. |
 | Coverage | 106.000 | WARNING | Some complete key combinations appear only in one source dataset. |
-| Row Count | 1.000 | FAIL | MergedData row count changed even though the expected relationship should preserve left-side row count. |
+| Row Count | 1.000 | WARNING | MergedData row count changed. This may be expected for one-to-many, many-to-many, or auto relationship checks. |
 | Row Inflation | 1.054 | WARNING | MergedData has more rows than expected. Review whether row multiplication was intentional. |
 | Overlapping Variables | 0.000 | PASS | No non-key variables overlap across source datasets. |
 | Unresolved Duplicate Variables | 0.000 | PASS | No unresolved duplicate variable pairs detected. |
 | Variable Conflicts | 0.000 | PASS | No duplicated-variable value conflicts detected. |
 | Suspicious Conflicts | 0.000 | PASS | No low-agreement or class-mismatched duplicated variables detected. |
-| Merge Readiness | 1.000 | FAIL | Major merge-integrity blockers detected. Review failed checks. |
+| Merge Readiness | 0.000 | PASS | No major merge-integrity blockers detected. |
 
 pbc baseline + follow-up labs: validation checks {.table}
 
@@ -215,24 +263,23 @@ pbc baseline + follow-up labs: validation checks {.table}
 pbc baseline + follow-up labs: keys only in left data (showing up to 5
 of 106) {.table}
 
-### A closest-time variant
+## Keep the visit closest to enrollment
 
 Suppose instead you want a one-row-per-patient dataset containing the
-lab draw closest to enrollment. `safe_merge(method = "closest_time")`
-calls
-[`Merge_ByClosestTime()`](https://rdastgh1.github.io/SciDataReportR/reference/Merge_ByClosestTime.md)
-under the hood, matching on `id` exactly and picking the `pbc_labs` row
-whose `day` is nearest to each baseline row’s time (enrollment is day 0
-here).
+lab draw closest to enrollment.
+`Merge_SafeMerge(method = "closest_time")` calls
+[`Merge_ByClosestTime()`](https://rdastgh1.github.io/SciDataReportR/reference/Merge_ByClosestTime.md),
+matching on `id` exactly and picking the `df_Labs` row whose `day` is
+nearest to each baseline row’s time (enrollment is day 0 here).
 
 ``` r
 
-pbc_enroll <- pbc_baseline
-pbc_enroll$enroll_day <- 0
+df_Enrollment <- df_Baseline
+df_Enrollment$enroll_day <- 0
 
-m_closest <- safe_merge(
-  pbc_enroll,
-  pbc_labs,
+m_closest <- Merge_SafeMerge(
+  df_Enrollment,
+  df_Labs,
   by = "id",
   name = "closest lab to enrollment",
   method = "closest_time",
@@ -254,42 +301,74 @@ m_closest$log
 #> #   NewUnresolvedDupVars <int>, InheritedUnresolvedDupVars <int>, …
 ```
 
-Note the caveat:
-[`ValidateMerge()`](https://rdastgh1.github.io/SciDataReportR/reference/ValidateMerge.md)
-audits duplicate keys using `by` alone (here `id`), not the time
-variables. In longitudinal settings, repeated keys in the lab data are
-legitimate repeated visits, so a duplicate-key `FAIL` from a
-closest-time merge may reflect expected repetition rather than a merge
-error. The validation output is deliberately left as-is — read it with
-that caveat in mind (here, the merged data itself has one row per
-patient, which you can confirm from `RowsBefore` and `RowsAfter`).
-
-## Example 2: a synthetic merge that fails every check
-
-To demonstrate the remaining check types — key-type mismatches,
-unresolved `.x` / `.y` pairs, and value conflicts — here is a small
-synthetic pair of data frames constructed to go wrong in all the classic
-ways: a duplicated key, an ID stored as integer on one side and double
-on the other, IDs missing from each side, and a `sex` column present in
-both sources with disagreeing values.
+Check the number of rows and the number of distinct IDs. Both should be
+418. The source laboratory file still contains repeated IDs because
+there are multiple visits.
 
 ``` r
 
-demographics <- data.frame(
+nrow(m_closest$data)
+#> [1] 418
+length(unique(m_closest$data$id))
+#> [1] 418
+```
+
+Before comparing baseline with follow-up, check whether the selected
+record is the enrollment draw. A participant can have only one match and
+still have the wrong visit.
+
+### How close is close enough?
+
+If the protocol allows a draw within 30 days of enrollment, a draw six
+months later is ineligible even if it is the only one available. Both
+time variables are in days. Set `ties = "error"` so equally close draws
+are flagged for review.
+
+``` r
+
+matched <- Merge_ByClosestTime(
+  df_Enrollment, df_Labs, TimeVar1 = "enroll_day", TimeVar2 = "day",
+  keys = "id", max_time_difference = 30, ties = "error"
+)
+df_Window <- matched$merged_dataframe
+stopifnot(!anyNA(df_Window$id), !anyDuplicated(df_Window$id),
+          setequal(df_Window$id, df_Enrollment$id),
+          all(abs(df_Window$day - df_Window$enroll_day) <= 30, na.rm = TRUE))
+table(df_Window$day - df_Window$enroll_day, useNA = "always")
+#> 
+#>    0 <NA> 
+#>  312  106
+dim(df_Window) - dim(df_Enrollment)
+#> [1] 0 4
+```
+
+All 312 matched participants have a draw on day 0. The other 106 have no
+lab record. The join adds four columns and no rows. For a follow-up
+analysis, those 312 draws would still be baseline measurements.
+
+## Check duplicate IDs and conflicting values
+
+In this example, ID 2 has two device records. Both datasets contain
+`sex`. Check whether the two entries for ID 2 agree with the
+demographics file.
+
+``` r
+
+df_Demographics <- data.frame(
   id = 1:6, # integer
   sex = c("F", "M", "F", "F", "M", "F"),
   age = c(54, 61, 47, 66, 58, 50)
 )
 
-device_data <- data.frame(
+df_DeviceData <- data.frame(
   id = c(1, 2, 2, 5, 7), # double, with id 2 duplicated
-  sex = c("F", "F", "M", "M", "F"), # disagrees with demographics for id 2/5
+  sex = c("F", "F", "M", "M", "F"), # the first entry for ID 2 differs from demographics
   score = c(0.82, 0.75, 0.71, 0.64, 0.90)
 )
 
-m_synth <- safe_merge(
-  demographics,
-  device_data,
+m_synth <- Merge_SafeMerge(
+  df_Demographics,
+  df_DeviceData,
   by = "id",
   name = "demographics + device data"
 )
@@ -338,21 +417,20 @@ m_synth$summary
 demographics + device data {.table .table
 style="width: auto !important; margin-left: auto; margin-right: auto;"}
 
-Every check type in
-[`ValidateMerge()`](https://rdastgh1.github.io/SciDataReportR/reference/ValidateMerge.md)
-now has something to say: the duplicate key and the unresolved `sex.x` /
-`sex.y` pair are integrity blockers (`FAIL`), while key-type coercion,
-coverage gaps, row inflation, overlapping variables, and value conflicts
-appear as warnings.
+IDs 3, 4 and 6 have no device record. ID 7 has no demographics record.
+There are no missing IDs. The duplicate for ID 2 increases the row count
+from six to seven. The join adds two columns, `sex.y` and `score`, and
+renames the original `sex` column to `sex.x`. Check the source records
+before choosing a value for ID 2.
 
 ``` r
 
-merge_detail(m_synth)
+Merge_Detail(m_synth)
 ```
 
 | Check | Count | Status | Details |
 |:---|---:|:---|:---|
-| Key Types | 0.000 | PASS | Key storage classes match across datasets. |
+| Key Types | 1.000 | WARNING | At least one key has different storage classes across datasets. Keys were coerced to character for auditing. |
 | Missing Keys | 0.000 | PASS | No missing key rows detected. |
 | Expected Relationship | 2.000 | FAIL | Detected relationship is one-to-many, but expected_relationship = ‘one-to-one’. Duplicate key blockers: 2. |
 | Duplicate Keys | 2.000 | FAIL | Duplicate complete key combinations violate the expected relationship. |
@@ -396,16 +474,64 @@ demographics + device data: overlapping non-key variables {.table}
 demographics + device data: suspicious duplicate-variable conflicts
 {.table style="width:100%;"}
 
+### What if the files have already been merged?
+
+Use
+[`Merge_Validate()`](https://rdastgh1.github.io/SciDataReportR/reference/Merge_Validate.md)
+with the two source files and the merged data. Here the device file is
+supposed to contain one record per participant. Specify that requirement
+even though the duplicate is already apparent.
+
+``` r
+
+audit <- Merge_Validate(
+  LeftData = df_Demographics, RightData = df_DeviceData,
+  MergedData = m_synth$data, keys = "id",
+  expected_relationship = "one-to-one"
+)
+audit$ReadyForAnalysis
+#> [1] FALSE
+audit$VariableConflicts
+#> # A tibble: 4 × 5
+#>   id    Variable LeftValue RightValue ConflictType                
+#>   <chr> <chr>    <chr>     <chr>      <chr>                       
+#> 1 2     sex      M         F          Different non-missing values
+#> 2 3     sex      F         <NA>       Left present, Right missing 
+#> 3 4     sex      F         <NA>       Left present, Right missing 
+#> 4 6     sex      F         <NA>       Left present, Right missing
+audit$SuggestedActions
+#> # A tibble: 10 × 2
+#>    Priority Action                                                              
+#>    <chr>    <chr>                                                               
+#>  1 Medium   Review key type mismatch for id (Left: integer; Right: numeric; Mer…
+#>  2 High     Review expected relationship. Expected one-to-one but detected one-…
+#>  3 High     Investigate duplicate key blockers for expected relationship: 2 dup…
+#>  4 High     Review row count change. This expected relationship should preserve…
+#>  5 Medium   Review overlapping non-key variable: sex. If dplyr join was run wit…
+#>  6 High     Resolve duplicated variable pair: sex.                              
+#>  7 Medium   Review 3 complete key combination(s) present only in LeftData.      
+#>  8 Medium   Review 1 complete key combination(s) present only in RightData.     
+#>  9 Medium   Review 4 conflict(s) for duplicated variable sex.                   
+#> 10 Medium   Inspect suspicious duplicated variable sex (Agreement: 42.86%; Left…
+```
+
+One device record for ID 2 agrees with the demographics file and one
+doesn’t. Keeping the row that agrees could attach the wrong device score
+to the participant. Check the device assignment and collection date
+first. For a join made with
+[`Merge_SafeMerge()`](https://rdastgh1.github.io/SciDataReportR/reference/Merge_SafeMerge.md),
+the original checks are also available in `m_synth$validation`.
+
 ### The same merge as figures
 
-[`PlotMergeValidation()`](https://rdastgh1.github.io/SciDataReportR/reference/PlotMergeValidation.md)
+[`Merge_PlotValidation()`](https://rdastgh1.github.io/SciDataReportR/reference/Merge_PlotValidation.md)
 renders the identical diagnostics as ggplot figures. `Plot = "All"`
 returns them as a named list, so a report can include only the ones that
 matter for the merge at hand.
 
 ``` r
 
-plots_synth <- PlotMergeValidation(
+plots_synth <- Merge_PlotValidation(
   m_synth$validation,
   Plot = "All",
   interactive = FALSE
@@ -414,56 +540,46 @@ names(plots_synth)
 #> [1] "Checks"    "Coverage"  "JoinAudit" "Agreement" "Conflicts"
 ```
 
-The checks figure is the plotted form of the same traffic-light table
-that
-[`merge_detail()`](https://rdastgh1.github.io/SciDataReportR/reference/merge_detail.md)
-prints first:
+The first plot summarizes the individual checks.
 
 ``` r
 
 plots_synth$Checks
 ```
 
-![](merge-qc-workflow_files/figure-html/unnamed-chunk-11-1.png)
+![](merge-qc-workflow_files/figure-html/ReviewChecks-1.png)
 
-Coverage shows where the keys came from — matched on both sides, or
-present in only one. A pattern here is often more diagnostic than the
-counts: keys missing from one side in a block usually points at a
-formatting or provenance problem rather than genuinely absent records.
+The coverage plot separates matched IDs from those found in only one
+file.
 
 ``` r
 
 plots_synth$Coverage
 ```
 
-![](merge-qc-workflow_files/figure-html/unnamed-chunk-12-1.png)
+![](merge-qc-workflow_files/figure-html/ReviewCoverage-1.png)
 
-### Interactive review with ExploreMergeValidation()
+### Interactive review with Merge_ExploreValidation()
 
-For interactive QC sessions, pass the `validation` element to
-[`ExploreMergeValidation()`](https://rdastgh1.github.io/SciDataReportR/reference/ExploreMergeValidation.md).
-This is the same content again, but explorable: the default
-`Detail = "Compact"` keeps the checks table front and center, with the
-coverage and conflict explorers as click-to-expand accordion sections
-labeled with their item counts. Use `Detail = "Full"` to render them
-expanded.
-
-Use this one while you are still working out *what went wrong*; use
-[`merge_detail()`](https://rdastgh1.github.io/SciDataReportR/reference/merge_detail.md)
-once you know, and need the answer written into a report.
+Use
+[`Merge_ExploreValidation()`](https://rdastgh1.github.io/SciDataReportR/reference/Merge_ExploreValidation.md)
+to search the unmatched IDs and inspect conflicts. Set `Detail = "Full"`
+to open the detail sections by default. Use
+[`Merge_Detail()`](https://rdastgh1.github.io/SciDataReportR/reference/Merge_Detail.md)
+to include the findings in a report.
 
 ``` r
 
-ExploreMergeValidation(
+Merge_ExploreValidation(
   m_synth$validation,
-  Title = "Demographics + device data",
+  title = "Demographics + device data",
   Detail = "Compact"
 )
 ```
 
 Demographics + device data
 
-Interactive review of merge integrity from ValidateMerge().
+Interactive review of merge integrity from Merge_Validate().
 
 Validation checks
 
@@ -483,22 +599,20 @@ Suggested actions
 
 Recommended next steps generated from the merge audit.
 
-## Pipeline rollup with merge_summary_table()
+## Review all merges
 
-After a sequence of merges, stack the logs into a single table. With
-`flagged_only = TRUE`, only merges whose worst check status is not
-`PASS` remain — an end-of-pipeline QC gate:
+Set `flagged_only = TRUE` to see merges with warnings or failures.
 
 ``` r
 
-merge_summary_table(
+Merge_SummaryTable(
   list(m_pbc$log, m_closest$log, m_synth$log),
   flagged_only = TRUE
 )
 #> # A tibble: 3 × 27
 #>   Merge        Status ReadyForAnalysis RowsBefore RowsAfter ColsBefore ColsAfter
 #>   <chr>        <chr>  <lgl>                 <int>     <int>      <int>     <int>
-#> 1 pbc baselin… FAIL   FALSE                   418      2051          5         9
+#> 1 pbc baselin… WARNI… TRUE                    418      2051          5         9
 #> 2 closest lab… FAIL   FALSE                   418       418          6        10
 #> 3 demographic… FAIL   FALSE                     6         7          3         5
 #> # ℹ 20 more variables: ExpectedColsAdded <int>, ActualColsAdded <int>,
@@ -510,21 +624,17 @@ merge_summary_table(
 #> #   NewUnresolvedDupVars <int>, InheritedUnresolvedDupVars <int>, …
 ```
 
-An empty table here would mean every merge in the pipeline passed
-cleanly; any row that appears is a merge that still needs review before
-analysis.
+## Check the expected relationship
 
-## Stating the expectation up front
-
-The single highest-value habit in this workflow is declaring
-`expected_relationship` before the merge runs. Without it, the audit can
-report what happened but not whether that was what you wanted:
+To see what happens if the study expects a single lab record for each
+participant, repeat the join with
+`expected_relationship = "many-to-one"`.
 
 ``` r
 
-m_declared <- safe_merge(
-  pbc_baseline,
-  pbc_labs,
+m_declared <- Merge_SafeMerge(
+  df_Baseline,
+  df_Labs,
   by = "id",
   name = "pbc, declared as many-to-one",
   expected_relationship = "many-to-one"
@@ -540,29 +650,9 @@ m_declared$log[, c(
 #> 1 many-to-one          one-to-many          FALSE
 ```
 
-Here the declaration is wrong and the audit says so: `pbcseq` has many
-rows per patient, so the join is one-to-many, not many-to-one. That
-mismatch is exactly the signal worth having — it is the difference
-between a longitudinal dataset you meant to build and a baseline dataset
-you have accidentally duplicated.
+The detected relationship is one-to-many. A baseline participant can
+have multiple laboratory visits. If you need one row per person, use the
+closest-time example above and check that the selected visit is within
+the time window allowed by the study.
 
-## Summary
-
-1.  Declare `expected_relationship` before merging.
-2.  Merge with
-    [`safe_merge()`](https://rdastgh1.github.io/SciDataReportR/reference/safe_merge.md),
-    which audits in the same call.
-3.  Read `$log`. If it is `PASS`, move on.
-4.  If not, drill in with
-    [`merge_detail()`](https://rdastgh1.github.io/SciDataReportR/reference/merge_detail.md)
-    for a report,
-    [`PlotMergeValidation()`](https://rdastgh1.github.io/SciDataReportR/reference/PlotMergeValidation.md)
-    for the pattern, or
-    [`ExploreMergeValidation()`](https://rdastgh1.github.io/SciDataReportR/reference/ExploreMergeValidation.md)
-    to investigate interactively.
-5.  Gate the pipeline with
-    `merge_summary_table(logs, flagged_only = TRUE)`.
-
-A `FAIL` is not necessarily a bug. It means the merge produced something
-that needs a decision from you — and the value of the workflow is that
-the decision is recorded rather than assumed.
+## Reproducibility

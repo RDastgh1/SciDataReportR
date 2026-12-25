@@ -16,7 +16,7 @@ PlotDirectionalHeatmaps(
   data,
   variables = NULL,
   Relabel = TRUE,
-  Ordinal = TRUE,
+  Ordinal = NULL,
   fdr_scope = c("matrix", "per_outcome", "per_predictor"),
   cluster_rows = FALSE,
   cluster_columns = FALSE,
@@ -28,7 +28,9 @@ PlotDirectionalHeatmaps(
   outcome_vars = NULL,
   Data = lifecycle::deprecated(),
   xVars = lifecycle::deprecated(),
-  yVars = lifecycle::deprecated()
+  yVars = lifecycle::deprecated(),
+  covariates = NULL,
+  TreatOrdinalAs = "Continuous"
 )
 ```
 
@@ -36,7 +38,7 @@ PlotDirectionalHeatmaps(
 
 - data:
 
-  A dataframe.
+  A data frame.
 
 - variables:
 
@@ -51,10 +53,7 @@ PlotDirectionalHeatmaps(
 
 - Ordinal:
 
-  Logical; passed to
-  [`PlotPointCorrelationsHeatmap()`](https://rdastgh1.github.io/SciDataReportR/reference/PlotPointCorrelationsHeatmap.md)
-  for the binary~continuous block, where it controls whether ordinal
-  variables are treated as continuous. Defaults to `TRUE`.
+  Set to TRUE to include ordered factors or FALSE to exclude them.
 
 - fdr_scope:
 
@@ -91,17 +90,9 @@ PlotDirectionalHeatmaps(
 
 - PVar:
 
-  P-value column used for significance decisions. Defaults to raw
-  `"PValue"`; select `"PValueFDR"` to use Benjamini-Hochberg adjusted
-  values. Explicit legacy p-column names remain accepted. Existing,
-  explicitly named FDR plots and adjusted-value columns are retained.
-
-  Explicit `Pthresh` takes precedence over `Alpha`, `FDRAlpha`,
-  `label_q`, or `adjusted_significance_threshold`. Pairwise
-  `star_p = "adjusted"` retains its legacy adjustment method unless
-  `PVar` is supplied; `PVar = "PValueFDR"` always selects BH.
-  `star_p = "none"` suppresses legacy pairwise stars. Stars retain
-  conventional p-value tiers within the requested cutoff.
+  P-values used to determine significance. Use `"PValue"` for raw
+  p-values or `"PValueFDR"` for Benjamini-Hochberg (BH) adjusted
+  p-values.
 
 - predictor_vars, outcome_vars:
 
@@ -124,6 +115,27 @@ PlotDirectionalHeatmaps(
 
   **Deprecated** (since 19.15.0). Use `outcome_vars` instead.
 
+- covariates:
+
+  Optional character vector naming numeric or categorical adjustment
+  variables. Covariates are excluded from the heatmap axes; explicitly
+  requesting them on an axis produces a warning. Binary variables retain
+  their positive-level 0/1 coding. Adjusted estimates are partial
+  Pearson correlations, using pair-specific complete cases and residual
+  test degrees of freedom `n - rank(design) - 1` (including the
+  intercept). Failed adjustments warn and are marked failed in `Results`
+  and `Metadata`; fallback estimates do not carry adjusted significance.
+  `Unadjusted` refers to raw p-values, including when estimates adjust
+  for covariates. Without covariates, existing estimates and tests are
+  unchanged.
+
+- TreatOrdinalAs:
+
+  By default, keep binary groups and score other ordered variables by
+  rank. Explicit `"Continuous"` also ranks binary groups.
+  `"Categorical"` requires two levels. Options are `"Continuous"`,
+  `"Categorical"`, `"Exclude"`. Supply only one ordinal option.
+
 ## Value
 
 list(Unadjusted, FDRCorrected, Relabel, BinaryMapping, Excluded)
@@ -137,14 +149,34 @@ excluded before computing any tiles.
 
 The analysis covers continuous and binary variables. Multi-level
 categorical variables (more than two levels) are not placed on the
-heatmap. `Ordinal` affects only the binary~continuous block, which is
-the one sub-analysis that accepts it.
+heatmap.
 
 ## Statistical results and provenance
 
 See
 [inference-results](https://rdastgh1.github.io/SciDataReportR/reference/inference-results.md)
-for the shared `Results` and `Metadata` contract.
+for the columns in `Results` and the model settings in `Metadata`.
+
+## Reading the plot
+
+- **Rows** show the variables on the y-axis (`outcome_vars`).
+
+- **Columns** show the variables on the x-axis (`predictor_vars`).
+
+- **Color** shows the signed association. The type of coefficient
+  depends on the two variable types.
+
+- **Shape and size** are fixed for the tiles. Stars indicate
+  significance.
+
+- **Missing cells**. A correlation cannot be estimated if a variable is
+  constant or too few paired observations remain. Check whether the
+  display hides one triangle of a symmetric matrix.
+
+## See also
+
+[`PlotPhiHeatmap()`](https://rdastgh1.github.io/SciDataReportR/reference/PlotPhiHeatmap.md),
+[`PlotPointCorrelationsHeatmap()`](https://rdastgh1.github.io/SciDataReportR/reference/PlotPointCorrelationsHeatmap.md)
 
 ## Examples
 
@@ -154,11 +186,11 @@ data(SampleVariableTypes)
 
 # Attach labels and factor levels so binary variables are detected and
 # axis labels are readable
-Labelled <- RevalueData(SampleData, SampleVariableTypes)$RevaluedData
+df_All <- RevalueData(SampleData, SampleVariableTypes)$RevaluedData
 
 # A mix of binary categorical (Diagnosis, sex) and continuous variables
 result <- PlotDirectionalHeatmaps(
-  Labelled,
+  df_All,
   variables = c("Diagnosis", "sex", "age", "AXL", "Adiponectin",
                 "Alpha_1_Antitrypsin", "C_Reactive_Protein", "Cortisol",
                 "Insulin", "Leptin")
@@ -166,35 +198,37 @@ result <- PlotDirectionalHeatmaps(
 
 # Raw p-value directional heatmap
 result$Unadjusted$plot
-#> Warning: Removed 4 rows containing missing values or values outside the scale range
-#> (`geom_text()`).
 
 
 # FDR-adjusted directional heatmap
 result$FDRCorrected$plot
-#> Warning: Removed 4 rows containing missing values or values outside the scale range
-#> (`geom_text()`).
 
 
 # Show each symmetric variable pair once.
 upper <- PlotDirectionalHeatmaps(
-  Labelled,
+  df_All,
   variables = c("Diagnosis", "sex", "age", "AXL", "Adiponectin",
                 "Alpha_1_Antitrypsin", "C_Reactive_Protein", "Cortisol",
                 "Insulin", "Leptin"),
   triangle = "upper"
 )
 upper$FDRCorrected$plot
-#> Warning: Removed 1 row containing missing values or values outside the scale range
-#> (`geom_text()`).
 
 
 # Different column and row sets (historical xVars/yVars orientation).
 rectangular <- PlotDirectionalHeatmaps(
-  Labelled, predictor_vars = c("Diagnosis", "age"),
+  df_All, predictor_vars = c("Diagnosis", "age"),
   outcome_vars = c("sex", "AXL", "Leptin")
 )
 rectangular$Unadjusted$plot
+
+
+# Adjust every correlation block for age and sex.
+adjusted <- PlotDirectionalHeatmaps(
+  df_All, variables = c("Diagnosis", "AXL", "Leptin"),
+  covariates = c("age", "sex")
+)
+adjusted$FDRCorrected$plot
 
 
 # How binary variables were coded (which level counts as the positive one)

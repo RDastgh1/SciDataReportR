@@ -1,240 +1,282 @@
 # Evaluating candidate biomarkers
 
-## Overview
+How much does each biomarker add to a model that already includes age?
+Compare five biomarkers using the same participants throughout.
 
-This vignette uses the bundled `SampleData` to illustrate a realistic
-candidate-biomarker workflow: separating participants with `Impaired`
-versus `Control` diagnosis. It is a teaching dataset, not a validated
-diagnostic study. The examples show apparent performance in this dataset
-and should not be used as clinical cutoffs or estimates expected to
-transport unchanged to another cohort.
+``` r
 
-Performance is multidimensional. AUC describes discrimination, Brier
-score describes probability accuracy, calibration asks whether predicted
-and observed risk agree, and delta AUC asks whether a biomarker adds
-information beyond the baseline covariate model.
+library(SciDataReportR)
+library(dplyr)
+```
 
-## Load packages
+``` r
 
-## Load and revalue the bundled data
+data(SampleData)
+data(SampleVariableTypes)
+```
 
 > **Note**
 >
-> The data file being used is `SampleData` from SciDataReportR.
->
-> The codebook being used is `SampleVariableTypes` from SciDataReportR.
+> The data and codebook are `SampleData` and `SampleVariableTypes` from
+> SciDataReportR.
 
-`Diagnosis` has two observed levels here: `Control` and `Impaired`.
-Every binary example below explicitly treats `Impaired` as the positive
-outcome, so the scientific interpretation cannot silently flip with
-factor order.
+``` r
 
-## Amyloid beta 42 as a candidate biomarker
-
-Amyloid beta 42 is a useful first candidate in this teaching dataset. We
-adjust for age because age can itself discriminate diagnostic groups and
-may account for part of the biomarker-outcome association.
-
-    # A tibble: 3 × 29
-      Model     Status Note    AUC AUC_Lower AUC_Upper Brier Brier_Lower Brier_Upper
-      <chr>     <chr>  <chr> <dbl>     <dbl>     <dbl> <dbl>       <dbl>       <dbl>
-    1 Biomarker ok     ""    0.796     0.729     0.863 0.156       0.132       0.184
-    2 Covariat… ok     ""    0.524     0.440     0.608 0.207       0.184       0.230
-    3 Adjusted  ok     ""    0.798     0.730     0.865 0.156       0.132       0.184
-    # ℹ 20 more variables: CalibrationIntercept <dbl>, CalibrationSlope <dbl>,
-    #   ObservedExpectedRatio <dbl>, R2 <dbl>, AdjustedR2 <dbl>, R2_Lower <dbl>,
-    #   R2_Upper <dbl>, RMSE <dbl>, RMSE_Lower <dbl>, RMSE_Upper <dbl>, MAE <dbl>,
-    #   MAE_Lower <dbl>, MAE_Upper <dbl>, DeltaAUC_vs_Covariates <dbl>,
-    #   DeltaR2_vs_Covariates <dbl>, N <int>, NPositive <int>, NNegative <int>,
-    #   NMissing <int>, Prevalence <dbl>
-
-Read the three rows together: `Biomarker` is amyloid beta 42 alone,
-`Covariates` is the age-only baseline, and `Adjusted` combines both. The
-AUC and Brier score describe different aspects of performance. A
-coefficient or AUC that looks promising does not alone establish
-clinical value.
-
-    # A tibble: 3 × 27
-      Source  Model Threshold ThresholdScale Direction Sensitivity Sensitivity_Lower
-      <chr>   <chr>     <dbl> <chr>          <chr>           <dbl>             <dbl>
-    1 Model … Biom…     0.341 Predicted pro… >=              0.742             0.620
-    2 Model … Cova…     0.291 Predicted pro… >=              0.621             0.493
-    3 Model … Adju…     0.414 Predicted pro… >=              0.667             0.540
-    # ℹ 20 more variables: Sensitivity_Upper <dbl>, Specificity <dbl>,
-    #   Specificity_Lower <dbl>, Specificity_Upper <dbl>, PPV <dbl>,
-    #   PPV_Lower <dbl>, PPV_Upper <dbl>, NPV <dbl>, NPV_Lower <dbl>,
-    #   NPV_Upper <dbl>, LRPositive <dbl>, LRPositive_Lower <dbl>,
-    #   LRPositive_Upper <dbl>, LRNegative <dbl>, LRNegative_Lower <dbl>,
-    #   LRNegative_Upper <dbl>, TP <int>, FP <int>, TN <int>, FN <int>
-
-![](BiomarkerPerformance_files/figure-html/AmyloidBeta42Plots-1.png)
-
-![](BiomarkerPerformance_files/figure-html/AmyloidBeta42Plots-2.png)
-
-![](BiomarkerPerformance_files/figure-html/AmyloidBeta42Plots-3.png)
-
-![](BiomarkerPerformance_files/figure-html/AmyloidBeta42Plots-4.png)
-
-The raw threshold is expressed in amyloid beta 42 units;
-model-probability thresholds are on a different scale. Sensitivity and
-specificity depend on the selected threshold. PPV and NPV also depend on
-the prevalence in this dataset, so they should not be assumed to apply
-to another setting. The probability curve uses marginal standardization:
-each participant retains their observed age while amyloid beta 42 is
-varied, then predicted probabilities are averaged.
+df_All <- RevalueData(SampleData, SampleVariableTypes)$RevaluedData
+vars_Biomarkers <- c("Ab_42", "tau", "p_tau", "Serum_Amyloid_P", "AXL")
+```
 
 ## Compare several candidate proteins
 
-In practice, the question is often comparative: does amyloid beta 42
-outperform tau, phosphorylated tau, serum amyloid P, or a weak
-comparator such as AXL?
+Use `AnalysisSample = "common"` to include participants with age,
+diagnosis and measurements for all five biomarkers. This leaves 156
+participants. The age model now uses the same people in every
+comparison.
 
-    # A tibble: 5 × 40
-      Outcome   OutcomeLabel OutcomeType PositiveLevel Biomarker      BiomarkerLabel
-      <chr>     <chr>        <chr>       <chr>         <chr>          <chr>
-    1 Diagnosis Diagnosis    binary      Impaired      Ab_42          Amyloid beta …
-    2 Diagnosis Diagnosis    binary      Impaired      tau            Tau protein
-    3 Diagnosis Diagnosis    binary      Impaired      p_tau          Phosphorylate…
-    4 Diagnosis Diagnosis    binary      Impaired      Serum_Amyloid… Serum amyloid…
-    5 Diagnosis Diagnosis    binary      Impaired      AXL            AXL receptor …
-    # ℹ 34 more variables: BiomarkerType <chr>, N <int>, NPositive <int>,
-    #   NNegative <int>, NMissing <int>, Prevalence <dbl>, AUC <dbl>,
-    #   AUC_Lower <dbl>, AUC_Upper <dbl>, CovariateAUC <dbl>, AdjustedAUC <dbl>,
-    #   AdjustedAUC_Lower <dbl>, AdjustedAUC_Upper <dbl>, DeltaAUC <dbl>,
-    #   Brier <dbl>, Brier_Lower <dbl>, Brier_Upper <dbl>,
-    #   CalibrationIntercept <dbl>, CalibrationSlope <dbl>,
-    #   ObservedExpectedRatio <dbl>, R2 <dbl>, R2_Lower <dbl>, R2_Upper <dbl>, …
+``` r
 
-![](BiomarkerPerformance_files/figure-html/ComparativePerformancePlots-1.png)
+BiomarkerScreen <- Biomarker_ScreenPerformance(
+  data = df_All, outcome_vars = "Diagnosis", biomarker_vars = vars_Biomarkers,
+  covariates = "age", positive_level = "Impaired",
+  AnalysisSample = "common", codebook = SampleVariableTypes
+)
+```
 
-![](BiomarkerPerformance_files/figure-html/ComparativePerformancePlots-2.png)
+``` r
 
-![](BiomarkerPerformance_files/figure-html/ComparativePerformancePlots-3.png)
+BiomarkerScreen$PerformanceTable %>%
+  select(BiomarkerLabel, N, CovariateAUC, AdjustedAUC, DeltaAUC)
+```
 
-These screen-level plots provide a compact ranking. Each row has its own
-`N` because analyses use the complete observations available for that
-biomarker, outcome, and age. Compare AUC confidence intervals and
-missingness before over-interpreting small differences.
+    # A tibble: 5 × 5
+      BiomarkerLabel                   N CovariateAUC AdjustedAUC DeltaAUC
+      <chr>                        <int>        <dbl>       <dbl>    <dbl>
+    1 Amyloid beta 42                156        0.502       0.820   0.318
+    2 Tau protein                    156        0.502       0.783   0.281
+    3 Phosphorylated tau protein     156        0.502       0.701   0.199
+    4 Serum amyloid P component      156        0.502       0.550   0.0481
+    5 AXL receptor tyrosine kinase   156        0.502       0.536   0.0340
 
-![](BiomarkerPerformance_files/figure-html/BiomarkerPanels-1.png)
+`CovariateAUC` is the area under the ROC curve for age alone.
+`AdjustedAUC` is the AUC for age plus one biomarker. Subtract the first
+from the second to get `DeltaAUC`. A change of 0.05, for example, means
+the AUC increased from 0.70 to 0.75 if the age model started at 0.70.
 
-![](BiomarkerPerformance_files/figure-html/BiomarkerPanels-2.png)
+``` r
 
-The distribution panels are visual QC: they show the raw biomarker
-values in each diagnostic group and annotate the adjusted AUC,
-confidence interval, and pair-specific N. The ROC facets show adjusted
-discrimination for the same candidate set. Neither plot turns a screen
-into external validation.
+BiomarkerScreen$Plots$IncrementalAUC
+```
 
-![](BiomarkerPerformance_files/figure-html/InteractiveHeatmap-2.png)
+![Change in AUC after adding each of five biomarkers to age in the same
+participants.](BiomarkerPerformance_files/figure-html/IncrementalAUC-1.png)
 
-## Multicategory categorical predictor: genotype
+### Adjusted AUC estimates
 
-`Genotype` is a multicategory categorical predictor. It is evaluated
-through the fitted model and predicted probabilities at each genotype
-level. A single raw diagnostic cutoff would not make scientific sense,
-so it is intentionally absent.
+``` r
 
-    NULL
+add_biomarker_values(BiomarkerScreen$Plots$Heatmap)
+```
 
-    # A tibble: 3 × 29
-      Model     Status Note    AUC AUC_Lower AUC_Upper Brier Brier_Lower Brier_Upper
-      <chr>     <chr>  <chr> <dbl>     <dbl>     <dbl> <dbl>       <dbl>       <dbl>
-    1 Biomarker ok     ""    0.635     0.572     0.699 0.188       0.167       0.212
-    2 Covariat… ok     ""    0.514     0.442     0.585 0.201       0.181       0.223
-    3 Adjusted  ok     ""    0.638     0.566     0.709 0.188       0.166       0.211
-    # ℹ 20 more variables: CalibrationIntercept <dbl>, CalibrationSlope <dbl>,
-    #   ObservedExpectedRatio <dbl>, R2 <dbl>, AdjustedR2 <dbl>, R2_Lower <dbl>,
-    #   R2_Upper <dbl>, RMSE <dbl>, RMSE_Lower <dbl>, RMSE_Upper <dbl>, MAE <dbl>,
-    #   MAE_Lower <dbl>, MAE_Upper <dbl>, DeltaAUC_vs_Covariates <dbl>,
-    #   DeltaR2_vs_Covariates <dbl>, N <int>, NPositive <int>, NNegative <int>,
-    #   NMissing <int>, Prevalence <dbl>
+![Age-adjusted AUC for each biomarker, with the estimates printed in the
+cells.](BiomarkerPerformance_files/figure-html/AnnotateAUC-1.png)
 
-![](BiomarkerPerformance_files/figure-html/GenotypePredictor-1.png)
+## Amyloid beta 42 as a candidate biomarker
 
-## Continuous-outcome appendix
+Use the original row numbers from the screen to keep the same
+participants. Compare age alone, amyloid beta 42 alone and both
+together. Lower amyloid beta 42 values are more common in the impaired
+group in these data, so use `raw_direction = "lower"` for the
+measurement cutoff.
 
-`SampleData` does not contain a credible continuous clinical endpoint.
-This small simulated appendix exists only to demonstrate the
-continuous-outcome API; the main workflow above remains entirely based
-on bundled sample data.
+``` r
 
-    # A tibble: 3 × 29
-      Model     Status Note    AUC AUC_Lower AUC_Upper Brier Brier_Lower Brier_Upper
-      <chr>     <chr>  <chr> <dbl>     <dbl>     <dbl> <dbl>       <dbl>       <dbl>
-    1 Biomarker ok     ""       NA        NA        NA    NA          NA          NA
-    2 Covariat… ok     ""       NA        NA        NA    NA          NA          NA
-    3 Adjusted  ok     ""       NA        NA        NA    NA          NA          NA
-    # ℹ 20 more variables: CalibrationIntercept <dbl>, CalibrationSlope <dbl>,
-    #   ObservedExpectedRatio <dbl>, R2 <dbl>, AdjustedR2 <dbl>, R2_Lower <dbl>,
-    #   R2_Upper <dbl>, RMSE <dbl>, RMSE_Lower <dbl>, RMSE_Upper <dbl>, MAE <dbl>,
-    #   MAE_Lower <dbl>, MAE_Upper <dbl>, DeltaAUC_vs_Covariates <dbl>,
-    #   DeltaR2_vs_Covariates <dbl>, N <int>, NPositive <int>, NNegative <int>,
-    #   NMissing <int>, Prevalence <dbl>
+rows <- BiomarkerScreen$Evaluations[["Diagnosis :: Ab_42"]]$Predictions$Row
+df_Common <- df_All[rows, ]
+```
 
-![](BiomarkerPerformance_files/figure-html/ContinuousOutcomeData-1.png)
+``` r
 
-Continuous outcomes use R-squared, adjusted R-squared, incremental
-R-squared, RMSE, and MAE. ROC and classification metrics are
-intentionally not calculated.
+Amyloid42Result <- Biomarker_EvaluatePerformance(
+  data = df_Common, outcome_var = "Diagnosis", biomarker_var = "Ab_42",
+  covariates = "age", positive_level = "Impaired", raw_direction = "lower",
+  codebook = SampleVariableTypes
+)
+```
 
-## Internal validation
+``` r
 
-Apparent performance is evaluated in the same data used to fit the model
-and can be optimistic. Cross-validation uses out-of-fold predictions;
-bootstrap output is labelled optimism-corrected. Internal validation is
-still not external validation in a new population.
+Amyloid42Result$Plots$ROC
+```
+
+![ROC curves for age, amyloid beta 42 and the model containing
+both.](BiomarkerPerformance_files/figure-html/AmyloidROC-1.png)
+
+### Raw measurements and predicted probabilities
+
+The first cutoff applies directly to the assay result. A value at or
+below that cutoff is classified as positive. The second cutoff applies
+to the probability from the model with age and amyloid beta 42. Two
+participants with the same assay result can have different predicted
+probabilities.
+
+``` r
+
+Amyloid42Result$RawBiomarkerThreshold %>%
+  select(ThresholdScale, Direction, Threshold, Sensitivity, Specificity)
+```
+
+    # A tibble: 1 × 5
+      ThresholdScale  Direction Threshold Sensitivity Specificity
+      <chr>           <chr>         <dbl>       <dbl>       <dbl>
+    1 Amyloid beta 42 <=             11.7       0.756       0.809
+
+``` r
+
+Amyloid42Result$ThresholdTable %>%
+  filter(Model == "Adjusted") %>%
+  select(ThresholdScale, Direction, Threshold, Sensitivity, Specificity)
+```
+
+    # A tibble: 1 × 5
+      ThresholdScale        Direction Threshold Sensitivity Specificity
+      <chr>                 <chr>         <dbl>       <dbl>       <dbl>
+    1 Predicted probability >=            0.343       0.756       0.817
+
+These cutoffs were selected and evaluated in the same data. They
+describe this sample. They would need independent validation before
+clinical use.
+
+### Calibration and internal validation
+
+AUC measures separation between groups. Calibration compares predicted
+probabilities with the proportion observed in each group. Points near
+the diagonal indicate close agreement.
+
+``` r
+
+Amyloid42Result$Plots$CalibrationGrouped
+```
+
+![Observed proportions in groups of participants with similar predicted
+probabilities.](BiomarkerPerformance_files/figure-html/Calibration-1.png)
+
+To estimate performance on held-out observations, fit the models again
+using cross-validation. Review `Validation` for the estimates across
+folds.
+
+``` r
+
+validated <- Biomarker_EvaluatePerformance(
+  df_Common, outcome_var = "Diagnosis", biomarker_var = "Ab_42",
+  covariates = "age", positive_level = "Impaired", raw_direction = "lower",
+  Validation = "cross_validation", CVFolds = 5, codebook = SampleVariableTypes
+)
+validated$Validation %>%
+  filter(Metric == "AUC") %>%
+  select(Model, Apparent, Validated, Successful)
+```
+
+    # A tibble: 3 × 4
+      Model      Apparent Validated Successful
+      <chr>         <dbl>     <dbl>      <int>
+    1 Biomarker     0.819     0.817          5
+    2 Covariates    0.502     0.352          5
+    3 Adjusted      0.820     0.806          5
+
+For the model with age and amyloid beta 42 the AUC is 0.82 in the
+original data and about 0.81 using predictions from the five held-out
+folds. Compare those values with amyloid beta 42 alone. Does adding age
+improve discrimination here? The small difference can change with the
+split. These folds all come from the same sample.
+
+## Diagnostic likelihood ratios
+
+For a categorical measurement, compare the proportion with each result
+in the impaired group with the proportion in controls. A ratio of 2
+means that result was twice as common in the impaired group. Sex and
+genotype illustrate the calculation here. Check the confidence intervals
+for the less common genotypes.
+
+``` r
+
+lr <- DiagnosticLR_CreateTable(df_Common, "Diagnosis",
+  c("sex", "Genotype"), positive_level = "Impaired")
+```
+
+``` r
+
+DiagnosticLR_PlotForest(lr)
+```
+
+![Likelihood ratios and confidence intervals by sex and genotype
+relative to
+one.](BiomarkerPerformance_files/figure-html/RatioForest-1.png)
+
+``` r
+
+DiagnosticLR_PlotHeatmap(lr)$DiagnosticLR
+```
+
+![Likelihood ratios by category. One means that the proportions in the
+two groups are
+equal.](BiomarkerPerformance_files/figure-html/RatioMatrix-1.png)
 
 ## Reproducibility
 
-    R version 4.6.2 (2026-10-29)
-    Platform: x86_64-pc-linux-gnu
-    Running under: Ubuntu 26.04.1 LTS
+Code
+
+``` r
+
+# save.image()
+print(sessionInfo())
+```
+
+    R version 4.5.3 (2026-03-11)
+    Platform: aarch64-apple-darwin20
+    Running under: macOS Tahoe 26.5.1
 
     Matrix products: default
-    BLAS:   /usr/lib/x86_64-linux-gnu/openblas-pthread/libblas.so.3
-    LAPACK: /usr/lib/x86_64-linux-gnu/openblas-pthread/libopenblasp-r0.3.32.so;  LAPACK version 3.12.0
+    BLAS:   /Library/Frameworks/R.framework/Versions/4.5-arm64/Resources/lib/libRblas.0.dylib
+    LAPACK: /Library/Frameworks/R.framework/Versions/4.5-arm64/Resources/lib/libRlapack.dylib;  LAPACK version 3.12.1
 
     locale:
-     [1] LC_CTYPE=C.UTF-8       LC_NUMERIC=C           LC_TIME=C.UTF-8
-     [4] LC_COLLATE=C.UTF-8     LC_MONETARY=C.UTF-8    LC_MESSAGES=C.UTF-8
-     [7] LC_PAPER=C.UTF-8       LC_NAME=C              LC_ADDRESS=C
-    [10] LC_TELEPHONE=C         LC_MEASUREMENT=C.UTF-8 LC_IDENTIFICATION=C
+    [1] C.UTF-8/C.UTF-8/C.UTF-8/C/C.UTF-8/C.UTF-8
 
-    time zone: UTC
-    tzcode source: system (glibc)
+    time zone: America/New_York
+    tzcode source: internal
 
     attached base packages:
     [1] stats     graphics  grDevices utils     datasets  methods   base
 
     other attached packages:
-    [1] plotly_4.12.1          ggplot2_4.0.4          dplyr_1.2.1
-    [4] SciDataReportR_21.27.0
+    [1] dplyr_1.2.1           SciDataReportR_23.0.0
 
     loaded via a namespace (and not attached):
-     [1] gtable_0.3.6           xfun_0.62              bayestestR_0.20.0
-     [4] htmlwidgets_1.6.4      insight_1.7.0          rstatix_1.1.0
-     [7] lattice_0.23-1         paletteer_1.7.0        crosstalk_1.2.2
-    [10] vctrs_0.7.3            tools_4.6.2            generics_0.1.4
-    [13] datawizard_1.5.0       tibble_3.3.1           pkgconfig_2.0.3
-    [16] Matrix_1.7-6           data.table_1.18.6.1    RColorBrewer_1.1-3
-    [19] S7_0.2.2               RcppParallel_6.2.1     lifecycle_1.0.5
-    [22] compiler_4.6.2         farver_2.1.2           carData_3.0-6
-    [25] snakecase_0.11.1       htmltools_0.5.9        yaml_2.3.12
-    [28] Formula_1.2-6          pillar_1.11.1          car_3.1-5
-    [31] tidyr_1.3.2            statsExpressions_2.2.2 abind_1.4-8
-    [34] nlme_3.1-171           tidyselect_1.2.1       sjlabelled_1.2.0
-    [37] digest_0.6.39          mvtnorm_1.4-2          gtsummary_2.6.1
-    [40] purrr_1.2.2            rematch2_2.1.2         splines_4.6.2
-    [43] labeling_0.4.3         forcats_1.0.1          ggstatsplot_1.1.4
-    [46] labelled_2.16.1        fastmap_1.2.0          grid_4.6.2
-    [49] cli_3.6.6              magrittr_2.0.5         utf8_1.2.6
-    [52] dichromat_2.0-1        broom_1.0.13           withr_3.0.3
-    [55] scales_1.4.0           backports_1.5.1        estimability_2.0.0
-    [58] rmarkdown_2.32         httr_1.4.9             emmeans_2.0.4
-    [61] otel_0.3.0             hms_1.1.4              coda_0.19-4.1
-    [64] evaluate_1.0.5         knitr_1.52             haven_2.5.5
-    [67] parameters_0.30.0      viridisLite_0.4.3      mgcv_1.9-4
-    [70] rstantools_2.7.1       rlang_1.3.0            Rcpp_1.1.2
-    [73] xtable_1.8-8           glue_1.8.1             pROC_1.19.1
-    [76] jsonlite_2.0.0         R6_2.6.1              
+     [1] gtable_0.3.6           xfun_0.64              bayestestR_0.20.0
+     [4] ggplot2_4.0.5          insight_1.8.0          rstatix_1.1.0
+     [7] lattice_0.22-9         paletteer_1.7.1        vctrs_0.7.4
+    [10] tools_4.5.3            generics_0.1.4         datawizard_1.5.0
+    [13] sandwich_3.1-1         tibble_3.3.1           pkgconfig_2.0.3
+    [16] Matrix_1.7-5           RColorBrewer_1.1-3     S7_1.0.1
+    [19] gt_1.4.0               RcppParallel_6.2.2     lifecycle_1.0.5
+    [22] compiler_4.5.3         farver_2.1.2           codetools_0.2-20
+    [25] snakecase_0.11.1       carData_3.0-6          htmltools_0.5.9
+    [28] yaml_2.3.12            Formula_1.2-6          car_3.1-5
+    [31] pillar_1.11.1          tidyr_1.3.2            MASS_7.3-65
+    [34] statsExpressions_2.2.2 abind_1.4-8            multcomp_1.4-30
+    [37] sjlabelled_1.2.0       tidyselect_1.2.1       digest_0.6.39
+    [40] mvtnorm_1.5-0          gtsummary_2.7.0        purrr_1.3.0
+    [43] rematch2_2.1.2         labeling_0.4.3         forcats_1.0.1
+    [46] splines_4.5.3          ggstatsplot_1.1.4      labelled_2.16.1
+    [49] fastmap_1.2.0          grid_4.5.3             cli_3.6.6
+    [52] magrittr_2.0.5         utf8_1.2.6             dichromat_2.0-0.1
+    [55] survival_3.8-6         broom_1.0.13           TH.data_1.1-5
+    [58] withr_3.0.3            scales_1.4.0           backports_1.5.1
+    [61] estimability_2.0.0     rmarkdown_2.32         emmeans_2.0.3
+    [64] otel_0.2.0             zoo_1.9-1              hms_1.1.4
+    [67] lpSolve_5.6.23         coda_0.19-4.1          evaluate_1.0.5
+    [70] knitr_1.52             haven_2.6.0            parameters_0.31.0
+    [73] viridisLite_0.4.3      rstantools_2.7.1       rlang_1.3.0
+    [76] Rcpp_1.1.2             xtable_1.8-8           glue_1.8.1
+    [79] xml2_1.6.0             pROC_1.19.1            jsonlite_2.0.0
+    [82] R6_2.6.1               fs_2.1.0              

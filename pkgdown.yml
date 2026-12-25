@@ -1,12 +1,15 @@
 pandoc: 3.8.3
-pkgdown: 2.2.1
+pkgdown: 2.2.0
 pkgdown_sha: ~
 articles:
   argument-renaming: argument-renaming.html
+  associations: associations.html
   BiomarkerPerformance: BiomarkerPerformance.html
-  ClusteringPhenotyping: ClusteringPhenotyping.html
+  data-anomalies: data-anomalies.html
   fdr-correction: fdr-correction.html
+  FeatureSetInterpretation: FeatureSetInterpretation.html
   getting-started: getting-started.html
+  longitudinal-analysis: longitudinal-analysis.html
   MakeComparisonTable: MakeComparisonTable.html
   MakeUnivariateRegressionTable: MakeUnivariateRegressionTable.html
   merge-qc-workflow: merge-qc-workflow.html
@@ -15,8 +18,9 @@ articles:
   PlotForestFromTable: PlotForestFromTable.html
   PlotMiningMatrix: PlotMiningMatrix.html
   PValueColorScales: PValueColorScales.html
+  survival-analysis: survival-analysis.html
   UnivariateRegressions: UnivariateRegressions.html
-last_built: 2026-11-18T23:20Z
+last_built: 2026-12-25T00:27Z
 urls:
   reference: https://rdastgh1.github.io/SciDataReportR/reference
   article: https://rdastgh1.github.io/SciDataReportR/articles

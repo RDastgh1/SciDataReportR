@@ -89,17 +89,9 @@ PlotInteractionEffectsContinuous(
 
 - PVar:
 
-  P-value column used for significance decisions. Defaults to raw
-  `"PValue"`; select `"PValueFDR"` to use Benjamini-Hochberg adjusted
-  values. Explicit legacy p-column names remain accepted. Existing,
-  explicitly named FDR plots and adjusted-value columns are retained.
-
-  Explicit `Pthresh` takes precedence over `Alpha`, `FDRAlpha`,
-  `label_q`, or `adjusted_significance_threshold`. Pairwise
-  `star_p = "adjusted"` retains its legacy adjustment method unless
-  `PVar` is supplied; `PVar = "PValueFDR"` always selects BH.
-  `star_p = "none"` suppresses legacy pairwise stars. Stars retain
-  conventional p-value tiers within the requested cutoff.
+  P-values used to determine significance. Use `"PValue"` for raw
+  p-values or `"PValueFDR"` for Benjamini-Hochberg (BH) adjusted
+  p-values.
 
 - adjust:
 
@@ -151,7 +143,12 @@ Variable labels are used if available in the data frame.
 
 See
 [inference-results](https://rdastgh1.github.io/SciDataReportR/reference/inference-results.md)
-for the shared `Results` and `Metadata` contract.
+for the columns in `Results` and the model settings in `Metadata`.
+
+## See also
+
+[`PlotInteractionEffectsMatrix()`](https://rdastgh1.github.io/SciDataReportR/reference/PlotInteractionEffectsMatrix.md),
+[`PlotSigInteractions()`](https://rdastgh1.github.io/SciDataReportR/reference/PlotSigInteractions.md)
 
 ## Examples
 
@@ -160,11 +157,11 @@ data(SampleData)
 data(SampleVariableTypes)
 
 # Attach labels and factor levels for readable axis titles and legend
-Labelled <- RevalueData(SampleData, SampleVariableTypes)$RevaluedData
+df_All <- RevalueData(SampleData, SampleVariableTypes)$RevaluedData
 
 # Categorical moderator: one regression line per Diagnosis group
 PlotInteractionEffectsContinuous(
-  Labelled,
+  df_All,
   interVar = "Diagnosis",
   outcome_var = "AXL",
   predictor_var = "age"
@@ -173,7 +170,7 @@ PlotInteractionEffectsContinuous(
 
 # Continuous moderator: lines at mean and +/- 1 SD of the moderator
 PlotInteractionEffectsContinuous(
-  Labelled,
+  df_All,
   interVar = "Adiponectin",
   outcome_var = "AXL",
   predictor_var = "age"

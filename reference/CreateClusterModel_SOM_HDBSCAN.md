@@ -1,11 +1,7 @@
 # Fit HDBSCAN clusters on a frozen self-organizing map
 
-Trains the same frozen SOM used by
-[`CreateClusterModel_SOM_MClust()`](https://rdastgh1.github.io/SciDataReportR/reference/CreateClusterModel_SOM_MClust.md),
-then applies HDBSCAN to its node codebook. Participants inherit the
-cluster (or noise) label of their best-matching node. This is a
-node-based phenotype model: projected participants are mapped to the
-original nodes and are not refit with HDBSCAN.
+Fit a self-organizing map (SOM), then group its nodes using HDBSCAN on
+the node profiles.
 
 ## Usage
 
@@ -19,13 +15,14 @@ CreateClusterModel_SOM_HDBSCAN(
   final_minPts = NULL,
   final_cluster_selection_epsilon = NULL,
   ClusterVariableName = "Cluster",
-  seed_som = 934521L,
-  seed_hdbscan = 93421L,
+  seed = 23492L,
+  som_xdim = NULL,
+  som_ydim = NULL,
+  map_from = NULL,
+  grid_screen_args = list(),
   stability_resamples = 0L,
-  seed_stability = seed_hdbscan + 1L,
   stability_progress = FALSE,
   stability_cores = NULL,
-  stability_seed = lifecycle::deprecated(),
   ...
 )
 ```
@@ -64,23 +61,58 @@ CreateClusterModel_SOM_HDBSCAN(
 
   Name of the appended cluster column.
 
-- seed_som:
+- seed:
 
-  Seed used for SOM training.
+  Root seed, default 23492L. Derived seeds preserve the previous SOM
+  (934521), node-clustering (93421) and cross-fit (934523) streams. The
+  derived stability seed defaults to 93422; all seeds are stored in
+  Specification.
 
-- seed_hdbscan:
+- som_xdim, som_ydim:
 
-  Seed retained in the model specification.
+  Optional integers for SOM grid dimensions. If NULL (and no
+  `map_from`), the grid is chosen from the map alone by
+  [`SOM_ScreenGrid()`](https://rdastgh1.github.io/SciDataReportR/reference/SOM_ScreenGrid.md)
+  before any mixture is fitted, so no value of k and no covariance model
+  influences it: a floor of 3 nodes per clustering variable and a
+  ceiling from sparse nodes, measurement noise and the node cap. The
+  nominal 30-nodes-per-variable cap is raised to include the target;
+  only an explicit max_nodes can reduce it below the target. The 5 \*
+  sqrt(n) target is moved into that range. The screen is returned in
+  `ModelInfo_SOM$grid_screen`; review it with
+  [`plot()`](https://rdrr.io/r/graphics/plot.default.html) and override
+  the choice by supplying both dimensions. Explicit dimensions are never
+  resized; a warning is given when they fall below the
+  3-nodes-per-variable floor.
+
+- map_from:
+
+  Optional exploratory `Pipeline_SOM_MClust` object. In a finalized fit,
+  reuse only its resolved dimensions, topology, neighbourhood, and SOM
+  seed. Clustering-variable names and order must match. Training
+  preprocessing is deliberately recomputed on `data`; pass
+  `ZScoreType = "ZScoreObj"` to reuse scaling explicitly.
+
+- grid_screen_args:
+
+  Named automatic-screen overrides: sides = NULL; refits = NULL (5, or 3
+  above 5000 complete people); jitter_sd = 0.25; reliability = NULL;
+  noise_sd = NULL (measurement noise defaults to 0.25 independently of
+  jitter; reliability gives sqrt(1 - reliability));
+  min_nodes_per_variable = 3; max_nodes_per_variable = 30; max_nodes =
+  NULL; max_one_person_prop = 0.10; max_empty_prop = 0.05; low_density_n
+  = 3L; pair_sample = 20000L; trust_sample = 1000L; trust_k = 10L;
+  select = "target"; progress = FALSE; cores = 1L (inherits
+  stability_cores when supplied). Seed, topology, neighbourhood and
+  epochs come from the model. Ignored with explicit dimensions or
+  map_from.
 
 - stability_resamples:
 
-  Number of 90% participant subsample refits used for final-model
-  stability. Subsamples are drawn without replacement and reuse the
-  reference model's resolved SOM grid dimensions.
-
-- seed_stability:
-
-  Seed controlling participant subsampling.
+  Number of 90% participant subsample refits used for the selected
+  model's stability in either mode. Subsamples are drawn without
+  replacement and reuse the reference model's resolved SOM grid
+  dimensions.
 
 - stability_progress:
 
@@ -93,14 +125,12 @@ CreateClusterModel_SOM_HDBSCAN(
   RAM. Explicit values warn when their estimated memory exceeds this
   budget.
 
-- stability_seed:
-
-  Deprecated alias for `seed_stability`.
-
 - ...:
 
-  Additional arguments passed to
+  SOM map and preprocessing controls passed to
   [`CreateClusterModel_SOM_MClust()`](https://rdastgh1.github.io/SciDataReportR/reference/CreateClusterModel_SOM_MClust.md).
+  Unknown names error. Assignment is always hard and node weighting
+  uniform; neither can be overridden.
 
 ## Value
 
@@ -108,7 +138,49 @@ A `Pipeline_SOM_HDBSCAN` object containing frozen SOM and HDBSCAN node
 models, assignments, diagnostics, and a projection specification.
 Persistence and minimum node-cluster size are higher-is-better, noise
 proportion is lower-is-better, and extracted class count is
-data-derived.
+data-derived. Mapped people inherit integer node labels, including noise
+as Cluster 0; only incomplete people have NA clusters.
+fit_table\$Classes and fit_table\$NoiseProportion describe nodes.
+ParticipantClasses and ParticipantNoiseProportion describe the mapped
+training people under each candidate. These additional diagnostics do
+not change candidate ranking. Specification\$selected records minPts and
+lowercase epsilon, matching
+[`CreateClusterModel_HDBSCAN()`](https://rdastgh1.github.io/SciDataReportR/reference/CreateClusterModel_HDBSCAN.md).
+
+## Data requirements
+
+Name ordered factors explicitly in `variables` to include them. The
+model uses their level ranks and applies the same ranks to new
+participants.
+
+Use one row per participant and numeric columns on comparable scales.
+Check the number of complete rows available to train the map.
+
+## Choosing the number of clusters
+
+HDBSCAN determines the number of clusters. Use `method = "exploratory"`
+to compare `minPts_range` and `cluster_selection_epsilon_range`. With
+`method = "finalize"`, specify `final_minPts` and
+`final_cluster_selection_epsilon`.
+
+## Evaluating cluster quality
+
+Check how many nodes and participants are classified as noise. Compare
+the size and stability of the remaining groups. Use
+`stability_resamples` to assess how often the groups recur in
+subsamples.
+
+## Assigning new participants
+
+Pass the fitted model and the new data to
+[`Cluster_Project()`](https://rdastgh1.github.io/SciDataReportR/reference/Cluster_Project.md).
+Find each participant’s best-matching node on the training map and use
+its saved cluster or noise label.
+
+## Limitations
+
+Density is measured across nodes. A densely populated node can still be
+classified as noise.
 
 ## Stability output
 
@@ -119,10 +191,10 @@ reduction (PCA, MCA, or SOM), and the selected clustering method are
 refit. Most pipelines compare assignments for sampled participants.
 SOM + Mclust instead maps the complete reference cohort onto every refit
 and compares the resulting full participant partition.
-`Stability$settings$comparison_scope` records the policy used. It is an
-internal sensitivity analysis, not independent-cohort validation.
+`Specification$stability$comparison_scope` records the policy used. It
+is an internal sensitivity analysis, not independent-cohort validation.
 
-`Stability$settings` records the analysis provenance:
+`Specification$stability` records the analysis provenance:
 
 - `resamples`: requested number of 90% subsample refits.
 
@@ -230,7 +302,7 @@ entry has a `status` of `"available"`, `"skipped"`, or
 the pairwise probability that two complete reference participants are
 assigned together across successful subsample refits; and `.row_id` maps
 matrix rows and columns to the same identifiers returned in
-`DataWithClusters` and `ProbFit$individual`. Higher matrix values mean
+`DataWithClusters` and `DataWithClusters`. Higher matrix values mean
 more consistent pairwise co-membership. Where more than one candidate is
 summarized, entries are named by its `Model_Classes` key. The matrix is
 diagnostic only and is never used for selection.
@@ -261,3 +333,25 @@ can turn a poorly reproducible cluster into a stable phenotype.
 Metric sources: Hubert and Arabie (1985) define ARI; Jaccard (1901)
 defines the overlap coefficient; and Monti et al. (2003) describe
 resampling-based consensus co-assignment.
+
+## References
+
+The model uses
+[`kohonen::supersom()`](https://rdrr.io/pkg/kohonen/man/supersom.html)
+for the map and
+[`dbscan::hdbscan()`](https://rdrr.io/pkg/dbscan/man/hdbscan.html) for
+clustering.
+
+Wehrens R, Kruisselbrink J (2018). Flexible Self-Organizing Maps in
+kohonen 3.0. Journal of Statistical Software, 87(7), 1-18.
+[doi:10.18637/jss.v087.i07](https://doi.org/10.18637/jss.v087.i07)
+
+Hahsler M, Piekenbrock M, Doran D (2019). dbscan: Fast Density-Based
+Clustering with R. Journal of Statistical Software, 91(1), 1-30.
+[doi:10.18637/jss.v091.i01](https://doi.org/10.18637/jss.v091.i01)
+
+## See also
+
+[`Cluster_Project()`](https://rdastgh1.github.io/SciDataReportR/reference/Cluster_Project.md),
+[`Cluster_CompareModels()`](https://rdastgh1.github.io/SciDataReportR/reference/Cluster_CompareModels.md),
+[`Cluster_CompareMethodStability()`](https://rdastgh1.github.io/SciDataReportR/reference/Cluster_CompareMethodStability.md)

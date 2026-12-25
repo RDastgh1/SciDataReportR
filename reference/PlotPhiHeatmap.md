@@ -2,7 +2,7 @@
 
 Computes pairwise phi coefficients between binary categorical variables
 with explicit 0/1 coding (1 == PositiveLevel from
-[`createBinaryMapping()`](https://rdastgh1.github.io/SciDataReportR/reference/createBinaryMapping.md)),
+[`CreateBinaryMapping()`](https://rdastgh1.github.io/SciDataReportR/reference/CreateBinaryMapping.md)),
 then renders heatmap-style plots with raw and FDR-adjusted significance.
 
 ## Usage
@@ -20,7 +20,8 @@ PlotPhiHeatmap(
   IncludeTrendSymbol = FALSE,
   Data = lifecycle::deprecated(),
   Pthresh = 0.05,
-  PVar = "PValue"
+  PVar = "PValue",
+  covariates = NULL
 )
 ```
 
@@ -28,7 +29,7 @@ PlotPhiHeatmap(
 
 - data:
 
-  A dataframe.
+  A data frame.
 
 - CatVars:
 
@@ -41,17 +42,15 @@ PlotPhiHeatmap(
 - binary_map:
 
   Optional mapping as returned by
-  [`createBinaryMapping()`](https://rdastgh1.github.io/SciDataReportR/reference/createBinaryMapping.md).
+  [`CreateBinaryMapping()`](https://rdastgh1.github.io/SciDataReportR/reference/CreateBinaryMapping.md).
   If NULL, a mapping is created internally for `CatVars`.
 
 - fdr_scope:
 
-  Either `"matrix"` (default) or `"per_outcome"`, passed to
-  [`ApplyFDRCorrection()`](https://rdastgh1.github.io/SciDataReportR/reference/ApplyFDRCorrection.md).
-  `"matrix"` corrects across all p-values at once (historical behavior).
-  `"per_outcome"` corrects separately within each y-axis variable
-  (`YVar`); the Phi matrix is symmetric, so this treats each variable's
-  row of tiles as one family.
+  Use `"matrix"` to adjust across the matrix, `"per_outcome"` for a
+  separate family within each y-axis variable, or `"per_predictor"` for
+  a separate family within each x-axis variable. `triangle` controls
+  which cells are drawn.
 
 - cluster_rows, cluster_columns:
 
@@ -79,17 +78,23 @@ PlotPhiHeatmap(
 
 - PVar:
 
-  P-value column used for significance decisions. Defaults to raw
-  `"PValue"`; select `"PValueFDR"` to use Benjamini-Hochberg adjusted
-  values. Explicit legacy p-column names remain accepted. Existing,
-  explicitly named FDR plots and adjusted-value columns are retained.
+  P-values used to determine significance. Use `"PValue"` for raw
+  p-values or `"PValueFDR"` for Benjamini-Hochberg (BH) adjusted
+  p-values.
 
-  Explicit `Pthresh` takes precedence over `Alpha`, `FDRAlpha`,
-  `label_q`, or `adjusted_significance_threshold`. Pairwise
-  `star_p = "adjusted"` retains its legacy adjustment method unless
-  `PVar` is supplied; `PVar = "PValueFDR"` always selects BH.
-  `star_p = "none"` suppresses legacy pairwise stars. Stars retain
-  conventional p-value tiers within the requested cutoff.
+- covariates:
+
+  Optional character vector naming numeric or categorical adjustment
+  variables. Covariates are excluded from the heatmap axes; explicitly
+  requesting them on an axis produces a warning. Binary variables retain
+  their positive-level 0/1 coding. Adjusted estimates are partial
+  Pearson correlations, using pair-specific complete cases and residual
+  test degrees of freedom `n - rank(design) - 1` (including the
+  intercept). Failed adjustments warn and are marked failed in `Results`
+  and `Metadata`; fallback estimates do not carry adjusted significance.
+  `Unadjusted` refers to raw p-values, including when estimates adjust
+  for covariates. Without covariates, existing estimates and tests are
+  unchanged.
 
 ## Value
 
@@ -99,7 +104,11 @@ A list with:
 
 - `FDRCorrected`: list(PvalTable, plot)
 
-- `method` = "Phi"
+- `method`: "Phi", or "Partial correlation" with covariates
+
+- `Covariates`: adjustment variable names
+
+- The legacy `Phi` column also holds partial correlations when adjusted
 
 - `Relabel`
 
@@ -109,44 +118,53 @@ A list with:
 
 See
 [inference-results](https://rdastgh1.github.io/SciDataReportR/reference/inference-results.md)
-for the shared `Results` and `Metadata` contract.
+for the columns in `Results` and the model settings in `Metadata`.
+
+## Reading the plot
+
+- **Rows** show binary outcomes.
+
+- **Columns** show binary predictors.
+
+- **Color** shows the phi coefficient. Reversing the coding of one
+  variable changes the sign.
+
+- **Shape and size** are fixed for the tiles. Stars indicate
+  significance.
+
+- **Missing cells**. A correlation cannot be estimated if a variable is
+  constant or too few paired observations remain. Check whether the
+  display hides one triangle of a symmetric matrix.
+
+## See also
+
+[`PlotDirectionalHeatmaps()`](https://rdastgh1.github.io/SciDataReportR/reference/PlotDirectionalHeatmaps.md),
+[`PlotPointCorrelationsHeatmap()`](https://rdastgh1.github.io/SciDataReportR/reference/PlotPointCorrelationsHeatmap.md)
 
 ## Examples
 
 ``` r
-data(SampleData)
-data(SampleVariableTypes)
-
-Labelled <- RevalueData(SampleData, SampleVariableTypes)$RevaluedData
-
-# CatVars must be binary (exactly two unique non-NA values). Derive a few
-# more binary indicators so the matrix has off-diagonal structure to read;
-# self-associations on the diagonal are masked out.
-Labelled$APOE4 <- ifelse(
-  grepl("E4", as.character(Labelled$Genotype)), "Carrier", "Non-carrier")
-Labelled$HighTau <- ifelse(
-  Labelled$tau > stats::median(Labelled$tau, na.rm = TRUE), "High", "Low")
-Labelled$LowAbeta <- ifelse(
-  Labelled$Ab_42 < stats::median(Labelled$Ab_42, na.rm = TRUE), "Low", "High")
-
-result <- PlotPhiHeatmap(
-  Labelled,
-  CatVars = c("Diagnosis", "sex", "APOE4", "HighTau", "LowAbeta")
+# Simulate symptoms recorded at a single visit
+set.seed(42)
+severity <- rnorm(180)
+df_Symptoms <- data.frame(
+  Fatigue = severity + rnorm(180) > 0,
+  Dizziness = severity + rnorm(180) > 0.4,
+  Headache = rnorm(180) > 0.5,
+  Palpitations = severity + rnorm(180) > 0.8,
+  Nausea = rnorm(180) > 1,
+  Breathlessness = severity + rnorm(180) > 0.7
 )
-
-# Raw p-value phi heatmap
-result$Unadjusted$plot
-
-
-# FDR-adjusted phi heatmap
-result$FDRCorrected$plot
-
-
-# Show each binary-variable pair once.
-upper <- PlotPhiHeatmap(
-  Labelled,
-  CatVars = c("Diagnosis", "sex", "APOE4", "HighTau", "LowAbeta"),
-  triangle = "upper"
-)
-upper$FDRCorrected$plot
+df_Symptoms[] <- lapply(df_Symptoms, factor, levels = c(FALSE, TRUE),
+                        labels = c("Absent", "Present"))
+fit <- PlotPhiHeatmap(df_Symptoms, CatVars = names(df_Symptoms), triangle = "upper")
+fit$BinaryMapping
+#>         Variable          Label PositiveLevel NegativeLevel
+#> 1        Fatigue        Fatigue       Present        Absent
+#> 2      Dizziness      Dizziness       Present        Absent
+#> 3       Headache       Headache       Present        Absent
+#> 4   Palpitations   Palpitations       Present        Absent
+#> 5         Nausea         Nausea       Present        Absent
+#> 6 Breathlessness Breathlessness       Present        Absent
+fit$FDRCorrected$plot
 ```

@@ -1,16 +1,9 @@
-# Create a merged gtsummary table by faceting comparisons across multiple categorical variables
+# Compare groups across categorical variables
 
-Generates a series of comparison tables using
+Create a separate
 [`MakeComparisonTable()`](https://rdastgh1.github.io/SciDataReportR/reference/MakeComparisonTable.md)
-for each categorical variable (facet) in the provided list and merges
-them side-by-side using
+for each categorical facet and combine the tables side by side with
 [`gtsummary::tbl_merge()`](https://www.danieldsjoberg.com/gtsummary/reference/tbl_merge.html).
-This function extends the functionality of
-[`MakeComparisonTable()`](https://rdastgh1.github.io/SciDataReportR/reference/MakeComparisonTable.md)
-by automatically detecting which facet variables are categorical (factor
-or character) and producing a faceted summary of how the main comparison
-variable (e.g., Cluster, TreatmentArm) differs across multiple
-categorical dimensions such as Race, Sex, or HIV status.
 
 ## Usage
 
@@ -63,8 +56,7 @@ MakeFacetCatComparisonTable(
 
 - variables:
 
-  A character string naming the variable(s) being compared (e.g.,
-  "Cluster").
+  Names of the measurements to compare (for example, `"Ab_42"`).
 
 - covariates:
 
@@ -181,17 +173,9 @@ MakeFacetCatComparisonTable(
 
 - PVar:
 
-  P-value column used for significance decisions. Defaults to raw
-  `"PValue"`; select `"PValueFDR"` to use Benjamini-Hochberg adjusted
-  values. Explicit legacy p-column names remain accepted. Existing,
-  explicitly named FDR plots and adjusted-value columns are retained.
-
-  Explicit `Pthresh` takes precedence over `Alpha`, `FDRAlpha`,
-  `label_q`, or `adjusted_significance_threshold`. Pairwise
-  `star_p = "adjusted"` retains its legacy adjustment method unless
-  `PVar` is supplied; `PVar = "PValueFDR"` always selects BH.
-  `star_p = "none"` suppresses legacy pairwise stars. Stars retain
-  conventional p-value tiers within the requested cutoff.
+  P-values used to determine significance. Use `"PValue"` for raw
+  p-values or `"PValueFDR"` for Benjamini-Hochberg (BH) adjusted
+  p-values.
 
 ## Value
 
@@ -204,28 +188,22 @@ clarity.
 
 ## Details
 
-MakeFacetCatComparisonTable
+Use `FacetVariables = c("Diagnosis", "sex")` to compare amyloid beta 42
+across diagnoses in one block and across sex in another. Each comparison
+uses the whole eligible sample. To test whether the association differs
+by sex, fit an interaction.
 
-Use this when the same set of measures needs to be compared across
-several different groupings at once - by diagnosis, and by sex, and by
-APOE status - and those comparisons belong in one table rather than
-three.
+Use
+[`MakeUnivariateRegressionTable()`](https://rdastgh1.github.io/SciDataReportR/reference/MakeUnivariateRegressionTable.md)
+for a coefficient per predictor,
+[`MultivariableRegressionTable()`](https://rdastgh1.github.io/SciDataReportR/reference/MultivariableRegressionTable.md)
+to include predictors together, or
+[`Survival_Analyze()`](https://rdastgh1.github.io/SciDataReportR/reference/Survival_Analyze.md)
+for time to an event with censoring.
 
-Running
-[`MakeComparisonTable()`](https://rdastgh1.github.io/SciDataReportR/reference/MakeComparisonTable.md)
-once per grouping produces tables that are each correct but cannot be
-read against each other: the variables are listed three times, and
-spotting that a biomarker separates diagnosis groups but not sexes means
-looking back and forth between pages. Merging them puts one row per
-variable and one column block per grouping, so that comparison is a
-left-to-right read.
-
-Facet variables that are not categorical are dropped automatically, so a
-vector of candidate groupings can be passed without pre-filtering it.
-
-Every argument that controls the individual tables - `AddPairwise`,
-`covariates`, `Parametric`, and the rest - is passed through to each
-facet, so the blocks stay consistent with one another.
+Each grouping variable gets a separate set of columns. For example, use
+`FacetVariables = c("Diagnosis", "sex")` to compare the same measures by
+diagnosis and by sex.
 
 Categorical input safeguards apply to retained factor/character
 `FacetVariables`. Numeric columns are converted locally to factors, with
@@ -244,7 +222,14 @@ existing restrictions on the required number of groups still apply.
 
 See
 [inference-results](https://rdastgh1.github.io/SciDataReportR/reference/inference-results.md)
-for the shared `Results` and `Metadata` contract.
+for the columns in `Results` and the model settings in `Metadata`.
+
+## References
+
+Sjoberg D, Whiting K, Curry M, Lavery J, Larmarange J (2021).
+Reproducible Summary Tables with the gtsummary Package. The R Journal,
+13(1), 570-580.
+[doi:10.32614/RJ-2021-053](https://doi.org/10.32614/RJ-2021-053)
 
 ## See also
 
@@ -260,13 +245,13 @@ for a plain descriptive table with no grouping at all.
 data(SampleData)
 data(SampleVariableTypes)
 
-Labelled <- RevalueData(SampleData, SampleVariableTypes)$RevaluedData
+df_All <- RevalueData(SampleData, SampleVariableTypes)$RevaluedData
 
 vars_Compare <- c("age", "AXL", "Adiponectin", "tau", "p_tau")
 
 # The same five measures compared across two groupings at once
 MakeFacetCatComparisonTable(
-  data = Labelled,
+  data = df_All,
   FacetVariables = c("Diagnosis", "sex"),
   variables = vars_Compare
 )

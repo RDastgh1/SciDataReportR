@@ -1,7 +1,7 @@
 # Summarize participant transitions for a binary longitudinal condition
 
 Create participant-level and condition-level summary tables for a binary
-condition observed across repeated visits. This function uses the same
+condition observed across repeated visits. The summary uses the same
 transition logic and data preparation workflow as
 [`PlotSwimmerTransitions()`](https://rdastgh1.github.io/SciDataReportR/reference/PlotSwimmerTransitions.md)
 so that plotting and summary outputs remain aligned.
@@ -112,30 +112,10 @@ The returned condition-level summary includes:
 
 ## Figures
 
-`condition_summary` is a single row of six counts, which is exactly the
-shape a table reads worst: the numbers are related to each other, and
-the relationship is the point. `Plots` renders them so the relationship
-is visible:
-
-- `Plots$ConditionCascade` shows the counts as a cascade - the whole
-  cohort, the part of it ever affected, the transitions that occurred
-  within that part, and how many of those persisted - with each bar
-  labelled by its count and its share of the cohort.
-
-- `Plots$TransitionPatterns` classifies every participant into one
-  mutually exclusive longitudinal pattern (never positive, positive
-  throughout, developed only, resolved only, developed and resolved) and
-  plots the counts. The indicator columns in `participant_summary`
-  overlap, so this is the view that shows what the cohort is actually
-  made of.
-
-The two agree by construction: the pattern counts sum to
-`n_participants`, and everything except "never positive" sums to
-`n_ever_positive`.
-
-For the per-participant trajectories behind these counts, use
-[`PlotSwimmerTransitions()`](https://rdastgh1.github.io/SciDataReportR/reference/PlotSwimmerTransitions.md),
-which prepares its data the same way.
+`Plots$ConditionCascade` shows counts and percentages of the cohort.
+`Plots$TransitionPatterns` assigns each participant to one pattern. The
+indicators in `participant_summary` can overlap. For example, a
+participant can develop and subsequently resolve the condition.
 
 ## See also
 
@@ -202,10 +182,602 @@ transitions <- SummarizeTransitions(
 )
 
 # Six counts in one row
-htmltools::browsable(htmltools::HTML(as.character(
-  FreezeTableHeader(transitions$condition_summary, full_width = TRUE)
-)))
+FreezeTableHeader(transitions$condition_summary, full_width = TRUE)
+#> <style>.cell-output-display:has(> table[data-sdr-sticky]) {overflow:visible !important;}table[data-sdr-sticky] {overflow-wrap:anywhere;}table[data-sdr-sticky] thead th {z-index:2;}</style>
+#> <table data-sdr-sticky="page" class="table table-striped table-hover table-condensed" style="margin-left: auto; margin-right: auto;">
+#>  <thead>
+#>   <tr>
+#>    <th style="text-align:right;position: sticky; top:0; background-color: white;"> n_participants </th>
+#>    <th style="text-align:right;position: sticky; top:0; background-color: white;"> n_ever_positive </th>
+#>    <th style="text-align:right;position: sticky; top:0; background-color: white;"> n_developed_condition </th>
+#>    <th style="text-align:right;position: sticky; top:0; background-color: white;"> n_resolved_condition </th>
+#>    <th style="text-align:right;position: sticky; top:0; background-color: white;"> n_sustained_after_development </th>
+#>    <th style="text-align:right;position: sticky; top:0; background-color: white;"> n_sustained_after_resolution </th>
+#>   </tr>
+#>  </thead>
+#> <tbody>
+#>   <tr>
+#>    <td style="text-align:right;"> 60 </td>
+#>    <td style="text-align:right;"> 43 </td>
+#>    <td style="text-align:right;"> 30 </td>
+#>    <td style="text-align:right;"> 15 </td>
+#>    <td style="text-align:right;"> 13 </td>
+#>    <td style="text-align:right;"> 4 </td>
+#>   </tr>
+#> </tbody>
+#> </table>
+
+# The same six numbers as a cascade
+transitions$Plots$ConditionCascade
 
 
- n_participants 
+# The cohort split into mutually exclusive patterns
+transitions$Plots$TransitionPatterns
+
+
+# The participant-level table
+FreezeTableHeader(
+  dplyr::select(
+    transitions$participant_summary,
+    .plot_id, n_visits, n_positive, pct_positive, ever_positive,
+    developed_condition, resolved_condition
+  ),
+  height = "300px", full_width = TRUE
+)
+#> <div style="border: 1px solid #ddd; padding: 0;overflow-y: scroll; height:300px; "><table class="table table-striped table-hover table-condensed" style="margin-left: auto; margin-right: auto;">
+#>  <thead>
+#>   <tr>
+#>    <th style="text-align:left;position: sticky; top:0; background-color: white;"> .plot_id </th>
+#>    <th style="text-align:right;position: sticky; top:0; background-color: white;"> n_visits </th>
+#>    <th style="text-align:right;position: sticky; top:0; background-color: white;"> n_positive </th>
+#>    <th style="text-align:right;position: sticky; top:0; background-color: white;"> pct_positive </th>
+#>    <th style="text-align:left;position: sticky; top:0; background-color: white;"> ever_positive </th>
+#>    <th style="text-align:left;position: sticky; top:0; background-color: white;"> developed_condition </th>
+#>    <th style="text-align:left;position: sticky; top:0; background-color: white;"> resolved_condition </th>
+#>   </tr>
+#>  </thead>
+#> <tbody>
+#>   <tr>
+#>    <td style="text-align:left;"> P06 </td>
+#>    <td style="text-align:right;"> 4 </td>
+#>    <td style="text-align:right;"> 2 </td>
+#>    <td style="text-align:right;"> 0.5000000 </td>
+#>    <td style="text-align:left;"> TRUE </td>
+#>    <td style="text-align:left;"> TRUE </td>
+#>    <td style="text-align:left;"> TRUE </td>
+#>   </tr>
+#>   <tr>
+#>    <td style="text-align:left;"> P07 </td>
+#>    <td style="text-align:right;"> 4 </td>
+#>    <td style="text-align:right;"> 3 </td>
+#>    <td style="text-align:right;"> 0.7500000 </td>
+#>    <td style="text-align:left;"> TRUE </td>
+#>    <td style="text-align:left;"> TRUE </td>
+#>    <td style="text-align:left;"> TRUE </td>
+#>   </tr>
+#>   <tr>
+#>    <td style="text-align:left;"> P10 </td>
+#>    <td style="text-align:right;"> 5 </td>
+#>    <td style="text-align:right;"> 2 </td>
+#>    <td style="text-align:right;"> 0.4000000 </td>
+#>    <td style="text-align:left;"> TRUE </td>
+#>    <td style="text-align:left;"> TRUE </td>
+#>    <td style="text-align:left;"> TRUE </td>
+#>   </tr>
+#>   <tr>
+#>    <td style="text-align:left;"> P11 </td>
+#>    <td style="text-align:right;"> 4 </td>
+#>    <td style="text-align:right;"> 4 </td>
+#>    <td style="text-align:right;"> 1.0000000 </td>
+#>    <td style="text-align:left;"> TRUE </td>
+#>    <td style="text-align:left;"> FALSE </td>
+#>    <td style="text-align:left;"> FALSE </td>
+#>   </tr>
+#>   <tr>
+#>    <td style="text-align:left;"> P13 </td>
+#>    <td style="text-align:right;"> 5 </td>
+#>    <td style="text-align:right;"> 5 </td>
+#>    <td style="text-align:right;"> 1.0000000 </td>
+#>    <td style="text-align:left;"> TRUE </td>
+#>    <td style="text-align:left;"> FALSE </td>
+#>    <td style="text-align:left;"> FALSE </td>
+#>   </tr>
+#>   <tr>
+#>    <td style="text-align:left;"> P19 </td>
+#>    <td style="text-align:right;"> 5 </td>
+#>    <td style="text-align:right;"> 5 </td>
+#>    <td style="text-align:right;"> 1.0000000 </td>
+#>    <td style="text-align:left;"> TRUE </td>
+#>    <td style="text-align:left;"> FALSE </td>
+#>    <td style="text-align:left;"> FALSE </td>
+#>   </tr>
+#>   <tr>
+#>    <td style="text-align:left;"> P20 </td>
+#>    <td style="text-align:right;"> 5 </td>
+#>    <td style="text-align:right;"> 5 </td>
+#>    <td style="text-align:right;"> 1.0000000 </td>
+#>    <td style="text-align:left;"> TRUE </td>
+#>    <td style="text-align:left;"> FALSE </td>
+#>    <td style="text-align:left;"> FALSE </td>
+#>   </tr>
+#>   <tr>
+#>    <td style="text-align:left;"> P26 </td>
+#>    <td style="text-align:right;"> 3 </td>
+#>    <td style="text-align:right;"> 3 </td>
+#>    <td style="text-align:right;"> 1.0000000 </td>
+#>    <td style="text-align:left;"> TRUE </td>
+#>    <td style="text-align:left;"> FALSE </td>
+#>    <td style="text-align:left;"> FALSE </td>
+#>   </tr>
+#>   <tr>
+#>    <td style="text-align:left;"> P27 </td>
+#>    <td style="text-align:right;"> 4 </td>
+#>    <td style="text-align:right;"> 3 </td>
+#>    <td style="text-align:right;"> 0.7500000 </td>
+#>    <td style="text-align:left;"> TRUE </td>
+#>    <td style="text-align:left;"> FALSE </td>
+#>    <td style="text-align:left;"> TRUE </td>
+#>   </tr>
+#>   <tr>
+#>    <td style="text-align:left;"> P30 </td>
+#>    <td style="text-align:right;"> 5 </td>
+#>    <td style="text-align:right;"> 3 </td>
+#>    <td style="text-align:right;"> 0.6000000 </td>
+#>    <td style="text-align:left;"> TRUE </td>
+#>    <td style="text-align:left;"> TRUE </td>
+#>    <td style="text-align:left;"> TRUE </td>
+#>   </tr>
+#>   <tr>
+#>    <td style="text-align:left;"> P32 </td>
+#>    <td style="text-align:right;"> 4 </td>
+#>    <td style="text-align:right;"> 3 </td>
+#>    <td style="text-align:right;"> 0.7500000 </td>
+#>    <td style="text-align:left;"> TRUE </td>
+#>    <td style="text-align:left;"> TRUE </td>
+#>    <td style="text-align:left;"> TRUE </td>
+#>   </tr>
+#>   <tr>
+#>    <td style="text-align:left;"> P43 </td>
+#>    <td style="text-align:right;"> 3 </td>
+#>    <td style="text-align:right;"> 2 </td>
+#>    <td style="text-align:right;"> 0.6666667 </td>
+#>    <td style="text-align:left;"> TRUE </td>
+#>    <td style="text-align:left;"> FALSE </td>
+#>    <td style="text-align:left;"> TRUE </td>
+#>   </tr>
+#>   <tr>
+#>    <td style="text-align:left;"> P44 </td>
+#>    <td style="text-align:right;"> 5 </td>
+#>    <td style="text-align:right;"> 2 </td>
+#>    <td style="text-align:right;"> 0.4000000 </td>
+#>    <td style="text-align:left;"> TRUE </td>
+#>    <td style="text-align:left;"> FALSE </td>
+#>    <td style="text-align:left;"> TRUE </td>
+#>   </tr>
+#>   <tr>
+#>    <td style="text-align:left;"> P49 </td>
+#>    <td style="text-align:right;"> 3 </td>
+#>    <td style="text-align:right;"> 3 </td>
+#>    <td style="text-align:right;"> 1.0000000 </td>
+#>    <td style="text-align:left;"> TRUE </td>
+#>    <td style="text-align:left;"> FALSE </td>
+#>    <td style="text-align:left;"> FALSE </td>
+#>   </tr>
+#>   <tr>
+#>    <td style="text-align:left;"> P53 </td>
+#>    <td style="text-align:right;"> 4 </td>
+#>    <td style="text-align:right;"> 1 </td>
+#>    <td style="text-align:right;"> 0.2500000 </td>
+#>    <td style="text-align:left;"> TRUE </td>
+#>    <td style="text-align:left;"> FALSE </td>
+#>    <td style="text-align:left;"> TRUE </td>
+#>   </tr>
+#>   <tr>
+#>    <td style="text-align:left;"> P56 </td>
+#>    <td style="text-align:right;"> 5 </td>
+#>    <td style="text-align:right;"> 3 </td>
+#>    <td style="text-align:right;"> 0.6000000 </td>
+#>    <td style="text-align:left;"> TRUE </td>
+#>    <td style="text-align:left;"> FALSE </td>
+#>    <td style="text-align:left;"> TRUE </td>
+#>   </tr>
+#>   <tr>
+#>    <td style="text-align:left;"> P58 </td>
+#>    <td style="text-align:right;"> 3 </td>
+#>    <td style="text-align:right;"> 3 </td>
+#>    <td style="text-align:right;"> 1.0000000 </td>
+#>    <td style="text-align:left;"> TRUE </td>
+#>    <td style="text-align:left;"> FALSE </td>
+#>    <td style="text-align:left;"> FALSE </td>
+#>   </tr>
+#>   <tr>
+#>    <td style="text-align:left;"> P60 </td>
+#>    <td style="text-align:right;"> 3 </td>
+#>    <td style="text-align:right;"> 2 </td>
+#>    <td style="text-align:right;"> 0.6666667 </td>
+#>    <td style="text-align:left;"> TRUE </td>
+#>    <td style="text-align:left;"> FALSE </td>
+#>    <td style="text-align:left;"> TRUE </td>
+#>   </tr>
+#>   <tr>
+#>    <td style="text-align:left;"> P05 </td>
+#>    <td style="text-align:right;"> 3 </td>
+#>    <td style="text-align:right;"> 2 </td>
+#>    <td style="text-align:right;"> 0.6666667 </td>
+#>    <td style="text-align:left;"> TRUE </td>
+#>    <td style="text-align:left;"> TRUE </td>
+#>    <td style="text-align:left;"> FALSE </td>
+#>   </tr>
+#>   <tr>
+#>    <td style="text-align:left;"> P08 </td>
+#>    <td style="text-align:right;"> 3 </td>
+#>    <td style="text-align:right;"> 1 </td>
+#>    <td style="text-align:right;"> 0.3333333 </td>
+#>    <td style="text-align:left;"> TRUE </td>
+#>    <td style="text-align:left;"> TRUE </td>
+#>    <td style="text-align:left;"> TRUE </td>
+#>   </tr>
+#>   <tr>
+#>    <td style="text-align:left;"> P23 </td>
+#>    <td style="text-align:right;"> 4 </td>
+#>    <td style="text-align:right;"> 3 </td>
+#>    <td style="text-align:right;"> 0.7500000 </td>
+#>    <td style="text-align:left;"> TRUE </td>
+#>    <td style="text-align:left;"> TRUE </td>
+#>    <td style="text-align:left;"> FALSE </td>
+#>   </tr>
+#>   <tr>
+#>    <td style="text-align:left;"> P24 </td>
+#>    <td style="text-align:right;"> 4 </td>
+#>    <td style="text-align:right;"> 3 </td>
+#>    <td style="text-align:right;"> 0.7500000 </td>
+#>    <td style="text-align:left;"> TRUE </td>
+#>    <td style="text-align:left;"> TRUE </td>
+#>    <td style="text-align:left;"> FALSE </td>
+#>   </tr>
+#>   <tr>
+#>    <td style="text-align:left;"> P36 </td>
+#>    <td style="text-align:right;"> 5 </td>
+#>    <td style="text-align:right;"> 4 </td>
+#>    <td style="text-align:right;"> 0.8000000 </td>
+#>    <td style="text-align:left;"> TRUE </td>
+#>    <td style="text-align:left;"> TRUE </td>
+#>    <td style="text-align:left;"> FALSE </td>
+#>   </tr>
+#>   <tr>
+#>    <td style="text-align:left;"> P39 </td>
+#>    <td style="text-align:right;"> 5 </td>
+#>    <td style="text-align:right;"> 4 </td>
+#>    <td style="text-align:right;"> 0.8000000 </td>
+#>    <td style="text-align:left;"> TRUE </td>
+#>    <td style="text-align:left;"> TRUE </td>
+#>    <td style="text-align:left;"> FALSE </td>
+#>   </tr>
+#>   <tr>
+#>    <td style="text-align:left;"> P42 </td>
+#>    <td style="text-align:right;"> 4 </td>
+#>    <td style="text-align:right;"> 3 </td>
+#>    <td style="text-align:right;"> 0.7500000 </td>
+#>    <td style="text-align:left;"> TRUE </td>
+#>    <td style="text-align:left;"> TRUE </td>
+#>    <td style="text-align:left;"> FALSE </td>
+#>   </tr>
+#>   <tr>
+#>    <td style="text-align:left;"> P50 </td>
+#>    <td style="text-align:right;"> 5 </td>
+#>    <td style="text-align:right;"> 1 </td>
+#>    <td style="text-align:right;"> 0.2000000 </td>
+#>    <td style="text-align:left;"> TRUE </td>
+#>    <td style="text-align:left;"> TRUE </td>
+#>    <td style="text-align:left;"> TRUE </td>
+#>   </tr>
+#>   <tr>
+#>    <td style="text-align:left;"> P02 </td>
+#>    <td style="text-align:right;"> 5 </td>
+#>    <td style="text-align:right;"> 3 </td>
+#>    <td style="text-align:right;"> 0.6000000 </td>
+#>    <td style="text-align:left;"> TRUE </td>
+#>    <td style="text-align:left;"> TRUE </td>
+#>    <td style="text-align:left;"> FALSE </td>
+#>   </tr>
+#>   <tr>
+#>    <td style="text-align:left;"> P04 </td>
+#>    <td style="text-align:right;"> 5 </td>
+#>    <td style="text-align:right;"> 3 </td>
+#>    <td style="text-align:right;"> 0.6000000 </td>
+#>    <td style="text-align:left;"> TRUE </td>
+#>    <td style="text-align:left;"> TRUE </td>
+#>    <td style="text-align:left;"> FALSE </td>
+#>   </tr>
+#>   <tr>
+#>    <td style="text-align:left;"> P29 </td>
+#>    <td style="text-align:right;"> 3 </td>
+#>    <td style="text-align:right;"> 1 </td>
+#>    <td style="text-align:right;"> 0.3333333 </td>
+#>    <td style="text-align:left;"> TRUE </td>
+#>    <td style="text-align:left;"> TRUE </td>
+#>    <td style="text-align:left;"> FALSE </td>
+#>   </tr>
+#>   <tr>
+#>    <td style="text-align:left;"> P38 </td>
+#>    <td style="text-align:right;"> 4 </td>
+#>    <td style="text-align:right;"> 1 </td>
+#>    <td style="text-align:right;"> 0.2500000 </td>
+#>    <td style="text-align:left;"> TRUE </td>
+#>    <td style="text-align:left;"> TRUE </td>
+#>    <td style="text-align:left;"> TRUE </td>
+#>   </tr>
+#>   <tr>
+#>    <td style="text-align:left;"> P46 </td>
+#>    <td style="text-align:right;"> 4 </td>
+#>    <td style="text-align:right;"> 1 </td>
+#>    <td style="text-align:right;"> 0.2500000 </td>
+#>    <td style="text-align:left;"> TRUE </td>
+#>    <td style="text-align:left;"> TRUE </td>
+#>    <td style="text-align:left;"> TRUE </td>
+#>   </tr>
+#>   <tr>
+#>    <td style="text-align:left;"> P51 </td>
+#>    <td style="text-align:right;"> 5 </td>
+#>    <td style="text-align:right;"> 3 </td>
+#>    <td style="text-align:right;"> 0.6000000 </td>
+#>    <td style="text-align:left;"> TRUE </td>
+#>    <td style="text-align:left;"> TRUE </td>
+#>    <td style="text-align:left;"> FALSE </td>
+#>   </tr>
+#>   <tr>
+#>    <td style="text-align:left;"> P15 </td>
+#>    <td style="text-align:right;"> 5 </td>
+#>    <td style="text-align:right;"> 2 </td>
+#>    <td style="text-align:right;"> 0.4000000 </td>
+#>    <td style="text-align:left;"> TRUE </td>
+#>    <td style="text-align:left;"> TRUE </td>
+#>    <td style="text-align:left;"> FALSE </td>
+#>   </tr>
+#>   <tr>
+#>    <td style="text-align:left;"> P18 </td>
+#>    <td style="text-align:right;"> 4 </td>
+#>    <td style="text-align:right;"> 1 </td>
+#>    <td style="text-align:right;"> 0.2500000 </td>
+#>    <td style="text-align:left;"> TRUE </td>
+#>    <td style="text-align:left;"> TRUE </td>
+#>    <td style="text-align:left;"> FALSE </td>
+#>   </tr>
+#>   <tr>
+#>    <td style="text-align:left;"> P34 </td>
+#>    <td style="text-align:right;"> 4 </td>
+#>    <td style="text-align:right;"> 1 </td>
+#>    <td style="text-align:right;"> 0.2500000 </td>
+#>    <td style="text-align:left;"> TRUE </td>
+#>    <td style="text-align:left;"> TRUE </td>
+#>    <td style="text-align:left;"> FALSE </td>
+#>   </tr>
+#>   <tr>
+#>    <td style="text-align:left;"> P37 </td>
+#>    <td style="text-align:right;"> 5 </td>
+#>    <td style="text-align:right;"> 2 </td>
+#>    <td style="text-align:right;"> 0.4000000 </td>
+#>    <td style="text-align:left;"> TRUE </td>
+#>    <td style="text-align:left;"> TRUE </td>
+#>    <td style="text-align:left;"> FALSE </td>
+#>   </tr>
+#>   <tr>
+#>    <td style="text-align:left;"> P45 </td>
+#>    <td style="text-align:right;"> 5 </td>
+#>    <td style="text-align:right;"> 2 </td>
+#>    <td style="text-align:right;"> 0.4000000 </td>
+#>    <td style="text-align:left;"> TRUE </td>
+#>    <td style="text-align:left;"> TRUE </td>
+#>    <td style="text-align:left;"> FALSE </td>
+#>   </tr>
+#>   <tr>
+#>    <td style="text-align:left;"> P47 </td>
+#>    <td style="text-align:right;"> 5 </td>
+#>    <td style="text-align:right;"> 2 </td>
+#>    <td style="text-align:right;"> 0.4000000 </td>
+#>    <td style="text-align:left;"> TRUE </td>
+#>    <td style="text-align:left;"> TRUE </td>
+#>    <td style="text-align:left;"> FALSE </td>
+#>   </tr>
+#>   <tr>
+#>    <td style="text-align:left;"> P54 </td>
+#>    <td style="text-align:right;"> 4 </td>
+#>    <td style="text-align:right;"> 1 </td>
+#>    <td style="text-align:right;"> 0.2500000 </td>
+#>    <td style="text-align:left;"> TRUE </td>
+#>    <td style="text-align:left;"> TRUE </td>
+#>    <td style="text-align:left;"> FALSE </td>
+#>   </tr>
+#>   <tr>
+#>    <td style="text-align:left;"> P09 </td>
+#>    <td style="text-align:right;"> 5 </td>
+#>    <td style="text-align:right;"> 1 </td>
+#>    <td style="text-align:right;"> 0.2000000 </td>
+#>    <td style="text-align:left;"> TRUE </td>
+#>    <td style="text-align:left;"> TRUE </td>
+#>    <td style="text-align:left;"> FALSE </td>
+#>   </tr>
+#>   <tr>
+#>    <td style="text-align:left;"> P17 </td>
+#>    <td style="text-align:right;"> 5 </td>
+#>    <td style="text-align:right;"> 1 </td>
+#>    <td style="text-align:right;"> 0.2000000 </td>
+#>    <td style="text-align:left;"> TRUE </td>
+#>    <td style="text-align:left;"> TRUE </td>
+#>    <td style="text-align:left;"> FALSE </td>
+#>   </tr>
+#>   <tr>
+#>    <td style="text-align:left;"> P33 </td>
+#>    <td style="text-align:right;"> 5 </td>
+#>    <td style="text-align:right;"> 1 </td>
+#>    <td style="text-align:right;"> 0.2000000 </td>
+#>    <td style="text-align:left;"> TRUE </td>
+#>    <td style="text-align:left;"> TRUE </td>
+#>    <td style="text-align:left;"> FALSE </td>
+#>   </tr>
+#>   <tr>
+#>    <td style="text-align:left;"> P52 </td>
+#>    <td style="text-align:right;"> 5 </td>
+#>    <td style="text-align:right;"> 1 </td>
+#>    <td style="text-align:right;"> 0.2000000 </td>
+#>    <td style="text-align:left;"> TRUE </td>
+#>    <td style="text-align:left;"> TRUE </td>
+#>    <td style="text-align:left;"> FALSE </td>
+#>   </tr>
+#>   <tr>
+#>    <td style="text-align:left;"> P01 </td>
+#>    <td style="text-align:right;"> 5 </td>
+#>    <td style="text-align:right;"> 0 </td>
+#>    <td style="text-align:right;"> 0.0000000 </td>
+#>    <td style="text-align:left;"> FALSE </td>
+#>    <td style="text-align:left;"> FALSE </td>
+#>    <td style="text-align:left;"> FALSE </td>
+#>   </tr>
+#>   <tr>
+#>    <td style="text-align:left;"> P03 </td>
+#>    <td style="text-align:right;"> 3 </td>
+#>    <td style="text-align:right;"> 0 </td>
+#>    <td style="text-align:right;"> 0.0000000 </td>
+#>    <td style="text-align:left;"> FALSE </td>
+#>    <td style="text-align:left;"> FALSE </td>
+#>    <td style="text-align:left;"> FALSE </td>
+#>   </tr>
+#>   <tr>
+#>    <td style="text-align:left;"> P12 </td>
+#>    <td style="text-align:right;"> 3 </td>
+#>    <td style="text-align:right;"> 0 </td>
+#>    <td style="text-align:right;"> 0.0000000 </td>
+#>    <td style="text-align:left;"> FALSE </td>
+#>    <td style="text-align:left;"> FALSE </td>
+#>    <td style="text-align:left;"> FALSE </td>
+#>   </tr>
+#>   <tr>
+#>    <td style="text-align:left;"> P14 </td>
+#>    <td style="text-align:right;"> 3 </td>
+#>    <td style="text-align:right;"> 0 </td>
+#>    <td style="text-align:right;"> 0.0000000 </td>
+#>    <td style="text-align:left;"> FALSE </td>
+#>    <td style="text-align:left;"> FALSE </td>
+#>    <td style="text-align:left;"> FALSE </td>
+#>   </tr>
+#>   <tr>
+#>    <td style="text-align:left;"> P16 </td>
+#>    <td style="text-align:right;"> 3 </td>
+#>    <td style="text-align:right;"> 0 </td>
+#>    <td style="text-align:right;"> 0.0000000 </td>
+#>    <td style="text-align:left;"> FALSE </td>
+#>    <td style="text-align:left;"> FALSE </td>
+#>    <td style="text-align:left;"> FALSE </td>
+#>   </tr>
+#>   <tr>
+#>    <td style="text-align:left;"> P21 </td>
+#>    <td style="text-align:right;"> 3 </td>
+#>    <td style="text-align:right;"> 0 </td>
+#>    <td style="text-align:right;"> 0.0000000 </td>
+#>    <td style="text-align:left;"> FALSE </td>
+#>    <td style="text-align:left;"> FALSE </td>
+#>    <td style="text-align:left;"> FALSE </td>
+#>   </tr>
+#>   <tr>
+#>    <td style="text-align:left;"> P22 </td>
+#>    <td style="text-align:right;"> 5 </td>
+#>    <td style="text-align:right;"> 0 </td>
+#>    <td style="text-align:right;"> 0.0000000 </td>
+#>    <td style="text-align:left;"> FALSE </td>
+#>    <td style="text-align:left;"> FALSE </td>
+#>    <td style="text-align:left;"> FALSE </td>
+#>   </tr>
+#>   <tr>
+#>    <td style="text-align:left;"> P25 </td>
+#>    <td style="text-align:right;"> 3 </td>
+#>    <td style="text-align:right;"> 0 </td>
+#>    <td style="text-align:right;"> 0.0000000 </td>
+#>    <td style="text-align:left;"> FALSE </td>
+#>    <td style="text-align:left;"> FALSE </td>
+#>    <td style="text-align:left;"> FALSE </td>
+#>   </tr>
+#>   <tr>
+#>    <td style="text-align:left;"> P28 </td>
+#>    <td style="text-align:right;"> 3 </td>
+#>    <td style="text-align:right;"> 0 </td>
+#>    <td style="text-align:right;"> 0.0000000 </td>
+#>    <td style="text-align:left;"> FALSE </td>
+#>    <td style="text-align:left;"> FALSE </td>
+#>    <td style="text-align:left;"> FALSE </td>
+#>   </tr>
+#>   <tr>
+#>    <td style="text-align:left;"> P31 </td>
+#>    <td style="text-align:right;"> 4 </td>
+#>    <td style="text-align:right;"> 0 </td>
+#>    <td style="text-align:right;"> 0.0000000 </td>
+#>    <td style="text-align:left;"> FALSE </td>
+#>    <td style="text-align:left;"> FALSE </td>
+#>    <td style="text-align:left;"> FALSE </td>
+#>   </tr>
+#>   <tr>
+#>    <td style="text-align:left;"> P35 </td>
+#>    <td style="text-align:right;"> 4 </td>
+#>    <td style="text-align:right;"> 0 </td>
+#>    <td style="text-align:right;"> 0.0000000 </td>
+#>    <td style="text-align:left;"> FALSE </td>
+#>    <td style="text-align:left;"> FALSE </td>
+#>    <td style="text-align:left;"> FALSE </td>
+#>   </tr>
+#>   <tr>
+#>    <td style="text-align:left;"> P40 </td>
+#>    <td style="text-align:right;"> 4 </td>
+#>    <td style="text-align:right;"> 0 </td>
+#>    <td style="text-align:right;"> 0.0000000 </td>
+#>    <td style="text-align:left;"> FALSE </td>
+#>    <td style="text-align:left;"> FALSE </td>
+#>    <td style="text-align:left;"> FALSE </td>
+#>   </tr>
+#>   <tr>
+#>    <td style="text-align:left;"> P41 </td>
+#>    <td style="text-align:right;"> 4 </td>
+#>    <td style="text-align:right;"> 0 </td>
+#>    <td style="text-align:right;"> 0.0000000 </td>
+#>    <td style="text-align:left;"> FALSE </td>
+#>    <td style="text-align:left;"> FALSE </td>
+#>    <td style="text-align:left;"> FALSE </td>
+#>   </tr>
+#>   <tr>
+#>    <td style="text-align:left;"> P48 </td>
+#>    <td style="text-align:right;"> 3 </td>
+#>    <td style="text-align:right;"> 0 </td>
+#>    <td style="text-align:right;"> 0.0000000 </td>
+#>    <td style="text-align:left;"> FALSE </td>
+#>    <td style="text-align:left;"> FALSE </td>
+#>    <td style="text-align:left;"> FALSE </td>
+#>   </tr>
+#>   <tr>
+#>    <td style="text-align:left;"> P55 </td>
+#>    <td style="text-align:right;"> 3 </td>
+#>    <td style="text-align:right;"> 0 </td>
+#>    <td style="text-align:right;"> 0.0000000 </td>
+#>    <td style="text-align:left;"> FALSE </td>
+#>    <td style="text-align:left;"> FALSE </td>
+#>    <td style="text-align:left;"> FALSE </td>
+#>   </tr>
+#>   <tr>
+#>    <td style="text-align:left;"> P57 </td>
+#>    <td style="text-align:right;"> 4 </td>
+#>    <td style="text-align:right;"> 0 </td>
+#>    <td style="text-align:right;"> 0.0000000 </td>
+#>    <td style="text-align:left;"> FALSE </td>
+#>    <td style="text-align:left;"> FALSE </td>
+#>    <td style="text-align:left;"> FALSE </td>
+#>   </tr>
+#>   <tr>
+#>    <td style="text-align:left;"> P59 </td>
+#>    <td style="text-align:right;"> 4 </td>
+#>    <td style="text-align:right;"> 0 </td>
+#>    <td style="text-align:right;"> 0.0000000 </td>
+#>    <td style="text-align:left;"> FALSE </td>
+#>    <td style="text-align:left;"> FALSE </td>
+#>    <td style="text-align:left;"> FALSE </td>
+#>   </tr>
+#> </tbody>
+#> </table></div>
+# }
 ```

@@ -1,7 +1,6 @@
 # Plot categorical distributions
 
-This function creates plots to visualize the distributions of
-categorical variables in a dataframe.
+Plot the distributions of categorical variables in a data frame.
 
 ## Usage
 
@@ -10,12 +9,13 @@ PlotCategoricalDistributions(
   data,
   variables = NULL,
   Relabel = TRUE,
-  Ordinal = lifecycle::deprecated(),
+  Ordinal = NULL,
   TreatOrdinalAs = "Categorical",
   LabelType = "percent",
   MissingLabel = "Missing",
   DataFrame = lifecycle::deprecated(),
-  Variables = lifecycle::deprecated()
+  Variables = lifecycle::deprecated(),
+  Output = c("plot", "data")
 )
 ```
 
@@ -23,7 +23,7 @@ PlotCategoricalDistributions(
 
 - data:
 
-  The dataframe containing the variables to be plotted.
+  The data frame containing the variables to be plotted.
 
 - variables:
 
@@ -33,12 +33,13 @@ PlotCategoricalDistributions(
 
 - Relabel:
 
-  Logical. If TRUE, missing labels in the dataframe are replaced with
-  column names as labels for plotting.
+  Use attached labels when available. Variables with the same label also
+  show their names so each variable has a separate bar.
 
 - Ordinal:
 
-  Deprecated logical compatibility option; use `TreatOrdinalAs` instead.
+  TRUE uses `TreatOrdinalAs = "Categorical"`. FALSE excludes ordered
+  factors.
 
 - TreatOrdinalAs:
 
@@ -62,9 +63,17 @@ PlotCategoricalDistributions(
 
   **Deprecated** (since 19.15.0). Use `variables` instead.
 
+- Output:
+
+  Use `"plot"` for a stacked bar plot or `"data"` for frequencies.
+
 ## Value
 
-A ggplot object visualizing the distributions of categorical variables.
+A ggplot by default. With `Output = "data"`, a tibble with one row per
+observed level, the variable name and label, count, percentage, missing
+count and missing percentage. Percentages use all rows and range from 0
+to 100. `IsMissing` distinguishes missing observations from a category
+named "Missing".
 
 ## Details
 
@@ -80,16 +89,49 @@ observed categories warn and continue. Entirely missing or unsupported
 columns error. Caller data are unchanged, and existing restrictions on
 the required number of groups still apply.
 
+## References
+
+This plot was inspired by
+[`inspectdf::inspect_cat()`](https://alastairrushworth.com/inspectdf/reference/inspect_cat.html)
+and
+[`inspectdf::show_plot()`](https://alastairrushworth.com/inspectdf/reference/show_plot.html).
+
+Rushworth A (2024). inspectdf: Inspection, Comparison and Visualisation
+of Data Frames. R package version 0.0.12.1.
+[doi:10.32614/CRAN.package.inspectdf](https://doi.org/10.32614/CRAN.package.inspectdf)
+
+## See also
+
+[`CreateSummaryTable()`](https://rdastgh1.github.io/SciDataReportR/reference/CreateSummaryTable.md),
+[`PlotContinuousDistributions()`](https://rdastgh1.github.io/SciDataReportR/reference/PlotContinuousDistributions.md)
+
 ## Examples
 
 ``` r
 data(SampleData)
 data(SampleVariableTypes)
 
-Labelled <- RevalueData(SampleData, SampleVariableTypes)$RevaluedData
+df_All <- RevalueData(SampleData, SampleVariableTypes)$RevaluedData
 
 PlotCategoricalDistributions(
-  Labelled,
+  df_All,
   variables = c("Diagnosis", "Genotype")
 )
+
+
+df_Frequencies <- PlotCategoricalDistributions(
+  df_All, variables = c("Diagnosis", "Genotype"), Output = "data"
+)
+df_Frequencies
+#> # A tibble: 8 × 8
+#>   Variable  Label     Level    IsMissing     N Percent MissingN MissingPercent
+#>   <chr>     <chr>     <chr>    <lgl>     <int>   <dbl>    <int>          <dbl>
+#> 1 Diagnosis Diagnosis Control  FALSE       242  72.7          0              0
+#> 2 Diagnosis Diagnosis Impaired FALSE        91  27.3          0              0
+#> 3 Genotype  Genotype  E3E3     FALSE       167  50.2          0              0
+#> 4 Genotype  Genotype  E3E4     FALSE       106  31.8          0              0
+#> 5 Genotype  Genotype  E2E3     FALSE        37  11.1          0              0
+#> 6 Genotype  Genotype  E4E4     FALSE        13   3.90         0              0
+#> 7 Genotype  Genotype  E2E4     FALSE         8   2.40         0              0
+#> 8 Genotype  Genotype  E2E2     FALSE         2   0.601        0              0
 ```

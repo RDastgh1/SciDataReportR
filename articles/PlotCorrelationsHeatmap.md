@@ -1,24 +1,10 @@
 # Exploring associations with PlotCorrelationsHeatmap()
 
-## 1 Overview
+Which biomarkers are correlated with one another? How much do those
+correlations change after adjusting for age? Use the same panel for both
+analyses and check how many participants contribute to each estimate.
 
-[`PlotCorrelationsHeatmap()`](https://rdastgh1.github.io/SciDataReportR/reference/PlotCorrelationsHeatmap.md)
-computes correlations or partial correlations and visualizes the results
-as a heatmap.
-
-This vignette demonstrates:
-
-- Correlations among biomarkers
-- Correlations between biomarkers and clinical variables
-- Pearson versus Spearman correlations
-- False discovery rate (FDR) correction
-- Covariate-adjusted correlations
-- Annotating heatmaps with correlation coefficients and significance
-  stars
-- Interactive exploration using plotly
-- Follow-up visualization of significant correlations
-
-## 2 Load packages
+## 1 Load packages
 
 ``` r
 
@@ -27,79 +13,153 @@ library(dplyr)
 library(plotly)
 ```
 
-## 3 Load example data
-
-SciDataReportR includes an example dataset and variable type
-specification file.
+## 2 Load example data
 
 ``` r
 
 data("SampleData")
 data("SampleVariableTypes")
-
-RevaluedObj <- RevalueData(
-  SampleData,
-  SampleVariableTypes
-)
-
-df_Revalued <- RevaluedObj$RevaluedData
 ```
 
-## 4 Select biomarkers
-
-For this vignette we will examine relationships among a panel of
-biomarkers.
+> **Note**
+>
+> The examples use `SampleData` and its codebook `SampleVariableTypes`.
 
 ``` r
 
-biomarkers <- c(
-  "AXL",
-  "Calbindin",
-  "Ferritin",
-  "MMP7",
-  "MMP10",
-  "IL_6",
-  "VCAM_1",
-  "ICAM_1",
-  "C_Reactive_Protein",
-  "TNF_RII",
-  "MCP_1",
-  "tau",
-  "p_tau",
-  "Cystatin_C",
-  "Adiponectin"
-)
+df_Revalued <- RevalueData(SampleData, SampleVariableTypes)$RevaluedData
 ```
 
-## 5 Correlations among biomarkers
+## 3 Select biomarkers
 
-When only `xVars` are supplied, a square correlation matrix is
-generated.
+``` r
+
+vars_Biomarkers <- c("AXL", "Calbindin", "Ferritin", "Adiponectin",
+                     "MMP7", "MMP10", "tau", "p_tau")
+```
+
+## 4 Correlations among biomarkers
+
+Supply `predictor_vars` alone to put the same variables on both axes.
 
 ``` r
 
 CorrObj <- PlotCorrelationsHeatmap(
-  Data = df_Revalued,
-  xVars = biomarkers
+  data = df_Revalued,
+  predictor_vars = vars_Biomarkers
 )
 
-CorrObj$Unadjusted$plot
+CorrObj$FDRCorrected$plot
 ```
 
-![](PlotCorrelationsHeatmap_files/figure-html/unnamed-chunk-4-1.png)
+![Correlations among eight biomarkers across all
+participants.](PlotCorrelationsHeatmap_files/figure-html/CorrelateBiomarkers-1.png)
 
-Each tile represents the correlation coefficient between two biomarkers.
-Positive and negative correlations are represented by opposite ends of
-the color scale.
-
-## 6 Correlations between biomarkers and clinical variables
-
-A rectangular correlation matrix can be created by supplying both
-`xVars` and `yVars`.
+Follow the tau row to phosphorylated tau. How many people had both
+measurements, and how precisely is the correlation estimated?
 
 ``` r
 
-clinical_vars <- c(
+df_Pair <- df_Revalued %>% filter(complete.cases(tau, p_tau))
+nrow(df_Pair)
+```
+
+    [1] 233
+
+``` r
+
+cor.test(df_Pair$tau, df_Pair$p_tau)
+```
+
+
+        Pearson's product-moment correlation
+
+    data:  df_Pair$tau and df_Pair$p_tau
+    t = 34.27, df = 231, p-value < 2.2e-16
+    alternative hypothesis: true correlation is not equal to 0
+    95 percent confidence interval:
+     0.8901981 0.9330368
+    sample estimates:
+          cor
+    0.9141339 
+
+The Pearson correlation is 0.91 (95% CI 0.89 to 0.93) in 233
+participants. The interval and p-value from
+[`cor.test()`](https://rdrr.io/r/stats/cor.test.html) describe this pair
+alone. The stars in the matrix account for the other pairs. Adding age
+as a covariate changes the correlation being estimated. Adjusting the
+p-values for multiple comparisons leaves the correlations unchanged.
+
+## 5 Split correlation plot by sex
+
+Each cell shows the same pair of biomarkers in females and males. Read
+the two triangles separately. A star in only one triangle does not
+establish that the correlations differ. Use
+[`PlotCorrelationComparisons()`](https://rdastgh1.github.io/SciDataReportR/reference/PlotCorrelationComparisons.md)
+to test that difference.
+
+``` r
+
+fit <- PlotSplitCorrelationHeatmap(
+  data = df_Revalued, predictor_vars = vars_Biomarkers,
+  split_var = "sex", split_levels = c("Female", "Male")
+)
+fit$FDRCorrected$plot
+```
+
+![Correlations for females and males shown in opposite triangles of the
+same
+matrix.](PlotCorrelationsHeatmap_files/figure-html/SplitBySex-1.png)
+
+## 6 Differences in correlations by sex
+
+Subtract the correlation in females from the correlation in males. For
+example, if the correlations are 0.2 in females and 0.6 in males, the
+difference is +0.4. A negative difference means the correlation is lower
+in males, which can also mean it is more negative.
+
+The observed differences range from −0.12 to +0.19. The color scale
+covers −0.25 to +0.25 so those differences are visible. An outline
+indicates a change in sign. Check the stars separately for statistical
+significance.
+
+``` r
+
+differences <- PlotCorrelationComparisons(
+  df_Revalued, predictor_vars = vars_Biomarkers, group_var = "sex",
+  reference_group = "Female", comparison_group = "Male", triangle = "upper",
+  color_limits = c(-0.25, 0.25)
+)
+```
+
+``` r
+
+differences$FDRCorrected$plot
+```
+
+![Differences in correlations for males minus females with FDR-adjusted
+significance.](PlotCorrelationsHeatmap_files/figure-html/DifferencePlot-1.png)
+
+``` r
+
+add_delta_r_and_stars(differences, star_from = "fdr")
+```
+
+![Each cell gives the correlation in males minus the correlation in
+females.](PlotCorrelationsHeatmap_files/figure-html/DifferenceLabels-1.png)
+
+## 7 Correlations between biomarkers and clinical variables
+
+Use continuous variables for this comparison. To include diagnosis and
+sex alongside age, see [Comparing different variable
+types](https://rdastgh1.github.io/SciDataReportR/articles/PlotMiningMatrix.md).
+
+Use `outcome_vars` to put age and insulin in the columns and leave the
+biomarkers in the rows.
+
+``` r
+
+vars_Clinical <- c(
   "age",
   "Insulin"
 )
@@ -108,103 +168,94 @@ clinical_vars <- c(
 ``` r
 
 CorrObj_Clinical <- PlotCorrelationsHeatmap(
-  Data = df_Revalued,
-  xVars = biomarkers,
-  yVars = clinical_vars
+  data = df_Revalued,
+  predictor_vars = vars_Biomarkers,
+  outcome_vars = vars_Clinical
 )
 
 CorrObj_Clinical$Unadjusted$plot
 ```
 
-![](PlotCorrelationsHeatmap_files/figure-html/unnamed-chunk-6-1.png)
+![Correlations of the eight biomarkers with age and
+insulin.](PlotCorrelationsHeatmap_files/figure-html/CorrelateClinicalVariables-1.png)
 
-This approach is useful for screening biomarker-clinical relationships.
+## 8 Pearson versus Spearman correlations
 
-## 7 Pearson versus Spearman correlations
+Pearson correlation measures the strength of a linear relationship.
+Spearman correlation uses the ranks and can capture a monotonic
+relationship that curves. Kendall’s tau measures agreement in the
+ordering of pairs. Kendall’s tau is available for unadjusted analyses
+only.
 
-The choice of correlation method depends on the characteristics of the
-data.
-
-| Method   | Recommended Use                                          |
-|----------|----------------------------------------------------------|
-| Pearson  | Approximately normal variables with linear relationships |
-| Spearman | Skewed variables, outliers, or monotonic relationships   |
-| Kendall  | Small samples or ordinal variables                       |
-
-### 7.1 Pearson correlations
-
-Pearson correlation measures linear relationships between variables and
-is most appropriate when variables are approximately normally
-distributed.
+### 8.1 Pearson correlations
 
 ``` r
 
 PearsonObj <- PlotCorrelationsHeatmap(
-  Data = df_Revalued,
-  xVars = biomarkers,
+  data = df_Revalued,
+  predictor_vars = vars_Biomarkers,
   method = "pearson"
 )
 
 PearsonObj$Unadjusted$plot
 ```
 
-![](PlotCorrelationsHeatmap_files/figure-html/unnamed-chunk-7-1.png)
+![Linear associations among eight
+biomarkers.](PlotCorrelationsHeatmap_files/figure-html/PearsonCorrelations-1.png)
 
-### 7.2 Spearman correlations
-
-Spearman correlation is rank-based and is often preferred for biomarker
-data because it is more robust to skewed distributions and outliers.
+### 8.2 Spearman correlations
 
 ``` r
 
 SpearmanObj <- PlotCorrelationsHeatmap(
-  Data = df_Revalued,
-  xVars = biomarkers,
+  data = df_Revalued,
+  predictor_vars = vars_Biomarkers,
   method = "spearman"
 )
 
 SpearmanObj$Unadjusted$plot
 ```
 
-![](PlotCorrelationsHeatmap_files/figure-html/unnamed-chunk-8-1.png)
+![Rank correlations for the same eight
+biomarkers.](PlotCorrelationsHeatmap_files/figure-html/SpearmanCorrelations-1.png)
 
-Researchers frequently compare both methods to determine whether
-findings are sensitive to distributional assumptions.
-
-## 8 Unadjusted versus FDR-corrected significance
+## 9 Unadjusted versus FDR-corrected significance
 
 [`PlotCorrelationsHeatmap()`](https://rdastgh1.github.io/SciDataReportR/reference/PlotCorrelationsHeatmap.md)
 automatically computes both unadjusted and FDR-corrected p-values.
 
-### 8.1 Unadjusted significance
+### 9.1 Unadjusted significance
 
 ``` r
 
 CorrObj$Unadjusted$plot
 ```
 
-![](PlotCorrelationsHeatmap_files/figure-html/unnamed-chunk-9-1.png)
+![Matrix with stars based on unadjusted
+p-values.](PlotCorrelationsHeatmap_files/figure-html/RawSignificance-1.png)
 
-### 8.2 FDR-corrected significance
+### 9.2 FDR-corrected significance
 
 ``` r
 
 CorrObj$FDRCorrected$plot
 ```
 
-![](PlotCorrelationsHeatmap_files/figure-html/unnamed-chunk-10-1.png)
+![Matrix with stars based on BH-adjusted
+p-values.](PlotCorrelationsHeatmap_files/figure-html/AdjustedSignificance-1.png)
 
-When evaluating many correlations simultaneously, false discovery rate
-correction is recommended to reduce the likelihood of false positive
-findings.
+The default Benjamini-Hochberg correction includes each distinct
+testable pair once. The coefficients stay the same. The symbols reflect
+the adjusted p-values. See
+[`vignette("fdr-correction", package = "SciDataReportR")`](https://rdastgh1.github.io/SciDataReportR/articles/fdr-correction.md).
 
-## 9 Adding correlation coefficients and significance stars
+## 10 Adding correlation coefficients and significance stars
 
 The default heatmaps display significance stars. Additional annotations
 can be added using
-[`add_r_and_stars()`](https://rdastgh1.github.io/SciDataReportR/reference/add_r_and_stars.md).
+[`add_r_and_stars()`](https://rdastgh1.github.io/SciDataReportR/reference/PlotAnnotations.md).
 
-### 9.1 Raw p-values
+### 10.1 Raw p-values
 
 ``` r
 
@@ -214,9 +265,10 @@ add_r_and_stars(
 )
 ```
 
-![](PlotCorrelationsHeatmap_files/figure-html/unnamed-chunk-11-1.png)
+![Correlation coefficients and raw significance
+levels.](PlotCorrelationsHeatmap_files/figure-html/LabelRawCorrelations-1.png)
 
-### 9.2 FDR-corrected p-values
+### 10.2 FDR-corrected p-values
 
 ``` r
 
@@ -226,11 +278,10 @@ add_r_and_stars(
 )
 ```
 
-![](PlotCorrelationsHeatmap_files/figure-html/unnamed-chunk-12-1.png)
+![Correlation coefficients and adjusted significance
+levels.](PlotCorrelationsHeatmap_files/figure-html/LabelAdjustedCorrelations-1.png)
 
-These annotated heatmaps are useful for presentations and publications.
-
-## 10 Adjusting for covariates
+## 11 Adjusting for covariates
 
 Partial correlations can be estimated by specifying one or more
 covariates.
@@ -240,21 +291,23 @@ The example below adjusts all correlations for age.
 ``` r
 
 CorrObj_AgeAdjusted <- PlotCorrelationsHeatmap(
-  Data = df_Revalued,
-  xVars = biomarkers,
-  covars = "age"
+  data = df_Revalued,
+  predictor_vars = vars_Biomarkers,
+  covariates = "age"
 )
 
 CorrObj_AgeAdjusted$FDRCorrected$plot
 ```
 
-![](PlotCorrelationsHeatmap_files/figure-html/unnamed-chunk-13-1.png)
+![Partial correlations between biomarkers after adjusting for
+age.](PlotCorrelationsHeatmap_files/figure-html/AdjustForAge-1.png)
 
-When covariates are supplied, variables are residualized prior to
-correlation testing. This can help account for potential confounding
-factors.
+For each pair, the Pearson analysis uses participants with both
+measurements and a recorded age. It correlates the residuals after
+fitting each biomarker as a function of age. A difference from the
+unadjusted correlation can also reflect a change in the sample.
 
-## 11 Interactive heatmaps
+## 12 Interactive heatmaps
 
 Heatmaps can be converted into interactive visualizations using plotly.
 
@@ -272,21 +325,22 @@ Interactive plots allow users to:
 - Zoom into regions of interest
 - Explore large correlation matrices
 
-## 12 Investigating significant correlations
+## 13 Investigating significant correlations
 
 Significant correlations can be examined individually using
-[`plotSigCorrelations()`](https://rdastgh1.github.io/SciDataReportR/reference/plotSigCorrelations.md).
+[`PlotSigCorrelations()`](https://rdastgh1.github.io/SciDataReportR/reference/PlotSigCorrelations.md).
 
 ``` r
 
-SigPlots <- plotSigCorrelations(
-  DataFrame = df_Revalued,
-  CorrelationHeatmapObject = CorrObj
+SigPlots <- PlotSigCorrelations(
+  data = df_Revalued,
+  CorrelationHeatmapObject = CorrObj,
+  PVar = "PValueFDR"
 )
 ```
 
-The resulting object contains a list of scatterplots for significant
-associations, one per significant heatmap cell.
+Here `PVar = "PValueFDR"` selects pairs with an adjusted p-value below
+0.05.
 
 ``` r
 
@@ -305,7 +359,7 @@ AssemblePlots(
 ```
 
 > These
-> [`plotSigCorrelations()`](https://rdastgh1.github.io/SciDataReportR/reference/plotSigCorrelations.md)
+> [`PlotSigCorrelations()`](https://rdastgh1.github.io/SciDataReportR/reference/PlotSigCorrelations.md)
 > /
 > [`AssemblePlots()`](https://rdastgh1.github.io/SciDataReportR/reference/AssemblePlots.md)
 > chunks are shown but not executed when the vignette is built, because
@@ -313,45 +367,59 @@ AssemblePlots(
 > are not available on all systems. Run them interactively to reproduce
 > the figures.
 
-This workflow provides a convenient way to visually inspect the
-relationships underlying significant heatmap cells.
+## 14 Accessing correlation results
 
-## 13 Accessing correlation results
+Check the coefficient and the number of complete observations together.
 
-The returned object stores both correlation estimates and p-values.
-
-### 13.1 Unadjusted results
+### 14.1 Correlations and sample sizes
 
 ``` r
 
-head(
-  CorrObj$Unadjusted$r
-)
+head(CorrObj$Unadjusted$r)
 ```
 
-                     AXL   Calbindin   Ferritin        MMP7     MMP10       IL_6
-    AXL              NaN  0.52216065  0.5653655  0.14869241 0.3022935 -0.1532338
-    Calbindin  0.5221607         NaN  0.4583562 -0.02312424 0.1680769 -0.1237334
-    Ferritin   0.5653655  0.45835621        NaN  0.15786447 0.2789080 -0.0224228
-    MMP7       0.1486924 -0.02312424  0.1578645         NaN 0.5129789  0.1919149
-    MMP10      0.3022935  0.16807693  0.2789080  0.51297885       NaN  0.1084045
-    IL_6      -0.1532338 -0.12373337 -0.0224228  0.19191492 0.1084045        NaN
-                  VCAM_1     ICAM_1 C_Reactive_Protein    TNF_RII      MCP_1
-    AXL       0.53873489 0.41150120        0.038649351 0.67741432 0.02749897
-    Calbindin 0.39780711 0.22565283       -0.004856696 0.49383870 0.06739808
-    Ferritin  0.46241675 0.38306222       -0.054878991 0.60713734 0.15505013
-    MMP7      0.36830975 0.38100789        0.206084412 0.36057242 0.18586979
-    MMP10     0.43421585 0.43590038        0.094901361 0.49835015 0.19030718
-    IL_6      0.02738943 0.06827897        0.246655833 0.01800354 0.16583270
-                      tau       p_tau  Cystatin_C Adiponectin
-    AXL        0.59595269  0.61480583  0.69703676  0.08057868
-    Calbindin  0.53043489  0.51353191  0.47181482  0.01718580
-    Ferritin   0.46923376  0.47090359  0.53677266  0.10879947
-    MMP7       0.16510916  0.16390216  0.08184740  0.30420057
-    MMP10      0.44857101  0.39972750  0.24843017  0.26924069
-    IL_6      -0.09860427 -0.09659908 -0.01090426  0.05404693
+                       AXL   Calbindin  Ferritin Adiponectin        MMP7     MMP10
+    AXL                 NA  0.52216065 0.5653655  0.08057868  0.14869241 0.3022935
+    Calbindin   0.52216065          NA 0.4583562  0.01718580 -0.02312424 0.1680769
+    Ferritin    0.56536546  0.45835621        NA  0.10879947  0.15786447 0.2789080
+    Adiponectin 0.08057868  0.01718580 0.1087995          NA  0.30420057 0.2692407
+    MMP7        0.14869241 -0.02312424 0.1578645  0.30420057          NA 0.5129789
+    MMP10       0.30229351  0.16807693 0.2789080  0.26924069  0.51297885        NA
+                      tau     p_tau
+    AXL         0.5959527 0.6148058
+    Calbindin   0.5304349 0.5135319
+    Ferritin    0.4692338 0.4709036
+    Adiponectin 0.1044483 0.1354913
+    MMP7        0.1651092 0.1639022
+    MMP10       0.4485710 0.3997275
 
-### 13.2 FDR-corrected results
+``` r
+
+head(CorrObj$Unadjusted$npairs)
+```
+
+                AXL Calbindin Ferritin Adiponectin MMP7 MMP10 tau p_tau
+    AXL          NA       333      333         333  333   333 233   333
+    Calbindin   333        NA      333         333  333   333 233   333
+    Ferritin    333       333       NA         333  333   333 233   333
+    Adiponectin 333       333      333          NA  333   333 233   333
+    MMP7        333       333      333         333   NA   333 233   333
+    MMP10       333       333      333         333  333    NA 233   333
+
+``` r
+
+head(CorrObj_AgeAdjusted$Unadjusted$npairs)
+```
+
+                AXL Calbindin Ferritin Adiponectin MMP7 MMP10 tau p_tau
+    AXL          NA       322      322         322  322   322 223   322
+    Calbindin   322        NA      322         322  322   322 223   322
+    Ferritin    322       322       NA         322  322   322 223   322
+    Adiponectin 322       322      322          NA  322   322 223   322
+    MMP7        322       322      322         322   NA   322 223   322
+    MMP10       322       322      322         322  322    NA 223   322
+
+### 14.2 FDR-corrected results
 
 ``` r
 
@@ -360,105 +428,77 @@ head(
 )
 ```
 
-                       AXL    Calbindin     Ferritin         MMP7        MMP10
-    AXL                 NA 6.754432e-24 1.202720e-28 9.842573e-03 3.992599e-08
-    Calbindin 6.754432e-24           NA 3.833275e-18 7.113488e-01 3.479022e-03
-    Ferritin  1.202720e-28 3.833275e-18           NA 6.074841e-03 4.923868e-07
-    MMP7      9.842573e-03 7.113488e-01 6.074841e-03           NA 4.769713e-23
-    MMP10     3.992599e-08 3.479022e-03 4.923868e-07 4.769713e-23           NA
-    IL_6      2.697762e-02 7.985582e-02 7.625512e-01 5.203272e-03 1.280759e-01
-                     IL_6       VCAM_1       ICAM_1 C_Reactive_Protein      TNF_RII
-    AXL       0.026977618 1.293370e-25 1.499682e-14       0.5273199829 9.778606e-45
-    Calbindin 0.079855821 1.243125e-13 6.182377e-05       0.9296432819 3.106130e-21
-    Ferritin  0.762551228 1.795021e-18 1.189938e-12       0.3552895169 7.443312e-34
-    MMP7      0.005203272 9.714927e-12 1.580795e-12       0.0002757268 2.841208e-11
-    MMP10     0.128075909 3.052323e-16 2.324964e-16       0.1113490246 1.202488e-21
-    IL_6               NA 7.113488e-01 3.379698e-01       0.0002625664 7.998138e-01
-                     MCP_1          tau        p_tau   Cystatin_C  Adiponectin
-    AXL       0.6611392544 4.541696e-23 6.963711e-35 2.512685e-48 1.737381e-01
-    Calbindin 0.2566044219 9.150503e-18 4.541696e-23 3.072925e-19 7.768915e-01
-    Ferritin  0.0069532031 1.047663e-13 3.553999e-19 1.989033e-25 6.446548e-02
-    MMP7      0.0011050183 1.668540e-02 4.429348e-03 1.701290e-01 3.283011e-08
-    MMP10     0.0008262027 1.583878e-12 9.662275e-14 8.680291e-06 1.287152e-06
-    IL_6      0.0163849398 2.499962e-01 1.737381e-01 8.768573e-01 4.548805e-01
+                         AXL    Calbindin     Ferritin  Adiponectin         MMP7
+    AXL                   NA 7.655023e-24 1.496718e-28 1.532459e-01 8.748954e-03
+    Calbindin   7.655023e-24           NA 3.293777e-18 7.546946e-01 6.991276e-01
+    Ferritin    1.496718e-28 3.293777e-18           NA 5.515380e-02 5.426858e-03
+    Adiponectin 1.532459e-01 7.546946e-01 5.515380e-02           NA 2.939077e-08
+    MMP7        8.748954e-03 6.991276e-01 5.426858e-03 2.939077e-08           NA
+    MMP10       3.407018e-08 3.247087e-03 4.021159e-07 1.009531e-06 3.815771e-23
+                       MMP10          tau        p_tau
+    AXL         3.407018e-08 3.815771e-23 7.427959e-35
+    Calbindin   3.247087e-03 7.320403e-18 3.815771e-23
+    Ferritin    4.021159e-07 8.614120e-14 3.080132e-19
+    Adiponectin 1.009531e-06 1.252266e-01 1.623784e-02
+    MMP7        3.815771e-23 1.476405e-02 3.978642e-03
+    MMP10                 NA 1.332082e-12 8.432531e-14
 
-These results can be exported for reporting or used in downstream
-analyses.
+For a mix of categorical and continuous variables, see
+[`vignette("PlotMiningMatrix", package = "SciDataReportR")`](https://rdastgh1.github.io/SciDataReportR/articles/PlotMiningMatrix.md).
 
-## 14 Summary
-
-[`PlotCorrelationsHeatmap()`](https://rdastgh1.github.io/SciDataReportR/reference/PlotCorrelationsHeatmap.md)
-provides a comprehensive workflow for exploratory association analysis,
-including:
-
-- Pearson, Spearman, and Kendall correlations
-- Partial correlations using covariate adjustment
-- Automatic FDR correction
-- Label-aware visualization
-- Interactive heatmaps
-- Correlation coefficient annotation
-- Follow-up visualization of significant associations
-
-## 15 Related functions
-
-- [`add_r_and_stars()`](https://rdastgh1.github.io/SciDataReportR/reference/add_r_and_stars.md)
-- [`plotSigCorrelations()`](https://rdastgh1.github.io/SciDataReportR/reference/plotSigCorrelations.md)
-- [`MakeComparisonTable()`](https://rdastgh1.github.io/SciDataReportR/reference/MakeComparisonTable.md)
-- [`PlotVolcanoEffects()`](https://rdastgh1.github.io/SciDataReportR/reference/PlotVolcanoEffects.md)
-- `CreatePCA()`
-
-## 16 Session information
+## 15 Reproducibility
 
 ``` r
 
-sessionInfo()
+# save.image()
+print(sessionInfo())
 ```
 
-    R version 4.6.2 (2026-10-29)
-    Platform: x86_64-pc-linux-gnu
-    Running under: Ubuntu 26.04.1 LTS
+    R version 4.5.3 (2026-03-11)
+    Platform: aarch64-apple-darwin20
+    Running under: macOS Tahoe 26.5.1
 
     Matrix products: default
-    BLAS:   /usr/lib/x86_64-linux-gnu/openblas-pthread/libblas.so.3
-    LAPACK: /usr/lib/x86_64-linux-gnu/openblas-pthread/libopenblasp-r0.3.32.so;  LAPACK version 3.12.0
+    BLAS:   /Library/Frameworks/R.framework/Versions/4.5-arm64/Resources/lib/libRblas.0.dylib
+    LAPACK: /Library/Frameworks/R.framework/Versions/4.5-arm64/Resources/lib/libRlapack.dylib;  LAPACK version 3.12.1
 
     locale:
-     [1] LC_CTYPE=C.UTF-8       LC_NUMERIC=C           LC_TIME=C.UTF-8
-     [4] LC_COLLATE=C.UTF-8     LC_MONETARY=C.UTF-8    LC_MESSAGES=C.UTF-8
-     [7] LC_PAPER=C.UTF-8       LC_NAME=C              LC_ADDRESS=C
-    [10] LC_TELEPHONE=C         LC_MEASUREMENT=C.UTF-8 LC_IDENTIFICATION=C
+    [1] C.UTF-8/C.UTF-8/C.UTF-8/C/C.UTF-8/C.UTF-8
 
-    time zone: UTC
-    tzcode source: system (glibc)
+    time zone: America/New_York
+    tzcode source: internal
 
     attached base packages:
     [1] stats     graphics  grDevices utils     datasets  methods   base
 
     other attached packages:
-    [1] plotly_4.12.1          ggplot2_4.0.4          dplyr_1.2.1
-    [4] SciDataReportR_21.27.0
+    [1] plotly_4.12.0.9000    ggplot2_4.0.5         dplyr_1.2.1
+    [4] SciDataReportR_23.0.0
 
     loaded via a namespace (and not attached):
-     [1] generics_0.1.4         tidyr_1.3.2            rstatix_1.1.0
-     [4] gtsummary_2.6.1        lattice_0.23-1         hms_1.1.4
-     [7] digest_0.6.39          magrittr_2.0.5         evaluate_1.0.5
-    [10] grid_4.6.2             estimability_2.0.0     RColorBrewer_1.1-3
-    [13] mvtnorm_1.4-2          fastmap_1.2.0          jsonlite_2.0.0
-    [16] backports_1.5.1        Formula_1.2-6          rematch2_2.1.2
-    [19] httr_1.4.9             purrr_1.2.2            viridisLite_0.4.3
-    [22] scales_1.4.0           abind_1.4-8            cli_3.6.6
-    [25] labelled_2.16.1        rlang_1.3.0            withr_3.0.3
-    [28] yaml_2.3.12            otel_0.3.0             statsExpressions_2.2.2
-    [31] tools_4.6.2            datawizard_1.5.0       rstantools_2.7.1
-    [34] ggstatsplot_1.1.4      coda_0.19-4.1          sjlabelled_1.2.0
-    [37] bayestestR_0.20.0      forcats_1.0.1          broom_1.0.13
-    [40] paletteer_1.7.0        vctrs_0.7.3            R6_2.6.1
-    [43] lifecycle_1.0.5        emmeans_2.0.4          snakecase_0.11.1
-    [46] htmlwidgets_1.6.4      car_3.1-5              insight_1.7.0
-    [49] pkgconfig_2.0.3        RcppParallel_6.2.1     pillar_1.11.1
-    [52] gtable_0.3.6           data.table_1.18.6.1    glue_1.8.1
-    [55] haven_2.5.5            xfun_0.62              tibble_3.3.1
-    [58] tidyselect_1.2.1       parameters_0.30.0      knitr_1.52
-    [61] dichromat_2.0-1        farver_2.1.2           xtable_1.8-8
-    [64] htmltools_0.5.9        labeling_0.4.3         carData_3.0-6
-    [67] rmarkdown_2.32         compiler_4.6.2         S7_0.2.2              
+     [1] gtable_0.3.6           xfun_0.64              bayestestR_0.20.0
+     [4] htmlwidgets_1.6.4      insight_1.8.0          rstatix_1.1.0
+     [7] lattice_0.22-9         paletteer_1.7.1        vctrs_0.7.4
+    [10] tools_4.5.3            generics_0.1.4         datawizard_1.5.0
+    [13] sandwich_3.1-1         tibble_3.3.1           pkgconfig_2.0.3
+    [16] Matrix_1.7-5           data.table_1.18.4      RColorBrewer_1.1-3
+    [19] S7_1.0.1               RcppParallel_6.2.2     lifecycle_1.0.5
+    [22] compiler_4.5.3         farver_2.1.2           codetools_0.2-20
+    [25] snakecase_0.11.1       carData_3.0-6          htmltools_0.5.9
+    [28] yaml_2.3.12            Formula_1.2-6          car_3.1-5
+    [31] pillar_1.11.1          tidyr_1.3.2            MASS_7.3-65
+    [34] statsExpressions_2.2.2 abind_1.4-8            multcomp_1.4-30
+    [37] sjlabelled_1.2.0       tidyselect_1.2.1       digest_0.6.39
+    [40] mvtnorm_1.5-0          gtsummary_2.7.0        purrr_1.3.0
+    [43] rematch2_2.1.2         labeling_0.4.3         forcats_1.0.1
+    [46] splines_4.5.3          ggstatsplot_1.1.4      labelled_2.16.1
+    [49] fastmap_1.2.0          grid_4.5.3             cli_3.6.6
+    [52] magrittr_2.0.5         dichromat_2.0-0.1      survival_3.8-6
+    [55] broom_1.0.13           TH.data_1.1-5          withr_3.0.3
+    [58] scales_1.4.0           backports_1.5.1        estimability_2.0.0
+    [61] httr_1.4.8             rmarkdown_2.32         emmeans_2.0.3
+    [64] otel_0.2.0             zoo_1.9-1              hms_1.1.4
+    [67] coda_0.19-4.1          evaluate_1.0.5         knitr_1.52
+    [70] haven_2.6.0            parameters_0.31.0      viridisLite_0.4.3
+    [73] rstantools_2.7.1       rlang_1.3.0            xtable_1.8-8
+    [76] glue_1.8.1             jsonlite_2.0.0         R6_2.6.1              

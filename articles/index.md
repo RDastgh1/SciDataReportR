@@ -1,39 +1,34 @@
 # Articles
 
-### All vignettes
-
-- [Migration note: argument renaming in
-  19.15.0](https://rdastgh1.github.io/SciDataReportR/articles/argument-renaming.md):
-
-- [Evaluating candidate
-  biomarkers](https://rdastgh1.github.io/SciDataReportR/articles/BiomarkerPerformance.md):
-
-- [Clustering and clinical
-  phenotyping](https://rdastgh1.github.io/SciDataReportR/articles/ClusteringPhenotyping.md):
-
-- [FDR correction scope: matrix-wide vs
-  per-outcome](https://rdastgh1.github.io/SciDataReportR/articles/fdr-correction.md):
+### Getting started
 
 - [Getting started with
   SciDataReportR](https://rdastgh1.github.io/SciDataReportR/articles/getting-started.md):
 
+### Prepare and review data
+
+- [Comparing and Merging
+  Datasets](https://rdastgh1.github.io/SciDataReportR/articles/merge-qc-workflow.md):
+- [Reviewing unusual combinations and longitudinal
+  records](https://rdastgh1.github.io/SciDataReportR/articles/data-anomalies.md):
+- [Working with ordinal
+  variables](https://rdastgh1.github.io/SciDataReportR/articles/OrdinalVariables.md):
+
+### Compare groups and explore associations
+
 - [Creating comparison tables with
   MakeComparisonTable()](https://rdastgh1.github.io/SciDataReportR/articles/MakeComparisonTable.md):
 
-  Generate publication-ready comparison tables with effect sizes,
-  covariate adjustment, and pairwise comparisons.
+  See which tests run automatically, compare observed values and adjust
+  for covariates.
 
-- [Screening Outcomes and Predictors with
-  MakeUnivariateRegressionTable()](https://rdastgh1.github.io/SciDataReportR/articles/MakeUnivariateRegressionTable.md):
+- [Comparing continuous and categorical variables with
+  PlotMiningMatrix()](https://rdastgh1.github.io/SciDataReportR/articles/PlotMiningMatrix.md):
 
-  Create label-aware univariate regression tables across multiple
-  outcomes and predictors.
+  Compare twelve biomarkers with age, sex, diagnosis and genotype.
 
-- [Merge QC
-  workflow](https://rdastgh1.github.io/SciDataReportR/articles/merge-qc-workflow.md):
-
-- [Working with ordinal
-  variables](https://rdastgh1.github.io/SciDataReportR/articles/OrdinalVariables.md):
+- [Associations and
+  interactions](https://rdastgh1.github.io/SciDataReportR/articles/associations.md):
 
 - [Exploring associations with
   PlotCorrelationsHeatmap()](https://rdastgh1.github.io/SciDataReportR/articles/PlotCorrelationsHeatmap.md):
@@ -41,23 +36,46 @@
   Create correlation heatmaps, perform FDR correction, adjust for
   covariates, and investigate significant associations.
 
+- [Choosing which tests to include in an FDR
+  correction](https://rdastgh1.github.io/SciDataReportR/articles/fdr-correction.md):
+
+### Fit and interpret models
+
+- [Reading one regression
+  result](https://rdastgh1.github.io/SciDataReportR/articles/UnivariateRegressions.md):
+
+  Fit separate regression models for two biomarkers and inspect the
+  estimates and fitted models.
+
+- [Screening continuous and binary
+  outcomes](https://rdastgh1.github.io/SciDataReportR/articles/MakeUnivariateRegressionTable.md):
+
+  Create label-aware univariate regression tables across multiple
+  outcomes and predictors.
+
 - [Forest Plots from Univariate Regression
   Tables](https://rdastgh1.github.io/SciDataReportR/articles/PlotForestFromTable.md):
 
   Visualize estimates from MakeUnivariateRegressionTable() with
   PlotForestFromTable().
 
-- [Exploratory discovery with
-  PlotMiningMatrix()](https://rdastgh1.github.io/SciDataReportR/articles/PlotMiningMatrix.md):
+- [Evaluating candidate
+  biomarkers](https://rdastgh1.github.io/SciDataReportR/articles/BiomarkerPerformance.md):
 
-  Rapidly identify patterns, anomalies, covariates, and candidate
-  hypotheses across an entire dataset.
+- [Longitudinal
+  analysis](https://rdastgh1.github.io/SciDataReportR/articles/longitudinal-analysis.md):
+
+- [Survival
+  analysis](https://rdastgh1.github.io/SciDataReportR/articles/survival-analysis.md):
+
+### Feature sets and pathways
+
+- [Interpreting feature sets across
+  assays](https://rdastgh1.github.io/SciDataReportR/articles/FeatureSetInterpretation.md):
+
+### Customize plots and update scripts
 
 - [Threshold-aware p-value color
   scales](https://rdastgh1.github.io/SciDataReportR/articles/PValueColorScales.md):
-
-- [Screening predictors with
-  MakeUnivariateRegressionTable()](https://rdastgh1.github.io/SciDataReportR/articles/UnivariateRegressions.md):
-
-  Generate publication-ready regression tables and forest plots across
-  multiple outcomes and predictors.
+- [Updating older SciDataReportR
+  scripts](https://rdastgh1.github.io/SciDataReportR/articles/argument-renaming.md):

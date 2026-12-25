@@ -1,7 +1,8 @@
 # Fit PCA followed by K-means
 
-Best for high-dimensional correlated continuous measures with compact
-clusters in PCA score space.
+Use principal component analysis (PCA) to summarize correlated
+variables, then cluster participants by their component scores using
+K-means.
 
 ## Usage
 
@@ -15,14 +16,17 @@ CreateClusterModel_PCA_KMeans(
   ZScoreType = NULL,
   Scaling = NULL,
   ClusterVariableName = "Cluster",
-  seed = 93421L,
+  seed = 23492L,
   nstart = 50L,
-  pca_variance_threshold = 0.85,
+  variance_threshold = 0.85,
   stability_resamples = 0L,
-  seed_stability = seed + 1L,
   stability_progress = FALSE,
   stability_cores = NULL,
-  stability_seed = lifecycle::deprecated()
+  k = NULL,
+  n_components = NULL,
+  crossfit_folds = 5L,
+  components = lifecycle::deprecated(),
+  pca_variance_threshold = lifecycle::deprecated()
 )
 ```
 
@@ -62,25 +66,23 @@ CreateClusterModel_PCA_KMeans(
 
 - seed:
 
-  Random seed retained for reproducibility.
+  Root random seed; stability uses seed + 1. Random seed retained for
+  reproducibility.
 
 - nstart:
 
   Number of random K-means starts.
 
-- pca_variance_threshold:
+- variance_threshold:
 
-  Cumulative variance retained by the existing PCA workflow.
+  Proportion of cumulative variance to retain when `n_components` is
+  NULL.
 
 - stability_resamples:
 
   Number of 90% participant subsample refits used to estimate candidate
   reproducibility. Subsamples are drawn without replacement. Use `0` to
   disable stability analysis.
-
-- seed_stability:
-
-  Seed controlling participant subsampling.
 
 - stability_progress:
 
@@ -93,9 +95,30 @@ CreateClusterModel_PCA_KMeans(
   RAM. Explicit values warn when their estimated memory exceeds this
   budget.
 
-- stability_seed:
+- k:
 
-  Deprecated alias for `seed_stability`.
+  Selected cluster count for finalize, accepted directly from
+  Specification\$selected; do not also supply final_k.
+
+- n_components:
+
+  Number of retained reduction components for finalize; NULL retains the
+  variance-threshold rule.
+
+- crossfit_folds:
+
+  Balanced held-out novelty folds (default 5L). Only the selected
+  returned model is calibrated; each fold refits the finalized
+  specification and preprocessing without re-selection. Candidate,
+  stability and benchmark refits do not recursively calibrate.
+
+- components:
+
+  Deprecated. Use `n_components`.
+
+- pca_variance_threshold:
+
+  Deprecated. Use `variance_threshold`.
 
 ## Value
 
@@ -106,6 +129,38 @@ and `loadings`, followed by the K-means structure figures in score space
 restated in the original measurement scale. WSS/BSS, silhouette, and
 Calinski-Harabasz use the same interpretation as K-means.
 
+## Data requirements
+
+Name ordered factors explicitly in `variables` to include them. The
+model uses their level ranks and applies the same ranks to new
+participants.
+
+Use one row per participant and one numeric column per measurement.
+Standardize measurements recorded in different units.
+
+## Choosing the number of clusters
+
+Use `method = "exploratory"` to compare cluster counts in `k_range`. Use
+`method = "finalize"` with `final_k` to fit the selected solution.
+
+## Evaluating cluster quality
+
+Review the PCA loadings, silhouette widths and cluster sizes. Repeat
+with a different number of components to assess sensitivity. Use
+`stability_resamples` to assess how often the groups recur in
+subsamples.
+
+## Assigning new participants
+
+Pass the fitted model and the new data to
+[`Cluster_Project()`](https://rdastgh1.github.io/SciDataReportR/reference/Cluster_Project.md).
+Calculate scores using the training PCA and assign each participant to
+the nearest cluster mean in that space.
+
+## Limitations
+
+Differences on discarded components cannot separate the clusters.
+
 ## Stability output
 
 Stability assesses internal reproducibility by full-pipeline 90%
@@ -115,10 +170,10 @@ reduction (PCA, MCA, or SOM), and the selected clustering method are
 refit. Most pipelines compare assignments for sampled participants.
 SOM + Mclust instead maps the complete reference cohort onto every refit
 and compares the resulting full participant partition.
-`Stability$settings$comparison_scope` records the policy used. It is an
-internal sensitivity analysis, not independent-cohort validation.
+`Specification$stability$comparison_scope` records the policy used. It
+is an internal sensitivity analysis, not independent-cohort validation.
 
-`Stability$settings` records the analysis provenance:
+`Specification$stability` records the analysis provenance:
 
 - `resamples`: requested number of 90% subsample refits.
 
@@ -226,7 +281,7 @@ entry has a `status` of `"available"`, `"skipped"`, or
 the pairwise probability that two complete reference participants are
 assigned together across successful subsample refits; and `.row_id` maps
 matrix rows and columns to the same identifiers returned in
-`DataWithClusters` and `ProbFit$individual`. Higher matrix values mean
+`DataWithClusters` and `DataWithClusters`. Higher matrix values mean
 more consistent pairwise co-membership. Where more than one candidate is
 summarized, entries are named by its `Model_Classes` key. The matrix is
 diagnostic only and is never used for selection.
@@ -258,50 +313,90 @@ Metric sources: Hubert and Arabie (1985) define ARI; Jaccard (1901)
 defines the overlap coefficient; and Monti et al. (2003) describe
 resampling-based consensus co-assignment.
 
+## Native output scheme
+
+`DataWithClusters` retains the input rows in order. The `Cluster` column
+contains integer assignments. HDBSCAN uses 0 for noise. MCA can retain
+missing categories during training.
+[`Cluster_Project()`](https://rdastgh1.github.io/SciDataReportR/reference/Cluster_Project.md)
+uses available measurements when the minimum coverage requirement is
+met. Probabilistic workflows (Mclust, PCA + Mclust, MCA + Mclust and
+latent class) provide MembershipProbability (largest assigned-class
+posterior), Prob_1, Prob_2, etc. (person-level class posteriors),
+Entropy (normalized to 0-1), Margin (largest minus second-largest
+posterior), Flag_BoundaryParticipant (Margin below
+boundary_margin_threshold OR Entropy above boundary_entropy_threshold)
+and BoundaryReason (low_margin, high_entropy, both, or NA for a
+non-boundary or unmapped person). Threshold defaults are 0.2 and 0.6,
+stored in Specification\$projection and frozen for projection. The
+boundary flag determines Membership, after distance/group precedence in
+FitClass. Redundant Uncertainty is removed from person tables; a
+non-redundant value is retained as ClassificationUncertainty. User
+inputs in hard workflows are retained rather than being mistaken for
+probability diagnostics. Latent-class fit diagnostics still measure 1 -
+MembershipProbability internally. Hard pipelines (k-means, PCA +
+k-means, Gower + PAM, hierarchical and HDBSCAN) have no class-posterior,
+entropy, margin or boundary columns. HDBSCAN's DensityMembershipStrength
+is its training density-support strength, not a posterior probability.
+AssignmentMargin in hard pipelines is a distance difference, not a
+probability margin.
+
+Native models now calibrate one selected returned specification by
+balanced cross-fitting (crossfit_folds = 5L) in exploratory and finalize
+modes. NoveltyP ranks held-out scores; projected scores use the full
+fitted model. Training ranks exclude self (resolution 1/n_ref);
+projections use (1 + count(reference \>= score))/(n_ref+1). Ties are
+conservative. This is approximate held-out calibration, not an exact
+guarantee for a refitted full model. Score definitions are unchanged:
+mixture negative log density, latent-class negative log marginal
+likelihood, centroid/medoid/core distance, plus the
+training-standardized reconstruction term for PCA/MCA when available.
+Fold normalization uses fold-training rows only. The full normalization
+is frozen for projection. MCA's new scorer can use fitted missing
+modalities; NoveltyP_InSample keeps its original complete-input
+handling.
+
+DistanceFit is Typical above unusual_alpha = 0.01, Unusual down to
+outlier_alpha = 0.001, then Outlier. Thresholds below finite-reference
+resolution use the minimum NoveltyP tail with a message and an explicit
+rule in Specification. Membership follows Flag_BoundaryParticipant in
+probabilistic methods; hard methods use Not assessed. Combined FitClass
+priority is Not mapped, candidate-group member (unused natively),
+Outlier, Unusual profile, Uncertain membership, Good fit. Native
+posterior/distance candidate heuristics and percentile outlier policies
+have been removed. Cluster assignments, probabilities, entropy, margin
+and boundary flags are unchanged.
+
+ModelInfo\_\* ProjectionReference stores row-aligned crossfit scores and
+frozen full-model score normalization. Specification stores fold
+settings, seeds and covariance fallback deviations. Gaussian folds try
+VVV -\> EEE -\> EEI, or VVI -\> EEI, at the same k. Terminal fit/scoring
+failure errors; no folds are silently dropped. All-noise HDBSCAN final
+models cannot calibrate without usable cores. Saved native models
+lacking the reference require a refit. The user's seed remains in
+Specification\$seed; seed_crossfit is derived as seed + 2 modulo the
+largest R integer and stored under Specification\$seeds. The added
+calibration phase restores the caller's random stream.
+
 ## References
+
+The analysis uses
+[`stats::prcomp()`](https://rdrr.io/r/stats/prcomp.html) and
+[`stats::kmeans()`](https://rdrr.io/r/stats/kmeans.html). Silhouette
+widths use
+[`cluster::silhouette()`](https://rdrr.io/pkg/cluster/man/silhouette.html).
+
+R Core Team (2026). R: A Language and Environment for Statistical
+Computing. R Foundation for Statistical Computing, Vienna, Austria.
+
+Maechler M, Rousseeuw P, Struyf A, Hubert M, Hornik K (2026). cluster:
+Cluster Analysis Basics and Extensions. R package version 2.1.8.2.
+[doi:10.32614/CRAN.package.cluster](https://doi.org/10.32614/CRAN.package.cluster)
 
 Jolliffe IT, Cadima J. *Phil Trans R Soc A.* 2016;374:20150202.
 
-## Examples
+## See also
 
-``` r
-# \donttest{
-data("SimulatedPhenotypeData")
-df_Training <- dplyr::filter(SimulatedPhenotypeData, .data$Cohort == "Training")
-vars_Numeric <- paste0("Var", 1:12)
-review <- CreateClusterModel_PCA_KMeans(
-  df_Training, vars_Numeric, k_range = 2:5, nstart = 10,
-  stability_resamples = 2
-)
-review$ModelInfo$fit_table
-#> # A tibble: 4 × 23
-#>   Classes   WSS BetweenSS CalinskiHarabasz Silhouette MinClusterN SizeBalance
-#>     <int> <dbl>     <dbl>            <dbl>      <dbl>       <int>       <dbl>
-#> 1       2  977.      299.             97.5      0.282          80       0.333
-#> 2       3  679.      597.            139.       0.405          80       0.5  
-#> 3       4  383.      893.            246.       0.543          80       1    
-#> 4       5  328.      948.            227.       0.513          24       0.3  
-#> # ℹ 16 more variables: Silhouette_scaled <dbl>, CalinskiHarabasz_scaled <dbl>,
-#> #   MinClusterN_scaled <dbl>, SizeBalance_scaled <dbl>, WSS_scaled <dbl>,
-#> #   ahp_index <dbl>, Recommended <lgl>, StabilitySuccessRate <dbl>,
-#> #   StabilityARI_Mean <dbl>, StabilityARI_P05 <dbl>,
-#> #   StabilityJaccard_Mean <dbl>, StabilityJaccard_Min <dbl>,
-#> #   NoiseSensitivity <dbl>, NoiseSpecificity <dbl>, ReproducibilityScore <dbl>,
-#> #   ReproducibilityScore_scaled <dbl>
-review$ModelInfo$AHP$recommendation
-#> [1] "AHP-style review recommends PCA plus K-means k (Classes = 4). Review this advisory choice alongside the candidate plots."
-review$fit_plot
-
-
-# The reduction layer comes first: how many components were retained, and
-# what each one is actually made of.
-review$ModelInfo$plots$scree
-
-review$ModelInfo$plots$loadings
-
-
-# Then the clustering in that score space.
-review$ModelInfo$plots$silhouette
-
-# }
-```
+[`Cluster_Project()`](https://rdastgh1.github.io/SciDataReportR/reference/Cluster_Project.md),
+[`Cluster_CompareModels()`](https://rdastgh1.github.io/SciDataReportR/reference/Cluster_CompareModels.md),
+[`Cluster_CompareMethodStability()`](https://rdastgh1.github.io/SciDataReportR/reference/Cluster_CompareMethodStability.md)

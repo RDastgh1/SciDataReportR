@@ -1,9 +1,8 @@
 # Plot a spider chart across continuous and binary variables
 
-This function summarizes a set of variables and displays them on a
-spider chart. Continuous variables are plotted as mean z-scores by
-default using
-[`CreateZScoreObject()`](https://rdastgh1.github.io/SciDataReportR/reference/CreateZScoreObject.md),
+Summarize the selected variables on a spider chart. Continuous variables
+are plotted as mean z-scores by default using
+[`ZScore_CreateObject()`](https://rdastgh1.github.io/SciDataReportR/reference/ZScore_CreateObject.md),
 while binary variables are plotted as percentages. It can overlay groups
 on one spider chart or facet by group, optionally fill the polygons,
 relabel spokes using variable labels, wrap long labels, reorder
@@ -26,12 +25,12 @@ PlotSpiderChart(
   VariableOrder = "input",
   VariableCategories = NULL,
   BinaryPositiveValue = 1,
-  Palette = NULL,
+  palette = NULL,
   LineSize = 1,
-  PointSize = 2,
+  point_size = 2,
   ShowPoints = FALSE,
   LegendTitle = NULL,
-  PlotTitle = NULL,
+  plot_title = NULL,
   Subtitle = NULL,
   Caption = NULL,
   AxisLabelSize = 12,
@@ -54,7 +53,10 @@ PlotSpiderChart(
   Variables = lifecycle::deprecated(),
   GroupVariable = lifecycle::deprecated(),
   TooltipDigits = lifecycle::deprecated(),
-  MakeInteractive = lifecycle::deprecated()
+  MakeInteractive = lifecycle::deprecated(),
+  Palette = lifecycle::deprecated(),
+  PointSize = lifecycle::deprecated(),
+  PlotTitle = lifecycle::deprecated()
 )
 ```
 
@@ -66,7 +68,8 @@ PlotSpiderChart(
 
 - variables:
 
-  Character vector of variable names to plot.
+  Character vector of variable names to plot. Ordered measurements with
+  more than two observed levels use level ranks (1, 2, 3, ...).
 
 - group_var:
 
@@ -116,7 +119,7 @@ PlotSpiderChart(
   Defaults to `1`. For factor variables, the second factor level is
   used.
 
-- Palette:
+- palette:
 
   Optional character name of an
   [`hcl.colors()`](https://rdrr.io/r/grDevices/palettes.html) palette.
@@ -127,7 +130,7 @@ PlotSpiderChart(
 
   Numeric line width for the static ggplot version.
 
-- PointSize:
+- point_size:
 
   Numeric point size for the static ggplot version.
 
@@ -140,7 +143,7 @@ PlotSpiderChart(
 
   Optional legend title. Defaults to `GroupVariable`.
 
-- PlotTitle:
+- plot_title:
 
   Optional plot title.
 
@@ -241,6 +244,18 @@ PlotSpiderChart(
 
   **Deprecated** (since 19.15.0). Use `interactive` instead.
 
+- Palette:
+
+  Deprecated. Use `palette`.
+
+- PointSize:
+
+  Deprecated. Use `point_size`.
+
+- PlotTitle:
+
+  Deprecated. Use `plot_title`.
+
 ## Value
 
 A ggplot object when `interactive = FALSE`, otherwise a plotly
@@ -260,25 +275,34 @@ and continue. Entirely missing or unsupported columns error. Caller data
 are unchanged, and existing restrictions on the required number of
 groups still apply.
 
+## References
+
+The interactive chart uses
+[`plotly::plot_ly()`](https://rdrr.io/pkg/plotly/man/plot_ly.html).
+
+Sievert C (2020). Interactive Web-Based Data Visualization with R,
+plotly, and shiny. Chapman and Hall/CRC. ISBN 9781138331457.
+[doi:10.1201/9780429447273](https://doi.org/10.1201/9780429447273)
+
+## See also
+
+[`PlotGroupHeatmap()`](https://rdastgh1.github.io/SciDataReportR/reference/PlotGroupHeatmap.md)
+
 ## Examples
 
 ``` r
 data(SampleData)
 data(SampleVariableTypes)
 
-Labelled <- RevalueData(SampleData, SampleVariableTypes)$RevaluedData
+df_All <- RevalueData(SampleData, SampleVariableTypes)$RevaluedData
 
-vars_biomarkers <- c(
-  "Ab_42", "p_tau", "tau", "GRO_alpha", "MMP10", "MMP7", "TRAIL_R3"
-)
-categories_biomarkers <- c(
-  "Neurodegeneration", "Neurodegeneration", "Neurodegeneration",
-  "Inflammation", "Inflammation", "Matrix remodeling", "TNF signaling"
-)
+vars_biomarkers <- c("tau", "p_tau", "IL_16", "Vitronectin", "Ab_42", "Creatine_Kinase_MB")
+index <- match(vars_biomarkers, SampleVariableTypes$Variable)
+categories_biomarkers <- SampleVariableTypes$Subcategory[index]
 
 # Input order preserves the supplied clinical/domain sequence.
 PlotSpiderChart(
-  data = Labelled,
+  data = df_All,
   variables = vars_biomarkers,
   group_var = "Diagnosis",
   VariableOrder = "input"
@@ -287,7 +311,7 @@ PlotSpiderChart(
 
 # Discrimination puts the largest between-group differences next to each other.
 PlotSpiderChart(
-  data = Labelled,
+  data = df_All,
   variables = vars_biomarkers,
   group_var = "Diagnosis",
   VariableOrder = "discrimination"
@@ -296,7 +320,7 @@ PlotSpiderChart(
 
 # Hierarchical order groups biomarkers with similar Diagnosis profiles.
 PlotSpiderChart(
-  data = Labelled,
+  data = df_All,
   variables = vars_biomarkers,
   group_var = "Diagnosis",
   VariableOrder = "hierarchical"
@@ -305,7 +329,7 @@ PlotSpiderChart(
 
 # Greedy order places consecutive spokes with maximally different profiles.
 PlotSpiderChart(
-  data = Labelled,
+  data = df_All,
   variables = vars_biomarkers,
   group_var = "Diagnosis",
   VariableOrder = "greedy"
@@ -315,7 +339,7 @@ PlotSpiderChart(
 # Category/discrimination order keeps domains together, then ranks the
 # biomarkers within each domain by their between-group difference.
 PlotSpiderChart(
-  data = Labelled,
+  data = df_All,
   variables = vars_biomarkers,
   group_var = "Diagnosis",
   VariableOrder = "category_discrimination",
@@ -325,7 +349,7 @@ PlotSpiderChart(
 
 # Interactive (plotly) version of the category-aware chart.
 PlotSpiderChart(
-  data = Labelled,
+  data = df_All,
   variables = vars_biomarkers,
   group_var = "Diagnosis",
   VariableOrder = "category_discrimination",
@@ -333,5 +357,5 @@ PlotSpiderChart(
   interactive = TRUE
 )
 
-{"x":{"visdat":{"27ae7527ccdd":["function () ","plotlyVisDat"]},"cur_data":"27ae7527ccdd","attrs":{"27ae7527ccdd":{"alpha_stroke":1,"sizes":[10,100],"spans":[1,20],"type":"scatterpolar","mode":"lines","r":[0.28368409270840433,-0.23869554746228758,-0.21267843354168886,-0.20034930721817537,-0.19239788626634546,-0.15054765460683786,-0.1820385545890647,0.28368409270840433],"theta":["Amyloid beta 42","Tau protein","Phosphorylated tau<br />protein","Growth-regulated alpha<br />protein","Matrix<br />metalloproteinase 10","Matrix<br />metalloproteinase 7","TNF-related<br />apoptosis-inducing<br />ligand receptor 3","Amyloid beta 42"],"name":"Control","line":{"color":"#0B1F5E","width":2},"marker":{"color":"#0B1F5E","size":6},"fill":"none","fillcolor":"#0B1F5E33","text":["Diagnosis: Control<br>Variable: Amyloid beta 42<br>Raw name: Ab_42<br>Value:  0.28","Diagnosis: Control<br>Variable: Tau protein<br>Raw name: tau<br>Value: -0.24","Diagnosis: Control<br>Variable: Phosphorylated tau<br />protein<br>Raw name: p_tau<br>Value: -0.21","Diagnosis: Control<br>Variable: Growth-regulated alpha<br />protein<br>Raw name: GRO_alpha<br>Value: -0.20","Diagnosis: Control<br>Variable: Matrix<br />metalloproteinase 10<br>Raw name: MMP10<br>Value: -0.19","Diagnosis: Control<br>Variable: Matrix<br />metalloproteinase 7<br>Raw name: MMP7<br>Value: -0.15","Diagnosis: Control<br>Variable: TNF-related<br />apoptosis-inducing<br />ligand receptor 3<br>Raw name: TRAIL_R3<br>Value: -0.18","Diagnosis: Control<br>Variable: Amyloid beta 42<br>Raw name: Ab_42<br>Value:  0.28"],"hoverinfo":"text","inherit":true},"27ae7527ccdd.1":{"alpha_stroke":1,"sizes":[10,100],"spans":[1,20],"type":"scatterpolar","mode":"lines","r":[-0.70285909536709201,0.70394958065149327,0.56558440568229151,0.53279705875603434,0.51165152171929296,0.40035749906433782,0.48410252978630425,-0.70285909536709201],"theta":["Amyloid beta 42","Tau protein","Phosphorylated tau<br />protein","Growth-regulated alpha<br />protein","Matrix<br />metalloproteinase 10","Matrix<br />metalloproteinase 7","TNF-related<br />apoptosis-inducing<br />ligand receptor 3","Amyloid beta 42"],"name":"Impaired","line":{"color":"#E87400","width":2},"marker":{"color":"#E87400","size":6},"fill":"none","fillcolor":"#E8740033","text":["Diagnosis: Impaired<br>Variable: Amyloid beta 42<br>Raw name: Ab_42<br>Value: -0.70","Diagnosis: Impaired<br>Variable: Tau protein<br>Raw name: tau<br>Value:  0.70","Diagnosis: Impaired<br>Variable: Phosphorylated tau<br />protein<br>Raw name: p_tau<br>Value:  0.57","Diagnosis: Impaired<br>Variable: Growth-regulated alpha<br />protein<br>Raw name: GRO_alpha<br>Value:  0.53","Diagnosis: Impaired<br>Variable: Matrix<br />metalloproteinase 10<br>Raw name: MMP10<br>Value:  0.51","Diagnosis: Impaired<br>Variable: Matrix<br />metalloproteinase 7<br>Raw name: MMP7<br>Value:  0.40","Diagnosis: Impaired<br>Variable: TNF-related<br />apoptosis-inducing<br />ligand receptor 3<br>Raw name: TRAIL_R3<br>Value:  0.48","Diagnosis: Impaired<br>Variable: Amyloid beta 42<br>Raw name: Ab_42<br>Value: -0.70"],"hoverinfo":"text","inherit":true}},"layout":{"margin":{"b":40,"l":60,"t":25,"r":10},"title":{"text":""},"polar":{"radialaxis":{"visible":true,"range":[-1,1.1000000000000001]},"angularaxis":{"direction":"clockwise","rotation":90,"categoryorder":"array","categoryarray":["Amyloid beta 42","Tau protein","Phosphorylated tau<br />protein","Growth-regulated alpha<br />protein","Matrix<br />metalloproteinase 10","Matrix<br />metalloproteinase 7","TNF-related<br />apoptosis-inducing<br />ligand receptor 3"],"tickfont":{"size":12}}},"legend":{"title":{"text":"Diagnosis"},"orientation":"v"},"hovermode":"closest","showlegend":true},"source":"A","config":{"modeBarButtonsToAdd":["hoverclosest","hovercompare"],"showSendToCloud":false},"data":[{"type":"scatterpolar","mode":"lines+markers","r":[0.28368409270840433,-0.23869554746228758,-0.21267843354168886,-0.20034930721817537,-0.19239788626634546,-0.15054765460683786,-0.1820385545890647,0.28368409270840433],"theta":["Amyloid beta 42","Tau protein","Phosphorylated tau<br />protein","Growth-regulated alpha<br />protein","Matrix<br />metalloproteinase 10","Matrix<br />metalloproteinase 7","TNF-related<br />apoptosis-inducing<br />ligand receptor 3","Amyloid beta 42"],"name":"Control","line":{"color":"#0B1F5E","width":2},"marker":{"color":"#0B1F5E","size":6,"line":{"color":"rgba(31,119,180,1)"}},"fill":"none","fillcolor":"#0B1F5E33","text":["Diagnosis: Control<br>Variable: Amyloid beta 42<br>Raw name: Ab_42<br>Value:  0.28","Diagnosis: Control<br>Variable: Tau protein<br>Raw name: tau<br>Value: -0.24","Diagnosis: Control<br>Variable: Phosphorylated tau<br />protein<br>Raw name: p_tau<br>Value: -0.21","Diagnosis: Control<br>Variable: Growth-regulated alpha<br />protein<br>Raw name: GRO_alpha<br>Value: -0.20","Diagnosis: Control<br>Variable: Matrix<br />metalloproteinase 10<br>Raw name: MMP10<br>Value: -0.19","Diagnosis: Control<br>Variable: Matrix<br />metalloproteinase 7<br>Raw name: MMP7<br>Value: -0.15","Diagnosis: Control<br>Variable: TNF-related<br />apoptosis-inducing<br />ligand receptor 3<br>Raw name: TRAIL_R3<br>Value: -0.18","Diagnosis: Control<br>Variable: Amyloid beta 42<br>Raw name: Ab_42<br>Value:  0.28"],"hoverinfo":["text","text","text","text","text","text","text","text"],"frame":null},{"type":"scatterpolar","mode":"lines+markers","r":[-0.70285909536709201,0.70394958065149327,0.56558440568229151,0.53279705875603434,0.51165152171929296,0.40035749906433782,0.48410252978630425,-0.70285909536709201],"theta":["Amyloid beta 42","Tau protein","Phosphorylated tau<br />protein","Growth-regulated alpha<br />protein","Matrix<br />metalloproteinase 10","Matrix<br />metalloproteinase 7","TNF-related<br />apoptosis-inducing<br />ligand receptor 3","Amyloid beta 42"],"name":"Impaired","line":{"color":"#E87400","width":2},"marker":{"color":"#E87400","size":6,"line":{"color":"rgba(255,127,14,1)"}},"fill":"none","fillcolor":"#E8740033","text":["Diagnosis: Impaired<br>Variable: Amyloid beta 42<br>Raw name: Ab_42<br>Value: -0.70","Diagnosis: Impaired<br>Variable: Tau protein<br>Raw name: tau<br>Value:  0.70","Diagnosis: Impaired<br>Variable: Phosphorylated tau<br />protein<br>Raw name: p_tau<br>Value:  0.57","Diagnosis: Impaired<br>Variable: Growth-regulated alpha<br />protein<br>Raw name: GRO_alpha<br>Value:  0.53","Diagnosis: Impaired<br>Variable: Matrix<br />metalloproteinase 10<br>Raw name: MMP10<br>Value:  0.51","Diagnosis: Impaired<br>Variable: Matrix<br />metalloproteinase 7<br>Raw name: MMP7<br>Value:  0.40","Diagnosis: Impaired<br>Variable: TNF-related<br />apoptosis-inducing<br />ligand receptor 3<br>Raw name: TRAIL_R3<br>Value:  0.48","Diagnosis: Impaired<br>Variable: Amyloid beta 42<br>Raw name: Ab_42<br>Value: -0.70"],"hoverinfo":["text","text","text","text","text","text","text","text"],"frame":null}],"highlight":{"on":"plotly_click","persistent":false,"dynamic":false,"selectize":false,"opacityDim":0.20000000000000001,"selected":{"opacity":1},"debounce":0},"shinyEvents":["plotly_hover","plotly_click","plotly_selected","plotly_relayout","plotly_brushed","plotly_brushing","plotly_clickannotation","plotly_doubleclick","plotly_deselect","plotly_afterplot","plotly_sunburstclick"],"base_url":"https://plot.ly"},"evals":[],"jsHooks":[]}
+{"x":{"visdat":{"8a2d2aeed0d9":["function () ","plotlyVisDat"]},"cur_data":"8a2d2aeed0d9","attrs":{"8a2d2aeed0d9":{"alpha_stroke":1,"sizes":[10,100],"spans":[1,20],"type":"scatterpolar","mode":"lines","r":[0.28368409270840428,-0.23869554746228752,-0.21267843354168878,-0.0017827649502864685,-0.0016618470416569998,0.11948053027978565,0.28368409270840428],"theta":["Amyloid beta 42","Tau protein","Phosphorylated tau<br />protein","Vitronectin","Interleukin 16","Creatine kinase-MB","Amyloid beta 42"],"name":"Control","line":{"color":"#0B1F5E","width":2},"marker":{"color":"#0B1F5E","size":6},"fill":"none","fillcolor":"#0B1F5E33","text":["Diagnosis: Control<br>Variable: Amyloid beta 42<br>Raw name: Ab_42<br>Value:  0.28","Diagnosis: Control<br>Variable: Tau protein<br>Raw name: tau<br>Value: -0.24","Diagnosis: Control<br>Variable: Phosphorylated tau<br />protein<br>Raw name: p_tau<br>Value: -0.21","Diagnosis: Control<br>Variable: Vitronectin<br>Raw name: Vitronectin<br>Value:  0.00","Diagnosis: Control<br>Variable: Interleukin 16<br>Raw name: IL_16<br>Value:  0.00","Diagnosis: Control<br>Variable: Creatine kinase-MB<br>Raw name: Creatine_Kinase_MB<br>Value:  0.12","Diagnosis: Control<br>Variable: Amyloid beta 42<br>Raw name: Ab_42<br>Value:  0.28"],"hoverinfo":"text","inherit":true},"8a2d2aeed0d9.1":{"alpha_stroke":1,"sizes":[10,100],"spans":[1,20],"type":"scatterpolar","mode":"lines","r":[-0.70285909536709179,0.70394958065149316,0.5655844056822914,0.0047409793183443554,0.0044194174074834308,-0.31773943217261336,-0.70285909536709179],"theta":["Amyloid beta 42","Tau protein","Phosphorylated tau<br />protein","Vitronectin","Interleukin 16","Creatine kinase-MB","Amyloid beta 42"],"name":"Impaired","line":{"color":"#E87400","width":2},"marker":{"color":"#E87400","size":6},"fill":"none","fillcolor":"#E8740033","text":["Diagnosis: Impaired<br>Variable: Amyloid beta 42<br>Raw name: Ab_42<br>Value: -0.70","Diagnosis: Impaired<br>Variable: Tau protein<br>Raw name: tau<br>Value:  0.70","Diagnosis: Impaired<br>Variable: Phosphorylated tau<br />protein<br>Raw name: p_tau<br>Value:  0.57","Diagnosis: Impaired<br>Variable: Vitronectin<br>Raw name: Vitronectin<br>Value:  0.00","Diagnosis: Impaired<br>Variable: Interleukin 16<br>Raw name: IL_16<br>Value:  0.00","Diagnosis: Impaired<br>Variable: Creatine kinase-MB<br>Raw name: Creatine_Kinase_MB<br>Value: -0.32","Diagnosis: Impaired<br>Variable: Amyloid beta 42<br>Raw name: Ab_42<br>Value: -0.70"],"hoverinfo":"text","inherit":true}},"layout":{"height":700,"margin":{"b":40,"l":60,"t":25,"r":10},"title":{"text":""},"polar":{"radialaxis":{"visible":true,"range":[-1,1.1000000000000001]},"angularaxis":{"direction":"clockwise","rotation":90,"categoryorder":"array","categoryarray":["Amyloid beta 42","Tau protein","Phosphorylated tau<br />protein","Vitronectin","Interleukin 16","Creatine kinase-MB"],"tickfont":{"size":12}}},"legend":{"title":{"text":"Diagnosis"},"orientation":"v"},"hovermode":"closest","showlegend":true},"source":"A","config":{"modeBarButtonsToAdd":["hoverclosest","hovercompare"],"showSendToCloud":false},"data":[{"type":"scatterpolar","mode":"lines+markers","r":[0.28368409270840428,-0.23869554746228752,-0.21267843354168878,-0.0017827649502864685,-0.0016618470416569998,0.11948053027978565,0.28368409270840428],"theta":["Amyloid beta 42","Tau protein","Phosphorylated tau<br />protein","Vitronectin","Interleukin 16","Creatine kinase-MB","Amyloid beta 42"],"name":"Control","line":{"color":"#0B1F5E","width":2},"marker":{"color":"#0B1F5E","size":6,"line":{"color":"rgba(31,119,180,1)"}},"fill":"none","fillcolor":"#0B1F5E33","text":["Diagnosis: Control<br>Variable: Amyloid beta 42<br>Raw name: Ab_42<br>Value:  0.28","Diagnosis: Control<br>Variable: Tau protein<br>Raw name: tau<br>Value: -0.24","Diagnosis: Control<br>Variable: Phosphorylated tau<br />protein<br>Raw name: p_tau<br>Value: -0.21","Diagnosis: Control<br>Variable: Vitronectin<br>Raw name: Vitronectin<br>Value:  0.00","Diagnosis: Control<br>Variable: Interleukin 16<br>Raw name: IL_16<br>Value:  0.00","Diagnosis: Control<br>Variable: Creatine kinase-MB<br>Raw name: Creatine_Kinase_MB<br>Value:  0.12","Diagnosis: Control<br>Variable: Amyloid beta 42<br>Raw name: Ab_42<br>Value:  0.28"],"hoverinfo":["text","text","text","text","text","text","text"],"frame":null},{"type":"scatterpolar","mode":"lines+markers","r":[-0.70285909536709179,0.70394958065149316,0.5655844056822914,0.0047409793183443554,0.0044194174074834308,-0.31773943217261336,-0.70285909536709179],"theta":["Amyloid beta 42","Tau protein","Phosphorylated tau<br />protein","Vitronectin","Interleukin 16","Creatine kinase-MB","Amyloid beta 42"],"name":"Impaired","line":{"color":"#E87400","width":2},"marker":{"color":"#E87400","size":6,"line":{"color":"rgba(255,127,14,1)"}},"fill":"none","fillcolor":"#E8740033","text":["Diagnosis: Impaired<br>Variable: Amyloid beta 42<br>Raw name: Ab_42<br>Value: -0.70","Diagnosis: Impaired<br>Variable: Tau protein<br>Raw name: tau<br>Value:  0.70","Diagnosis: Impaired<br>Variable: Phosphorylated tau<br />protein<br>Raw name: p_tau<br>Value:  0.57","Diagnosis: Impaired<br>Variable: Vitronectin<br>Raw name: Vitronectin<br>Value:  0.00","Diagnosis: Impaired<br>Variable: Interleukin 16<br>Raw name: IL_16<br>Value:  0.00","Diagnosis: Impaired<br>Variable: Creatine kinase-MB<br>Raw name: Creatine_Kinase_MB<br>Value: -0.32","Diagnosis: Impaired<br>Variable: Amyloid beta 42<br>Raw name: Ab_42<br>Value: -0.70"],"hoverinfo":["text","text","text","text","text","text","text"],"frame":null}],"highlight":{"on":"plotly_click","persistent":false,"dynamic":false,"selectize":false,"opacityDim":0.20000000000000001,"selected":{"opacity":1},"debounce":0},"shinyEvents":["plotly_hover","plotly_click","plotly_selected","plotly_relayout","plotly_brushed","plotly_brushing","plotly_clickannotation","plotly_doubleclick","plotly_deselect","plotly_afterplot","plotly_sunburstclick"],"base_url":"https://plot.ly"},"evals":[],"jsHooks":[]}
 ```

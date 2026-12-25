@@ -96,3 +96,35 @@ refuses to write files that exceed these limits. `PrepSPSS()` truncates
 over-long labels to fit (marking them with `"..."`), de-duplicates
 factor levels that collide after truncation, and records every
 truncation in a label map so no information is silently lost.
+
+## References
+
+[`haven::write_sav()`](https://haven.tidyverse.org/reference/read_spss.html)
+writes the SPSS file.
+
+Wickham H, Miller E, Smith D (2026). haven: Import and Export 'SPSS',
+'Stata' and 'SAS' Files. R package version 2.6.0.
+[doi:10.32614/CRAN.package.haven](https://doi.org/10.32614/CRAN.package.haven)
+
+## See also
+
+[`ReadSciData()`](https://rdastgh1.github.io/SciDataReportR/reference/ReadSciData.md),
+[`RevalueData()`](https://rdastgh1.github.io/SciDataReportR/reference/RevalueData.md)
+
+## Examples
+
+``` r
+df_Study <- data.frame("Visit date" = as.Date("2024-01-01") + 0:2,
+  "Pulse (bpm)" = c(72, 81, 75), check.names = FALSE)
+PrepSPSS(df_Study, return = "map")
+#> SPSS preparation
+#> ----------------
+#> Columns checked: 2
+#> Columns renamed: 2
+#> Original names saved as variable labels.
+#> # A tibble: 2 × 3
+#>   original_name spss_name  changed
+#>   <chr>         <chr>      <lgl>  
+#> 1 Visit date    visit_date TRUE   
+#> 2 Pulse (bpm)   pulse_bpm  TRUE   
+```

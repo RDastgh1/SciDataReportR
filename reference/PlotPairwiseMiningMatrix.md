@@ -1,10 +1,11 @@
 # Plot non-directional mixed-type pairwise mining matrices
 
-Builds referent-centred phenotype screening matrices that show the
-magnitude of pairwise separation only. Signed continuous contrasts and
-category-level prevalence contrasts are retained in returned audit
-objects for follow-up, but are deliberately not displayed in the mining
-matrices.
+Screen continuous and categorical variables against a referent group.
+Color shows magnitude. The continuous panel uses absolute differences on
+the referent scale. The categorical panel uses Cramér’s V. Covariates
+apply only to continuous comparisons. For these models, `N` counts all
+observations used in the fit. `NGroup` and `NReferent` count the two
+groups in each contrast after excluding missing outcomes and covariates.
 
 ## Usage
 
@@ -16,7 +17,7 @@ PlotPairwiseMiningMatrix(
   Referent,
   covariates = NULL,
   adjust_scope = c("per_group", "per_variable", "matrix", "none"),
-  p_adjust_method = c("fdr", "bonferroni", "holm", "none"),
+  adjust_method = c("fdr", "bonferroni", "holm", "none"),
   star_p = c("raw", "adjusted", "none"),
   adjusted_outline = FALSE,
   adjusted_significance_threshold = 0.05,
@@ -30,7 +31,12 @@ PlotPairwiseMiningMatrix(
   row_label_width = 58,
   IncludeTrendSymbol = FALSE,
   Pthresh = 0.05,
-  PVar = "PValue"
+  PVar = "PValue",
+  TreatOrdinalAs = "Categorical",
+  p_adjust_method = lifecycle::deprecated(),
+  continuity_correction = TRUE,
+  CatMethod = c("auto", "chisq", "fisher"),
+  fisher_seed = 1L
 )
 ```
 
@@ -62,14 +68,17 @@ PlotPairwiseMiningMatrix(
   Multiple-comparison correction scope: `"per_group"`, `"per_variable"`,
   `"matrix"`, or `"none"`.
 
-- p_adjust_method:
+- adjust_method:
 
   Method passed to
   [`stats::p.adjust()`](https://rdrr.io/r/stats/p.adjust.html).
 
 - star_p:
 
-  Which p-values drive cell stars: `"raw"`, `"adjusted"`, or `"none"`.
+  Defaults to `"raw"` even though the default adjustment method is
+  `"fdr"`. Choose `"adjusted"` for corrected stars or `"none"` to hide
+  stars. Omit `PVar` when hiding stars because an explicit `PVar`
+  overrides `star_p` here.
 
 - adjusted_outline:
 
@@ -116,17 +125,36 @@ PlotPairwiseMiningMatrix(
 
 - PVar:
 
-  P-value column used for significance decisions. Defaults to raw
-  `"PValue"`; select `"PValueFDR"` to use Benjamini-Hochberg adjusted
-  values. Explicit legacy p-column names remain accepted. Existing,
-  explicitly named FDR plots and adjusted-value columns are retained.
+  Choose `"PValue"` for raw values, `"PValueFDR"` for BH, or
+  `"AdjustedPValue"` for the method selected by `adjust_method`. Without
+  an explicit `PVar`, `star_p` selects the source.
 
-  Explicit `Pthresh` takes precedence over `Alpha`, `FDRAlpha`,
-  `label_q`, or `adjusted_significance_threshold`. Pairwise
-  `star_p = "adjusted"` retains its legacy adjustment method unless
-  `PVar` is supplied; `PVar = "PValueFDR"` always selects BH.
-  `star_p = "none"` suppresses legacy pairwise stars. Stars retain
-  conventional p-value tiers within the requested cutoff.
+- TreatOrdinalAs:
+
+  Use ordered groups by default or `"Continuous"` to analyze level
+  ranks.
+
+- p_adjust_method:
+
+  Deprecated. Use `adjust_method`.
+
+- continuity_correction:
+
+  Apply Yates' correction to two-by-two chi-squared p-values (default
+  `TRUE`). This does not affect Cramer's V or Fisher's exact test. Use
+  the same setting when comparing functions.
+
+- CatMethod:
+
+  Use `"auto"` to select Fisher's test if any expected count is below
+  five and Pearson's chi-squared test otherwise. Use `"fisher"` or
+  `"chisq"` to choose the test. Fisher's test is exact for two-by-two
+  tables and uses 10,000 simulations for larger tables.
+
+- fisher_seed:
+
+  Local seed for simulated Fisher tests. Use `NULL` to use the current
+  random number stream.
 
 ## Value
 
@@ -141,9 +169,11 @@ Cramer's V. Both use an independent pale-gray-to-navy magnitude scale.
 The required Referent determines the phenotype comparison columns.
 Continuous cells are absolute `Group - Referent` contrasts in
 reference-SD units. Categorical cells are pairwise Cramer's V values
-from contingency tables, one row per variable. These metrics
-intentionally have separate legends and should not be compared as
-interchangeable effect sizes.
+from contingency tables, one row per variable. Check `Test` and
+`MinExpected` in `Results` for each comparison. Cramer's V uses the
+uncorrected Pearson statistic. For a two-by-two chi-squared test, the
+p-value uses Yates' continuity correction by default. Each panel has its
+own legend because the units differ.
 
 Categorical input safeguards apply to `group_var`. Numeric columns are
 converted locally to factors, with a warning, only when all observed
@@ -161,4 +191,66 @@ existing restrictions on the required number of groups still apply.
 
 See
 [inference-results](https://rdastgh1.github.io/SciDataReportR/reference/inference-results.md)
-for the shared `Results` and `Metadata` contract.
+for the columns in `Results` and the model settings in `Metadata`.
+
+## Reading the plot
+
+- **Rows** show measurements or individual category levels.
+
+- **Columns** show groups compared with `Referent`.
+
+- **Color** shows effect magnitude. The same color can represent
+  differences in either direction.
+
+- **Shape and size** are fixed for the tiles. Stars and optional
+  outlines indicate significance.
+
+- **Missing cells**. Check group counts and missing values when a
+  contrast cannot be estimated.
+
+## References
+
+Model contrasts use
+[`emmeans::contrast()`](https://rvlenth.github.io/emmeans/reference/contrast.html).
+
+Lenth R, Piaskowski J (2026). emmeans: Estimated Marginal Means, aka
+Least-Squares Means. R package version 2.0.3.
+[doi:10.32614/CRAN.package.emmeans](https://doi.org/10.32614/CRAN.package.emmeans)
+
+## See also
+
+[`MakePairwiseHeatmap()`](https://rdastgh1.github.io/SciDataReportR/reference/MakePairwiseHeatmap.md),
+[`PlotMiningMatrix()`](https://rdastgh1.github.io/SciDataReportR/reference/PlotMiningMatrix.md)
+
+## Examples
+
+``` r
+data(SampleData)
+data(SampleVariableTypes)
+df_All <- RevalueData(SampleData, SampleVariableTypes)$RevaluedData
+table(df_All$Genotype)
+#> 
+#> E2E2 E2E3 E2E4 E3E3 E3E4 E4E4 
+#>    2   37    8  167  106   13 
+# Only two participants have E2E2.
+df_Genotypes <- dplyr::filter(df_All, Genotype != "E2E2")
+vars_Biomarkers <- c("Apolipoprotein_E", "Ab_42", "tau", "p_tau")
+screen <- PlotPairwiseMiningMatrix(
+  df_Genotypes, group_var = "Genotype", variables = c(vars_Biomarkers, "sex"),
+  Referent = "E3E3", adjust_scope = "matrix", star_p = "adjusted"
+)
+screen$Plots$Continuous
+
+screen$Plots$Categorical
+
+# Check the counts before interpreting chi-square tests for small groups.
+table(df_Genotypes$Genotype, df_Genotypes$sex)
+#>       
+#>        Female Male
+#>   E2E2      0    0
+#>   E2E3     22   15
+#>   E2E4      4    4
+#>   E3E3    100   67
+#>   E3E4     70   36
+#>   E4E4      8    5
+```

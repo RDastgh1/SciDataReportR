@@ -1,14 +1,11 @@
-# Negated "in" Operator
+# Check which values are absent from a vector
 
-This custom operator returns TRUE if the element on the left-hand side
-of the operator is not found in the vector on the right-hand side when
-using the %in% operator. Otherwise, it returns FALSE.
+Return `TRUE` for each value in the first vector that is absent from the
+second. Use this to identify variables missing from a codebook.
 
 ## Usage
 
 ``` r
-x %!in% y
-
 x %notin% y
 ```
 
@@ -16,12 +13,24 @@ x %notin% y
 
 - x:
 
-  The element to be tested for absence in the vector.
+  Values to check.
 
 - y:
 
-  The vector in which to search for the element.
+  Reference values.
 
 ## Value
 
-TRUE if the element is not found in the vector, otherwise FALSE.
+A logical vector with one entry per value in `x`.
+
+## See also
+
+[`VariableSelection()`](https://rdastgh1.github.io/SciDataReportR/reference/VariableSelection.md),
+[`Codebook_Update()`](https://rdastgh1.github.io/SciDataReportR/reference/Codebook_Update.md)
+
+## Examples
+
+``` r
+c("age", "score") %notin% c("age", "sex")
+#> [1] FALSE  TRUE
+```

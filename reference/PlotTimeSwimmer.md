@@ -11,7 +11,7 @@ visit timing, and events over time.
 PlotTimeSwimmer(
   data,
   id_var,
-  Time,
+  time_var,
   State = NULL,
   Event = NULL,
   EventType = NULL,
@@ -19,17 +19,22 @@ PlotTimeSwimmer(
   EventReference = NULL,
   StateInterval = c("forward", "point"),
   Format = c("state_path", "visit_points", "event_rug", "minimal"),
-  SortBy = c("duration", "last_time", "first_time", "state", "id"),
-  TimeUnit = c("auto", "days", "weeks", "months", "years", "visits"),
+  sort_by = c("duration", "last_time", "first_time", "state", "id"),
+  time_unit = c("auto", "days", "weeks", "months", "years", "visits"),
   Relabel = TRUE,
   codebook = NULL,
   LineWidth = 5,
-  PointSize = 2.5,
+  point_size = 2.5,
   Alpha = 0.9,
-  BaseSize = 13,
+  base_size = 13,
   Data = lifecycle::deprecated(),
   ID = lifecycle::deprecated(),
-  Codebook = lifecycle::deprecated()
+  Codebook = lifecycle::deprecated(),
+  Time = lifecycle::deprecated(),
+  SortBy = lifecycle::deprecated(),
+  TimeUnit = lifecycle::deprecated(),
+  PointSize = lifecycle::deprecated(),
+  BaseSize = lifecycle::deprecated()
 )
 ```
 
@@ -43,7 +48,7 @@ PlotTimeSwimmer(
 
   Character string naming the participant ID column.
 
-- Time:
+- time_var:
 
   Character string naming the time variable.
 
@@ -76,7 +81,9 @@ PlotTimeSwimmer(
 
 - EventReference:
 
-  Optional event value used when `TimeScale = "from_event"`.
+  Value identifying an event. For a logical indicator, set this to
+  `TRUE`. With `NULL`, every nonmissing value gets a marker, including
+  `FALSE` and 0. Required for `TimeScale = "from_event"`.
 
 - StateInterval:
 
@@ -91,12 +98,12 @@ PlotTimeSwimmer(
   Character. One of `"state_path"`, `"visit_points"`, `"event_rug"`, or
   `"minimal"`.
 
-- SortBy:
+- sort_by:
 
   Character. One of `"duration"`, `"last_time"`, `"first_time"`,
   `"state"`, or `"id"`.
 
-- TimeUnit:
+- time_unit:
 
   Character. One of `"auto"`, `"days"`, `"weeks"`, `"months"`,
   `"years"`, or `"visits"`.
@@ -114,7 +121,7 @@ PlotTimeSwimmer(
 
   Numeric line width for swimmer segments. Default is `5`.
 
-- PointSize:
+- point_size:
 
   Numeric point size for visit/event points. Default is `2.5`.
 
@@ -122,7 +129,7 @@ PlotTimeSwimmer(
 
   Numeric alpha transparency for swimmer segments. Default is `0.9`.
 
-- BaseSize:
+- base_size:
 
   Base font size for the plot theme. Default is `13`.
 
@@ -138,6 +145,26 @@ PlotTimeSwimmer(
 
   **Deprecated** (since 19.15.0). Use `codebook` instead.
 
+- Time:
+
+  Deprecated. Use `time_var`.
+
+- SortBy:
+
+  Deprecated. Use `sort_by`.
+
+- TimeUnit:
+
+  Deprecated. Use `time_unit`.
+
+- PointSize:
+
+  Deprecated. Use `point_size`.
+
+- BaseSize:
+
+  Deprecated. Use `base_size`.
+
 ## Value
 
 A `ggplot` object.
@@ -152,7 +179,7 @@ States can either be displayed as continuous intervals extending forward
 until the next visit (`StateInterval = "forward"`) or shown only as
 visit points (`StateInterval = "point"`).
 
-## What the examples vary
+## Visit order and event timing
 
 State paths extend each state to the next visit, and ordering by
 duration puts the longest observed timelines at the top. Visit points
@@ -162,6 +189,12 @@ participants by their most recent observed follow-up.
 Event rugs center time on each participant's first flare, so the input
 includes only participants who experienced the selected event; ordering
 by state then groups participants by their initial clinical state.
+
+## See also
+
+[`PlotSwimmerTransitions()`](https://rdastgh1.github.io/SciDataReportR/reference/PlotSwimmerTransitions.md),
+[`SummarizeTransitions()`](https://rdastgh1.github.io/SciDataReportR/reference/SummarizeTransitions.md),
+[`PlotTimeDistribution()`](https://rdastgh1.github.io/SciDataReportR/reference/PlotTimeDistribution.md)
 
 ## Examples
 
@@ -179,27 +212,26 @@ df_swimmer <- tibble::tibble(
 PlotTimeSwimmer(
   data = df_swimmer,
   id_var = "ID",
-  Time = "Day",
+  time_var = "Day",
   State = "State",
   Event = "Event",
   EventType = "EventType",
+  EventReference = TRUE,
   Format = "state_path",
-  SortBy = "duration",
-  TimeUnit = "months"
+  sort_by = "duration",
+  time_unit = "months"
 )
-#> Warning: Removed 7 rows containing missing values or values outside the scale range
-#> (`geom_point()`).
 
 
 # Visit points, ordered by last observed follow-up
 PlotTimeSwimmer(
   data = df_swimmer,
   id_var = "ID",
-  Time = "Day",
+  time_var = "Day",
   State = "State",
   Format = "visit_points",
-  SortBy = "last_time",
-  TimeUnit = "months"
+  sort_by = "last_time",
+  time_unit = "months"
 )
 
 
@@ -207,15 +239,15 @@ PlotTimeSwimmer(
 PlotTimeSwimmer(
   data = subset(df_swimmer, ID %in% c("P01", "P03")),
   id_var = "ID",
-  Time = "Day",
+  time_var = "Day",
   State = "State",
   Event = "Event",
   EventType = "EventType",
   TimeScale = "from_event",
   EventReference = TRUE,
   Format = "event_rug",
-  SortBy = "state",
-  TimeUnit = "months"
+  sort_by = "state",
+  time_unit = "months"
 )
 
 ```

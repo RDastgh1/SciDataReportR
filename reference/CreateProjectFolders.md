@@ -1,7 +1,6 @@
 # Create Project Folder Structure
 
-This function creates a project folder structure with the following
-directories:
+Create a project folder structure with the following directories:
 
 - Data/
 
@@ -30,3 +29,23 @@ CreateProjectFolders(base_path = ".")
 
 A message indicating that the project structure has been created
 successfully.
+
+## See also
+
+[`use_GetStartedScript()`](https://rdastgh1.github.io/SciDataReportR/reference/use_GetStartedScript.md),
+[`use_EDATemplate()`](https://rdastgh1.github.io/SciDataReportR/reference/use_EDATemplate.md),
+[`KeepEnv()`](https://rdastgh1.github.io/SciDataReportR/reference/KeepEnv.md)
+
+## Examples
+
+``` r
+# Create the folders in a temporary project
+path_Project <- tempfile()
+dir.create(path_Project)
+CreateProjectFolders(path_Project)
+#> Project folders created successfully!
+list.dirs(path_Project, recursive = FALSE)
+#> [1] "tempdir/file8a2d3f2dcd4e/Data"   
+#> [2] "tempdir/file8a2d3f2dcd4e/Reports"
+#> [3] "tempdir/file8a2d3f2dcd4e/Scripts"
+```
