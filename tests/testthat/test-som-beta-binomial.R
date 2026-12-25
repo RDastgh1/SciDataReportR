@@ -56,10 +56,23 @@ test_that("other benchmark effects retain the round-2 draws", {
   df_Ranges <- .SOMSizeMatchedBenchmark(c(1, 2, 2, 4, 5, 6),
     c(1L, 1L, 2L, 2L, 3L, 3L), c(1L, 1L, 1L, 2L, 2L, 2L),
     8L, 1 / 7, resamples = 100L, seed = 55L)
-  # Round-2 results from these tiny counts; no data fixture is needed.
-  expected <- matrix(c(.228645833333333, 0, 0, 0,
-    .76640625, .5, .355057694142218, .166232796473502,
-    .479166666666667, .291666666666667, .105797672122509, .0207208396239082), 4, 3)
+  # Replay the original draws on this R build. Compute the distance effects
+  # independently from expanded samples, including half credit for ties.
+  set.seed(55L)
+  distance <- c(1, 2, 2, 4, 5, 6)
+  draws <- replicate(100L, {
+    a <- rep(distance, stats::rmultinom(1L, 6, rep(1 / 6, 6))[, 1L])
+    b <- rep(distance, stats::rmultinom(1L, 8, rep(1 / 6, 6))[, 1L])
+    invisible(stats::rbinom(1L, 8, 1 / 7))
+    c(mean(outer(b, a, ">")) + 0.5 * mean(outer(b, a, "==")),
+      max(abs(stats::ecdf(a)(distance) - stats::ecdf(b)(distance))))
+  })
+  expected <- rbind(
+    stats::quantile(draws[1, ], c(.025, .975, .5), names = FALSE),
+    c(0, stats::quantile(draws[2, ], c(.95, .5), names = FALSE)),
+    c(0, .355057694142218, .105797672122509),
+    c(0, .166232796473502, .0207208396239082)
+  )
   expect_equal(unname(as.matrix(df_Ranges[c(1, 2, 4, 5), ])), expected, tolerance = 1e-14)
   set.seed(912)
   before <- .Random.seed

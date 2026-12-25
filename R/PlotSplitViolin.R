@@ -247,7 +247,7 @@ PlotSplitViolin <- function(data,
         p_value <- if (identical(alternative, "two.sided")) {
           as.data.frame(
             ScidrObserveInference(emmeans::contrast(
-              emmeans::emmeans(fit, ".Group"),
+              emmeans::emmeans(fit, ".Group", data = stats::model.frame(fit)),
               method = "revpairwise"
             ))
           )$p.value[1]

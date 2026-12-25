@@ -35,6 +35,11 @@ stopifnot(!any(grepl(held, df_Gallery$Function)),
 stopifnot(all(active %in% df_Gallery$Function), all(df_Gallery$Function %in% exports),
           !any(df_Gallery$Function %in% aliases), !anyDuplicated(df_Gallery$Name))
 home <- read_html(file.path(site,"index.html"))
+version <- read.dcf("DESCRIPTION")[1L, "Version"]
+displayed_version <- trimws(xml_text(xml_find_all(home, "//nav//*[contains(@class,'nav-text')]")))
+if (!version %in% displayed_version) {
+  stop("The site navigation does not show the DESCRIPTION version ", version, ".")
+}
 cards <- xml_find_all(home, "//*[@class='sdr-figure' or @class='sdr-merge']")
 workflow <- df_Gallery$Section == "Comparing and Merging Datasets"
 stopifnot(length(cards) == nrow(df_Gallery),

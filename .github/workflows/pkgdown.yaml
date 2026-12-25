@@ -22,6 +22,7 @@ jobs:
       GITHUB_PAT: ${{ secrets.GITHUB_TOKEN }}
     permissions:
       contents: write
+      pages: write
     steps:
       - uses: actions/checkout@v6
 
@@ -63,3 +64,15 @@ jobs:
             .well-known
           branch: gh-pages
           folder: docs
+
+      # A gh-pages push made with GITHUB_TOKEN may not trigger a Pages build.
+      - name: Request publication of the updated gh-pages branch
+        if: github.event_name != 'pull_request'
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          deployed=$(gh api "repos/$GITHUB_REPOSITORY/commits/gh-pages" --jq .sha)
+          latest=$(gh api "repos/$GITHUB_REPOSITORY/pages/builds/latest" --jq '.commit + " " + .status')
+          if [[ "$latest" != "$deployed built" && "$latest" != "$deployed building" ]]; then
+            gh api --method POST "repos/$GITHUB_REPOSITORY/pages/builds"
+          fi

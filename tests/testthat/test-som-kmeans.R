@@ -65,7 +65,9 @@ test_that("SOM K-means freezes the map, node transform, and standard outputs", {
     unname(model$ModelInfo$node_cluster[model$DataWithClusters$SOM_Node]))
   codes <- model$ModelInfo_SOM$som_codes
   whitened <- .ApplySOMNodeWhitening(codes, model$ModelInfo$Whitening)
-  set.seed(48L)
+  # Reproduce the chosen fit with its recorded seed. A different start
+  # can number identical centers differently on another BLAS.
+  set.seed(model$Specification$seeds$seed_kmeans + model$Specification$selected$k)
   reference <- stats::kmeans(whitened, 3, nstart = 50)
   expect_equal(model$ModelInfo$node_cluster, reference$cluster)
   expect_equal(model$ModelInfo$fit_table$WSS, reference$tot.withinss)

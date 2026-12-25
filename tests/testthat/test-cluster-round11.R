@@ -42,10 +42,14 @@ test_that("native assignments retain their pinned values with calibrated fit dec
     model <- Round11Model(pipeline)
     inputs <- Round11Inputs(pipeline %in% c("LatentClass", "MCA_MClust", "Gower_PAM"))
     projection <- suppressWarnings(suppressMessages(Cluster_Project(model, inputs$projection)))
-    reversed <- pipeline %in% c("HDBSCAN", "LatentClass")
-    expect_identical(model$DataWithClusters$Cluster,
-      rep(if (reversed) c(2L, 1L) else c(1L, 2L), each = 30L), info = pipeline)
-    expected <- if (reversed) c(2L, 2L, 1L, 1L, 2L, NA_integer_) else c(1L, 1L, 2L, 2L, 2L, NA_integer_)
+    # dbscan versions can number the same two groups in either order.
+    # Verify the full partition and require the projection to reuse its labels.
+    labels <- if (pipeline == "HDBSCAN") {
+      unique(model$DataWithClusters$Cluster)
+    } else if (pipeline == "LatentClass") c(2L, 1L) else c(1L, 2L)
+    expect_identical(sort(labels), 1:2, info = pipeline)
+    expect_identical(model$DataWithClusters$Cluster, rep(labels, each = 30L), info = pipeline)
+    expected <- c(rep(labels, each = 2L), 2L, NA_integer_)
     if (pipeline == "HDBSCAN") expected[5] <- 0L
     if (pipeline %in% c("Gower_PAM", "MCA_MClust")) expected[5] <- 1L
     expect_identical(projection$DataWithClusters$Cluster, expected, info = pipeline)

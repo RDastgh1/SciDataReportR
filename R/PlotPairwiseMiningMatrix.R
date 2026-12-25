@@ -279,13 +279,15 @@ PlotPairwiseMiningMatrix <- function(data,
         warnings <- c(warnings, paste0(v, ": ", conditionMessage(fit)))
         next
       }
-      model_group <- stats::model.frame(fit)$.PMM_Group
+      df_Fitted <- stats::model.frame(fit)
+      model_group <- df_Fitted$.PMM_Group
       if (!Referent %in% model_group) {
         warnings <- c(warnings, paste0(v, ": no complete observations in the referent group."))
         next
       }
       models[[v]] <- fit
-      emm <- emmeans::emmeans(fit, specs = ".PMM_Group")
+      # Reuse the fitted rows so emmeans need not reparse unusual column names.
+      emm <- emmeans::emmeans(fit, specs = ".PMM_Group", data = df_Fitted)
       contrast_df <- as.data.frame(summary(ScidrObserveInference(emmeans::contrast(emm, method = unlist(lapply(setdiff(levels(model_group), Referent),
         MakeContrast, observed = levels(model_group)), recursive = FALSE), adjust = "none")), infer = c(TRUE, TRUE)))
       # Inside tibble(), Referent becomes a column with one row per contrast.
