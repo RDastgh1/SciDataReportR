@@ -96,7 +96,9 @@ test_that("novelty is independent of saved soft-n, kernel and assignment policy"
     if (kernel == "gaussian") {
       alone <- suppressWarnings(suppressMessages(Cluster_Project(model, df_Projection[1, , drop = FALSE], benchmark_resamples = 5L)))
       columns <- grep("^SoftProb_", names(individual), value = TRUE)
-      expect_identical(alone$DataWithClusters[, columns], individual[1, columns])
+      # Gaussian weights can differ by a few bits between single-row and batch calculations.
+      expect_equal(alone$DataWithClusters[, columns], individual[1, columns],
+                   tolerance = 8 * .Machine$double.eps)
     }
   }
 })
