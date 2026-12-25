@@ -1817,10 +1817,10 @@
   and
   [`CreateZScorePlot()`](https://rdastgh1.github.io/SciDataReportR/reference/SciDataReportR-deprecated.md)
   shared a 20-color vector that went straight into
-  `scale_color_manual()`, so both failed with
-  `Insufficient values in manual scale` once a plot had more than 20
-  variable categories. Package plots now extend the palette instead of
-  erroring, however many categories a variable has.
+  [`scale_color_manual()`](https://ggplot2.tidyverse.org/reference/scale_manual.html),
+  so both failed with `Insufficient values in manual scale` once a plot
+  had more than 20 variable categories. Package plots now extend the
+  palette instead of erroring, however many categories a variable has.
 
 - Labels drawn inside filled shapes now pick black or white by
   background luminance.

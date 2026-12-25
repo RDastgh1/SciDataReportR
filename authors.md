@@ -11,11 +11,11 @@
 ## Citation
 
 Source:
-[`inst/CITATION`](https://github.com/RDastgh1/SciDataReportR/blob/HEAD/inst/CITATION)
+[`inst/CITATION`](https://github.com/RDastgh1/SciDataReportR/blob/master/inst/CITATION)
 
 Dastgheyb R (2026). *SciDataReportR: Workflow Infrastructure for
 Reproducible Scientific Data Reporting*.
-[doi:10.5281/zenodo.19617868](https://doi.org/10.5281/zenodo.19617868),
+[doi:10.5281/zenodo.19617868](https://doi.org/10.5281/zenodo.19617868).
 R package version 23.0.0, <https://rdastgh1.github.io/SciDataReportR/>.
 
     @Manual{,

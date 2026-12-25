@@ -133,9 +133,9 @@ ShowTable(visits, "Clinic visits")
 #> <caption>Clinic visits</caption>
 #>  <thead>
 #>   <tr>
-#>    <th style="text-align:left;"> id </th>
-#>    <th style="text-align:left;"> visit_date </th>
-#>    <th style="text-align:right;"> sbp </th>
+#>    <th scope="col" style="text-align:left;"> id </th>
+#>    <th scope="col" style="text-align:left;"> visit_date </th>
+#>    <th scope="col" style="text-align:right;"> sbp </th>
 #>   </tr>
 #>  </thead>
 #> <tbody>
@@ -166,9 +166,9 @@ ShowTable(labs, "Lab draws")
 #> <caption>Lab draws</caption>
 #>  <thead>
 #>   <tr>
-#>    <th style="text-align:left;"> id </th>
-#>    <th style="text-align:left;"> lab_date </th>
-#>    <th style="text-align:right;"> creatinine </th>
+#>    <th scope="col" style="text-align:left;"> id </th>
+#>    <th scope="col" style="text-align:left;"> lab_date </th>
+#>    <th scope="col" style="text-align:right;"> creatinine </th>
 #>   </tr>
 #>  </thead>
 #> <tbody>
@@ -229,11 +229,11 @@ ShowTable(res$merged_dataframe, "Visits with nearest lab")
 #> <caption>Visits with nearest lab</caption>
 #>  <thead>
 #>   <tr>
-#>    <th style="text-align:left;"> id </th>
-#>    <th style="text-align:left;"> visit_date </th>
-#>    <th style="text-align:right;"> sbp </th>
-#>    <th style="text-align:left;"> lab_date </th>
-#>    <th style="text-align:right;"> creatinine </th>
+#>    <th scope="col" style="text-align:left;"> id </th>
+#>    <th scope="col" style="text-align:left;"> visit_date </th>
+#>    <th scope="col" style="text-align:right;"> sbp </th>
+#>    <th scope="col" style="text-align:left;"> lab_date </th>
+#>    <th scope="col" style="text-align:right;"> creatinine </th>
 #>   </tr>
 #>  </thead>
 #> <tbody>
@@ -281,9 +281,9 @@ ShowTable(
 #> <caption>Time gap between each visit and its matched lab</caption>
 #>  <thead>
 #>   <tr>
-#>    <th style="text-align:left;"> id </th>
-#>    <th style="text-align:left;"> visit_date </th>
-#>    <th style="text-align:right;"> DaysToNearestLab </th>
+#>    <th scope="col" style="text-align:left;"> id </th>
+#>    <th scope="col" style="text-align:left;"> visit_date </th>
+#>    <th scope="col" style="text-align:right;"> DaysToNearestLab </th>
 #>   </tr>
 #>  </thead>
 #> <tbody>

@@ -91,10 +91,8 @@ the required number of groups still apply.
 
 ## References
 
-This plot was inspired by
-[`inspectdf::inspect_cat()`](https://alastairrushworth.com/inspectdf/reference/inspect_cat.html)
-and
-[`inspectdf::show_plot()`](https://alastairrushworth.com/inspectdf/reference/show_plot.html).
+This plot was inspired by `inspectdf::inspect_cat()` and
+`inspectdf::show_plot()`.
 
 Rushworth A (2024). inspectdf: Inspection, Comparison and Visualisation
 of Data Frames. R package version 0.0.12.1.

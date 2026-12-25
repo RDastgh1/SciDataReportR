@@ -167,11 +167,11 @@ ShowTable(df_Before, "Before: raw codes as imported")
 #> <caption>Before: raw codes as imported</caption>
 #>  <thead>
 #>   <tr>
-#>    <th style="text-align:left;"> Diagnosis </th>
-#>    <th style="text-align:right;"> age </th>
-#>    <th style="text-align:right;"> sex </th>
-#>    <th style="text-align:left;"> Genotype </th>
-#>    <th style="text-align:right;"> AXL </th>
+#>    <th scope="col" style="text-align:left;"> Diagnosis </th>
+#>    <th scope="col" style="text-align:right;"> age </th>
+#>    <th scope="col" style="text-align:right;"> sex </th>
+#>    <th scope="col" style="text-align:left;"> Genotype </th>
+#>    <th scope="col" style="text-align:right;"> AXL </th>
 #>   </tr>
 #>  </thead>
 #> <tbody>
@@ -224,11 +224,11 @@ ShowTable(df_After, "After: recoded and labelled")
 #> <caption>After: recoded and labelled</caption>
 #>  <thead>
 #>   <tr>
-#>    <th style="text-align:left;"> Diagnosis </th>
-#>    <th style="text-align:right;"> age </th>
-#>    <th style="text-align:left;"> sex </th>
-#>    <th style="text-align:left;"> Genotype </th>
-#>    <th style="text-align:right;"> AXL </th>
+#>    <th scope="col" style="text-align:left;"> Diagnosis </th>
+#>    <th scope="col" style="text-align:right;"> age </th>
+#>    <th scope="col" style="text-align:left;"> sex </th>
+#>    <th scope="col" style="text-align:left;"> Genotype </th>
+#>    <th scope="col" style="text-align:right;"> AXL </th>
 #>   </tr>
 #>  </thead>
 #> <tbody>
@@ -305,10 +305,10 @@ FreezeTableHeader(df_Labels, full_width = TRUE)
 #> <table data-sdr-sticky="page" class="table table-striped table-hover table-condensed" style="margin-left: auto; margin-right: auto;">
 #>  <thead>
 #>   <tr>
-#>    <th style="text-align:left;position: sticky; top:0; background-color: white;"> Variable </th>
-#>    <th style="text-align:left;position: sticky; top:0; background-color: white;"> Label </th>
-#>    <th style="text-align:left;position: sticky; top:0; background-color: white;"> Class </th>
-#>    <th style="text-align:left;position: sticky; top:0; background-color: white;"> Levels </th>
+#>    <th scope="col" style="text-align:left;position: sticky; top:0; background-color: white;"> Variable </th>
+#>    <th scope="col" style="text-align:left;position: sticky; top:0; background-color: white;"> Label </th>
+#>    <th scope="col" style="text-align:left;position: sticky; top:0; background-color: white;"> Class </th>
+#>    <th scope="col" style="text-align:left;position: sticky; top:0; background-color: white;"> Levels </th>
 #>   </tr>
 #>  </thead>
 #> <tbody>

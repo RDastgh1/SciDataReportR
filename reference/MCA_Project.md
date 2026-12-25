@@ -52,7 +52,7 @@ reference <- MCA_CreateObject(df_Baseline, c("Fatigue", "Dizziness"))
 df_FollowUp <- data.frame(Fatigue = c("Yes", "No"), Dizziness = c("No", "Yes"))
 follow_up <- MCA_Project(df_FollowUp, MCAInput = reference)
 follow_up$CombinedData
-#>   Fatigue Dizziness        Dim 1 Dim 2
-#> 1     Yes        No 0.000000e+00    -1
-#> 2      No       Yes 1.110223e-16     1
+#>   Fatigue Dizziness         Dim 1 Dim 2
+#> 1     Yes        No -1.665335e-16    -1
+#> 2      No       Yes  1.665335e-16     1
 ```

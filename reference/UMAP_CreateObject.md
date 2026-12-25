@@ -113,13 +113,13 @@ df_All <- RevalueData(SampleData, SampleVariableTypes)$RevaluedData
 vars_Panel <- subset(SampleVariableTypes, Subcategory == "Lipoprotein")$Variable
 fit <- UMAP_CreateObject(df_All, variables = vars_Panel)
 head(fit$Scores)
-#>        UMAP1      UMAP2
-#> 1 -0.5294704  3.1878716
-#> 2 -0.7395744  0.4888438
-#> 3 -0.3121905 -0.2601376
-#> 4 -0.4040138 -3.4734865
-#> 5  0.6766451  5.0446350
-#> 6  0.8247056  1.1179813
+#>        UMAP1       UMAP2
+#> 1 -1.0771600  3.07867111
+#> 2  0.4258443  1.00910963
+#> 3  0.4137155 -0.07131039
+#> 4  2.0654136 -2.90569114
+#> 5 -3.3056518  3.86880077
+#> 6 -1.2672059  0.53338541
 PlotEmbedding(fit, group_var = "Diagnosis")
 
 # t-SNE requires distinct measurement profiles

@@ -227,10 +227,10 @@ ShowTable(comparison$Checks, height = "360px")
 #> <div style="border: 1px solid #ddd; padding: 0;overflow-y: scroll; height:360px; "><table class="table table-striped table-hover table-condensed" style="margin-left: auto; margin-right: auto;">
 #>  <thead>
 #>   <tr>
-#>    <th style="text-align:left;position: sticky; top:0; background-color: white;"> Check </th>
-#>    <th style="text-align:right;position: sticky; top:0; background-color: white;"> Count </th>
-#>    <th style="text-align:left;position: sticky; top:0; background-color: white;"> Status </th>
-#>    <th style="text-align:left;position: sticky; top:0; background-color: white;"> Details </th>
+#>    <th scope="col" style="text-align:left;position: sticky; top:0; background-color: white;"> Check </th>
+#>    <th scope="col" style="text-align:right;position: sticky; top:0; background-color: white;"> Count </th>
+#>    <th scope="col" style="text-align:left;position: sticky; top:0; background-color: white;"> Status </th>
+#>    <th scope="col" style="text-align:left;position: sticky; top:0; background-color: white;"> Details </th>
 #>   </tr>
 #>  </thead>
 #> <tbody>
@@ -321,8 +321,8 @@ ShowTable(
 #> <div style="border: 1px solid #ddd; padding: 0;overflow-y: scroll; height:300px; "><table class="table table-striped table-hover table-condensed" style="margin-left: auto; margin-right: auto;">
 #>  <thead>
 #>   <tr>
-#>    <th style="text-align:left;position: sticky; top:0; background-color: white;"> Metric </th>
-#>    <th style="text-align:left;position: sticky; top:0; background-color: white;"> Value </th>
+#>    <th scope="col" style="text-align:left;position: sticky; top:0; background-color: white;"> Metric </th>
+#>    <th scope="col" style="text-align:left;position: sticky; top:0; background-color: white;"> Value </th>
 #>   </tr>
 #>  </thead>
 #> <tbody>
@@ -458,15 +458,15 @@ ShowTable(comparison$ModifiedValues)
 #> <div style="border: 1px solid #ddd; padding: 0;overflow-y: scroll; height:300px; "><table class="table table-striped table-hover table-condensed" style="margin-left: auto; margin-right: auto;">
 #>  <thead>
 #>   <tr>
-#>    <th style="text-align:left;position: sticky; top:0; background-color: white;"> ParticipantID </th>
-#>    <th style="text-align:left;position: sticky; top:0; background-color: white;"> Variable </th>
-#>    <th style="text-align:left;position: sticky; top:0; background-color: white;"> OldVariable </th>
-#>    <th style="text-align:left;position: sticky; top:0; background-color: white;"> NewVariable </th>
-#>    <th style="text-align:left;position: sticky; top:0; background-color: white;"> OldValue </th>
-#>    <th style="text-align:left;position: sticky; top:0; background-color: white;"> NewValue </th>
-#>    <th style="text-align:left;position: sticky; top:0; background-color: white;"> OldClass </th>
-#>    <th style="text-align:left;position: sticky; top:0; background-color: white;"> NewClass </th>
-#>    <th style="text-align:left;position: sticky; top:0; background-color: white;"> ChangeType </th>
+#>    <th scope="col" style="text-align:left;position: sticky; top:0; background-color: white;"> ParticipantID </th>
+#>    <th scope="col" style="text-align:left;position: sticky; top:0; background-color: white;"> Variable </th>
+#>    <th scope="col" style="text-align:left;position: sticky; top:0; background-color: white;"> OldVariable </th>
+#>    <th scope="col" style="text-align:left;position: sticky; top:0; background-color: white;"> NewVariable </th>
+#>    <th scope="col" style="text-align:left;position: sticky; top:0; background-color: white;"> OldValue </th>
+#>    <th scope="col" style="text-align:left;position: sticky; top:0; background-color: white;"> NewValue </th>
+#>    <th scope="col" style="text-align:left;position: sticky; top:0; background-color: white;"> OldClass </th>
+#>    <th scope="col" style="text-align:left;position: sticky; top:0; background-color: white;"> NewClass </th>
+#>    <th scope="col" style="text-align:left;position: sticky; top:0; background-color: white;"> ChangeType </th>
 #>   </tr>
 #>  </thead>
 #> <tbody>
@@ -555,18 +555,18 @@ ShowTable(comparison$VariableChangeSummary, height = "220px")
 #> <div style="border: 1px solid #ddd; padding: 0;overflow-y: scroll; height:220px; "><table class="table table-striped table-hover table-condensed" style="margin-left: auto; margin-right: auto;">
 #>  <thead>
 #>   <tr>
-#>    <th style="text-align:left;position: sticky; top:0; background-color: white;"> Variable </th>
-#>    <th style="text-align:right;position: sticky; top:0; background-color: white;"> Changes </th>
-#>    <th style="text-align:left;position: sticky; top:0; background-color: white;"> OldVariable </th>
-#>    <th style="text-align:left;position: sticky; top:0; background-color: white;"> NewVariable </th>
-#>    <th style="text-align:left;position: sticky; top:0; background-color: white;"> OldClass </th>
-#>    <th style="text-align:left;position: sticky; top:0; background-color: white;"> NewClass </th>
-#>    <th style="text-align:left;position: sticky; top:0; background-color: white;"> ClassChanged </th>
-#>    <th style="text-align:left;position: sticky; top:0; background-color: white;"> NameChanged </th>
-#>    <th style="text-align:left;position: sticky; top:0; background-color: white;"> Compared </th>
-#>    <th style="text-align:left;position: sticky; top:0; background-color: white;"> SkipReason </th>
-#>    <th style="text-align:right;position: sticky; top:0; background-color: white;"> ComparedRecords </th>
-#>    <th style="text-align:right;position: sticky; top:0; background-color: white;"> PercentChanged </th>
+#>    <th scope="col" style="text-align:left;position: sticky; top:0; background-color: white;"> Variable </th>
+#>    <th scope="col" style="text-align:right;position: sticky; top:0; background-color: white;"> Changes </th>
+#>    <th scope="col" style="text-align:left;position: sticky; top:0; background-color: white;"> OldVariable </th>
+#>    <th scope="col" style="text-align:left;position: sticky; top:0; background-color: white;"> NewVariable </th>
+#>    <th scope="col" style="text-align:left;position: sticky; top:0; background-color: white;"> OldClass </th>
+#>    <th scope="col" style="text-align:left;position: sticky; top:0; background-color: white;"> NewClass </th>
+#>    <th scope="col" style="text-align:left;position: sticky; top:0; background-color: white;"> ClassChanged </th>
+#>    <th scope="col" style="text-align:left;position: sticky; top:0; background-color: white;"> NameChanged </th>
+#>    <th scope="col" style="text-align:left;position: sticky; top:0; background-color: white;"> Compared </th>
+#>    <th scope="col" style="text-align:left;position: sticky; top:0; background-color: white;"> SkipReason </th>
+#>    <th scope="col" style="text-align:right;position: sticky; top:0; background-color: white;"> ComparedRecords </th>
+#>    <th scope="col" style="text-align:right;position: sticky; top:0; background-color: white;"> PercentChanged </th>
 #>   </tr>
 #>  </thead>
 #> <tbody>

@@ -88,10 +88,10 @@ FreezeTableHeader(mapping, full_width = TRUE)
 #> <table data-sdr-sticky="page" class="table table-striped table-hover table-condensed" style="margin-left: auto; margin-right: auto;">
 #>  <thead>
 #>   <tr>
-#>    <th style="text-align:left;position: sticky; top:0; background-color: white;"> Variable </th>
-#>    <th style="text-align:left;position: sticky; top:0; background-color: white;"> Label </th>
-#>    <th style="text-align:left;position: sticky; top:0; background-color: white;"> PositiveLevel </th>
-#>    <th style="text-align:left;position: sticky; top:0; background-color: white;"> NegativeLevel </th>
+#>    <th scope="col" style="text-align:left;position: sticky; top:0; background-color: white;"> Variable </th>
+#>    <th scope="col" style="text-align:left;position: sticky; top:0; background-color: white;"> Label </th>
+#>    <th scope="col" style="text-align:left;position: sticky; top:0; background-color: white;"> PositiveLevel </th>
+#>    <th scope="col" style="text-align:left;position: sticky; top:0; background-color: white;"> NegativeLevel </th>
 #>   </tr>
 #>  </thead>
 #> <tbody>

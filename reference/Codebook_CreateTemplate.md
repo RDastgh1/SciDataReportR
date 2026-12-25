@@ -129,15 +129,15 @@ FreezeTableHeader(VarTypes, full_width = TRUE)
 #>  <thead>
 #>   <tr>
 #>    <th style="text-align:left;position: sticky; top:0; background-color: white;">   </th>
-#>    <th style="text-align:left;position: sticky; top:0; background-color: white;"> Variable </th>
-#>    <th style="text-align:left;position: sticky; top:0; background-color: white;"> Label </th>
-#>    <th style="text-align:left;position: sticky; top:0; background-color: white;"> Type </th>
-#>    <th style="text-align:left;position: sticky; top:0; background-color: white;"> Category </th>
-#>    <th style="text-align:left;position: sticky; top:0; background-color: white;"> Recode </th>
-#>    <th style="text-align:left;position: sticky; top:0; background-color: white;"> Code </th>
-#>    <th style="text-align:left;position: sticky; top:0; background-color: white;"> Notes </th>
-#>    <th style="text-align:left;position: sticky; top:0; background-color: white;"> Exclude </th>
-#>    <th style="text-align:left;position: sticky; top:0; background-color: white;"> MissingCode </th>
+#>    <th scope="col" style="text-align:left;position: sticky; top:0; background-color: white;"> Variable </th>
+#>    <th scope="col" style="text-align:left;position: sticky; top:0; background-color: white;"> Label </th>
+#>    <th scope="col" style="text-align:left;position: sticky; top:0; background-color: white;"> Type </th>
+#>    <th scope="col" style="text-align:left;position: sticky; top:0; background-color: white;"> Category </th>
+#>    <th scope="col" style="text-align:left;position: sticky; top:0; background-color: white;"> Recode </th>
+#>    <th scope="col" style="text-align:left;position: sticky; top:0; background-color: white;"> Code </th>
+#>    <th scope="col" style="text-align:left;position: sticky; top:0; background-color: white;"> Notes </th>
+#>    <th scope="col" style="text-align:left;position: sticky; top:0; background-color: white;"> Exclude </th>
+#>    <th scope="col" style="text-align:left;position: sticky; top:0; background-color: white;"> MissingCode </th>
 #>   </tr>
 #>  </thead>
 #> <tbody>
@@ -278,12 +278,12 @@ FreezeTableHeader(df_Labelled, full_width = TRUE)
 #> <table data-sdr-sticky="page" class="table table-striped table-hover table-condensed" style="margin-left: auto; margin-right: auto;">
 #>  <thead>
 #>   <tr>
-#>    <th style="text-align:right;position: sticky; top:0; background-color: white;"> subj_id </th>
-#>    <th style="text-align:right;position: sticky; top:0; background-color: white;"> age_yrs </th>
-#>    <th style="text-align:left;position: sticky; top:0; background-color: white;"> sex_cd </th>
-#>    <th style="text-align:left;position: sticky; top:0; background-color: white;"> dx_grp </th>
-#>    <th style="text-align:right;position: sticky; top:0; background-color: white;"> bmi </th>
-#>    <th style="text-align:left;position: sticky; top:0; background-color: white;"> visit_dt </th>
+#>    <th scope="col" style="text-align:right;position: sticky; top:0; background-color: white;"> subj_id </th>
+#>    <th scope="col" style="text-align:right;position: sticky; top:0; background-color: white;"> age_yrs </th>
+#>    <th scope="col" style="text-align:left;position: sticky; top:0; background-color: white;"> sex_cd </th>
+#>    <th scope="col" style="text-align:left;position: sticky; top:0; background-color: white;"> dx_grp </th>
+#>    <th scope="col" style="text-align:right;position: sticky; top:0; background-color: white;"> bmi </th>
+#>    <th scope="col" style="text-align:left;position: sticky; top:0; background-color: white;"> visit_dt </th>
 #>   </tr>
 #>  </thead>
 #> <tbody>

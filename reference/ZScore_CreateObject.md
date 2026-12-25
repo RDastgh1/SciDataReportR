@@ -128,10 +128,10 @@ FreezeTableHeader(z_obj$Parameters, full_width = TRUE)
 #>  <thead>
 #>   <tr>
 #>    <th style="text-align:left;position: sticky; top:0; background-color: white;">   </th>
-#>    <th style="text-align:left;position: sticky; top:0; background-color: white;"> Variable </th>
-#>    <th style="text-align:right;position: sticky; top:0; background-color: white;"> N </th>
-#>    <th style="text-align:right;position: sticky; top:0; background-color: white;"> Mean </th>
-#>    <th style="text-align:right;position: sticky; top:0; background-color: white;"> SD </th>
+#>    <th scope="col" style="text-align:left;position: sticky; top:0; background-color: white;"> Variable </th>
+#>    <th scope="col" style="text-align:right;position: sticky; top:0; background-color: white;"> N </th>
+#>    <th scope="col" style="text-align:right;position: sticky; top:0; background-color: white;"> Mean </th>
+#>    <th scope="col" style="text-align:right;position: sticky; top:0; background-color: white;"> SD </th>
 #>   </tr>
 #>  </thead>
 #> <tbody>
@@ -244,11 +244,11 @@ FreezeTableHeader(df_Compare, full_width = TRUE)
 #> <table data-sdr-sticky="page" class="table table-striped table-hover table-condensed" style="margin-left: auto; margin-right: auto;">
 #>  <thead>
 #>   <tr>
-#>    <th style="text-align:left;position: sticky; top:0; background-color: white;"> Variable </th>
-#>    <th style="text-align:right;position: sticky; top:0; background-color: white;"> TrainingMean </th>
-#>    <th style="text-align:right;position: sticky; top:0; background-color: white;"> TrainingSD </th>
-#>    <th style="text-align:right;position: sticky; top:0; background-color: white;"> Projected </th>
-#>    <th style="text-align:right;position: sticky; top:0; background-color: white;"> Restandardized </th>
+#>    <th scope="col" style="text-align:left;position: sticky; top:0; background-color: white;"> Variable </th>
+#>    <th scope="col" style="text-align:right;position: sticky; top:0; background-color: white;"> TrainingMean </th>
+#>    <th scope="col" style="text-align:right;position: sticky; top:0; background-color: white;"> TrainingSD </th>
+#>    <th scope="col" style="text-align:right;position: sticky; top:0; background-color: white;"> Projected </th>
+#>    <th scope="col" style="text-align:right;position: sticky; top:0; background-color: white;"> Restandardized </th>
 #>   </tr>
 #>  </thead>
 #> <tbody>

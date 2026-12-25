@@ -339,8 +339,8 @@ resampling-based consensus co-assignment.
 The model uses
 [`kohonen::supersom()`](https://rdrr.io/pkg/kohonen/man/supersom.html)
 for the map and
-[`dbscan::hdbscan()`](https://rdrr.io/pkg/dbscan/man/hdbscan.html) for
-clustering.
+[`dbscan::hdbscan()`](https://michael.hahsler.net/dbscan/reference/hdbscan.html)
+for clustering.
 
 Wehrens R, Kruisselbrink J (2018). Flexible Self-Organizing Maps in
 kohonen 3.0. Journal of Statistical Software, 87(7), 1-18.

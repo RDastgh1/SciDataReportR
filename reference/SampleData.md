@@ -117,13 +117,13 @@ FreezeTableHeader(
 #> <table data-sdr-sticky="page" class="table table-striped table-hover table-condensed" style="margin-left: auto; margin-right: auto;">
 #>  <thead>
 #>   <tr>
-#>    <th style="text-align:left;position: sticky; top:0; background-color: white;"> Diagnosis </th>
-#>    <th style="text-align:right;position: sticky; top:0; background-color: white;"> age </th>
-#>    <th style="text-align:left;position: sticky; top:0; background-color: white;"> sex </th>
-#>    <th style="text-align:left;position: sticky; top:0; background-color: white;"> Genotype </th>
-#>    <th style="text-align:right;position: sticky; top:0; background-color: white;"> AXL </th>
-#>    <th style="text-align:right;position: sticky; top:0; background-color: white;"> tau </th>
-#>    <th style="text-align:right;position: sticky; top:0; background-color: white;"> p_tau </th>
+#>    <th scope="col" style="text-align:left;position: sticky; top:0; background-color: white;"> Diagnosis </th>
+#>    <th scope="col" style="text-align:right;position: sticky; top:0; background-color: white;"> age </th>
+#>    <th scope="col" style="text-align:left;position: sticky; top:0; background-color: white;"> sex </th>
+#>    <th scope="col" style="text-align:left;position: sticky; top:0; background-color: white;"> Genotype </th>
+#>    <th scope="col" style="text-align:right;position: sticky; top:0; background-color: white;"> AXL </th>
+#>    <th scope="col" style="text-align:right;position: sticky; top:0; background-color: white;"> tau </th>
+#>    <th scope="col" style="text-align:right;position: sticky; top:0; background-color: white;"> p_tau </th>
 #>   </tr>
 #>  </thead>
 #> <tbody>
@@ -228,18 +228,18 @@ CreateSummaryTable(
 #>  <thead>
 #>   <tr>
 #>    <th style="text-align:left;position: sticky; top:0; background-color: #FFFFFF;">   </th>
-#>    <th style="text-align:left;position: sticky; top:0; background-color: #FFFFFF;"> Variable </th>
-#>    <th style="text-align:left;position: sticky; top:0; background-color: #FFFFFF;"> label </th>
-#>    <th style="text-align:right;position: sticky; top:0; background-color: #FFFFFF;"> Mean </th>
-#>    <th style="text-align:right;position: sticky; top:0; background-color: #FFFFFF;"> Std.Dev </th>
-#>    <th style="text-align:right;position: sticky; top:0; background-color: #FFFFFF;"> Median </th>
-#>    <th style="text-align:left;position: sticky; top:0; background-color: #FFFFFF;"> IQR </th>
-#>    <th style="text-align:right;position: sticky; top:0; background-color: #FFFFFF;"> Min </th>
-#>    <th style="text-align:right;position: sticky; top:0; background-color: #FFFFFF;"> Max </th>
-#>    <th style="text-align:left;position: sticky; top:0; background-color: #FFFFFF;"> Skewness </th>
-#>    <th style="text-align:left;position: sticky; top:0; background-color: #FFFFFF;"> Kurtosis </th>
-#>    <th style="text-align:right;position: sticky; top:0; background-color: #FFFFFF;"> N.Valid </th>
-#>    <th style="text-align:left;position: sticky; top:0; background-color: #FFFFFF;"> Pct.Valid </th>
+#>    <th scope="col" style="text-align:left;position: sticky; top:0; background-color: #FFFFFF;"> Variable </th>
+#>    <th scope="col" style="text-align:left;position: sticky; top:0; background-color: #FFFFFF;"> label </th>
+#>    <th scope="col" style="text-align:right;position: sticky; top:0; background-color: #FFFFFF;"> Mean </th>
+#>    <th scope="col" style="text-align:right;position: sticky; top:0; background-color: #FFFFFF;"> Std.Dev </th>
+#>    <th scope="col" style="text-align:right;position: sticky; top:0; background-color: #FFFFFF;"> Median </th>
+#>    <th scope="col" style="text-align:left;position: sticky; top:0; background-color: #FFFFFF;"> IQR </th>
+#>    <th scope="col" style="text-align:right;position: sticky; top:0; background-color: #FFFFFF;"> Min </th>
+#>    <th scope="col" style="text-align:right;position: sticky; top:0; background-color: #FFFFFF;"> Max </th>
+#>    <th scope="col" style="text-align:left;position: sticky; top:0; background-color: #FFFFFF;"> Skewness </th>
+#>    <th scope="col" style="text-align:left;position: sticky; top:0; background-color: #FFFFFF;"> Kurtosis </th>
+#>    <th scope="col" style="text-align:right;position: sticky; top:0; background-color: #FFFFFF;"> N.Valid </th>
+#>    <th scope="col" style="text-align:left;position: sticky; top:0; background-color: #FFFFFF;"> Pct.Valid </th>
 #>   </tr>
 #>  </thead>
 #> <tbody>
@@ -250,13 +250,13 @@ CreateSummaryTable(
 #>    <td style="text-align:right;"> 0.30 </td>
 #>    <td style="text-align:right;"> 0.45 </td>
 #>    <td style="text-align:right;"> 0.28 </td>
-#>    <td style="text-align:left;"> <span style="     border-radius: 4px; padding-right: 4px; padding-left: 4px; background-color:  !important;">0.62</span> </td>
+#>    <td style="text-align:left;"> <span style="border-radius: 4px; padding-right: 4px; padding-left: 4px; background-color:  !important;">0.62</span> </td>
 #>    <td style="text-align:right;"> -0.92 </td>
 #>    <td style="text-align:right;"> 1.52 </td>
-#>    <td style="text-align:left;"> <span style="     border-radius: 4px; padding-right: 4px; padding-left: 4px; background-color:  !important;">0.01</span> </td>
-#>    <td style="text-align:left;"> <span style="     border-radius: 4px; padding-right: 4px; padding-left: 4px; background-color:  !important;">-0.24</span> </td>
+#>    <td style="text-align:left;"> <span style="border-radius: 4px; padding-right: 4px; padding-left: 4px; background-color:  !important;">0.01</span> </td>
+#>    <td style="text-align:left;"> <span style="border-radius: 4px; padding-right: 4px; padding-left: 4px; background-color:  !important;">-0.24</span> </td>
 #>    <td style="text-align:right;"> 333 </td>
-#>    <td style="text-align:left;"> <span style="     border-radius: 4px; padding-right: 4px; padding-left: 4px; background-color:  !important;">100</span> </td>
+#>    <td style="text-align:left;"> <span style="border-radius: 4px; padding-right: 4px; padding-left: 4px; background-color:  !important;">100</span> </td>
 #>   </tr>
 #>   <tr>
 #>    <td style="text-align:left;"> 2 </td>
@@ -265,13 +265,13 @@ CreateSummaryTable(
 #>    <td style="text-align:right;"> -5.22 </td>
 #>    <td style="text-align:right;"> 0.67 </td>
 #>    <td style="text-align:right;"> -5.22 </td>
-#>    <td style="text-align:left;"> <span style="     border-radius: 4px; padding-right: 4px; padding-left: 4px; background-color:  !important;">0.86</span> </td>
+#>    <td style="text-align:left;"> <span style="border-radius: 4px; padding-right: 4px; padding-left: 4px; background-color:  !important;">0.86</span> </td>
 #>    <td style="text-align:right;"> -7.06 </td>
 #>    <td style="text-align:right;"> -3.47 </td>
-#>    <td style="text-align:left;"> <span style="     border-radius: 4px; padding-right: 4px; padding-left: 4px; background-color:  !important;">0.14</span> </td>
-#>    <td style="text-align:left;"> <span style="     border-radius: 4px; padding-right: 4px; padding-left: 4px; background-color:  !important;">-0.21</span> </td>
+#>    <td style="text-align:left;"> <span style="border-radius: 4px; padding-right: 4px; padding-left: 4px; background-color:  !important;">0.14</span> </td>
+#>    <td style="text-align:left;"> <span style="border-radius: 4px; padding-right: 4px; padding-left: 4px; background-color:  !important;">-0.21</span> </td>
 #>    <td style="text-align:right;"> 333 </td>
-#>    <td style="text-align:left;"> <span style="     border-radius: 4px; padding-right: 4px; padding-left: 4px; background-color:  !important;">100</span> </td>
+#>    <td style="text-align:left;"> <span style="border-radius: 4px; padding-right: 4px; padding-left: 4px; background-color:  !important;">100</span> </td>
 #>   </tr>
 #>   <tr>
 #>    <td style="text-align:left;"> 3 </td>
@@ -280,13 +280,13 @@ CreateSummaryTable(
 #>    <td style="text-align:right;"> 2.75 </td>
 #>    <td style="text-align:right;"> 0.78 </td>
 #>    <td style="text-align:right;"> 2.73 </td>
-#>    <td style="text-align:left;"> <span style="     border-radius: 4px; padding-right: 4px; padding-left: 4px; background-color:  !important;">1.01</span> </td>
+#>    <td style="text-align:left;"> <span style="border-radius: 4px; padding-right: 4px; padding-left: 4px; background-color:  !important;">1.01</span> </td>
 #>    <td style="text-align:right;"> 0.61 </td>
 #>    <td style="text-align:right;"> 4.93 </td>
-#>    <td style="text-align:left;"> <span style="     border-radius: 4px; padding-right: 4px; padding-left: 4px; background-color:  !important;">0.02</span> </td>
-#>    <td style="text-align:left;"> <span style="     border-radius: 4px; padding-right: 4px; padding-left: 4px; background-color:  !important;">0.03</span> </td>
+#>    <td style="text-align:left;"> <span style="border-radius: 4px; padding-right: 4px; padding-left: 4px; background-color:  !important;">0.02</span> </td>
+#>    <td style="text-align:left;"> <span style="border-radius: 4px; padding-right: 4px; padding-left: 4px; background-color:  !important;">0.03</span> </td>
 #>    <td style="text-align:right;"> 333 </td>
-#>    <td style="text-align:left;"> <span style="     border-radius: 4px; padding-right: 4px; padding-left: 4px; background-color:  !important;">100</span> </td>
+#>    <td style="text-align:left;"> <span style="border-radius: 4px; padding-right: 4px; padding-left: 4px; background-color:  !important;">100</span> </td>
 #>   </tr>
 #>   <tr>
 #>    <td style="text-align:left;"> 4 </td>
@@ -295,13 +295,13 @@ CreateSummaryTable(
 #>    <td style="text-align:right;"> 5.74 </td>
 #>    <td style="text-align:right;"> 0.56 </td>
 #>    <td style="text-align:right;"> 5.74 </td>
-#>    <td style="text-align:left;"> <span style="     border-radius: 4px; padding-right: 4px; padding-left: 4px; background-color:  !important;">0.8</span> </td>
+#>    <td style="text-align:left;"> <span style="border-radius: 4px; padding-right: 4px; padding-left: 4px; background-color:  !important;">0.8</span> </td>
 #>    <td style="text-align:right;"> 4.60 </td>
 #>    <td style="text-align:right;"> 7.17 </td>
-#>    <td style="text-align:left;"> <span style="     border-radius: 4px; padding-right: 4px; padding-left: 4px; background-color:  !important;">0.22</span> </td>
-#>    <td style="text-align:left;"> <span style="     border-radius: 4px; padding-right: 4px; padding-left: 4px; background-color:  !important;">-0.52</span> </td>
+#>    <td style="text-align:left;"> <span style="border-radius: 4px; padding-right: 4px; padding-left: 4px; background-color:  !important;">0.22</span> </td>
+#>    <td style="text-align:left;"> <span style="border-radius: 4px; padding-right: 4px; padding-left: 4px; background-color:  !important;">-0.52</span> </td>
 #>    <td style="text-align:right;"> 233 </td>
-#>    <td style="text-align:left;"> <span style="     border-radius: 4px; padding-right: 4px; padding-left: 4px; background-color: red !important;">69.97</span> </td>
+#>    <td style="text-align:left;"> <span style="border-radius: 4px; padding-right: 4px; padding-left: 4px; background-color: red !important;">69.97</span> </td>
 #>   </tr>
 #>   <tr>
 #>    <td style="text-align:left;"> 5 </td>
@@ -310,13 +310,13 @@ CreateSummaryTable(
 #>    <td style="text-align:right;"> 4.04 </td>
 #>    <td style="text-align:right;"> 0.46 </td>
 #>    <td style="text-align:right;"> 4.04 </td>
-#>    <td style="text-align:left;"> <span style="     border-radius: 4px; padding-right: 4px; padding-left: 4px; background-color:  !important;">0.63</span> </td>
+#>    <td style="text-align:left;"> <span style="border-radius: 4px; padding-right: 4px; padding-left: 4px; background-color:  !important;">0.63</span> </td>
 #>    <td style="text-align:right;"> 2.96 </td>
 #>    <td style="text-align:right;"> 5.47 </td>
-#>    <td style="text-align:left;"> <span style="     border-radius: 4px; padding-right: 4px; padding-left: 4px; background-color:  !important;">0.28</span> </td>
-#>    <td style="text-align:left;"> <span style="     border-radius: 4px; padding-right: 4px; padding-left: 4px; background-color:  !important;">-0.11</span> </td>
+#>    <td style="text-align:left;"> <span style="border-radius: 4px; padding-right: 4px; padding-left: 4px; background-color:  !important;">0.28</span> </td>
+#>    <td style="text-align:left;"> <span style="border-radius: 4px; padding-right: 4px; padding-left: 4px; background-color:  !important;">-0.11</span> </td>
 #>    <td style="text-align:right;"> 333 </td>
-#>    <td style="text-align:left;"> <span style="     border-radius: 4px; padding-right: 4px; padding-left: 4px; background-color:  !important;">100</span> </td>
+#>    <td style="text-align:left;"> <span style="border-radius: 4px; padding-right: 4px; padding-left: 4px; background-color:  !important;">100</span> </td>
 #>   </tr>
 #> </tbody>
 #> </table></div>

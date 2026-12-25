@@ -129,11 +129,11 @@ statistics_table
 #> <div style="border: 1px solid #ddd; padding: 0px; overflow-y: scroll; height:500px; overflow-x: scroll; width:100%; "><table class="table table-striped table-hover table-condensed table-responsive" style="margin-left: auto; margin-right: auto;">
 #>  <thead>
 #>   <tr>
-#>    <th style="text-align:left;position: sticky; top:0; background-color: #FFFFFF;"> Variable </th>
-#>    <th style="text-align:left;position: sticky; top:0; background-color: #FFFFFF;"> Control (N=242) </th>
-#>    <th style="text-align:left;position: sticky; top:0; background-color: #FFFFFF;"> Impaired (N=91) </th>
-#>    <th style="text-align:left;position: sticky; top:0; background-color: #FFFFFF;"> Total (N=333) </th>
-#>    <th style="text-align:left;position: sticky; top:0; background-color: #FFFFFF;"> p-value </th>
+#>    <th scope="col" style="text-align:left;position: sticky; top:0; background-color: #FFFFFF;"> Variable </th>
+#>    <th scope="col" style="text-align:left;position: sticky; top:0; background-color: #FFFFFF;"> Control (N=242) </th>
+#>    <th scope="col" style="text-align:left;position: sticky; top:0; background-color: #FFFFFF;"> Impaired (N=91) </th>
+#>    <th scope="col" style="text-align:left;position: sticky; top:0; background-color: #FFFFFF;"> Total (N=333) </th>
+#>    <th scope="col" style="text-align:left;position: sticky; top:0; background-color: #FFFFFF;"> p-value </th>
 #>   </tr>
 #>  </thead>
 #> <tbody>
@@ -142,84 +142,84 @@ statistics_table
 #>    <td style="text-align:left;">  </td>
 #>    <td style="text-align:left;">  </td>
 #>    <td style="text-align:left;">  </td>
-#>    <td style="text-align:left;"> <span style="     border-radius: 4px; padding-right: 4px; padding-left: 4px; background-color:  !important;">0.553</span> </td>
+#>    <td style="text-align:left;"> <span style="border-radius: 4px; padding-right: 4px; padding-left: 4px; background-color:  !important;">0.553</span> </td>
 #>   </tr>
 #>   <tr>
 #>    <td style="text-align:left;"> -  N-Miss </td>
 #>    <td style="text-align:left;"> 10.0 </td>
 #>    <td style="text-align:left;"> 1.0 </td>
 #>    <td style="text-align:left;"> 11.0 </td>
-#>    <td style="text-align:left;"> <span style="     border-radius: 4px; padding-right: 4px; padding-left: 4px; background-color:  !important;"></span> </td>
+#>    <td style="text-align:left;"> <span style="border-radius: 4px; padding-right: 4px; padding-left: 4px; background-color:  !important;"></span> </td>
 #>   </tr>
 #>   <tr>
 #>    <td style="text-align:left;"> -  Mean (SD) </td>
 #>    <td style="text-align:left;"> 72.750 (13.261) </td>
 #>    <td style="text-align:left;"> 71.778 (13.116) </td>
 #>    <td style="text-align:left;"> 72.478 (13.207) </td>
-#>    <td style="text-align:left;"> <span style="     border-radius: 4px; padding-right: 4px; padding-left: 4px; background-color:  !important;"></span> </td>
+#>    <td style="text-align:left;"> <span style="border-radius: 4px; padding-right: 4px; padding-left: 4px; background-color:  !important;"></span> </td>
 #>   </tr>
 #>   <tr>
 #>    <td style="text-align:left;"> <strong>AXL receptor tyrosine kinase</strong> </td>
 #>    <td style="text-align:left;">  </td>
 #>    <td style="text-align:left;">  </td>
 #>    <td style="text-align:left;">  </td>
-#>    <td style="text-align:left;"> <span style="     border-radius: 4px; padding-right: 4px; padding-left: 4px; background-color:  !important;">0.238</span> </td>
+#>    <td style="text-align:left;"> <span style="border-radius: 4px; padding-right: 4px; padding-left: 4px; background-color:  !important;">0.238</span> </td>
 #>   </tr>
 #>   <tr>
 #>    <td style="text-align:left;"> -  N-Miss </td>
 #>    <td style="text-align:left;"> 0.0 </td>
 #>    <td style="text-align:left;"> 0.0 </td>
 #>    <td style="text-align:left;"> 0.0 </td>
-#>    <td style="text-align:left;"> <span style="     border-radius: 4px; padding-right: 4px; padding-left: 4px; background-color:  !important;"></span> </td>
+#>    <td style="text-align:left;"> <span style="border-radius: 4px; padding-right: 4px; padding-left: 4px; background-color:  !important;"></span> </td>
 #>   </tr>
 #>   <tr>
 #>    <td style="text-align:left;"> -  Mean (SD) </td>
 #>    <td style="text-align:left;"> 0.281 (0.461) </td>
 #>    <td style="text-align:left;"> 0.343 (0.413) </td>
 #>    <td style="text-align:left;"> 0.298 (0.449) </td>
-#>    <td style="text-align:left;"> <span style="     border-radius: 4px; padding-right: 4px; padding-left: 4px; background-color:  !important;"></span> </td>
+#>    <td style="text-align:left;"> <span style="border-radius: 4px; padding-right: 4px; padding-left: 4px; background-color:  !important;"></span> </td>
 #>   </tr>
 #>   <tr>
 #>    <td style="text-align:left;"> <strong>Amyloid beta 42</strong> </td>
 #>    <td style="text-align:left;">  </td>
 #>    <td style="text-align:left;">  </td>
 #>    <td style="text-align:left;">  </td>
-#>    <td style="text-align:left;"> <span style="     border-radius: 4px; padding-right: 4px; padding-left: 4px; background-color: yellow !important;">&lt;0.001</span> </td>
+#>    <td style="text-align:left;"> <span style="border-radius: 4px; padding-right: 4px; padding-left: 4px; background-color: yellow !important;">&lt;0.001</span> </td>
 #>   </tr>
 #>   <tr>
 #>    <td style="text-align:left;"> -  N-Miss </td>
 #>    <td style="text-align:left;"> 76.0 </td>
 #>    <td style="text-align:left;"> 24.0 </td>
 #>    <td style="text-align:left;"> 100.0 </td>
-#>    <td style="text-align:left;"> <span style="     border-radius: 4px; padding-right: 4px; padding-left: 4px; background-color:  !important;"></span> </td>
+#>    <td style="text-align:left;"> <span style="border-radius: 4px; padding-right: 4px; padding-left: 4px; background-color:  !important;"></span> </td>
 #>   </tr>
 #>   <tr>
 #>    <td style="text-align:left;"> -  Mean (SD) </td>
 #>    <td style="text-align:left;"> 12.802 (1.409) </td>
 #>    <td style="text-align:left;"> 11.274 (1.335) </td>
 #>    <td style="text-align:left;"> 12.363 (1.549) </td>
-#>    <td style="text-align:left;"> <span style="     border-radius: 4px; padding-right: 4px; padding-left: 4px; background-color:  !important;"></span> </td>
+#>    <td style="text-align:left;"> <span style="border-radius: 4px; padding-right: 4px; padding-left: 4px; background-color:  !important;"></span> </td>
 #>   </tr>
 #>   <tr>
 #>    <td style="text-align:left;"> <strong>Phosphorylated tau protein</strong> </td>
 #>    <td style="text-align:left;">  </td>
 #>    <td style="text-align:left;">  </td>
 #>    <td style="text-align:left;">  </td>
-#>    <td style="text-align:left;"> <span style="     border-radius: 4px; padding-right: 4px; padding-left: 4px; background-color: yellow !important;">&lt;0.001</span> </td>
+#>    <td style="text-align:left;"> <span style="border-radius: 4px; padding-right: 4px; padding-left: 4px; background-color: yellow !important;">&lt;0.001</span> </td>
 #>   </tr>
 #>   <tr>
 #>    <td style="text-align:left;"> -  N-Miss </td>
 #>    <td style="text-align:left;"> 0.0 </td>
 #>    <td style="text-align:left;"> 0.0 </td>
 #>    <td style="text-align:left;"> 0.0 </td>
-#>    <td style="text-align:left;"> <span style="     border-radius: 4px; padding-right: 4px; padding-left: 4px; background-color:  !important;"></span> </td>
+#>    <td style="text-align:left;"> <span style="border-radius: 4px; padding-right: 4px; padding-left: 4px; background-color:  !important;"></span> </td>
 #>   </tr>
 #>   <tr>
 #>    <td style="text-align:left;"> -  Mean (SD) </td>
 #>    <td style="text-align:left;"> 3.942 (0.419) </td>
 #>    <td style="text-align:left;"> 4.303 (0.480) </td>
 #>    <td style="text-align:left;"> 4.040 (0.465) </td>
-#>    <td style="text-align:left;"> <span style="     border-radius: 4px; padding-right: 4px; padding-left: 4px; background-color:  !important;"></span> </td>
+#>    <td style="text-align:left;"> <span style="border-radius: 4px; padding-right: 4px; padding-left: 4px; background-color:  !important;"></span> </td>
 #>   </tr>
 #> </tbody>
 #> </table></div>

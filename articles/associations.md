@@ -356,19 +356,22 @@ Code
 print(sessionInfo())
 ```
 
-    R version 4.5.3 (2026-03-11)
-    Platform: aarch64-apple-darwin20
-    Running under: macOS Tahoe 26.5.1
+    R version 4.6.2 (2026-10-29)
+    Platform: x86_64-pc-linux-gnu
+    Running under: Ubuntu 26.04.1 LTS
 
     Matrix products: default
-    BLAS:   /Library/Frameworks/R.framework/Versions/4.5-arm64/Resources/lib/libRblas.0.dylib
-    LAPACK: /Library/Frameworks/R.framework/Versions/4.5-arm64/Resources/lib/libRlapack.dylib;  LAPACK version 3.12.1
+    BLAS:   /usr/lib/x86_64-linux-gnu/openblas-pthread/libblas.so.3
+    LAPACK: /usr/lib/x86_64-linux-gnu/openblas-pthread/libopenblasp-r0.3.32.so;  LAPACK version 3.12.0
 
     locale:
-    [1] C.UTF-8/C.UTF-8/C.UTF-8/C/C.UTF-8/C.UTF-8
+     [1] LC_CTYPE=C.UTF-8       LC_NUMERIC=C           LC_TIME=C.UTF-8
+     [4] LC_COLLATE=C.UTF-8     LC_MONETARY=C.UTF-8    LC_MESSAGES=C.UTF-8
+     [7] LC_PAPER=C.UTF-8       LC_NAME=C              LC_ADDRESS=C
+    [10] LC_TELEPHONE=C         LC_MEASUREMENT=C.UTF-8 LC_IDENTIFICATION=C
 
-    time zone: America/New_York
-    tzcode source: internal
+    time zone: UTC
+    tzcode source: system (glibc)
 
     attached base packages:
     [1] stats     graphics  grDevices utils     datasets  methods   base
@@ -379,30 +382,30 @@ print(sessionInfo())
     loaded via a namespace (and not attached):
      [1] gtable_0.3.6           xfun_0.64              bayestestR_0.20.0
      [4] ggplot2_4.0.5          insight_1.8.0          rstatix_1.1.0
-     [7] lattice_0.22-9         paletteer_1.7.1        vctrs_0.7.4
-    [10] tools_4.5.3            generics_0.1.4         datawizard_1.5.0
-    [13] sandwich_3.1-1         tibble_3.3.1           pkgconfig_2.0.3
-    [16] Matrix_1.7-5           ggnewscale_0.5.2       correlation_0.8.8
+     [7] lattice_0.23-1         paletteer_1.7.1        vctrs_0.7.4
+    [10] tools_4.6.2            generics_0.1.4         datawizard_1.5.0
+    [13] sandwich_3.1-3         tibble_3.3.1           pkgconfig_2.0.3
+    [16] Matrix_1.7-6           ggnewscale_0.5.2       correlation_0.8.8
     [19] RColorBrewer_1.1-3     S7_1.0.1               RcppParallel_6.2.2
-    [22] lifecycle_1.0.5        stringr_1.6.0          compiler_4.5.3
+    [22] lifecycle_1.0.5        stringr_1.6.0          compiler_4.6.2
     [25] farver_2.1.2           codetools_0.2-20       snakecase_0.11.1
     [28] carData_3.0-6          htmltools_0.5.9        yaml_2.3.12
     [31] Formula_1.2-6          car_3.1-5              pillar_1.11.1
-    [34] tidyr_1.3.2            MASS_7.3-65            statsExpressions_2.2.2
-    [37] abind_1.4-8            multcomp_1.4-30        nlme_3.1-169
+    [34] tidyr_1.3.2            MASS_7.3-66            statsExpressions_2.2.2
+    [37] abind_1.4-8            multcomp_1.4-32        nlme_3.1-173
     [40] sjlabelled_1.2.0       tidyselect_1.2.1       digest_0.6.39
     [43] stringi_1.8.9          mvtnorm_1.5-0          gtsummary_2.7.0
     [46] dplyr_1.2.1            purrr_1.3.0            rematch2_2.1.2
-    [49] labeling_0.4.3         forcats_1.0.1          splines_4.5.3
+    [49] labeling_0.4.3         forcats_1.0.1          splines_4.6.2
     [52] cowplot_1.2.0          ggstatsplot_1.1.4      labelled_2.16.1
-    [55] fastmap_1.2.0          grid_4.5.3             cli_3.6.6
-    [58] magrittr_2.0.5         utf8_1.2.6             dichromat_2.0-0.1
-    [61] survival_3.8-6         broom_1.0.13           TH.data_1.1-5
+    [55] fastmap_1.2.0          grid_4.6.2             cli_3.6.6
+    [58] magrittr_2.0.5         utf8_1.2.6             dichromat_2.0-1
+    [61] survival_3.8-13        broom_1.0.13           TH.data_1.1-5
     [64] withr_3.0.3            scales_1.4.0           backports_1.5.1
-    [67] estimability_2.0.0     rmarkdown_2.32         emmeans_2.0.5
-    [70] otel_0.2.0             zoo_1.9-1              hms_1.1.4
-    [73] coda_0.19-4.1          evaluate_1.0.5         knitr_1.52
-    [76] haven_2.6.0            parameters_0.31.0      mgcv_1.9-4
+    [67] estimability_2.0.0     rmarkdown_2.33         emmeans_2.0.5
+    [70] otel_0.3.0             zoo_1.9-1              hms_1.1.4
+    [73] coda_0.19-4.1          evaluate_1.0.5         knitr_1.53
+    [76] haven_2.6.1            parameters_0.32.0      mgcv_1.9-4
     [79] rstantools_2.7.1       rlang_1.3.0            ggside_0.4.1
     [82] xtable_1.8-8           glue_1.8.1             effectsize_1.0.3
-    [85] jsonlite_2.0.0         R6_2.6.1               prismatic_1.1.2       
+    [85] jsonlite_2.1.0         R6_2.6.1               prismatic_1.1.2       

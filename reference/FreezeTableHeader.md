@@ -154,14 +154,14 @@ FreezeTableHeader(comparison, height = "400px", width = "100%")
 #> <caption>Comparison by Diagnosis (values: mean (SD)). p-values adjusted for Age.</caption>
 #>  <thead>
 #>   <tr>
-#>    <th style="text-align:left;position: sticky; top:0; background-color: white;"> Characteristic </th>
-#>    <th style="text-align:center;position: sticky; top:0; background-color: white;"> Control  <br>N = 242 </th>
-#>    <th style="text-align:center;position: sticky; top:0; background-color: white;"> Impaired  <br>N = 91 </th>
-#>    <th style="text-align:center;position: sticky; top:0; background-color: white;"> p-value </th>
-#>    <th style="text-align:center;position: sticky; top:0; background-color: white;"> Test </th>
-#>    <th style="text-align:center;position: sticky; top:0; background-color: white;"> Effect size </th>
-#>    <th style="text-align:center;position: sticky; top:0; background-color: white;"> ES method </th>
-#>    <th style="text-align:center;position: sticky; top:0; background-color: white;"> Analysis notes </th>
+#>    <th scope="col" style="text-align:left;position: sticky; top:0; background-color: white;"> Characteristic </th>
+#>    <th scope="col" style="text-align:center;position: sticky; top:0; background-color: white;"> Control  <br>N = 242 </th>
+#>    <th scope="col" style="text-align:center;position: sticky; top:0; background-color: white;"> Impaired  <br>N = 91 </th>
+#>    <th scope="col" style="text-align:center;position: sticky; top:0; background-color: white;"> p-value </th>
+#>    <th scope="col" style="text-align:center;position: sticky; top:0; background-color: white;"> Test </th>
+#>    <th scope="col" style="text-align:center;position: sticky; top:0; background-color: white;"> Effect size </th>
+#>    <th scope="col" style="text-align:center;position: sticky; top:0; background-color: white;"> ES method </th>
+#>    <th scope="col" style="text-align:center;position: sticky; top:0; background-color: white;"> Analysis notes </th>
 #>   </tr>
 #>  </thead>
 #> <tbody>
@@ -209,7 +209,7 @@ FreezeTableHeader(comparison, height = "400px", width = "100%")
 #>    <td style="text-align:left;"> Alpha-1-antichymotrypsin </td>
 #>    <td style="text-align:center;"> 1.32 (0.36) </td>
 #>    <td style="text-align:center;"> 1.44 (0.37) </td>
-#>    <td style="text-align:center;"> <span style=" font-weight: bold;    ">0.0123</span> </td>
+#>    <td style="text-align:center;"> <span style="font-weight: bold;">0.0123</span> </td>
 #>    <td style="text-align:center;"> HC3 ANCOVA (Satterthwaite) </td>
 #>    <td style="text-align:center;"> 0.32 </td>
 #>    <td style="text-align:center;"> adjusted |d| (EMM / residual SD) </td>
@@ -219,7 +219,7 @@ FreezeTableHeader(comparison, height = "400px", width = "100%")
 #>    <td style="text-align:left;"> Alpha-1-antitrypsin </td>
 #>    <td style="text-align:center;"> -13.33 (1.51) </td>
 #>    <td style="text-align:center;"> -12.62 (1.52) </td>
-#>    <td style="text-align:center;"> <span style=" font-weight: bold;    ">&amp;lt;0.001</span> </td>
+#>    <td style="text-align:center;"> <span style="font-weight: bold;">&amp;lt;0.001</span> </td>
 #>    <td style="text-align:center;"> HC3 ANCOVA (Satterthwaite) </td>
 #>    <td style="text-align:center;"> 0.45 </td>
 #>    <td style="text-align:center;"> adjusted |d| (EMM / residual SD) </td>
@@ -229,7 +229,7 @@ FreezeTableHeader(comparison, height = "400px", width = "100%")
 #>    <td style="text-align:left;"> Alpha-1-microglobulin </td>
 #>    <td style="text-align:center;"> -2.99 (0.48) </td>
 #>    <td style="text-align:center;"> -2.82 (0.45) </td>
-#>    <td style="text-align:center;"> <span style=" font-weight: bold;    ">0.00444</span> </td>
+#>    <td style="text-align:center;"> <span style="font-weight: bold;">0.00444</span> </td>
 #>    <td style="text-align:center;"> HC3 ANCOVA (Satterthwaite) </td>
 #>    <td style="text-align:center;"> 0.35 </td>
 #>    <td style="text-align:center;"> adjusted |d| (EMM / residual SD) </td>
@@ -239,7 +239,7 @@ FreezeTableHeader(comparison, height = "400px", width = "100%")
 #>    <td style="text-align:left;"> Alpha-2-macroglobulin </td>
 #>    <td style="text-align:center;"> -162.49 (41.36) </td>
 #>    <td style="text-align:center;"> -151.41 (38.78) </td>
-#>    <td style="text-align:center;"> <span style=" font-weight: bold;    ">0.0141</span> </td>
+#>    <td style="text-align:center;"> <span style="font-weight: bold;">0.0141</span> </td>
 #>    <td style="text-align:center;"> HC3 ANCOVA (Satterthwaite) </td>
 #>    <td style="text-align:center;"> 0.31 </td>
 #>    <td style="text-align:center;"> adjusted |d| (EMM / residual SD) </td>
@@ -259,7 +259,7 @@ FreezeTableHeader(comparison, height = "400px", width = "100%")
 #>    <td style="text-align:left;"> Angiotensinogen </td>
 #>    <td style="text-align:center;"> 2.31 (0.25) </td>
 #>    <td style="text-align:center;"> 2.38 (0.25) </td>
-#>    <td style="text-align:center;"> <span style=" font-weight: bold;    ">0.0273</span> </td>
+#>    <td style="text-align:center;"> <span style="font-weight: bold;">0.0273</span> </td>
 #>    <td style="text-align:center;"> HC3 ANCOVA (Satterthwaite) </td>
 #>    <td style="text-align:center;"> 0.33 </td>
 #>    <td style="text-align:center;"> adjusted |d| (EMM / residual SD) </td>
@@ -299,7 +299,7 @@ FreezeTableHeader(comparison, height = "400px", width = "100%")
 #>    <td style="text-align:left;"> Apolipoprotein B </td>
 #>    <td style="text-align:center;"> -5.71 (1.40) </td>
 #>    <td style="text-align:center;"> -5.27 (1.55) </td>
-#>    <td style="text-align:center;"> <span style=" font-weight: bold;    ">0.0184</span> </td>
+#>    <td style="text-align:center;"> <span style="font-weight: bold;">0.0184</span> </td>
 #>    <td style="text-align:center;"> HC3 ANCOVA (Satterthwaite) </td>
 #>    <td style="text-align:center;"> 0.31 </td>
 #>    <td style="text-align:center;"> adjusted |d| (EMM / residual SD) </td>
@@ -329,7 +329,7 @@ FreezeTableHeader(comparison, height = "400px", width = "100%")
 #>    <td style="text-align:left;"> Apolipoprotein D </td>
 #>    <td style="text-align:center;"> 1.39 (0.33) </td>
 #>    <td style="text-align:center;"> 1.54 (0.38) </td>
-#>    <td style="text-align:center;"> <span style=" font-weight: bold;    ">0.00252</span> </td>
+#>    <td style="text-align:center;"> <span style="font-weight: bold;">0.00252</span> </td>
 #>    <td style="text-align:center;"> HC3 ANCOVA (Satterthwaite) </td>
 #>    <td style="text-align:center;"> 0.41 </td>
 #>    <td style="text-align:center;"> adjusted |d| (EMM / residual SD) </td>
@@ -349,7 +349,7 @@ FreezeTableHeader(comparison, height = "400px", width = "100%")
 #>    <td style="text-align:left;"> Apolipoprotein H </td>
 #>    <td style="text-align:center;"> -0.35 (0.38) </td>
 #>    <td style="text-align:center;"> -0.23 (0.38) </td>
-#>    <td style="text-align:center;"> <span style=" font-weight: bold;    ">0.0204</span> </td>
+#>    <td style="text-align:center;"> <span style="font-weight: bold;">0.0204</span> </td>
 #>    <td style="text-align:center;"> HC3 ANCOVA (Satterthwaite) </td>
 #>    <td style="text-align:center;"> 0.29 </td>
 #>    <td style="text-align:center;"> adjusted |d| (EMM / residual SD) </td>
@@ -359,7 +359,7 @@ FreezeTableHeader(comparison, height = "400px", width = "100%")
 #>    <td style="text-align:left;"> B-lymphocyte chemoattractant </td>
 #>    <td style="text-align:center;"> 1.92 (0.57) </td>
 #>    <td style="text-align:center;"> 2.16 (0.56) </td>
-#>    <td style="text-align:center;"> <span style=" font-weight: bold;    ">0.00226</span> </td>
+#>    <td style="text-align:center;"> <span style="font-weight: bold;">0.00226</span> </td>
 #>    <td style="text-align:center;"> HC3 ANCOVA (Satterthwaite) </td>
 #>    <td style="text-align:center;"> 0.39 </td>
 #>    <td style="text-align:center;"> adjusted |d| (EMM / residual SD) </td>
@@ -419,7 +419,7 @@ FreezeTableHeader(comparison, height = "400px", width = "100%")
 #>    <td style="text-align:left;"> CD5L </td>
 #>    <td style="text-align:center;"> -0.10 (0.44) </td>
 #>    <td style="text-align:center;"> 0.04 (0.49) </td>
-#>    <td style="text-align:center;"> <span style=" font-weight: bold;    ">0.0315</span> </td>
+#>    <td style="text-align:center;"> <span style="font-weight: bold;">0.0315</span> </td>
 #>    <td style="text-align:center;"> HC3 ANCOVA (Satterthwaite) </td>
 #>    <td style="text-align:center;"> 0.28 </td>
 #>    <td style="text-align:center;"> adjusted |d| (EMM / residual SD) </td>
@@ -459,7 +459,7 @@ FreezeTableHeader(comparison, height = "400px", width = "100%")
 #>    <td style="text-align:left;"> Clusterin (ApoJ) </td>
 #>    <td style="text-align:center;"> 2.85 (0.29) </td>
 #>    <td style="text-align:center;"> 2.95 (0.33) </td>
-#>    <td style="text-align:center;"> <span style=" font-weight: bold;    ">0.0135</span> </td>
+#>    <td style="text-align:center;"> <span style="font-weight: bold;">0.0135</span> </td>
 #>    <td style="text-align:center;"> HC3 ANCOVA (Satterthwaite) </td>
 #>    <td style="text-align:center;"> 0.33 </td>
 #>    <td style="text-align:center;"> adjusted |d| (EMM / residual SD) </td>
@@ -469,7 +469,7 @@ FreezeTableHeader(comparison, height = "400px", width = "100%")
 #>    <td style="text-align:left;"> Complement component 3 </td>
 #>    <td style="text-align:center;"> -15.95 (2.45) </td>
 #>    <td style="text-align:center;"> -14.92 (2.43) </td>
-#>    <td style="text-align:center;"> <span style=" font-weight: bold;    ">&amp;lt;0.001</span> </td>
+#>    <td style="text-align:center;"> <span style="font-weight: bold;">&amp;lt;0.001</span> </td>
 #>    <td style="text-align:center;"> HC3 ANCOVA (Satterthwaite) </td>
 #>    <td style="text-align:center;"> 0.44 </td>
 #>    <td style="text-align:center;"> adjusted |d| (EMM / residual SD) </td>
@@ -499,7 +499,7 @@ FreezeTableHeader(comparison, height = "400px", width = "100%")
 #>    <td style="text-align:left;"> Cortisol </td>
 #>    <td style="text-align:center;"> 11.22 (3.73) </td>
 #>    <td style="text-align:center;"> 12.93 (4.34) </td>
-#>    <td style="text-align:center;"> <span style=" font-weight: bold;    ">0.00113</span> </td>
+#>    <td style="text-align:center;"> <span style="font-weight: bold;">0.00113</span> </td>
 #>    <td style="text-align:center;"> HC3 ANCOVA (Satterthwaite) </td>
 #>    <td style="text-align:center;"> 0.44 </td>
 #>    <td style="text-align:center;"> adjusted |d| (EMM / residual SD) </td>
@@ -509,7 +509,7 @@ FreezeTableHeader(comparison, height = "400px", width = "100%")
 #>    <td style="text-align:left;"> Creatine kinase-MB </td>
 #>    <td style="text-align:center;"> -1.66 (0.10) </td>
 #>    <td style="text-align:center;"> -1.70 (0.08) </td>
-#>    <td style="text-align:center;"> <span style=" font-weight: bold;    ">&amp;lt;0.001</span> </td>
+#>    <td style="text-align:center;"> <span style="font-weight: bold;">&amp;lt;0.001</span> </td>
 #>    <td style="text-align:center;"> HC3 ANCOVA (Satterthwaite) </td>
 #>    <td style="text-align:center;"> 0.43 </td>
 #>    <td style="text-align:center;"> adjusted |d| (EMM / residual SD) </td>
@@ -519,7 +519,7 @@ FreezeTableHeader(comparison, height = "400px", width = "100%")
 #>    <td style="text-align:left;"> Cystatin C </td>
 #>    <td style="text-align:center;"> 8.62 (0.40) </td>
 #>    <td style="text-align:center;"> 8.48 (0.40) </td>
-#>    <td style="text-align:center;"> <span style=" font-weight: bold;    ">0.00779</span> </td>
+#>    <td style="text-align:center;"> <span style="font-weight: bold;">0.00779</span> </td>
 #>    <td style="text-align:center;"> HC3 ANCOVA (Satterthwaite) </td>
 #>    <td style="text-align:center;"> 0.34 </td>
 #>    <td style="text-align:center;"> adjusted |d| (EMM / residual SD) </td>
@@ -559,7 +559,7 @@ FreezeTableHeader(comparison, height = "400px", width = "100%")
 #>    <td style="text-align:left;"> Eotaxin-3 </td>
 #>    <td style="text-align:center;"> 55.36 (15.98) </td>
 #>    <td style="text-align:center;"> 63.75 (15.86) </td>
-#>    <td style="text-align:center;"> <span style=" font-weight: bold;    ">&amp;lt;0.001</span> </td>
+#>    <td style="text-align:center;"> <span style="font-weight: bold;">&amp;lt;0.001</span> </td>
 #>    <td style="text-align:center;"> HC3 ANCOVA (Satterthwaite) </td>
 #>    <td style="text-align:center;"> 0.52 </td>
 #>    <td style="text-align:center;"> adjusted |d| (EMM / residual SD) </td>
@@ -569,7 +569,7 @@ FreezeTableHeader(comparison, height = "400px", width = "100%")
 #>    <td style="text-align:left;"> Fas (tumor necrosis factor receptor superfamily member 6) </td>
 #>    <td style="text-align:center;"> -0.58 (0.28) </td>
 #>    <td style="text-align:center;"> -0.40 (0.31) </td>
-#>    <td style="text-align:center;"> <span style=" font-weight: bold;    ">&amp;lt;0.001</span> </td>
+#>    <td style="text-align:center;"> <span style="font-weight: bold;">&amp;lt;0.001</span> </td>
 #>    <td style="text-align:center;"> HC3 ANCOVA (Satterthwaite) </td>
 #>    <td style="text-align:center;"> 0.64 </td>
 #>    <td style="text-align:center;"> adjusted |d| (EMM / residual SD) </td>
@@ -589,7 +589,7 @@ FreezeTableHeader(comparison, height = "400px", width = "100%")
 #>    <td style="text-align:left;"> Fas ligand </td>
 #>    <td style="text-align:center;"> 2.79 (1.05) </td>
 #>    <td style="text-align:center;"> 3.22 (1.12) </td>
-#>    <td style="text-align:center;"> <span style=" font-weight: bold;    ">0.00193</span> </td>
+#>    <td style="text-align:center;"> <span style="font-weight: bold;">0.00193</span> </td>
 #>    <td style="text-align:center;"> HC3 ANCOVA (Satterthwaite) </td>
 #>    <td style="text-align:center;"> 0.41 </td>
 #>    <td style="text-align:center;"> adjusted |d| (EMM / residual SD) </td>
@@ -599,7 +599,7 @@ FreezeTableHeader(comparison, height = "400px", width = "100%")
 #>    <td style="text-align:left;"> Fatty acid-binding protein </td>
 #>    <td style="text-align:center;"> 1.24 (0.73) </td>
 #>    <td style="text-align:center;"> 1.59 (0.86) </td>
-#>    <td style="text-align:center;"> <span style=" font-weight: bold;    ">0.00131</span> </td>
+#>    <td style="text-align:center;"> <span style="font-weight: bold;">0.00131</span> </td>
 #>    <td style="text-align:center;"> HC3 ANCOVA (Satterthwaite) </td>
 #>    <td style="text-align:center;"> 0.44 </td>
 #>    <td style="text-align:center;"> adjusted |d| (EMM / residual SD) </td>
@@ -619,7 +619,7 @@ FreezeTableHeader(comparison, height = "400px", width = "100%")
 #>    <td style="text-align:left;"> Fetuin-A </td>
 #>    <td style="text-align:center;"> 1.32 (0.40) </td>
 #>    <td style="text-align:center;"> 1.44 (0.34) </td>
-#>    <td style="text-align:center;"> <span style=" font-weight: bold;    ">0.0434</span> </td>
+#>    <td style="text-align:center;"> <span style="font-weight: bold;">0.0434</span> </td>
 #>    <td style="text-align:center;"> HC3 ANCOVA (Satterthwaite) </td>
 #>    <td style="text-align:center;"> 0.29 </td>
 #>    <td style="text-align:center;"> adjusted |d| (EMM / residual SD) </td>
@@ -629,7 +629,7 @@ FreezeTableHeader(comparison, height = "400px", width = "100%")
 #>    <td style="text-align:left;"> Fibrinogen </td>
 #>    <td style="text-align:center;"> -7.45 (0.56) </td>
 #>    <td style="text-align:center;"> -7.12 (0.57) </td>
-#>    <td style="text-align:center;"> <span style=" font-weight: bold;    ">&amp;lt;0.001</span> </td>
+#>    <td style="text-align:center;"> <span style="font-weight: bold;">&amp;lt;0.001</span> </td>
 #>    <td style="text-align:center;"> HC3 ANCOVA (Satterthwaite) </td>
 #>    <td style="text-align:center;"> 0.57 </td>
 #>    <td style="text-align:center;"> adjusted |d| (EMM / residual SD) </td>
@@ -639,7 +639,7 @@ FreezeTableHeader(comparison, height = "400px", width = "100%")
 #>    <td style="text-align:left;"> Growth-regulated alpha protein </td>
 #>    <td style="text-align:center;"> 1.37 (0.04) </td>
 #>    <td style="text-align:center;"> 1.40 (0.04) </td>
-#>    <td style="text-align:center;"> <span style=" font-weight: bold;    ">&amp;lt;0.001</span> </td>
+#>    <td style="text-align:center;"> <span style="font-weight: bold;">&amp;lt;0.001</span> </td>
 #>    <td style="text-align:center;"> HC3 ANCOVA (Satterthwaite) </td>
 #>    <td style="text-align:center;"> 0.75 </td>
 #>    <td style="text-align:center;"> adjusted |d| (EMM / residual SD) </td>
@@ -649,7 +649,7 @@ FreezeTableHeader(comparison, height = "400px", width = "100%")
 #>    <td style="text-align:left;"> Gamma interferon-induced monokine </td>
 #>    <td style="text-align:center;"> 2.77 (0.11) </td>
 #>    <td style="text-align:center;"> 2.83 (0.10) </td>
-#>    <td style="text-align:center;"> <span style=" font-weight: bold;    ">&amp;lt;0.001</span> </td>
+#>    <td style="text-align:center;"> <span style="font-weight: bold;">&amp;lt;0.001</span> </td>
 #>    <td style="text-align:center;"> HC3 ANCOVA (Satterthwaite) </td>
 #>    <td style="text-align:center;"> 0.55 </td>
 #>    <td style="text-align:center;"> adjusted |d| (EMM / residual SD) </td>
@@ -669,7 +669,7 @@ FreezeTableHeader(comparison, height = "400px", width = "100%")
 #>    <td style="text-align:left;"> Heparin-binding epidermal growth factor </td>
 #>    <td style="text-align:center;"> 6.70 (1.47) </td>
 #>    <td style="text-align:center;"> 7.20 (1.49) </td>
-#>    <td style="text-align:center;"> <span style=" font-weight: bold;    ">0.01</span> </td>
+#>    <td style="text-align:center;"> <span style="font-weight: bold;">0.01</span> </td>
 #>    <td style="text-align:center;"> HC3 ANCOVA (Satterthwaite) </td>
 #>    <td style="text-align:center;"> 0.33 </td>
 #>    <td style="text-align:center;"> adjusted |d| (EMM / residual SD) </td>
@@ -679,7 +679,7 @@ FreezeTableHeader(comparison, height = "400px", width = "100%")
 #>    <td style="text-align:left;"> HCC-4 (hemofiltrate CC chemokine-4) </td>
 #>    <td style="text-align:center;"> -3.55 (0.36) </td>
 #>    <td style="text-align:center;"> -3.40 (0.34) </td>
-#>    <td style="text-align:center;"> <span style=" font-weight: bold;    ">&amp;lt;0.001</span> </td>
+#>    <td style="text-align:center;"> <span style="font-weight: bold;">&amp;lt;0.001</span> </td>
 #>    <td style="text-align:center;"> HC3 ANCOVA (Satterthwaite) </td>
 #>    <td style="text-align:center;"> 0.42 </td>
 #>    <td style="text-align:center;"> adjusted |d| (EMM / residual SD) </td>
@@ -689,7 +689,7 @@ FreezeTableHeader(comparison, height = "400px", width = "100%")
 #>    <td style="text-align:left;"> Hepatocyte growth factor </td>
 #>    <td style="text-align:center;"> 0.17 (0.29) </td>
 #>    <td style="text-align:center;"> 0.27 (0.29) </td>
-#>    <td style="text-align:center;"> <span style=" font-weight: bold;    ">0.00607</span> </td>
+#>    <td style="text-align:center;"> <span style="font-weight: bold;">0.00607</span> </td>
 #>    <td style="text-align:center;"> HC3 ANCOVA (Satterthwaite) </td>
 #>    <td style="text-align:center;"> 0.35 </td>
 #>    <td style="text-align:center;"> adjusted |d| (EMM / residual SD) </td>
@@ -699,7 +699,7 @@ FreezeTableHeader(comparison, height = "400px", width = "100%")
 #>    <td style="text-align:left;"> I-309 (TCA-3) </td>
 #>    <td style="text-align:center;"> 2.92 (0.36) </td>
 #>    <td style="text-align:center;"> 3.02 (0.39) </td>
-#>    <td style="text-align:center;"> <span style=" font-weight: bold;    ">0.0333</span> </td>
+#>    <td style="text-align:center;"> <span style="font-weight: bold;">0.0333</span> </td>
 #>    <td style="text-align:center;"> HC3 ANCOVA (Satterthwaite) </td>
 #>    <td style="text-align:center;"> 0.28 </td>
 #>    <td style="text-align:center;"> adjusted |d| (EMM / residual SD) </td>
@@ -719,7 +719,7 @@ FreezeTableHeader(comparison, height = "400px", width = "100%")
 #>    <td style="text-align:left;"> Insulin-like growth factor-binding protein 2 </td>
 #>    <td style="text-align:center;"> 5.28 (0.20) </td>
 #>    <td style="text-align:center;"> 5.38 (0.22) </td>
-#>    <td style="text-align:center;"> <span style=" font-weight: bold;    ">&amp;lt;0.001</span> </td>
+#>    <td style="text-align:center;"> <span style="font-weight: bold;">&amp;lt;0.001</span> </td>
 #>    <td style="text-align:center;"> HC3 ANCOVA (Satterthwaite) </td>
 #>    <td style="text-align:center;"> 0.50 </td>
 #>    <td style="text-align:center;"> adjusted |d| (EMM / residual SD) </td>
@@ -759,7 +759,7 @@ FreezeTableHeader(comparison, height = "400px", width = "100%")
 #>    <td style="text-align:left;"> Interleukin 17E </td>
 #>    <td style="text-align:center;"> 4.95 (1.41) </td>
 #>    <td style="text-align:center;"> 4.55 (1.07) </td>
-#>    <td style="text-align:center;"> <span style=" font-weight: bold;    ">0.00768</span> </td>
+#>    <td style="text-align:center;"> <span style="font-weight: bold;">0.00768</span> </td>
 #>    <td style="text-align:center;"> HC3 ANCOVA (Satterthwaite) </td>
 #>    <td style="text-align:center;"> 0.30 </td>
 #>    <td style="text-align:center;"> adjusted |d| (EMM / residual SD) </td>
@@ -829,7 +829,7 @@ FreezeTableHeader(comparison, height = "400px", width = "100%")
 #>    <td style="text-align:left;"> Interleukin 7 </td>
 #>    <td style="text-align:center;"> 3.01 (0.99) </td>
 #>    <td style="text-align:center;"> 2.61 (1.04) </td>
-#>    <td style="text-align:center;"> <span style=" font-weight: bold;    ">0.00214</span> </td>
+#>    <td style="text-align:center;"> <span style="font-weight: bold;">0.00214</span> </td>
 #>    <td style="text-align:center;"> HC3 ANCOVA (Satterthwaite) </td>
 #>    <td style="text-align:center;"> 0.40 </td>
 #>    <td style="text-align:center;"> adjusted |d| (EMM / residual SD) </td>
@@ -839,7 +839,7 @@ FreezeTableHeader(comparison, height = "400px", width = "100%")
 #>    <td style="text-align:left;"> Interleukin 8 </td>
 #>    <td style="text-align:center;"> 1.70 (0.03) </td>
 #>    <td style="text-align:center;"> 1.71 (0.04) </td>
-#>    <td style="text-align:center;"> <span style=" font-weight: bold;    ">0.0317</span> </td>
+#>    <td style="text-align:center;"> <span style="font-weight: bold;">0.0317</span> </td>
 #>    <td style="text-align:center;"> HC3 ANCOVA (Satterthwaite) </td>
 #>    <td style="text-align:center;"> 0.29 </td>
 #>    <td style="text-align:center;"> adjusted |d| (EMM / residual SD) </td>
@@ -849,7 +849,7 @@ FreezeTableHeader(comparison, height = "400px", width = "100%")
 #>    <td style="text-align:left;"> Inducible protein 10 </td>
 #>    <td style="text-align:center;"> 5.69 (0.51) </td>
 #>    <td style="text-align:center;"> 5.85 (0.48) </td>
-#>    <td style="text-align:center;"> <span style=" font-weight: bold;    ">0.0132</span> </td>
+#>    <td style="text-align:center;"> <span style="font-weight: bold;">0.0132</span> </td>
 #>    <td style="text-align:center;"> HC3 ANCOVA (Satterthwaite) </td>
 #>    <td style="text-align:center;"> 0.30 </td>
 #>    <td style="text-align:center;"> adjusted |d| (EMM / residual SD) </td>
@@ -859,7 +859,7 @@ FreezeTableHeader(comparison, height = "400px", width = "100%")
 #>    <td style="text-align:left;"> Immunoglobulin A </td>
 #>    <td style="text-align:center;"> -6.17 (0.75) </td>
 #>    <td style="text-align:center;"> -5.94 (0.69) </td>
-#>    <td style="text-align:center;"> <span style=" font-weight: bold;    ">0.0119</span> </td>
+#>    <td style="text-align:center;"> <span style="font-weight: bold;">0.0119</span> </td>
 #>    <td style="text-align:center;"> HC3 ANCOVA (Satterthwaite) </td>
 #>    <td style="text-align:center;"> 0.31 </td>
 #>    <td style="text-align:center;"> adjusted |d| (EMM / residual SD) </td>
@@ -879,7 +879,7 @@ FreezeTableHeader(comparison, height = "400px", width = "100%")
 #>    <td style="text-align:left;"> Kidney injury molecule 1 </td>
 #>    <td style="text-align:center;"> -1.19 (0.03) </td>
 #>    <td style="text-align:center;"> -1.18 (0.02) </td>
-#>    <td style="text-align:center;"> <span style=" font-weight: bold;    ">0.00467</span> </td>
+#>    <td style="text-align:center;"> <span style="font-weight: bold;">0.00467</span> </td>
 #>    <td style="text-align:center;"> HC3 ANCOVA (Satterthwaite) </td>
 #>    <td style="text-align:center;"> 0.33 </td>
 #>    <td style="text-align:center;"> adjusted |d| (EMM / residual SD) </td>
@@ -929,7 +929,7 @@ FreezeTableHeader(comparison, height = "400px", width = "100%")
 #>    <td style="text-align:left;"> Monocyte chemoattractant protein 2 </td>
 #>    <td style="text-align:center;"> 1.78 (0.62) </td>
 #>    <td style="text-align:center;"> 2.07 (0.64) </td>
-#>    <td style="text-align:center;"> <span style=" font-weight: bold;    ">&amp;lt;0.001</span> </td>
+#>    <td style="text-align:center;"> <span style="font-weight: bold;">&amp;lt;0.001</span> </td>
 #>    <td style="text-align:center;"> HC3 ANCOVA (Satterthwaite) </td>
 #>    <td style="text-align:center;"> 0.44 </td>
 #>    <td style="text-align:center;"> adjusted |d| (EMM / residual SD) </td>
@@ -939,7 +939,7 @@ FreezeTableHeader(comparison, height = "400px", width = "100%")
 #>    <td style="text-align:left;"> Macrophage migration inhibitory factor </td>
 #>    <td style="text-align:center;"> -1.93 (0.33) </td>
 #>    <td style="text-align:center;"> -1.74 (0.29) </td>
-#>    <td style="text-align:center;"> <span style=" font-weight: bold;    ">&amp;lt;0.001</span> </td>
+#>    <td style="text-align:center;"> <span style="font-weight: bold;">&amp;lt;0.001</span> </td>
 #>    <td style="text-align:center;"> HC3 ANCOVA (Satterthwaite) </td>
 #>    <td style="text-align:center;"> 0.62 </td>
 #>    <td style="text-align:center;"> adjusted |d| (EMM / residual SD) </td>
@@ -949,7 +949,7 @@ FreezeTableHeader(comparison, height = "400px", width = "100%")
 #>    <td style="text-align:left;"> Macrophage inflammatory protein 1 alpha </td>
 #>    <td style="text-align:center;"> 3.94 (1.05) </td>
 #>    <td style="text-align:center;"> 4.24 (0.88) </td>
-#>    <td style="text-align:center;"> <span style=" font-weight: bold;    ">0.00896</span> </td>
+#>    <td style="text-align:center;"> <span style="font-weight: bold;">0.00896</span> </td>
 #>    <td style="text-align:center;"> HC3 ANCOVA (Satterthwaite) </td>
 #>    <td style="text-align:center;"> 0.31 </td>
 #>    <td style="text-align:center;"> adjusted |d| (EMM / residual SD) </td>
@@ -989,7 +989,7 @@ FreezeTableHeader(comparison, height = "400px", width = "100%")
 #>    <td style="text-align:left;"> Matrix metalloproteinase 10 </td>
 #>    <td style="text-align:center;"> -3.73 (0.40) </td>
 #>    <td style="text-align:center;"> -3.42 (0.44) </td>
-#>    <td style="text-align:center;"> <span style=" font-weight: bold;    ">&amp;lt;0.001</span> </td>
+#>    <td style="text-align:center;"> <span style="font-weight: bold;">&amp;lt;0.001</span> </td>
 #>    <td style="text-align:center;"> HC3 ANCOVA (Satterthwaite) </td>
 #>    <td style="text-align:center;"> 0.74 </td>
 #>    <td style="text-align:center;"> adjusted |d| (EMM / residual SD) </td>
@@ -999,7 +999,7 @@ FreezeTableHeader(comparison, height = "400px", width = "100%")
 #>    <td style="text-align:left;"> Matrix metalloproteinase 7 </td>
 #>    <td style="text-align:center;"> -4.07 (1.58) </td>
 #>    <td style="text-align:center;"> -3.21 (1.28) </td>
-#>    <td style="text-align:center;"> <span style=" font-weight: bold;    ">&amp;lt;0.001</span> </td>
+#>    <td style="text-align:center;"> <span style="font-weight: bold;">&amp;lt;0.001</span> </td>
 #>    <td style="text-align:center;"> HC3 ANCOVA (Satterthwaite) </td>
 #>    <td style="text-align:center;"> 0.55 </td>
 #>    <td style="text-align:center;"> adjusted |d| (EMM / residual SD) </td>
@@ -1019,7 +1019,7 @@ FreezeTableHeader(comparison, height = "400px", width = "100%")
 #>    <td style="text-align:left;"> N-terminal pro b-type natriuretic peptide </td>
 #>    <td style="text-align:center;"> 4.46 (0.36) </td>
 #>    <td style="text-align:center;"> 4.71 (0.36) </td>
-#>    <td style="text-align:center;"> <span style=" font-weight: bold;    ">&amp;lt;0.001</span> </td>
+#>    <td style="text-align:center;"> <span style="font-weight: bold;">&amp;lt;0.001</span> </td>
 #>    <td style="text-align:center;"> HC3 ANCOVA (Satterthwaite) </td>
 #>    <td style="text-align:center;"> 0.70 </td>
 #>    <td style="text-align:center;"> adjusted |d| (EMM / residual SD) </td>
@@ -1039,7 +1039,7 @@ FreezeTableHeader(comparison, height = "400px", width = "100%")
 #>    <td style="text-align:left;"> Osteopontin </td>
 #>    <td style="text-align:center;"> 5.16 (0.38) </td>
 #>    <td style="text-align:center;"> 5.31 (0.41) </td>
-#>    <td style="text-align:center;"> <span style=" font-weight: bold;    ">0.00273</span> </td>
+#>    <td style="text-align:center;"> <span style="font-weight: bold;">0.00273</span> </td>
 #>    <td style="text-align:center;"> HC3 ANCOVA (Satterthwaite) </td>
 #>    <td style="text-align:center;"> 0.39 </td>
 #>    <td style="text-align:center;"> adjusted |d| (EMM / residual SD) </td>
@@ -1049,7 +1049,7 @@ FreezeTableHeader(comparison, height = "400px", width = "100%")
 #>    <td style="text-align:left;"> Plasminogen activator inhibitor 1 </td>
 #>    <td style="text-align:center;"> -0.01 (0.38) </td>
 #>    <td style="text-align:center;"> 0.26 (0.44) </td>
-#>    <td style="text-align:center;"> <span style=" font-weight: bold;    ">&amp;lt;0.001</span> </td>
+#>    <td style="text-align:center;"> <span style="font-weight: bold;">&amp;lt;0.001</span> </td>
 #>    <td style="text-align:center;"> HC3 ANCOVA (Satterthwaite) </td>
 #>    <td style="text-align:center;"> 0.66 </td>
 #>    <td style="text-align:center;"> adjusted |d| (EMM / residual SD) </td>
@@ -1069,7 +1069,7 @@ FreezeTableHeader(comparison, height = "400px", width = "100%")
 #>    <td style="text-align:left;"> Placental growth factor </td>
 #>    <td style="text-align:center;"> 3.87 (0.39) </td>
 #>    <td style="text-align:center;"> 4.01 (0.42) </td>
-#>    <td style="text-align:center;"> <span style=" font-weight: bold;    ">0.00552</span> </td>
+#>    <td style="text-align:center;"> <span style="font-weight: bold;">0.00552</span> </td>
 #>    <td style="text-align:center;"> HC3 ANCOVA (Satterthwaite) </td>
 #>    <td style="text-align:center;"> 0.36 </td>
 #>    <td style="text-align:center;"> adjusted |d| (EMM / residual SD) </td>
@@ -1089,7 +1089,7 @@ FreezeTableHeader(comparison, height = "400px", width = "100%")
 #>    <td style="text-align:left;"> Pancreatic polypeptide </td>
 #>    <td style="text-align:center;"> -0.14 (0.67) </td>
 #>    <td style="text-align:center;"> 0.32 (0.74) </td>
-#>    <td style="text-align:center;"> <span style=" font-weight: bold;    ">&amp;lt;0.001</span> </td>
+#>    <td style="text-align:center;"> <span style="font-weight: bold;">&amp;lt;0.001</span> </td>
 #>    <td style="text-align:center;"> HC3 ANCOVA (Satterthwaite) </td>
 #>    <td style="text-align:center;"> 0.68 </td>
 #>    <td style="text-align:center;"> adjusted |d| (EMM / residual SD) </td>
@@ -1119,7 +1119,7 @@ FreezeTableHeader(comparison, height = "400px", width = "100%")
 #>    <td style="text-align:left;"> Protein S </td>
 #>    <td style="text-align:center;"> -2.27 (0.36) </td>
 #>    <td style="text-align:center;"> -2.17 (0.37) </td>
-#>    <td style="text-align:center;"> <span style=" font-weight: bold;    ">0.0309</span> </td>
+#>    <td style="text-align:center;"> <span style="font-weight: bold;">0.0309</span> </td>
 #>    <td style="text-align:center;"> HC3 ANCOVA (Satterthwaite) </td>
 #>    <td style="text-align:center;"> 0.28 </td>
 #>    <td style="text-align:center;"> adjusted |d| (EMM / residual SD) </td>
@@ -1139,7 +1139,7 @@ FreezeTableHeader(comparison, height = "400px", width = "100%")
 #>    <td style="text-align:left;"> Regulated on activation, normal T cell expressed and secreted </td>
 #>    <td style="text-align:center;"> -6.55 (0.31) </td>
 #>    <td style="text-align:center;"> -6.44 (0.31) </td>
-#>    <td style="text-align:center;"> <span style=" font-weight: bold;    ">0.0139</span> </td>
+#>    <td style="text-align:center;"> <span style="font-weight: bold;">0.0139</span> </td>
 #>    <td style="text-align:center;"> HC3 ANCOVA (Satterthwaite) </td>
 #>    <td style="text-align:center;"> 0.31 </td>
 #>    <td style="text-align:center;"> adjusted |d| (EMM / residual SD) </td>
@@ -1149,7 +1149,7 @@ FreezeTableHeader(comparison, height = "400px", width = "100%")
 #>    <td style="text-align:left;"> Resistin </td>
 #>    <td style="text-align:center;"> -18.52 (5.42) </td>
 #>    <td style="text-align:center;"> -15.74 (5.93) </td>
-#>    <td style="text-align:center;"> <span style=" font-weight: bold;    ">&amp;lt;0.001</span> </td>
+#>    <td style="text-align:center;"> <span style="font-weight: bold;">&amp;lt;0.001</span> </td>
 #>    <td style="text-align:center;"> HC3 ANCOVA (Satterthwaite) </td>
 #>    <td style="text-align:center;"> 0.51 </td>
 #>    <td style="text-align:center;"> adjusted |d| (EMM / residual SD) </td>
@@ -1159,7 +1159,7 @@ FreezeTableHeader(comparison, height = "400px", width = "100%")
 #>    <td style="text-align:left;"> S100 calcium-binding protein B </td>
 #>    <td style="text-align:center;"> 1.21 (0.35) </td>
 #>    <td style="text-align:center;"> 1.32 (0.34) </td>
-#>    <td style="text-align:center;"> <span style=" font-weight: bold;    ">0.0216</span> </td>
+#>    <td style="text-align:center;"> <span style="font-weight: bold;">0.0216</span> </td>
 #>    <td style="text-align:center;"> HC3 ANCOVA (Satterthwaite) </td>
 #>    <td style="text-align:center;"> 0.28 </td>
 #>    <td style="text-align:center;"> adjusted |d| (EMM / residual SD) </td>
@@ -1209,7 +1209,7 @@ FreezeTableHeader(comparison, height = "400px", width = "100%")
 #>    <td style="text-align:left;"> Sortilin </td>
 #>    <td style="text-align:center;"> 3.74 (0.86) </td>
 #>    <td style="text-align:center;"> 4.10 (0.83) </td>
-#>    <td style="text-align:center;"> <span style=" font-weight: bold;    ">&amp;lt;0.001</span> </td>
+#>    <td style="text-align:center;"> <span style="font-weight: bold;">&amp;lt;0.001</span> </td>
 #>    <td style="text-align:center;"> HC3 ANCOVA (Satterthwaite) </td>
 #>    <td style="text-align:center;"> 0.42 </td>
 #>    <td style="text-align:center;"> adjusted |d| (EMM / residual SD) </td>
@@ -1239,7 +1239,7 @@ FreezeTableHeader(comparison, height = "400px", width = "100%")
 #>    <td style="text-align:left;"> Tissue inhibitor of metalloproteinases 1 </td>
 #>    <td style="text-align:center;"> 11.55 (1.78) </td>
 #>    <td style="text-align:center;"> 12.11 (1.97) </td>
-#>    <td style="text-align:center;"> <span style=" font-weight: bold;    ">0.0218</span> </td>
+#>    <td style="text-align:center;"> <span style="font-weight: bold;">0.0218</span> </td>
 #>    <td style="text-align:center;"> HC3 ANCOVA (Satterthwaite) </td>
 #>    <td style="text-align:center;"> 0.31 </td>
 #>    <td style="text-align:center;"> adjusted |d| (EMM / residual SD) </td>
@@ -1249,7 +1249,7 @@ FreezeTableHeader(comparison, height = "400px", width = "100%")
 #>    <td style="text-align:left;"> Tumor necrosis factor receptor II </td>
 #>    <td style="text-align:center;"> -0.64 (0.32) </td>
 #>    <td style="text-align:center;"> -0.48 (0.35) </td>
-#>    <td style="text-align:center;"> <span style=" font-weight: bold;    ">&amp;lt;0.001</span> </td>
+#>    <td style="text-align:center;"> <span style="font-weight: bold;">&amp;lt;0.001</span> </td>
 #>    <td style="text-align:center;"> HC3 ANCOVA (Satterthwaite) </td>
 #>    <td style="text-align:center;"> 0.47 </td>
 #>    <td style="text-align:center;"> adjusted |d| (EMM / residual SD) </td>
@@ -1259,7 +1259,7 @@ FreezeTableHeader(comparison, height = "400px", width = "100%")
 #>    <td style="text-align:left;"> TNF-related apoptosis-inducing ligand receptor 3 </td>
 #>    <td style="text-align:center;"> -0.59 (0.23) </td>
 #>    <td style="text-align:center;"> -0.43 (0.23) </td>
-#>    <td style="text-align:center;"> <span style=" font-weight: bold;    ">&amp;lt;0.001</span> </td>
+#>    <td style="text-align:center;"> <span style="font-weight: bold;">&amp;lt;0.001</span> </td>
 #>    <td style="text-align:center;"> HC3 ANCOVA (Satterthwaite) </td>
 #>    <td style="text-align:center;"> 0.70 </td>
 #>    <td style="text-align:center;"> adjusted |d| (EMM / residual SD) </td>
@@ -1289,7 +1289,7 @@ FreezeTableHeader(comparison, height = "400px", width = "100%")
 #>    <td style="text-align:left;"> Thrombomodulin </td>
 #>    <td style="text-align:center;"> -1.53 (0.23) </td>
 #>    <td style="text-align:center;"> -1.45 (0.22) </td>
-#>    <td style="text-align:center;"> <span style=" font-weight: bold;    ">0.00486</span> </td>
+#>    <td style="text-align:center;"> <span style="font-weight: bold;">0.00486</span> </td>
 #>    <td style="text-align:center;"> HC3 ANCOVA (Satterthwaite) </td>
 #>    <td style="text-align:center;"> 0.35 </td>
 #>    <td style="text-align:center;"> adjusted |d| (EMM / residual SD) </td>
@@ -1309,7 +1309,7 @@ FreezeTableHeader(comparison, height = "400px", width = "100%")
 #>    <td style="text-align:left;"> Thymus-expressed chemokine (TECK) </td>
 #>    <td style="text-align:center;"> 3.73 (0.77) </td>
 #>    <td style="text-align:center;"> 4.11 (0.76) </td>
-#>    <td style="text-align:center;"> <span style=" font-weight: bold;    ">&amp;lt;0.001</span> </td>
+#>    <td style="text-align:center;"> <span style="font-weight: bold;">&amp;lt;0.001</span> </td>
 #>    <td style="text-align:center;"> HC3 ANCOVA (Satterthwaite) </td>
 #>    <td style="text-align:center;"> 0.50 </td>
 #>    <td style="text-align:center;"> adjusted |d| (EMM / residual SD) </td>
@@ -1379,7 +1379,7 @@ FreezeTableHeader(comparison, height = "400px", width = "100%")
 #>    <td style="text-align:left;"> Vascular endothelial growth factor </td>
 #>    <td style="text-align:center;"> 17.14 (1.85) </td>
 #>    <td style="text-align:center;"> 16.37 (1.83) </td>
-#>    <td style="text-align:center;"> <span style=" font-weight: bold;    ">0.00114</span> </td>
+#>    <td style="text-align:center;"> <span style="font-weight: bold;">0.00114</span> </td>
 #>    <td style="text-align:center;"> HC3 ANCOVA (Satterthwaite) </td>
 #>    <td style="text-align:center;"> 0.42 </td>
 #>    <td style="text-align:center;"> adjusted |d| (EMM / residual SD) </td>
@@ -1409,7 +1409,7 @@ FreezeTableHeader(comparison, height = "400px", width = "100%")
 #>    <td style="text-align:left;"> Tau protein </td>
 #>    <td style="text-align:center;"> 5.61 (0.49) </td>
 #>    <td style="text-align:center;"> 6.14 (0.55) </td>
-#>    <td style="text-align:center;"> <span style=" font-weight: bold;    ">&amp;lt;0.001</span> </td>
+#>    <td style="text-align:center;"> <span style="font-weight: bold;">&amp;lt;0.001</span> </td>
 #>    <td style="text-align:center;"> HC3 ANCOVA (Satterthwaite) </td>
 #>    <td style="text-align:center;"> 1.02 </td>
 #>    <td style="text-align:center;"> adjusted |d| (EMM / residual SD) </td>
@@ -1419,7 +1419,7 @@ FreezeTableHeader(comparison, height = "400px", width = "100%")
 #>    <td style="text-align:left;"> Phosphorylated tau protein </td>
 #>    <td style="text-align:center;"> 3.94 (0.42) </td>
 #>    <td style="text-align:center;"> 4.30 (0.48) </td>
-#>    <td style="text-align:center;"> <span style=" font-weight: bold;    ">&amp;lt;0.001</span> </td>
+#>    <td style="text-align:center;"> <span style="font-weight: bold;">&amp;lt;0.001</span> </td>
 #>    <td style="text-align:center;"> HC3 ANCOVA (Satterthwaite) </td>
 #>    <td style="text-align:center;"> 0.83 </td>
 #>    <td style="text-align:center;"> adjusted |d| (EMM / residual SD) </td>
@@ -1429,7 +1429,7 @@ FreezeTableHeader(comparison, height = "400px", width = "100%")
 #>    <td style="text-align:left;"> Amyloid beta 42 </td>
 #>    <td style="text-align:center;"> 12.80 (1.41) </td>
 #>    <td style="text-align:center;"> 11.27 (1.34) </td>
-#>    <td style="text-align:center;"> <span style=" font-weight: bold;    ">&amp;lt;0.001</span> </td>
+#>    <td style="text-align:center;"> <span style="font-weight: bold;">&amp;lt;0.001</span> </td>
 #>    <td style="text-align:center;"> HC3 ANCOVA (Satterthwaite) </td>
 #>    <td style="text-align:center;"> 1.13 </td>
 #>    <td style="text-align:center;"> adjusted |d| (EMM / residual SD) </td>

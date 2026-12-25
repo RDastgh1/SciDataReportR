@@ -133,6 +133,7 @@ df_Summary <- CreateSummaryTable(
   data = df_All, variables = c("AXL", "Adiponectin", "tau"),
   Output = "data"
 )
+#> Warning: no DISPLAY variable so Tk is not available
 df_Summary %>% dplyr::select(Variable, N, PctValid, FlagMissing)
 #>      Variable   N PctValid FlagMissing
 #> 1         AXL 333   100.00       FALSE

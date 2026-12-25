@@ -685,19 +685,22 @@ within 5 units, even that high correlation isn’t enough.
 print(sessionInfo())
 ```
 
-    R version 4.5.3 (2026-03-11)
-    Platform: aarch64-apple-darwin20
-    Running under: macOS Tahoe 26.5.1
+    R version 4.6.2 (2026-10-29)
+    Platform: x86_64-pc-linux-gnu
+    Running under: Ubuntu 26.04.1 LTS
 
     Matrix products: default
-    BLAS:   /Library/Frameworks/R.framework/Versions/4.5-arm64/Resources/lib/libRblas.0.dylib
-    LAPACK: /Library/Frameworks/R.framework/Versions/4.5-arm64/Resources/lib/libRlapack.dylib;  LAPACK version 3.12.1
+    BLAS:   /usr/lib/x86_64-linux-gnu/openblas-pthread/libblas.so.3
+    LAPACK: /usr/lib/x86_64-linux-gnu/openblas-pthread/libopenblasp-r0.3.32.so;  LAPACK version 3.12.0
 
     locale:
-    [1] C.UTF-8/C.UTF-8/C.UTF-8/C/C.UTF-8/C.UTF-8
+     [1] LC_CTYPE=C.UTF-8       LC_NUMERIC=C           LC_TIME=C.UTF-8
+     [4] LC_COLLATE=C.UTF-8     LC_MONETARY=C.UTF-8    LC_MESSAGES=C.UTF-8
+     [7] LC_PAPER=C.UTF-8       LC_NAME=C              LC_ADDRESS=C
+    [10] LC_TELEPHONE=C         LC_MEASUREMENT=C.UTF-8 LC_IDENTIFICATION=C
 
-    time zone: America/New_York
-    tzcode source: internal
+    time zone: UTC
+    tzcode source: system (glibc)
 
     attached base packages:
     [1] stats     graphics  grDevices utils     datasets  methods   base
@@ -710,28 +713,28 @@ print(sessionInfo())
      [4] farver_2.1.2           statsExpressions_2.2.2 S7_1.0.1
      [7] fastmap_1.2.0          TH.data_1.1-5          bayestestR_0.20.0
     [10] labelled_2.16.1        digest_0.6.39          estimability_2.0.0
-    [13] lifecycle_1.0.5        survival_3.8-6         magrittr_2.0.5
-    [16] compiler_4.5.3         rlang_1.3.0            sass_0.5.0
-    [19] tools_4.5.3            utf8_1.2.6             yaml_2.3.12
-    [22] gt_1.4.0               knitr_1.52             labeling_0.4.3
-    [25] xml2_1.6.0             RColorBrewer_1.1-3     multcomp_1.4-30
+    [13] lifecycle_1.0.5        survival_3.8-13        magrittr_2.0.5
+    [16] compiler_4.6.2         rlang_1.3.0            sass_0.5.0
+    [19] tools_4.6.2            utf8_1.2.6             yaml_2.3.12
+    [22] gt_1.4.0               knitr_1.53             labeling_0.4.3
+    [25] xml2_1.6.0             RColorBrewer_1.1-3     multcomp_1.4-32
     [28] abind_1.4-8            withr_3.0.3            purrr_1.3.0
-    [31] grid_4.5.3             datawizard_1.5.0       xtable_1.8-8
+    [31] grid_4.6.2             datawizard_1.5.0       xtable_1.8-8
     [34] gtsummary_2.7.0        paletteer_1.7.1        ggplot2_4.0.5
-    [37] emmeans_2.0.3          scales_1.4.0           MASS_7.3-65
-    [40] dichromat_2.0-0.1      insight_1.8.0          cli_3.6.6
-    [43] mvtnorm_1.5-0          rmarkdown_2.32         generics_0.1.4
-    [46] otel_0.2.0             RcppParallel_6.2.2     parameters_0.31.0
-    [49] stringr_1.6.0          splines_4.5.3          base64enc_0.1-6
-    [52] vctrs_0.7.4            Matrix_1.7-5           sandwich_3.1-1
-    [55] jsonlite_2.0.0         carData_3.0-6          car_3.1-5
-    [58] litedown_1.0           patchwork_1.3.2        hms_1.1.4
+    [37] emmeans_2.0.5          scales_1.4.0           MASS_7.3-66
+    [40] dichromat_2.0-1        insight_1.8.0          cli_3.6.6
+    [43] mvtnorm_1.5-0          rmarkdown_2.33         generics_0.1.4
+    [46] otel_0.3.0             RcppParallel_6.2.2     parameters_0.32.0
+    [49] stringr_1.6.0          splines_4.6.2          base64enc_0.1-6
+    [52] vctrs_0.7.4            Matrix_1.7-6           sandwich_3.1-3
+    [55] jsonlite_2.1.0         carData_3.0-6          car_3.1-5
+    [58] litedown_1.1           patchwork_1.3.2        hms_1.1.4
     [61] rstatix_1.1.0          ggrepel_0.9.8          Formula_1.2-6
     [64] tidyr_1.3.2            BlandAltmanLeh_0.3.1   glue_1.8.1
     [67] rematch2_2.1.2         codetools_0.2-20       stringi_1.8.9
     [70] gtable_0.3.6           tibble_3.3.1           pillar_1.11.1
     [73] htmltools_0.5.9        R6_2.6.1               evaluate_1.0.5
-    [76] lattice_0.22-9         markdown_2.1           haven_2.6.0
+    [76] lattice_0.23-1         markdown_2.1           haven_2.6.1
     [79] backports_1.5.1        cards_0.9.0            broom_1.0.13
     [82] snakecase_0.11.1       rstantools_2.7.1       Rcpp_1.1.2
     [85] coda_0.19-4.1          xfun_0.64              fs_2.1.0

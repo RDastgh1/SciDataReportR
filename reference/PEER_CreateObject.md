@@ -99,26 +99,14 @@ Protocols, 7, 500-507.
 ## Examples
 
 ``` r
+if (FALSE) { # requireNamespace("peer", quietly = TRUE)
 # \donttest{
 data(SimulatedPhenotypeData)
 df_Training <- subset(SimulatedPhenotypeData, Cohort == "Training")
 vars_Panel <- paste0("Var", 1:6)
 fit <- PEER_CreateObject(df_Training, variables = vars_Panel, numFactors = 2)
 head(fit$Scores)
-#>        PEER1     PEER2
-#> 1  0.1946499 1.8102453
-#> 2 -0.1504340 1.7369730
-#> 3 -0.1923901 0.9029799
-#> 4  0.1143042 1.3111520
-#> 5 -0.1633204 1.0152267
-#> 6  0.1624193 1.0628923
 fit$LoadingTable
-#>      Variable Label      PEER1     PEER2
-#> Var1     Var1  Var1 -0.6628849 0.6523160
-#> Var2     Var2  Var2 -0.6723606 0.6461014
-#> Var3     Var3  Var3 -0.6568069 0.6563951
-#> Var4     Var4  Var4  0.6599357 0.6545498
-#> Var5     Var5  Var5  0.6652182 0.6497132
-#> Var6     Var6  Var6  0.6788279 0.6393282
 # }
+}
 ```

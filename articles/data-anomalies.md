@@ -503,27 +503,27 @@ No results available.
 | Suggested review order | Record | Measure | Values | Reason | Codebook category |
 |----|----|----|----|----|----|
 | 1 | Source row 46; ID 1 | Record combination (no attributed field) | See retained record | Uncommon transition: NA → NA. | Whole record—category unspecified |
-| 2 | Source row 5; ID 5 | Record combination (no attributed field) | See retained record | NA → NA over unavailable input units; unusual change rate. | Whole record—category unspecified |
-| 3 | Source row 20; ID 5 | Record combination (no attributed field) | See retained record | NA → NA over unavailable input units; unusual change rate. | Whole record—category unspecified |
-| 4 | Source row 31; ID 1 | Record combination (no attributed field) | See retained record | Uncommon transition: NA → NA. | Whole record—category unspecified |
+| 2 | Source row 31; ID 1 | Record combination (no attributed field) | See retained record | Uncommon transition: NA → NA. | Whole record—category unspecified |
+| 3 | Source row 5; ID 5 | Record combination (no attributed field) | See retained record | NA → NA over unavailable input units; unusual change rate. | Whole record—category unspecified |
+| 4 | Source row 20; ID 5 | Record combination (no attributed field) | See retained record | NA → NA over unavailable input units; unusual change rate. | Whole record—category unspecified |
 | 5 | Source row 35; ID 5 | Record combination (no attributed field) | See retained record | NA → NA over unavailable input units; unusual change rate. | Whole record—category unspecified |
-| 6 | Source row 30; ID 15 | Record combination (no attributed field) | See retained record | NA → NA over unavailable input units; unusual change rate. | Whole record—category unspecified |
-| 7 | Source row 15; ID 15 | Record combination (no attributed field) | See retained record | NA → NA over unavailable input units; unusual change rate. | Whole record—category unspecified |
+| 6 | Source row 15; ID 15 | Record combination (no attributed field) | See retained record | NA → NA over unavailable input units; unusual change rate. | Whole record—category unspecified |
+| 7 | Source row 30; ID 15 | Record combination (no attributed field) | See retained record | NA → NA over unavailable input units; unusual change rate. | Whole record—category unspecified |
 | 8 | Source row 14; ID 14 | Record combination (no attributed field) | See retained record | NA → NA over unavailable input units; unusual change rate. | Whole record—category unspecified |
 | 9 | Source row 29; ID 14 | Record combination (no attributed field) | See retained record | NA → NA over unavailable input units; unusual change rate. | Whole record—category unspecified |
 | 10 | Source row 44; ID 14 | Record combination (no attributed field) | See retained record | NA → NA over unavailable input units; unusual change rate. | Whole record—category unspecified |
-| 11 | Source row 10; ID 10 | Record combination (no attributed field) | See retained record | NA → NA over unavailable input units; unusual change rate. | Whole record—category unspecified |
-| 12 | Source row 25; ID 10 | Record combination (no attributed field) | See retained record | NA → NA over unavailable input units; unusual change rate. | Whole record—category unspecified |
+| 11 | Source row 25; ID 10 | Record combination (no attributed field) | See retained record | NA → NA over unavailable input units; unusual change rate. | Whole record—category unspecified |
+| 12 | Source row 10; ID 10 | Record combination (no attributed field) | See retained record | NA → NA over unavailable input units; unusual change rate. | Whole record—category unspecified |
 | 13 | Source row 34; ID 4 | Record combination (no attributed field) | See retained record | NA → NA over unavailable input units; unusual change rate. | Whole record—category unspecified |
 | 14 | Source row 19; ID 4 | Record combination (no attributed field) | See retained record | NA → NA over unavailable input units; unusual change rate. | Whole record—category unspecified |
-| 15 | Source row 3; ID 3 | Record combination (no attributed field) | See retained record | Uncommon transition: NA → NA. | Whole record—category unspecified |
-| 16 | Source row 4; ID 4 | Record combination (no attributed field) | See retained record | Uncommon transition: NA → NA. | Whole record—category unspecified |
+| 15 | Source row 9; ID 9 | Record combination (no attributed field) | See retained record | Uncommon transition: NA → NA. | Whole record—category unspecified |
+| 16 | Source row 6; ID 6 | Record combination (no attributed field) | See retained record | Uncommon transition: NA → NA. | Whole record—category unspecified |
 | 17 | Source row 2; ID 2 | Record combination (no attributed field) | See retained record | Uncommon transition: NA → NA. | Whole record—category unspecified |
-| 18 | Source row 8; ID 8 | Record combination (no attributed field) | See retained record | Uncommon transition: NA → NA. | Whole record—category unspecified |
-| 19 | Source row 7; ID 7 | Record combination (no attributed field) | See retained record | Uncommon transition: NA → NA. | Whole record—category unspecified |
-| 20 | Source row 11; ID 11 | Record combination (no attributed field) | See retained record | Uncommon transition: NA → NA. | Whole record—category unspecified |
-| 21 | Source row 6; ID 6 | Record combination (no attributed field) | See retained record | Uncommon transition: NA → NA. | Whole record—category unspecified |
-| 22 | Source row 9; ID 9 | Record combination (no attributed field) | See retained record | Uncommon transition: NA → NA. | Whole record—category unspecified |
+| 18 | Source row 3; ID 3 | Record combination (no attributed field) | See retained record | Uncommon transition: NA → NA. | Whole record—category unspecified |
+| 19 | Source row 8; ID 8 | Record combination (no attributed field) | See retained record | Uncommon transition: NA → NA. | Whole record—category unspecified |
+| 20 | Source row 7; ID 7 | Record combination (no attributed field) | See retained record | Uncommon transition: NA → NA. | Whole record—category unspecified |
+| 21 | Source row 11; ID 11 | Record combination (no attributed field) | See retained record | Uncommon transition: NA → NA. | Whole record—category unspecified |
+| 22 | Source row 4; ID 4 | Record combination (no attributed field) | See retained record | Uncommon transition: NA → NA. | Whole record—category unspecified |
 
 Interactive plots are enabled. The first issue is selected
 automatically; select another row for its plot. Exploratory records
@@ -571,8 +571,8 @@ review_queue$Issues
     # A tibble: 2 × 24
       IssueID  Analysis StudyID SourceRow ReviewCategory ReviewStatus Priority Label
       <chr>    <chr>    <chr>       <int> <chr>          <chr>        <chr>    <chr>
-    1 b5bb959… Analysis 1               1 Implausible d… Unreviewed   Unassig… Seco…
-    2 0909f5b… Analysis 1               1 Implausible d… Unreviewed   Unassig… Firs…
+    1 7a3769f… Analysis 1               1 Implausible d… Unreviewed   Unassig… Seco…
+    2 492ec0a… Analysis 1               1 Implausible d… Unreviewed   Unassig… Firs…
     # ℹ 16 more variables: Observed <chr>, OtherLabel <chr>, OtherObserved <chr>,
     #   Explanation <chr>, SuggestedCheck <chr>, ProposedCorrection <chr>,
     #   SourceChecked <chr>, Reviewer <chr>, ReviewedOn <chr>, Notes <chr>,

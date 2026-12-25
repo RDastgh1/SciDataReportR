@@ -47,6 +47,7 @@ scores.
 ## Examples
 
 ``` r
+if (FALSE) { # requireNamespace("peer", quietly = TRUE)
 # \donttest{
 data(SimulatedPhenotypeData)
 df_Training <- subset(SimulatedPhenotypeData, Cohort == "Training")
@@ -55,12 +56,6 @@ fit <- PEER_CreateObject(df_Training, variables = vars_Panel, numFactors = 2)
 df_New <- subset(SimulatedPhenotypeData, Cohort == "Projection")
 projected <- PEER_Project(df_New, fit)
 head(projected$Scores)
-#>         PEER1     PEER2
-#> 1  0.02517955 1.5477816
-#> 2 -0.13726973 0.9436862
-#> 3  0.39787420 1.4533590
-#> 4  0.08547365 1.1656085
-#> 5  0.05342278 1.5003567
-#> 6  0.34703809 1.2747439
 # }
+}
 ```

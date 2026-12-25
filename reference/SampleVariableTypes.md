@@ -124,18 +124,18 @@ FreezeTableHeader(
 #> <div style="border: 1px solid #ddd; padding: 0;overflow-y: scroll; height:420px; "><table class="table table-striped table-hover table-condensed" style="margin-left: auto; margin-right: auto;">
 #>  <thead>
 #>   <tr>
-#>    <th style="text-align:left;position: sticky; top:0; background-color: white;"> Variable </th>
-#>    <th style="text-align:left;position: sticky; top:0; background-color: white;"> Label </th>
-#>    <th style="text-align:left;position: sticky; top:0; background-color: white;"> Type </th>
-#>    <th style="text-align:left;position: sticky; top:0; background-color: white;"> Category </th>
-#>    <th style="text-align:left;position: sticky; top:0; background-color: white;"> Recode </th>
-#>    <th style="text-align:left;position: sticky; top:0; background-color: white;"> Code </th>
-#>    <th style="text-align:left;position: sticky; top:0; background-color: white;"> Notes </th>
-#>    <th style="text-align:left;position: sticky; top:0; background-color: white;"> Exclude </th>
-#>    <th style="text-align:left;position: sticky; top:0; background-color: white;"> Subcategory </th>
-#>    <th style="text-align:right;position: sticky; top:0; background-color: white;"> Include </th>
-#>    <th style="text-align:right;position: sticky; top:0; background-color: white;"> MissingCode </th>
-#>    <th style="text-align:left;position: sticky; top:0; background-color: white;"> MarkerGroup </th>
+#>    <th scope="col" style="text-align:left;position: sticky; top:0; background-color: white;"> Variable </th>
+#>    <th scope="col" style="text-align:left;position: sticky; top:0; background-color: white;"> Label </th>
+#>    <th scope="col" style="text-align:left;position: sticky; top:0; background-color: white;"> Type </th>
+#>    <th scope="col" style="text-align:left;position: sticky; top:0; background-color: white;"> Category </th>
+#>    <th scope="col" style="text-align:left;position: sticky; top:0; background-color: white;"> Recode </th>
+#>    <th scope="col" style="text-align:left;position: sticky; top:0; background-color: white;"> Code </th>
+#>    <th scope="col" style="text-align:left;position: sticky; top:0; background-color: white;"> Notes </th>
+#>    <th scope="col" style="text-align:left;position: sticky; top:0; background-color: white;"> Exclude </th>
+#>    <th scope="col" style="text-align:left;position: sticky; top:0; background-color: white;"> Subcategory </th>
+#>    <th scope="col" style="text-align:right;position: sticky; top:0; background-color: white;"> Include </th>
+#>    <th scope="col" style="text-align:right;position: sticky; top:0; background-color: white;"> MissingCode </th>
+#>    <th scope="col" style="text-align:left;position: sticky; top:0; background-color: white;"> MarkerGroup </th>
 #>   </tr>
 #>  </thead>
 #> <tbody>
@@ -2090,12 +2090,12 @@ FreezeTableHeader(
 #>  <thead>
 #>   <tr>
 #>    <th style="text-align:left;position: sticky; top:0; background-color: white;">   </th>
-#>    <th style="text-align:left;position: sticky; top:0; background-color: white;"> Variable </th>
-#>    <th style="text-align:left;position: sticky; top:0; background-color: white;"> Label </th>
-#>    <th style="text-align:left;position: sticky; top:0; background-color: white;"> Type </th>
-#>    <th style="text-align:left;position: sticky; top:0; background-color: white;"> Recode </th>
-#>    <th style="text-align:left;position: sticky; top:0; background-color: white;"> Code </th>
-#>    <th style="text-align:right;position: sticky; top:0; background-color: white;"> MissingCode </th>
+#>    <th scope="col" style="text-align:left;position: sticky; top:0; background-color: white;"> Variable </th>
+#>    <th scope="col" style="text-align:left;position: sticky; top:0; background-color: white;"> Label </th>
+#>    <th scope="col" style="text-align:left;position: sticky; top:0; background-color: white;"> Type </th>
+#>    <th scope="col" style="text-align:left;position: sticky; top:0; background-color: white;"> Recode </th>
+#>    <th scope="col" style="text-align:left;position: sticky; top:0; background-color: white;"> Code </th>
+#>    <th scope="col" style="text-align:right;position: sticky; top:0; background-color: white;"> MissingCode </th>
 #>   </tr>
 #>  </thead>
 #> <tbody>

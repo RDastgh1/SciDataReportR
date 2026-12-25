@@ -187,12 +187,12 @@ FreezeTableHeader(transitions$condition_summary, full_width = TRUE)
 #> <table data-sdr-sticky="page" class="table table-striped table-hover table-condensed" style="margin-left: auto; margin-right: auto;">
 #>  <thead>
 #>   <tr>
-#>    <th style="text-align:right;position: sticky; top:0; background-color: white;"> n_participants </th>
-#>    <th style="text-align:right;position: sticky; top:0; background-color: white;"> n_ever_positive </th>
-#>    <th style="text-align:right;position: sticky; top:0; background-color: white;"> n_developed_condition </th>
-#>    <th style="text-align:right;position: sticky; top:0; background-color: white;"> n_resolved_condition </th>
-#>    <th style="text-align:right;position: sticky; top:0; background-color: white;"> n_sustained_after_development </th>
-#>    <th style="text-align:right;position: sticky; top:0; background-color: white;"> n_sustained_after_resolution </th>
+#>    <th scope="col" style="text-align:right;position: sticky; top:0; background-color: white;"> n_participants </th>
+#>    <th scope="col" style="text-align:right;position: sticky; top:0; background-color: white;"> n_ever_positive </th>
+#>    <th scope="col" style="text-align:right;position: sticky; top:0; background-color: white;"> n_developed_condition </th>
+#>    <th scope="col" style="text-align:right;position: sticky; top:0; background-color: white;"> n_resolved_condition </th>
+#>    <th scope="col" style="text-align:right;position: sticky; top:0; background-color: white;"> n_sustained_after_development </th>
+#>    <th scope="col" style="text-align:right;position: sticky; top:0; background-color: white;"> n_sustained_after_resolution </th>
 #>   </tr>
 #>  </thead>
 #> <tbody>
@@ -227,13 +227,13 @@ FreezeTableHeader(
 #> <div style="border: 1px solid #ddd; padding: 0;overflow-y: scroll; height:300px; "><table class="table table-striped table-hover table-condensed" style="margin-left: auto; margin-right: auto;">
 #>  <thead>
 #>   <tr>
-#>    <th style="text-align:left;position: sticky; top:0; background-color: white;"> .plot_id </th>
-#>    <th style="text-align:right;position: sticky; top:0; background-color: white;"> n_visits </th>
-#>    <th style="text-align:right;position: sticky; top:0; background-color: white;"> n_positive </th>
-#>    <th style="text-align:right;position: sticky; top:0; background-color: white;"> pct_positive </th>
-#>    <th style="text-align:left;position: sticky; top:0; background-color: white;"> ever_positive </th>
-#>    <th style="text-align:left;position: sticky; top:0; background-color: white;"> developed_condition </th>
-#>    <th style="text-align:left;position: sticky; top:0; background-color: white;"> resolved_condition </th>
+#>    <th scope="col" style="text-align:left;position: sticky; top:0; background-color: white;"> .plot_id </th>
+#>    <th scope="col" style="text-align:right;position: sticky; top:0; background-color: white;"> n_visits </th>
+#>    <th scope="col" style="text-align:right;position: sticky; top:0; background-color: white;"> n_positive </th>
+#>    <th scope="col" style="text-align:right;position: sticky; top:0; background-color: white;"> pct_positive </th>
+#>    <th scope="col" style="text-align:left;position: sticky; top:0; background-color: white;"> ever_positive </th>
+#>    <th scope="col" style="text-align:left;position: sticky; top:0; background-color: white;"> developed_condition </th>
+#>    <th scope="col" style="text-align:left;position: sticky; top:0; background-color: white;"> resolved_condition </th>
 #>   </tr>
 #>  </thead>
 #> <tbody>

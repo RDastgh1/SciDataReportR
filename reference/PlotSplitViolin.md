@@ -191,8 +191,8 @@ for the columns in `Results` and the model settings in `Metadata`.
 ## References
 
 The half violins use code adapted from Frederik Tiedemann's
-[`gghalves::geom_half_violin()`](https://rdrr.io/pkg/gghalves/man/geom_half_violin.html).
-The parametric comparison uses `emmeans`.
+`gghalves::geom_half_violin()`. The parametric comparison uses
+`emmeans`.
 
 Tiedemann F (2022). gghalves: Compose Half-Half Plots Using Your
 Favourite Geoms. R package version 0.1.4.

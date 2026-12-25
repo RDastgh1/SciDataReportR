@@ -255,19 +255,22 @@ Code
 print(sessionInfo())
 ```
 
-    R version 4.5.3 (2026-03-11)
-    Platform: aarch64-apple-darwin20
-    Running under: macOS Tahoe 26.5.1
+    R version 4.6.2 (2026-10-29)
+    Platform: x86_64-pc-linux-gnu
+    Running under: Ubuntu 26.04.1 LTS
 
     Matrix products: default
-    BLAS:   /Library/Frameworks/R.framework/Versions/4.5-arm64/Resources/lib/libRblas.0.dylib
-    LAPACK: /Library/Frameworks/R.framework/Versions/4.5-arm64/Resources/lib/libRlapack.dylib;  LAPACK version 3.12.1
+    BLAS:   /usr/lib/x86_64-linux-gnu/openblas-pthread/libblas.so.3
+    LAPACK: /usr/lib/x86_64-linux-gnu/openblas-pthread/libopenblasp-r0.3.32.so;  LAPACK version 3.12.0
 
     locale:
-    [1] C.UTF-8/C.UTF-8/C.UTF-8/C/C.UTF-8/C.UTF-8
+     [1] LC_CTYPE=C.UTF-8       LC_NUMERIC=C           LC_TIME=C.UTF-8
+     [4] LC_COLLATE=C.UTF-8     LC_MONETARY=C.UTF-8    LC_MESSAGES=C.UTF-8
+     [7] LC_PAPER=C.UTF-8       LC_NAME=C              LC_ADDRESS=C
+    [10] LC_TELEPHONE=C         LC_MEASUREMENT=C.UTF-8 LC_IDENTIFICATION=C
 
-    time zone: America/New_York
-    tzcode source: internal
+    time zone: UTC
+    tzcode source: system (glibc)
 
     attached base packages:
     [1] stats     graphics  grDevices utils     datasets  methods   base
@@ -280,33 +283,33 @@ print(sessionInfo())
       [4] farver_2.1.2           statsExpressions_2.2.2 S7_1.0.1
       [7] fastmap_1.2.0          TH.data_1.1-5          bayestestR_0.20.0
      [10] labelled_2.16.1        digest_0.6.39          estimability_2.0.0
-     [13] timechange_0.4.0       lifecycle_1.0.5        cluster_2.1.8.2
-     [16] survival_3.8-6         magrittr_2.0.5         dbscan_1.2.5
-     [19] compiler_4.5.3         rlang_1.3.0            tools_4.5.3
-     [22] yaml_2.3.12            rrcov_1.7-7            knitr_1.52
+     [13] timechange_0.4.0       lifecycle_1.0.5        cluster_2.1.8.3
+     [16] survival_3.8-13        magrittr_2.0.5         dbscan_1.3.1
+     [19] compiler_4.6.2         rlang_1.3.0            tools_4.6.2
+     [22] yaml_2.3.12            rrcov_1.7-7            knitr_1.53
      [25] labeling_0.4.3         plyr_1.8.9             RColorBrewer_1.1-3
-     [28] multcomp_1.4-30        abind_1.4-8            withr_3.0.3
-     [31] purrr_1.3.0            pcaPP_2.0-7            stats4_4.5.3
-     [34] grid_4.5.3             datawizard_1.5.0       xtable_1.8-8
+     [28] multcomp_1.4-32        abind_1.4-8            withr_3.0.3
+     [31] purrr_1.3.0            pcaPP_2.0-7            stats4_4.6.2
+     [34] grid_4.6.2             datawizard_1.5.0       xtable_1.8-8
      [37] gtsummary_2.7.0        paletteer_1.7.1        ggplot2_4.0.5
-     [40] emmeans_2.0.3          scales_1.4.0           MASS_7.3-65
-     [43] dichromat_2.0-0.1      insight_1.8.0          cli_3.6.6
-     [46] mvtnorm_1.5-0          rmarkdown_2.32         generics_0.1.4
-     [49] otel_0.2.0             RcppParallel_6.2.2     robustbase_0.99-7
-     [52] reshape2_1.4.5         parameters_0.31.0      stringr_1.6.0
-     [55] splines_4.5.3          parallel_4.5.3         matrixStats_1.5.0
-     [58] vctrs_0.7.4            Matrix_1.7-5           sandwich_3.1-1
-     [61] jsonlite_2.0.0         carData_3.0-6          car_3.1-5
+     [40] emmeans_2.0.5          scales_1.4.0           MASS_7.3-66
+     [43] dichromat_2.0-1        insight_1.8.0          cli_3.6.6
+     [46] mvtnorm_1.5-0          rmarkdown_2.33         generics_0.1.4
+     [49] otel_0.3.0             RcppParallel_6.2.2     robustbase_0.99-7
+     [52] reshape2_1.4.5         parameters_0.32.0      stringr_1.6.0
+     [55] splines_4.6.2          parallel_4.6.2         matrixStats_1.6.0
+     [58] vctrs_0.7.4            Matrix_1.7-6           sandwich_3.1-3
+     [61] jsonlite_2.1.0         carData_3.0-6          car_3.1-5
      [64] hms_1.1.4              svd_0.5.8              rstatix_1.1.0
      [67] cellWise_2.5.7         Formula_1.2-6          ggdist_3.3.3
      [70] tidyr_1.3.2            glue_1.8.1             outliertree_1.10.0-2
-     [73] DEoptimR_1.2-0         rematch2_2.1.2         codetools_0.2-20
-     [76] distributional_0.8.1   stringi_1.8.9          shape_1.4.6.1
+     [73] DEoptimR_1.2-2         rematch2_2.1.2         codetools_0.2-20
+     [76] distributional_0.9.0   stringi_1.8.9          shape_1.4.6.1
      [79] lubridate_1.9.5        gtable_0.3.6           quadprog_1.5-8
      [82] tibble_3.3.1           pillar_1.11.1          htmltools_0.5.9
      [85] R6_2.6.1               evaluate_1.0.5         isotree_0.6.1-5
-     [88] lattice_0.22-9         haven_2.6.0            backports_1.5.1
+     [88] lattice_0.23-1         haven_2.6.1            backports_1.5.1
      [91] RhpcBLASctl_0.23-42    broom_1.0.13           snakecase_0.11.1
-     [94] rstantools_2.7.1       Rcpp_1.1.2             nlme_3.1-169
+     [94] rstantools_2.7.1       Rcpp_1.1.2             nlme_3.1-173
      [97] gridExtra_2.3.1        coda_0.19-4.1          xfun_0.64
     [100] zoo_1.9-1              forcats_1.0.1          pkgconfig_2.0.3       

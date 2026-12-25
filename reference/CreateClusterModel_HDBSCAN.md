@@ -373,7 +373,7 @@ calibration phase restores the caller's random stream.
 
 ## References
 
-[`dbscan::hdbscan()`](https://rdrr.io/pkg/dbscan/man/hdbscan.html)
+[`dbscan::hdbscan()`](https://michael.hahsler.net/dbscan/reference/hdbscan.html)
 identifies clusters and noise points.
 
 Hahsler M, Piekenbrock M, Doran D (2019). dbscan: Fast Density-Based

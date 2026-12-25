@@ -268,14 +268,6 @@ plotly, and shiny. Chapman and Hall/CRC. ISBN 9781138331457.
 
 ``` r
 library(dplyr)
-#> 
-#> Attaching package: ‘dplyr’
-#> The following objects are masked from ‘package:stats’:
-#> 
-#>     filter, lag
-#> The following objects are masked from ‘package:base’:
-#> 
-#>     intersect, setdiff, setequal, union
 
 data(SampleData)
 data(SampleVariableTypes)

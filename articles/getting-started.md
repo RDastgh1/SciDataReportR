@@ -785,19 +785,22 @@ associations](https://rdastgh1.github.io/SciDataReportR/articles/PlotMiningMatri
 print(sessionInfo())
 ```
 
-    R version 4.5.3 (2026-03-11)
-    Platform: aarch64-apple-darwin20
-    Running under: macOS Tahoe 26.5.1
+    R version 4.6.2 (2026-10-29)
+    Platform: x86_64-pc-linux-gnu
+    Running under: Ubuntu 26.04.1 LTS
 
     Matrix products: default
-    BLAS:   /Library/Frameworks/R.framework/Versions/4.5-arm64/Resources/lib/libRblas.0.dylib
-    LAPACK: /Library/Frameworks/R.framework/Versions/4.5-arm64/Resources/lib/libRlapack.dylib;  LAPACK version 3.12.1
+    BLAS:   /usr/lib/x86_64-linux-gnu/openblas-pthread/libblas.so.3
+    LAPACK: /usr/lib/x86_64-linux-gnu/openblas-pthread/libopenblasp-r0.3.32.so;  LAPACK version 3.12.0
 
     locale:
-    [1] C.UTF-8/C.UTF-8/C.UTF-8/C/C.UTF-8/C.UTF-8
+     [1] LC_CTYPE=C.UTF-8       LC_NUMERIC=C           LC_TIME=C.UTF-8
+     [4] LC_COLLATE=C.UTF-8     LC_MONETARY=C.UTF-8    LC_MESSAGES=C.UTF-8
+     [7] LC_PAPER=C.UTF-8       LC_NAME=C              LC_ADDRESS=C
+    [10] LC_TELEPHONE=C         LC_MEASUREMENT=C.UTF-8 LC_IDENTIFICATION=C
 
-    time zone: America/New_York
-    tzcode source: internal
+    time zone: UTC
+    tzcode source: system (glibc)
 
     attached base packages:
     [1] stats     graphics  grDevices utils     datasets  methods   base
@@ -807,42 +810,42 @@ print(sessionInfo())
 
     loaded via a namespace (and not attached):
       [1] mnormt_2.1.2           polynom_1.4-1          gridExtra_2.3.1
-      [4] rematch2_2.1.2         sandwich_3.1-1         rlang_1.3.0
-      [7] magrittr_2.0.5         multcomp_1.4-30        snakecase_0.11.1
-     [10] RcppAnnoy_0.0.23       otel_0.2.0             compiler_4.5.3
+      [4] rematch2_2.1.2         sandwich_3.1-3         rlang_1.3.0
+      [7] magrittr_2.0.5         multcomp_1.4-32        snakecase_0.11.1
+     [10] RcppAnnoy_0.0.23       otel_0.3.0             compiler_4.6.2
      [13] statsExpressions_2.2.2 mgcv_1.9-4             vctrs_0.7.4
      [16] stringr_1.6.0          pkgconfig_2.0.3        fastmap_1.2.0
      [19] backports_1.5.1        labeling_0.4.3         effectsize_1.0.3
-     [22] rmarkdown_2.32         markdown_2.1           ggrain_0.1.2
-     [25] haven_2.6.0            purrr_1.3.0            xfun_0.64
-     [28] labelled_2.16.1        litedown_1.0           jsonlite_2.0.0
-     [31] psych_2.6.5            cluster_2.1.8.2        broom_1.0.13
-     [34] parallel_4.5.3         R6_2.6.1               stringi_1.8.9
+     [22] rmarkdown_2.33         markdown_2.1           ggrain_0.1.2
+     [25] haven_2.6.1            purrr_1.3.0            xfun_0.64
+     [28] labelled_2.16.1        litedown_1.1           jsonlite_2.1.0
+     [31] psych_2.6.9            cluster_2.1.8.3        broom_1.0.13
+     [34] parallel_4.6.2         R6_2.6.1               stringi_1.8.9
      [37] RColorBrewer_1.1-3     rpart_4.1.27           car_3.1-5
-     [40] estimability_2.0.0     Rcpp_1.1.2             knitr_1.52
-     [43] zoo_1.9-1              base64enc_0.1-6        parameters_0.31.0
-     [46] correlation_0.8.8      nnet_7.3-20            Matrix_1.7-5
-     [49] splines_4.5.3          tidyselect_1.2.1       rstudioapi_0.19.0
-     [52] dichromat_2.0-0.1      abind_1.4-8            yaml_2.3.12
-     [55] codetools_0.2-20       sjlabelled_1.2.0       lattice_0.22-9
+     [40] estimability_2.0.0     Rcpp_1.1.2             knitr_1.53
+     [43] zoo_1.9-1              base64enc_0.1-6        parameters_0.32.0
+     [46] correlation_0.8.8      nnet_7.3-21            Matrix_1.7-6
+     [49] splines_4.6.2          tidyselect_1.2.1       rstudioapi_0.19.0
+     [52] dichromat_2.0-1        abind_1.4-8            yaml_2.3.12
+     [55] codetools_0.2-20       sjlabelled_1.2.0       lattice_0.23-1
      [58] tibble_3.3.1           plyr_1.8.9             ggstatsplot_1.1.4
      [61] withr_3.0.3            bayestestR_0.20.0      S7_1.0.1
-     [64] coda_0.19-4.1          evaluate_1.0.5         foreign_0.8-91
-     [67] survival_3.8-6         ggpp_0.6.1             RcppParallel_6.2.2
+     [64] coda_0.19-4.1          evaluate_1.0.5         foreign_0.8-92
+     [67] survival_3.8-13        ggpp_0.6.1             RcppParallel_6.2.2
      [70] xml2_1.6.0             pillar_1.11.1          carData_3.0-6
-     [73] checkmate_2.3.4        insight_1.8.0          plotly_4.12.0.9000
+     [73] checkmate_2.3.4        insight_1.8.0          plotly_4.12.1
      [76] generics_0.1.4         paletteer_1.7.1        hms_1.1.4
      [79] ggplot2_4.0.5          rstantools_2.7.1       scales_1.4.0
-     [82] xtable_1.8-8           glue_1.8.1             Hmisc_5.2-6
-     [85] emmeans_2.0.5          tools_4.5.3            data.table_1.18.4
+     [82] xtable_1.8-8           glue_1.8.1             Hmisc_5.3-2
+     [85] emmeans_2.0.5          tools_4.6.2            data.table_1.18.6.1
      [88] forcats_1.0.1          ggside_0.4.1           fs_2.1.0
-     [91] mvtnorm_1.5-0          grid_4.5.3             tidyr_1.3.2
+     [91] mvtnorm_1.5-0          grid_4.6.2             tidyr_1.3.2
      [94] crosstalk_1.2.2        cards_0.9.0            datawizard_1.5.0
-     [97] colorspace_2.1-4       nlme_3.1-169           repr_1.1.7
+     [97] colorspace_2.1-4       nlme_3.1-173           repr_1.1.7
     [100] htmlTable_2.5.0        Formula_1.2-6          cli_3.6.6
     [103] gtsummary_2.7.0        viridisLite_0.4.3      gt_1.4.0
-    [106] uwot_0.2.4             gtable_0.3.6           codebook_0.10.1
+    [106] uwot_0.2.5             gtable_0.3.6           codebook_0.10.1
     [109] rstatix_1.1.0          sass_0.5.0             digest_0.6.39
     [112] TH.data_1.1-5          htmlwidgets_1.6.4      skimr_2.2.2
     [115] farver_2.1.2           htmltools_0.5.9        lifecycle_1.0.5
-    [118] httr_1.4.8             MASS_7.3-65           
+    [118] httr_1.4.9             MASS_7.3-66           

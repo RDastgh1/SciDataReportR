@@ -496,9 +496,9 @@ audit$VariableConflicts
 #>   id    Variable LeftValue RightValue ConflictType                
 #>   <chr> <chr>    <chr>     <chr>      <chr>                       
 #> 1 2     sex      M         F          Different non-missing values
-#> 2 3     sex      F         <NA>       Left present, Right missing 
-#> 3 4     sex      F         <NA>       Left present, Right missing 
-#> 4 6     sex      F         <NA>       Left present, Right missing
+#> 2 3     sex      F         NA         Left present, Right missing 
+#> 3 4     sex      F         NA         Left present, Right missing 
+#> 4 6     sex      F         NA         Left present, Right missing
 audit$SuggestedActions
 #> # A tibble: 10 × 2
 #>    Priority Action                                                              
