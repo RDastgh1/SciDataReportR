@@ -37,6 +37,15 @@ jobs:
           r-version: ${{ matrix.config.r }}
           use-public-rspm: true
 
+      # summarytools loads R's tcltk library in the CreateSummaryTable example.
+      - name: Install XQuartz for tcltk on macOS
+        if: runner.os == 'macOS'
+        run: |
+          if [[ ! -f /opt/X11/lib/libX11.6.dylib ]]; then
+            brew install --cask xquartz
+          fi
+          Rscript -e 'loadNamespace("tcltk")'
+
       - name: Select optional packages for CI
         id: ci
         run: Rscript tools/ci-dependencies.R
