@@ -601,21 +601,28 @@ changed. The figure below includes every loading.
 
 ### Which biomarkers contribute to each component?
 
-Read down RC2. The dots on the left use the seven marker groups in the
-codebook. Several lipoproteins have large positive loadings. Now find
-vitronectin and apolipoprotein E. Vitronectin also loads strongly on
-RC2, and apolipoprotein E loads more strongly on RC1. Calling RC2
+Each column is a component. The line starts at zero and ends at the
+loading. Positive loadings extend to the right and negative loadings to
+the left. Color identifies the marker group in the codebook. Loadings
+greater than 0.40 in absolute value are darker.
+
+Read down RC2. Several lipoproteins have large positive loadings. Now
+find vitronectin and apolipoprotein E. Vitronectin also loads strongly
+on RC2, and apolipoprotein E loads more strongly on RC1. Calling RC2
 “lipoproteins” would miss both details.
 
 ``` r
 
-PCA$LoadingHeatmap +
-  ggplot2::guides(color = ggplot2::guide_legend(ncol = 3))
+PCA$Lollipop +
+  ggplot2::theme(legend.position = "bottom", panel.spacing = grid::unit(2, "pt")) +
+  ggplot2::labs(color = NULL) +
+  ggplot2::guides(color = ggplot2::guide_legend(nrow = 1)) +
+  ggplot2::scale_y_continuous(breaks = 0)
 ```
 
-![All 114 biomarker rows and 39 rotated components. Orange indicates
-positive loadings and navy indicates negative loadings. Dots identify
-marker groups.](getting-started_files/figure-html/LoadingPlot-1.png)
+![Lollipop plot of 114 biomarkers across 39 rotated components. Several
+lipoproteins load strongly on RC2, while apolipoprotein E loads more
+strongly on RC1.](getting-started_files/figure-html/LoadingPlot-1.png)
 
 Read across a row to see whether a biomarker loads on several
 components. For exact values, use `PCA$LoadingTable`. The columns follow
@@ -827,7 +834,7 @@ print(sessionInfo())
      [76] generics_0.1.4         paletteer_1.7.1        hms_1.1.4
      [79] ggplot2_4.0.5          rstantools_2.7.1       scales_1.4.0
      [82] xtable_1.8-8           glue_1.8.1             Hmisc_5.2-6
-     [85] emmeans_2.0.3          tools_4.5.3            data.table_1.18.4
+     [85] emmeans_2.0.5          tools_4.5.3            data.table_1.18.4
      [88] forcats_1.0.1          ggside_0.4.1           fs_2.1.0
      [91] mvtnorm_1.5-0          grid_4.5.3             tidyr_1.3.2
      [94] crosstalk_1.2.2        cards_0.9.0            datawizard_1.5.0

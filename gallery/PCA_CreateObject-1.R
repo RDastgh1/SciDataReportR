@@ -22,5 +22,8 @@ PCA <- PCA_CreateObject(
   VariableCategories = SampleVariableTypes$MarkerGroup[index],
   variance_threshold = 0.85, rotate = "varimax"
 )
-PCA$LoadingHeatmap +
-  ggplot2::guides(color = ggplot2::guide_legend(ncol = 3))
+PCA$Lollipop +
+  ggplot2::theme(legend.position = "bottom", panel.spacing = grid::unit(2, "pt")) +
+  ggplot2::labs(color = NULL) +
+  ggplot2::guides(color = ggplot2::guide_legend(nrow = 1)) +
+  ggplot2::scale_y_continuous(breaks = 0)

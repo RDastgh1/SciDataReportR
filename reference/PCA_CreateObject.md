@@ -55,9 +55,8 @@ PCA_CreateObject(
 
 - VariableCategories:
 
-  Optional vector used to color variables in the lollipop plot and mark
-  rows in the loading heatmap. If supplied, it should be the same length
-  and order as `variables`.
+  Optional vector used to color variables in the lollipop plot. Supply
+  one category per variable, in the order of `variables`.
 
 - Relabel:
 
@@ -249,14 +248,11 @@ A list with the following elements:
 
   The original input data with component scores appended.
 
-- LoadingHeatmap:
-
-  A ggplot of all retained loadings. Color indicates direction and
-  magnitude. Optional dots show variable categories.
-
 - Lollipop:
 
-  A ggplot lollipop loading plot.
+  A ggplot of all loadings. Each line runs from zero to the signed
+  loading. Color identifies the variable category. Loadings with an
+  absolute value above 0.4 are darker.
 
 - ScaleParams:
 
@@ -318,8 +314,8 @@ before rotation. Varimax redistributes this variance across orthogonal
 axes. This can make it easier to see which measurements load together.
 Use `rotate = "none"` to keep the axes in decreasing order of variance.
 
-Compare `LoadingHeatmap` and `Lollipop` to see the same loadings by
-variable and component. The heatmap works well for larger panels.
+Read down a column of `Lollipop` to see which variables load together.
+Read across a row to compare one variable across components.
 `CombinedData` includes the original columns and the scores identified
 by `ScoreNames`. Use
 [`PCA_Project()`](https://rdastgh1.github.io/SciDataReportR/reference/PCA_Project.md)
@@ -371,8 +367,6 @@ PCA <- PCA_CreateObject(df_All, variables = vars_Lipids, rotate = "varimax")
 # Read across each row. Which lipoproteins have a large loading on RC1?
 # Compare apolipoprotein E with apolipoprotein A-1.
 PCA$p_scree
-
-PCA$LoadingHeatmap
 
 PCA$Lollipop
 

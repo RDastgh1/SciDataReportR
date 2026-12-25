@@ -1,27 +1,17 @@
 # SciDataReportR
 
-Does amyloid beta 42 differ by diagnosis? How much does adjusting for
-age change the estimate?
+SciDataReportR is an R package for clinical data analysis and
+interactive reporting.
 
-The [Getting started
-article](https://rdastgh1.github.io/SciDataReportR/articles/getting-started.md)
-uses one codebook to check missing values, compare groups and label
-interactive plots of 127 biomarkers. Follow the same participants
-through [PCA loadings and associations with
-diagnosis](https://rdastgh1.github.io/SciDataReportR/articles/getting-started.html#loadings).
-For changes between exports or unmatched records, see [Comparing and
-Merging Datasets](#comparing-and-merging-datasets).
+Define variable labels, categories and missing value codes in one
+codebook. Select variables by category for group comparisons and
+regression models. The same labels carry through to the tables and
+interactive figures you share with collaborators.
 
 Install SciDataReportR from GitHub
 
     install.packages("remotes")
     remotes::install_github("RDastgh1/SciDataReportR")
-
-For the Getting started article, also install the packages used for the
-codebook, figures and models.
-
-    install.packages(c("here", "readxl", "openxlsx", "gt", "plotly", "emmeans",
-                       "ggrain", "ggrepel", "psych", "uwot", "codebook", "Hmisc", "xtable", "sandwich"))
 
 ## Visualization gallery
 
@@ -1158,12 +1148,12 @@ script](https://rdastgh1.github.io/SciDataReportR/gallery/PlotInteractionEffects
 
 #### C-Reactive Protein and Age by Sex
 
-[![The slopes differ in direction. The interaction had the smallest raw
-p-value among 127 biomarkers (p = 0.013, FDR-adjusted p =
-0.508).](gallery/PlotInteractionEffectsContinuous.png)](https://rdastgh1.github.io/SciDataReportR/gallery/PlotInteractionEffectsContinuous.png)
+[![The age slopes point in opposite directions. The interaction did not
+pass FDR
+correction.](gallery/PlotInteractionEffectsContinuous.png)](https://rdastgh1.github.io/SciDataReportR/gallery/PlotInteractionEffectsContinuous.png)
 
-The slopes differ in direction. The interaction had the smallest raw
-p-value among 127 biomarkers (p = 0.013, FDR-adjusted p = 0.508).
+The age slopes point in opposite directions. The interaction did not
+pass FDR correction.
 
 [`PlotInteractionEffectsContinuous()`](https://rdastgh1.github.io/SciDataReportR/reference/PlotInteractionEffectsContinuous.md)[See
 full
@@ -1195,12 +1185,10 @@ script](https://rdastgh1.github.io/SciDataReportR/gallery/PlotInteractionEffects
 
 #### Interleukin 5 and Age by Sex
 
-[![An exploratory follow-up selected using raw p \< 0.05. The
-interaction did not pass FDR
+[![The age-by-sex interaction did not pass FDR
 correction.](gallery/PlotSigInteractions.png)](https://rdastgh1.github.io/SciDataReportR/gallery/PlotSigInteractions.png)
 
-An exploratory follow-up selected using raw p \< 0.05. The interaction
-did not pass FDR correction.
+The age-by-sex interaction did not pass FDR correction.
 
 [`PlotSigInteractions()`](https://rdastgh1.github.io/SciDataReportR/reference/PlotSigInteractions.md)[See
 full
@@ -1448,12 +1436,12 @@ script](https://rdastgh1.github.io/SciDataReportR/gallery/PCA_CreateObject.R)
 
 #### Biomarker Loadings After Varimax Rotation
 
-[![All 114 biomarkers and 39 components. Follow the lipoprotein dots to
-see which markers load together on
-RC2.](gallery/PCA_CreateObject-1.png)](https://rdastgh1.github.io/SciDataReportR/gallery/PCA_CreateObject-1.png)
+[![Compare all 114 biomarkers across 39 components. Color shows the
+marker group. Longer lines indicate stronger
+loadings.](gallery/PCA_CreateObject-1.png)](https://rdastgh1.github.io/SciDataReportR/gallery/PCA_CreateObject-1.png)
 
-All 114 biomarkers and 39 components. Follow the lipoprotein dots to see
-which markers load together on RC2.
+Compare all 114 biomarkers across 39 components. Color shows the marker
+group. Longer lines indicate stronger loadings.
 
 [`PCA_CreateObject()`](https://rdastgh1.github.io/SciDataReportR/reference/PCA_CreateObject.md)[See
 full
@@ -1485,8 +1473,11 @@ Show R code
       VariableCategories = SampleVariableTypes$MarkerGroup[index],
       variance_threshold = 0.85, rotate = "varimax"
     )
-    PCA$LoadingHeatmap +
-      ggplot2::guides(color = ggplot2::guide_legend(ncol = 3))
+    PCA$Lollipop +
+      ggplot2::theme(legend.position = "bottom", panel.spacing = grid::unit(2, "pt")) +
+      ggplot2::labs(color = NULL) +
+      ggplot2::guides(color = ggplot2::guide_legend(nrow = 1)) +
+      ggplot2::scale_y_continuous(breaks = 0)
 
 [Download R
 script](https://rdastgh1.github.io/SciDataReportR/gallery/PCA_CreateObject-1.R)

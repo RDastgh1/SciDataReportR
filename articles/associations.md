@@ -320,8 +320,10 @@ data.](associations_files/figure-html/InteractionSlope-1.png)
 [`PlotSigInteractions()`](https://rdastgh1.github.io/SciDataReportR/reference/PlotSigInteractions.md)
 returns an empty list with `PVar = "PValueFDR"` here. To explore the
 nine pairs above, select on raw p-values. Each plot still shows the
-adjusted p-value from the full analysis. The next plot shows interleukin
-5.
+adjusted p-value from the full analysis. For interleukin 5, the slope
+difference is the male slope minus the female slope. See
+`plots[["IL_5__age"]]$Results` for each slope, its 95% confidence
+interval and the number of participants in each group.
 
 ``` r
 
@@ -397,7 +399,7 @@ print(sessionInfo())
     [58] magrittr_2.0.5         utf8_1.2.6             dichromat_2.0-0.1
     [61] survival_3.8-6         broom_1.0.13           TH.data_1.1-5
     [64] withr_3.0.3            scales_1.4.0           backports_1.5.1
-    [67] estimability_2.0.0     rmarkdown_2.32         emmeans_2.0.3
+    [67] estimability_2.0.0     rmarkdown_2.32         emmeans_2.0.5
     [70] otel_0.2.0             zoo_1.9-1              hms_1.1.4
     [73] coda_0.19-4.1          evaluate_1.0.5         knitr_1.52
     [76] haven_2.6.0            parameters_0.31.0      mgcv_1.9-4

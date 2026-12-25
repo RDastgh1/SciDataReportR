@@ -60,11 +60,9 @@
   keeps comparison headers visible when scrolling a Quarto HTML page.
   Passing `height` creates a separate scroll box.
 
-- [`PCA_CreateObject()`](https://rdastgh1.github.io/SciDataReportR/reference/PCA_CreateObject.md)
-  now returns `LoadingHeatmap` alongside `Lollipop`. The heatmap shows
-  every retained component and variable. Dots mark the groups supplied
-  in `VariableCategories`. Getting started compares the loadings before
-  and after varimax rotation in all 333 participants.
+- Getting started compares PCA loadings before and after varimax
+  rotation in all 333 participants. Use `PCA$Lollipop` to see which
+  biomarkers load together and `PCA$LoadingTable` for the exact values.
 
 - [`PlotEmbedding()`](https://rdastgh1.github.io/SciDataReportR/reference/PlotEmbedding.md)
   uses SciDataReportR colors for categorical groups and retains a

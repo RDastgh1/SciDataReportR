@@ -70,10 +70,12 @@ Empty selections return an empty list with a message.
 
 ## Details
 
-Annotations report displayed-model standardized simple slopes, intervals
-and sample sizes. Interaction estimate, p and q retain the original
-source inference even when adjust is FALSE. Metadata and source formulas
-are retained as attributes. Continuous moderator lines are at the
+The caption gives the interaction estimate and raw and FDR-adjusted
+p-values from the original matrix, even when `adjust = FALSE`. For more
+than two groups, it reports the joint test instead of a single contrast.
+Use `plots[[1]]$Results` for the displayed model's group slopes,
+confidence intervals and sample sizes. Metadata and source formulas are
+retained as attributes. Continuous moderator lines are at the
 model-sample mean minus/plus one SD; point colours remain continuous.
 Points, lines, and bands share a navy-teal-orange gradient saturated at
 those bounds. A separate fitted-line legend gives SD offsets and actual
