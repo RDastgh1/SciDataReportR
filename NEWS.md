@@ -35,10 +35,9 @@
 * `FreezeTableHeader()` keeps comparison headers visible when scrolling
   a Quarto HTML page. Passing `height` creates a separate scroll box.
 
-* `PCA_CreateObject()` now returns `LoadingHeatmap` alongside `Lollipop`.
-  The heatmap shows every retained component and variable. Dots mark
-  the groups supplied in `VariableCategories`. Getting started compares
-  the loadings before and after varimax rotation in all 333 participants.
+* Getting started compares PCA loadings before and after varimax rotation
+  in all 333 participants. Use `PCA$Lollipop` to see which biomarkers
+  load together and `PCA$LoadingTable` for the exact values.
 * `PlotEmbedding()` uses SciDataReportR colors for categorical groups
   and retains a continuous scale for numeric measurements.
 * `PlotZScore()` omits the generic x-axis title. `RemoveXAxisLabels`

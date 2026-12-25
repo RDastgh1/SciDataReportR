@@ -82,7 +82,7 @@ CheckExamples <- function() {
             all(is.finite(as.matrix(embedding$Scores))))
   vars_UMAP <- vars_Complete
   LoadExample("PCA_CreateObject-1")
-  df_Loadings <- PCA$LoadingHeatmap$data
+  df_Loadings <- PCA$Lollipop$data
   marker_index <- match(df_Loadings$Variable, SampleVariableTypes$Variable)
   vars_Scores <- PCA$ScoreNames
   loadings <- as.matrix(PCA$LoadingTable[vars_Scores])
@@ -153,7 +153,9 @@ CheckExamples <- function() {
     keep <- complete.cases(df_All[c("age", "sex", marker)])
     stopifnot(identical(as.numeric(plot$data$predictor), as.numeric(df_All$age[keep])),
               identical(as.numeric(plot$data$outcome), as.numeric(df_All[[marker]][keep])),
-              grepl("q = 0.508", plot$labels$caption, fixed = TRUE))
+              length(strsplit(plot$labels$caption, "\n", fixed = TRUE)[[1]]) == 2L,
+              grepl("Slope difference (Male - Female)", plot$labels$caption, fixed = TRUE),
+              grepl("FDR p = 0.508", plot$labels$caption, fixed = TRUE))
   }
   LoadExample("Biomarker_EvaluatePerformance")
   expected <- which(complete.cases(df_All[c(vars_Biomarkers, "Diagnosis", "age")]))

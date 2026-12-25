@@ -183,9 +183,9 @@ RenderExample <- function(name, code, index, path) {
     htmlwidgets::saveWidget(widget, fn_widget, selfcontained = FALSE)
     webshot2::webshot(fn_widget, path, vwidth = 1080, vheight = 720, delay = 3)
   } else {
-    full_loadings <- name == "PCA_CreateObject" && grepl("LoadingHeatmap", code, fixed = TRUE)
+    full_loadings <- name == "PCA_CreateObject" && grepl("PCA$Lollipop", code, fixed = TRUE)
     height <- if (full_loadings) 23 else if (name == "PlotPairwiseMiningMatrix") 8 else 6
-    width <- if (full_loadings) 12 else 9
+    width <- if (full_loadings) 26 else 9
     grDevices::pdf(NULL, width = width, height = height)
     on.exit(grDevices::dev.off())
     grDevices::dev.control("enable")

@@ -465,8 +465,12 @@ what changed. The figure below includes every loading.
 
 ### Which biomarkers contribute to each component? {#loadings}
 
-Read down RC2. The dots on the left use the seven marker groups in the
-codebook. Several lipoproteins have large positive loadings. Now find
+Each column is a component. The line starts at zero and ends at the
+loading. Positive loadings extend to the right and negative loadings to
+the left. Color identifies the marker group in the codebook. Loadings
+greater than 0.40 in absolute value are darker.
+
+Read down RC2. Several lipoproteins have large positive loadings. Now find
 vitronectin and apolipoprotein E. Vitronectin also loads strongly on
 RC2, and apolipoprotein E loads more strongly on RC1. Calling RC2
 “lipoproteins” would miss both details.
@@ -475,11 +479,14 @@ RC2, and apolipoprotein E loads more strongly on RC1. Calling RC2
 #| label: LoadingPlot
 #| output: true
 #| column: page
-#| fig-width: 12
+#| fig-width: 26
 #| fig-height: 23
-#| fig-alt: "All 114 biomarker rows and 39 rotated components. Orange indicates positive loadings and navy indicates negative loadings. Dots identify marker groups."
-PCA$LoadingHeatmap +
-  ggplot2::guides(color = ggplot2::guide_legend(ncol = 3))
+#| fig-alt: "Lollipop plot of 114 biomarkers across 39 rotated components. Several lipoproteins load strongly on RC2, while apolipoprotein E loads more strongly on RC1."
+PCA$Lollipop +
+  ggplot2::theme(legend.position = "bottom", panel.spacing = grid::unit(2, "pt")) +
+  ggplot2::labs(color = NULL) +
+  ggplot2::guides(color = ggplot2::guide_legend(nrow = 1)) +
+  ggplot2::scale_y_continuous(breaks = 0)
 ```
 
 Read across a row to see whether a biomarker loads on several components.

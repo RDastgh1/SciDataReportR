@@ -10,8 +10,8 @@
 #' it easier to see which measurements load together. Use `rotate = "none"`
 #' to keep the axes in decreasing order of variance.
 #'
-#' Compare `LoadingHeatmap` and `Lollipop` to see the same loadings by
-#' variable and component. The heatmap works well for larger panels.
+#' Read down a column of `Lollipop` to see which variables load together.
+#' Read across a row to compare one variable across components.
 #' `CombinedData` includes the original columns and the scores identified
 #' by `ScoreNames`. Use [PCA_Project()] to score another cohort.
 #'
@@ -33,8 +33,7 @@
 #' @param VarsToReduce Deprecated. Use `variables`.
 #' @param variables Character vector of raw variable names to include in PCA.
 #' @param VariableCategories Optional vector used to color variables in the
-#'   lollipop plot and mark rows in the loading heatmap. If supplied, it should be the same length and order
-#'   as `variables`.
+#'   lollipop plot. Supply one category per variable, in the order of `variables`.
 #' @param Relabel Logical. If `TRUE`, variable labels are used in output tables
 #'   and plots when available. If `FALSE`, raw variable names are used. Default
 #'   is `TRUE`.
@@ -106,9 +105,9 @@
 #'   \item{Scores}{A data frame of component scores aligned to the original row
 #'   order of `Data`. Rows not used for PCA scoring receive `NA` scores.}
 #'   \item{CombinedData}{The original input data with component scores appended.}
-#'   \item{LoadingHeatmap}{A ggplot of all retained loadings. Color indicates
-#'   direction and magnitude. Optional dots show variable categories.}
-#'   \item{Lollipop}{A ggplot lollipop loading plot.}
+#'   \item{Lollipop}{A ggplot of all loadings. Each line runs from zero to the
+#'   signed loading. Color identifies the variable category. Loadings with an
+#'   absolute value above 0.4 are darker.}
 #'   \item{ScaleParams}{A list containing centering and scaling parameters.}
 #'   \item{VarsUsed}{Character vector of variables actually used in PCA after
 #'   preprocessing.}
@@ -154,7 +153,6 @@
 #' # Read across each row. Which lipoproteins have a large loading on RC1?
 #' # Compare apolipoprotein E with apolipoprotein A-1.
 #' PCA$p_scree
-#' PCA$LoadingHeatmap
 #' PCA$Lollipop
 #' PCA$LoadingTable[c("Labels", PCA$ScoreNames)]
 #'
@@ -1101,100 +1099,35 @@ PCA_CreateObject <- function(data,
     levels = rev(unique(LoadingTable$PlotLabel))
   )
 
-  if (is.null(VariableCategoryTable)) {
-    p <- ggplot2::ggplot(
-      meltedLoading,
-      ggplot2::aes(
-        x = PlotLabel,
-        y = value,
-        alpha = as.numeric(TopContributor),
-        color = color
-      )
-    ) +
-      ggplot2::coord_flip() +
-      ggplot2::geom_segment(
-        linewidth = 2,
-        ggplot2::aes(
-          x = PlotLabel,
-          xend = PlotLabel,
-          y = 0,
-          yend = value
-        )
-      ) +
-      ggplot2::facet_wrap(
-        ggplot2::vars(name),
-        nrow = 1
-      ) +
-      ggplot2::theme_bw() +
-      ggplot2::theme(
-        legend.position = "none",
-        strip.text.y = ggplot2::element_text(angle = 45),
-        axis.title.x = ggplot2::element_blank(),
-        axis.title.y = ggplot2::element_blank()
-      ) +
-      ggplot2::geom_point() +
-      ggplot2::scale_alpha_continuous(range = c(0.4, 1), guide = "none") +
-      ggplot2::scale_color_manual(values = c("black"))
-  } else {
-    p <- ggplot2::ggplot(
-      meltedLoading,
-      ggplot2::aes(
-        x = PlotLabel,
-        y = value,
-        alpha = as.numeric(TopContributor),
-        color = color
-      )
-    ) +
-      ggplot2::coord_flip() +
-      ggplot2::geom_segment(
-        linewidth = 2,
-        ggplot2::aes(
-          x = PlotLabel,
-          xend = PlotLabel,
-          y = 0,
-          yend = value
-        )
-      ) +
-      ggplot2::facet_wrap(
-        ggplot2::vars(name),
-        nrow = 1
-      ) +
-      ggplot2::theme_bw() +
-      ggplot2::theme(
-        legend.position = "none",
-        strip.text.y = ggplot2::element_text(angle = 45),
-        axis.title.x = ggplot2::element_blank(),
-        axis.title.y = ggplot2::element_blank()
-      ) +
-      ggplot2::geom_point() +
-      ggplot2::scale_alpha_continuous(range = c(0.4, 1), guide = "none") +
-      .SciDataColourScale()
-  }
-
-  # Keep the same labels, row order and component order in both views.
-  loading_heatmap <- ggplot2::ggplot(
-    meltedLoading, ggplot2::aes(x = .data$name, y = .data$PlotLabel)
-  ) +
-    ggplot2::geom_tile(ggplot2::aes(fill = .data$value)) +
-    ggplot2::scale_fill_gradient2(
-      name = "Loading", limits = c(-1, 1), oob = scales::squish,
-      low = SciDataPalette()[["Navy"]], mid = "white", high = SciDataPalette()[["Orange"]]
-    ) +
-    ggplot2::scale_x_discrete(position = "top", expand = ggplot2::expansion(add = c(1.6, 0.5))) +
-    ggplot2::labs(x = NULL, y = NULL) +
-    ggplot2::theme_minimal() +
-    ggplot2::theme(
-      panel.grid = ggplot2::element_blank(),
-      axis.text.x = ggplot2::element_text(angle = 90, hjust = 0),
-      legend.position = "bottom", legend.box = "vertical"
+  p <- ggplot2::ggplot(
+    meltedLoading,
+    ggplot2::aes(
+      x = PlotLabel,
+      y = value,
+      alpha = as.numeric(TopContributor),
+      color = color
     )
-  if (!is.null(VariableCategoryTable)) {
-    loading_heatmap <- loading_heatmap +
-      ggplot2::geom_point(
-        data = meltedLoading[!duplicated(meltedLoading$Variable), ],
-        ggplot2::aes(color = .data$Category), x = 0, size = 2.5
-      ) +
-      .SciDataColourScale(name = NULL)
+  ) +
+    ggplot2::coord_flip() +
+    ggplot2::geom_segment(
+      linewidth = 0.6,
+      ggplot2::aes(xend = PlotLabel, y = 0, yend = value)
+    ) +
+    ggplot2::facet_wrap(ggplot2::vars(name), nrow = 1) +
+    ggplot2::theme_bw() +
+    ggplot2::theme(
+      strip.text.y = ggplot2::element_text(angle = 45),
+      axis.title.x = ggplot2::element_blank(),
+      axis.title.y = ggplot2::element_blank()
+    ) +
+    ggplot2::geom_point(size = 1.8) +
+    ggplot2::scale_alpha_continuous(range = c(0.4, 1), guide = "none")
+
+  if (is.null(VariableCategoryTable)) {
+    p <- p + ggplot2::scale_color_manual(values = "black", guide = "none")
+  } else {
+    p <- p + .SciDataColourScale(name = NULL) +
+      ggplot2::theme(legend.position = "bottom")
   }
 
   ScaleParams <- list(
@@ -1256,8 +1189,7 @@ PCA_CreateObject <- function(data,
     Mode = Mode,
     Backend = backend,
     Center = center,
-    Scale = scale,
-    LoadingHeatmap = loading_heatmap
+    Scale = scale
   ))
 }
 

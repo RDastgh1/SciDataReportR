@@ -47,7 +47,7 @@
 #' PCA <- PCA_CreateObject(df_All, variables = vars_Lipids, rotate = "varimax")
 #'
 #' # Which lipoproteins appear in more than one component at a cutoff of 0.4?
-#' PCA$LoadingHeatmap
+#' PCA$Lollipop
 #' summary_obj <- PCA_ExtractComponentSummary(PCA)
 #'
 #' # One row per component, listing only the variables that drive it

@@ -90,6 +90,10 @@ original units, including when the predictor and outcome are standardized.
 
 Model-based partial residuals preserve the fitted interaction slopes.
 Ribbons show 95\% confidence intervals for the displayed model component.
+The caption reports the interaction test. For two groups, the estimate is
+the difference in slopes. For a continuous moderator, it is the change in
+slope per unit of the moderator. For more than two groups, the p-values
+refer to the joint test. See \code{plot$Results} for slopes and intervals.
 
 Variable labels are used if available in the data frame.
 }

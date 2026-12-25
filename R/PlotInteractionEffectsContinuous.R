@@ -25,6 +25,10 @@
 #'
 #' Model-based partial residuals preserve the fitted interaction slopes.
 #' Ribbons show 95% confidence intervals for the displayed model component.
+#' The caption reports the interaction test. For two groups, the estimate is
+#' the difference in slopes. For a continuous moderator, it is the change in
+#' slope per unit of the moderator. For more than two groups, the p-values
+#' refer to the joint test. See `plot$Results` for slopes and intervals.
 #'
 #' Variable labels are used if available in the data frame.
 #'
@@ -268,18 +272,33 @@ PlotInteractionEffectsContinuous <- function(data,
       ggplot2::scale_colour_manual(values = palette, name = labels[[interVar]]) +
       ggplot2::scale_fill_manual(values = palette, name = labels[[interVar]])
   }
-  df_Slopes <- inference$Results[inference$Results$Term != "Interaction", ]
-  columns <- if (standardize) c("EstimateStd", "ConfLowStd", "ConfHighStd") else c("Estimate", "ConfLow", "ConfHigh")
-  units <- if (standardize) "SD/SD" else "outcome units per predictor unit"
-  slope_notes <- paste0(df_Slopes$Level, ": slope (", units, ") = ", signif(df_Slopes[[columns[1]]], 3),
-    " [", signif(df_Slopes[[columns[2]]], 3), ", ", signif(df_Slopes[[columns[3]]], 3), "]; n = ",
-    if (continuous) df_Slopes$N else df_Slopes$NGroup)
-  df_Interaction <- if (is.null(interaction_results)) inference$Results[inference$Results$Term == "Interaction", ] else interaction_results
-  direction <- if (all(c("ComparisonLevel", "ReferenceLevel") %in% names(df_Interaction)) && !is.na(df_Interaction$ComparisonLevel[1])) paste0(" (", df_Interaction$ComparisonLevel[1], " - ", df_Interaction$ReferenceLevel[1], ")") else ""
-  note <- paste(c(slope_notes, paste0("Interaction", direction, ", ", units, " = ", signif(df_Interaction[[columns[1]]], 3),
-    " [", signif(df_Interaction[[columns[2]]], 3), ", ", signif(df_Interaction[[columns[3]]], 3), "]; p = ",
-    format.pval(df_Interaction$PValue, digits = 3), "; q = ", format.pval(df_Interaction$PValueFDR, digits = 3))), collapse = "\n")
-  p <- p + ggplot2::labs(caption = stringr::str_wrap(note, width = 85),
+  df_Interaction <- if (is.null(interaction_results)) {
+    inference$Results[inference$Results$Term == "Interaction", ]
+  } else {
+    interaction_results
+  }
+  # A joint test has no single slope difference. For continuous moderators,
+  # the coefficient is per unit, not the difference between the plotted lines.
+  estimate <- if (standardize) df_Interaction$EstimateStd else df_Interaction$Estimate
+  if (!continuous && length(mod_values) > 2L) {
+    effect <- "Overall interaction (joint F-test)"
+  } else if (!continuous && all(c("ComparisonLevel", "ReferenceLevel") %in% names(df_Interaction)) &&
+             !anyNA(c(df_Interaction$ComparisonLevel, df_Interaction$ReferenceLevel))) {
+    effect <- paste0("Slope difference (", df_Interaction$ComparisonLevel, " - ",
+                     df_Interaction$ReferenceLevel, ") = ", signif(estimate, 3))
+  } else {
+    effect <- paste0("Interaction coefficient = ", signif(estimate, 3))
+  }
+  FormatP <- function(value) {
+    if (!isTRUE(is.finite(value))) return("unavailable")
+    if (value < 0.001) "< 0.001" else paste("=", signif(value, 3))
+  }
+  tests <- paste("Interaction p", FormatP(df_Interaction$PValue))
+  if (isTRUE(is.finite(df_Interaction$PValueFDR))) {
+    tests <- paste0(tests, "    FDR p ", FormatP(df_Interaction$PValueFDR))
+  }
+  note <- paste(stringr::str_wrap(effect, width = 48), tests, sep = "\n")
+  p <- p + ggplot2::labs(caption = note,
       x = paste0(labels[[predictorVar]], if (standardize) " (SD units)" else ""),
       y = paste0(labels[[outcomeVar]], if (standardize) " (SD units)" else "")) +
     ggplot2::theme_minimal() + ggplot2::theme(plot.title.position = "plot",

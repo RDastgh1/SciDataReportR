@@ -48,9 +48,11 @@ Select interaction rows from a matrix result and reuse
 \code{\link[=PlotInteractionEffectsContinuous]{PlotInteractionEffectsContinuous()}} for each single-pair display.
 }
 \details{
-Annotations report displayed-model standardized simple slopes,
-intervals and sample sizes. Interaction estimate, p and q retain the
-original source inference even when adjust is FALSE. Metadata and source
+The caption gives the interaction estimate and raw and FDR-adjusted
+p-values from the original matrix, even when \code{adjust = FALSE}. For more than
+two groups, it reports the joint test instead of a single contrast.
+Use \code{plots[[1]]$Results} for the displayed model's group slopes, confidence
+intervals and sample sizes. Metadata and source
 formulas are retained as attributes. Continuous moderator lines are at
 the model-sample mean minus/plus one SD; point colours remain continuous.
 Points, lines, and bands share a navy-teal-orange gradient saturated at

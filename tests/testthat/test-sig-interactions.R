@@ -57,6 +57,10 @@ test_that("categorical adjusted lines and ribbons match matrix slopes", {
     expect_type(plot$Metadata, "list")
     expect_equal(plot$Metadata$Display$SD[["Predictor"]], sd(df_Test$x))
     raw <- PlotSigInteractions(df_Test, result, adjust = FALSE, standardize = FALSE)[[1]]
+    if (length(levels) > 2L) {
+      expect_match(raw$labels$caption, "joint F-test")
+      expect_false(grepl("Slope difference", raw$labels$caption))
+    }
     expect_equal(raw$data$predictor, df_Test$x)
     expect_equal(raw$data$outcome, df_Test$y)
     expect_equal(attr(raw, "interaction_p"), result$Results$PValue[result$Results$Term == "Interaction"])
@@ -68,6 +72,7 @@ test_that("continuous moderators use endpoint slopes and continuous point colour
   result <- PlotInteractionEffectsMatrix(df_Test, "moderator", "y", "x", "z")
   plot <- PlotSigInteractions(df_Test, result)[[1]]
   df_Lines <- attr(plot, "LineData")
+  expect_match(plot$labels$caption, "Interaction coefficient")
   expect_setequal(df_Lines$Group, c("Mean - 1 SD", "Mean + 1 SD"))
   df_Slopes <- result$Results[result$Results$Term != "Interaction", ]
   for (level in df_Slopes$Level) {
@@ -155,6 +160,11 @@ test_that("interaction captions use displayed units outside the panel", {
   row <- source$Results[source$Results$Term == "Interaction", ]
   for (scaled in c(TRUE, FALSE)) {
     plot <- PlotSigInteractions(df_Test, source, standardize = scaled)[[1]]
+    caption <- strsplit(plot$labels$caption, "\n", fixed = TRUE)[[1]]
+    expect_length(caption, 2L)
+    expect_true(all(nchar(caption) <= 48L))
+    expect_match(caption[1], "Slope difference (B - A)", fixed = TRUE)
+    expect_match(caption[2], "Interaction p < 0.001    FDR p < 0.001", fixed = TRUE)
     column <- if (scaled) "EstimateStd" else "Estimate"
     expect_match(plot$labels$caption, as.character(signif(row[[column]], 3)), fixed = TRUE)
     expect_false(any(vapply(plot$layers, function(layer) inherits(layer$geom, "GeomText"), logical(1))))

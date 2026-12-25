@@ -18,16 +18,13 @@ release](https://img.shields.io/github/v/release/RDastgh1/SciDataReportR)](https
 issues](https://img.shields.io/github/issues/RDastgh1/SciDataReportR)](https://github.com/RDastgh1/SciDataReportR/issues)
 <!-- badges: end -->
 
-Does amyloid beta 42 differ by diagnosis? Does the difference persist
-after accounting for age? Which other biomarkers show a similar pattern?
+SciDataReportR is an R package for clinical data analysis and
+interactive reporting.
 
-SciDataReportR uses one codebook to recode the data, select groups of
-variables and label the tables and figures in a clinical report. The
-[Getting started
-vignette](https://rdastgh1.github.io/SciDataReportR/articles/getting-started.html)
-follows 333 participants from a missing data check through interactive
-profiles of 127 biomarkers. It also shows how to interpret PCA loadings
-by biomarker group and use the component scores in the next analysis.
+Define variable labels, categories and missing value codes in one
+codebook. Select variables by category for group comparisons and
+regression models. The same labels carry through to the tables and
+interactive figures you share with collaborators.
 
 ## Installation
 
@@ -37,16 +34,6 @@ Install SciDataReportR from
 ``` r
 install.packages("remotes")
 remotes::install_github("RDastgh1/SciDataReportR")
-```
-
-To run the Getting started article, including the Excel codebook,
-interactive figures, PCA and UMAP, also install these packages.
-
-``` r
-install.packages(c(
-  "here", "readxl", "openxlsx", "gt", "plotly", "emmeans",
-  "ggrain", "ggrepel", "psych", "uwot", "codebook", "Hmisc", "xtable", "sandwich"
-))
 ```
 
 ## Compare biomarkers by diagnosis
@@ -87,6 +74,8 @@ shows which test and effect size to interpret.
 
 ## Explore the package
 
+- [Get started with the sample data and
+  codebook](https://rdastgh1.github.io/SciDataReportR/articles/getting-started.html)
 - [Browse the visualization
   gallery](https://rdastgh1.github.io/SciDataReportR/#visualization-gallery)
 - [Find a worked

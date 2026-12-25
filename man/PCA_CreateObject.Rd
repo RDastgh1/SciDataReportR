@@ -45,8 +45,7 @@ PCA_CreateObject(
 \item{variables}{Character vector of raw variable names to include in PCA.}
 
 \item{VariableCategories}{Optional vector used to color variables in the
-lollipop plot and mark rows in the loading heatmap. If supplied, it should be the same length and order
-as \code{variables}.}
+lollipop plot. Supply one category per variable, in the order of \code{variables}.}
 
 \item{Relabel}{Logical. If \code{TRUE}, variable labels are used in output tables
 and plots when available. If \code{FALSE}, raw variable names are used. Default
@@ -158,9 +157,9 @@ names, labels, and duplicate-safe plot labels.}
 \item{Scores}{A data frame of component scores aligned to the original row
 order of \code{Data}. Rows not used for PCA scoring receive \code{NA} scores.}
 \item{CombinedData}{The original input data with component scores appended.}
-\item{LoadingHeatmap}{A ggplot of all retained loadings. Color indicates
-direction and magnitude. Optional dots show variable categories.}
-\item{Lollipop}{A ggplot lollipop loading plot.}
+\item{Lollipop}{A ggplot of all loadings. Each line runs from zero to the
+signed loading. Color identifies the variable category. Loadings with an
+absolute value above 0.4 are darker.}
 \item{ScaleParams}{A list containing centering and scaling parameters.}
 \item{VarsUsed}{Character vector of variables actually used in PCA after
 preprocessing.}
@@ -200,8 +199,8 @@ Varimax redistributes this variance across orthogonal axes. This can make
 it easier to see which measurements load together. Use \code{rotate = "none"}
 to keep the axes in decreasing order of variance.
 
-Compare \code{LoadingHeatmap} and \code{Lollipop} to see the same loadings by
-variable and component. The heatmap works well for larger panels.
+Read down a column of \code{Lollipop} to see which variables load together.
+Read across a row to compare one variable across components.
 \code{CombinedData} includes the original columns and the scores identified
 by \code{ScoreNames}. Use \code{\link[=PCA_Project]{PCA_Project()}} to score another cohort.
 }
@@ -217,7 +216,6 @@ PCA <- PCA_CreateObject(df_All, variables = vars_Lipids, rotate = "varimax")
 # Read across each row. Which lipoproteins have a large loading on RC1?
 # Compare apolipoprotein E with apolipoprotein A-1.
 PCA$p_scree
-PCA$LoadingHeatmap
 PCA$Lollipop
 PCA$LoadingTable[c("Labels", PCA$ScoreNames)]
 

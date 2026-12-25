@@ -269,8 +269,10 @@ PlotInteractionEffectsContinuous(
 
 `PlotSigInteractions()` returns an empty list with `PVar = "PValueFDR"`
 here. To explore the nine pairs above, select on raw p-values. Each plot
-still shows the adjusted p-value from the full analysis. The next plot shows
-interleukin 5.
+still shows the adjusted p-value from the full analysis. For interleukin 5,
+the slope difference is the male slope minus the female slope.
+See `plots[["IL_5__age"]]$Results` for each slope, its 95% confidence
+interval and the number of participants in each group.
 
 ```{r}
 #| label: SelectedSlopes

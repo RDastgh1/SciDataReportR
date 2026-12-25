@@ -4,10 +4,10 @@ template:
 
 
 home:
-  title: Reproducible scientific data reporting in R
+  title: Clinical data analysis and interactive reporting in R
   description: >-
-    Workflow infrastructure for labelled life science data, exploratory analyses,
-    statistical comparisons, scientific visualizations, and reproducible reports.
+    Use one codebook to prepare clinical data, compare groups, fit regression
+    models and share interactive tables and figures with collaborators.
   links:
     - text: Software DOI (all versions)
       href: https://doi.org/10.5281/zenodo.19617868
