@@ -24,12 +24,16 @@ RevalueData(
 Variable, Recode, Code, Type, Label, MissingCode, TimeUnit, TimeFormat. Only Variable is required.
 (Backward compatible: if MissingCode is absent/NA, will fall back to Missing.)}
 
-\item{missingVal}{Default value to treat as missing when VarTypes$MissingCode is absent or NA.}
+\item{missingVal}{Fallback missing-value code, initially \code{-999}. The function
+checks \code{codebook$MissingCode} first, then the older \code{Missing} field, then
+\code{missingVal}.}
 
 \item{splitchar}{Separator used in VarTypes$Code between pairs (default ";").}
 
-\item{on_error}{Whether to stop at the first variable-level error (the default)
-or continue and record errors in the returned object.}
+\item{on_error}{Stop at the first conversion error (the default). With
+\code{"warn"}, keep the original column and record the error in \code{errors}
+and \code{warninglist}. A conversion that creates missing values beyond the
+declared missing codes counts as an error.}
 
 \item{DatatoRevalue}{\strong{Deprecated} (since 19.15.0). Use \code{data} instead.}
 
@@ -47,14 +51,16 @@ require an explicit format; clock text supports HMS or HM. Fractional seconds
 and signed/long durations are supported. No midnight rollover is inferred.}
 }
 \value{
-A list with:
-RevaluedData (data), warninglist (character), recodedvars (character),
-not_in_data (character), and errors (data frame with \code{Variable} and
-\code{Error} columns). In the default \code{on_error = "stop"} mode, an error names
-the offending variable and preserves the underlying message.
+\code{RevaluedData} contains the recoded data. Check \code{warninglist}, \code{errors}
+and \code{recodedvars} to review the conversion. \code{not_in_data} lists codebook entries
+absent from the data. Use \code{setdiff(names(df_All), SampleVariableTypes$Variable)}
+to check the other direction. \code{TimeMetadata} records clock and duration
+conversions.
 }
 \description{
-Revalues variables in a dataset using a VarTypes codebook.
+Apply the codebook’s missing-value codes, recodes, variable types and labels
+before summarizing or modeling the data. Use \code{recoded$RevaluedData} for the
+analysis.
 }
 \details{
 Codebook Type values clock and duration (case-insensitive) declare
@@ -68,17 +74,15 @@ Converted columns carry scidr_type = clock/duration and provenance. TimeMetadata
 is appended to the result with declarations, units, formats, status and errors.
 Optional hms is needed only when constructing clock objects. Existing other
 Type behaviors are unchanged. No time semantics are inferred from names.
+Numeric conversions use the displayed values of a factor. For example,
+a factor with levels 0 and 1 uses the codes 0 and 1. Check for values
+missing from the mapping and specify missing codes before recoding.
 }
-\section{What changes}{
+\section{Checking the recodes}{
 
-In the raw extract \code{sex} is a bare 0/1 column and nothing carries a label.
-Afterwards it is a factor with real levels, and the labels are attached for
-every downstream table and plot to pick up automatically - which is what
-makes output readable without renaming anything by hand.
-
-Anything the codebook could not act on is reported in \code{warninglist} rather
-than silently skipped, so a mistyped variable name or an unparseable \code{Code}
-string is visible instead of quietly leaving a variable unrecoded.
+In \link{SampleData}, \code{sex} is coded 0/1. After recoding, check the factor
+levels and counts, including missing values. Review \code{warninglist} for
+variables with missing or invalid instructions.
 }
 
 \examples{
@@ -91,11 +95,11 @@ class(SampleData$sex)                    # "integer"
 
 # Revalue using the codebook
 revalued <- RevalueData(SampleData, SampleVariableTypes)
-Labelled <- revalued$RevaluedData
+df_All <- revalued$RevaluedData
 
 # After: labels attached, sex is a labelled factor
-sjlabelled::get_label(Labelled$age)     # "Age"
-levels(Labelled$sex)                     # "Female" "Male"
+sjlabelled::get_label(df_All$age)     # "Age"
+levels(df_All$sex)                     # "Female" "Male"
 
 # Recoded variables, and codebook entries not found in the data
 revalued$recodedvars
@@ -106,16 +110,14 @@ revalued$not_in_data
 vars_Show <- c("Diagnosis", "age", "sex", "Genotype", "AXL")
 
 df_Before <- utils::head(SampleData[, vars_Show], 6)
-df_After <- utils::head(Labelled[, vars_Show], 6)
+df_After <- utils::head(df_All[, vars_Show], 6)
 
 ShowTable <- function(x, caption) {
-  htmltools::browsable(htmltools::HTML(as.character(
-    kableExtra::kable_styling(
-      knitr::kable(x, format = "html", caption = caption, row.names = FALSE),
-      bootstrap_options = c("striped", "hover", "condensed"),
-      full_width = FALSE
-    )
-  )))
+  kableExtra::kable_styling(
+    knitr::kable(x, format = "html", caption = caption, row.names = FALSE),
+    bootstrap_options = c("striped", "hover", "condensed"),
+    full_width = FALSE
+  )
 }
 
 ShowTable(df_Before, "Before: raw codes as imported")
@@ -127,16 +129,16 @@ df_Labels <- data.frame(
   Label = vapply(
     vars_Show,
     function(v) {
-      lab <- sjlabelled::get_label(Labelled[[v]])
+      lab <- sjlabelled::get_label(df_All[[v]])
       if (is.null(lab) || is.na(lab)) v else lab
     },
     character(1)
   ),
-  Class = vapply(vars_Show, function(v) class(Labelled[[v]])[1], character(1)),
+  Class = vapply(vars_Show, function(v) class(df_All[[v]])[1], character(1)),
   Levels = vapply(
     vars_Show,
     function(v) {
-      lv <- levels(Labelled[[v]])
+      lv <- levels(df_All[[v]])
       if (is.null(lv)) "" else paste(lv, collapse = ", ")
     },
     character(1)
@@ -144,12 +146,16 @@ df_Labels <- data.frame(
   row.names = NULL
 )
 
-htmltools::browsable(htmltools::HTML(as.character(
-  FreezeTableHeader(df_Labels, full_width = TRUE)
-)))
+FreezeTableHeader(df_Labels, full_width = TRUE)
 
 # Anything the codebook could not act on
 revalued$warninglist
 }
 
+}
+\seealso{
+\code{\link[=ConvertOrdinalToNumeric]{ConvertOrdinalToNumeric()}},
+\code{\link[=CreateBinaryMapping]{CreateBinaryMapping()}},
+\code{\link[=PrepSPSS]{PrepSPSS()}},
+\code{\link[=ReadSciData]{ReadSciData()}}
 }

@@ -4,18 +4,52 @@
 \alias{PlotEmbedding}
 \title{Plot two components of an embedding}
 \usage{
-PlotEmbedding(object, group_var = NULL, Components = 1:2)
+PlotEmbedding(
+  object,
+  group_var = NULL,
+  component_indices = 1:2,
+  Components = lifecycle::deprecated()
+)
 }
 \arguments{
-\item{object}{PCA, PEER, UMAP or t-SNE result with Scores and CombinedData.}
+\item{object}{PCA, PEER, UMAP or t-SNE result with Scores. Grouping requires CombinedData.}
 
 \item{group_var}{Optional numeric or categorical color column.}
 
-\item{Components}{Two distinct score names or positions.}
+\item{component_indices}{Two distinct score names or positions.}
+
+\item{Components}{Deprecated. Use \code{component_indices}.}
 }
 \value{
 A ggplot. Missing group values never alter the fitted embedding.
 }
 \description{
-Plot two components of an embedding
+Plot two score columns from a fitted PCA, PEER, UMAP or t-SNE object. Use
+a grouping variable to color participants without refitting the model.
+}
+\details{
+The first selected score is on the x-axis and the second is on
+the y-axis. For a custom scatterplot, the same coordinates are in
+\code{object$Scores}. This function also looks up the grouping variable in
+\code{object$CombinedData} and uses its label for the legend. Categorical groups
+use \code{\link[=SciDataPalette]{SciDataPalette()}}. Numeric measurements use a continuous color scale.
+Convert numeric group codes to factors before fitting the embedding.
+The UMAP and t-SNE helpers return two coordinates. For an interactive
+plot of three fitted PCA components, see \code{\link[=PCA_Plot]{PCA_Plot()}}.
+}
+\examples{
+\donttest{
+data(SampleData)
+data(SampleVariableTypes)
+df_All <- RevalueData(SampleData, SampleVariableTypes)$RevaluedData
+vars_Panel <- subset(SampleVariableTypes, Subcategory == "Lipoprotein")$Variable
+fit <- UMAP_CreateObject(df_All, variables = vars_Panel)
+PlotEmbedding(fit, group_var = "Diagnosis")
+}
+}
+\seealso{
+\code{\link[=PEER_CreateObject]{PEER_CreateObject()}},
+\code{\link[=PEER_Project]{PEER_Project()}},
+\code{\link[=UMAP_CreateObject]{UMAP_CreateObject()}},
+\code{\link[=UMAP_Project]{UMAP_Project()}}
 }

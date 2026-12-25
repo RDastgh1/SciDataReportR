@@ -3,7 +3,7 @@ CategoryFixture <- function(codebook = NULL, Relabel = TRUE) {
     DateB = as.Date("2020-01-01") + 11:50, value = 1:40)
   df_Data$DateA[1] <- as.Date("2099-01-01")
   attr(df_Data$value, "label") <- "Attached score"
-  DetectDataAnomalies(df_Data, id_var = "ID", methods = "dates", Relabel = Relabel, codebook = codebook)
+  Anomaly_Detect(df_Data, id_var = "ID", methods = "dates", Relabel = Relabel, codebook = codebook)
 }
 
 CategoryCodebook <- function() data.frame(Variable = c("DateA", "DateB", "value", "unused"),
@@ -21,8 +21,8 @@ test_that("codebooks supply display metadata without changing detection or sourc
   for (component in c("Results", "ReviewData", "CellResults", "DateResults", "IntervalResults"))
     expect_identical(original[[component]], labeled[[component]])
   expect_identical(ScidrReviewSnapshot(original), ScidrReviewSnapshot(labeled))
-  queue <- CreateAnomalyReviewQueue(labeled)
-  unchanged <- CreateAnomalyReviewQueue(original)
+  queue <- Anomaly_CreateReviewQueue(labeled)
+  unchanged <- Anomaly_CreateReviewQueue(original)
   expect_identical(queue$Issues, unchanged$Issues)
   expect_identical(queue$Metadata$QueueFingerprint, unchanged$Metadata$QueueFingerprint)
   metadata <- ScidrReviewCatalog(queue, "Analysis")
@@ -30,7 +30,7 @@ test_that("codebooks supply display metadata without changing detection or sourc
   expect_equal(metadata$Label[metadata$Variable == "value"], "Attached score")
   expect_true(all(c("codebook_unmatched_variables", "codebook_unused_entries") %in% labeled$Diagnostics$Issue))
   expect_false(any(labeled$Diagnostics$Issue == "missing_label" & labeled$Diagnostics$Detail == "DateA"))
-  raw <- CreateAnomalyReviewQueue(CategoryFixture(codebook, Relabel = FALSE))
+  raw <- Anomaly_CreateReviewQueue(CategoryFixture(codebook, Relabel = FALSE))
   expect_equal(ScidrReviewCatalog(raw, "Analysis")$Label, ScidrReviewCatalog(raw, "Analysis")$Variable)
   expect_equal(with(ScidrReviewCatalog(raw, "Analysis"), Category[Variable == "DateA"]), "Dates")
 })
@@ -47,11 +47,11 @@ test_that("codebook validation handles duplicates, blanks, missing metadata and 
   expect_true(all(partial$Metadata$VariableMetadata$Category == "Uncategorized"))
   expect_true(all(c("codebook_missing_labels", "codebook_missing_categories", "codebook_unused_entries") %in% partial$Diagnostics$Issue))
   expect_equal(CategoryFixture(data.frame(Variable = "DateA"))$Metadata$VariableMetadata$Category[2], "Uncategorized")
-  expect_true(all(ScidrReviewNarratives(CreateAnomalyReviewQueue(CategoryFixture()))$Issues$CodebookCategory %in% "Uncategorized"))
+  expect_true(all(ScidrReviewNarratives(Anomaly_CreateReviewQueue(CategoryFixture()))$Issues$CodebookCategory %in% "Uncategorized"))
 })
 
 test_that("date pairs keep both categories and condition categories stay separate", {
-  queue <- CreateAnomalyReviewQueue(CategoryFixture(CategoryCodebook()))
+  queue <- Anomaly_CreateReviewQueue(CategoryFixture(CategoryCodebook()))
   display <- ScidrReviewNarratives(queue)
   pair <- display$Issues[!is.na(display$Issues$OtherVariable), ]
   expect_setequal(jsonlite::fromJSON(pair$CodebookCategoryKeys[1]), c("Dates", "Visits"))
@@ -71,9 +71,9 @@ test_that("whole-record categories use five positive effects, including saved SH
   set.seed(18)
   df_Data <- as.data.frame(matrix(rnorm(40 * 8), nrow = 40))
   codebook <- data.frame(Variable = names(df_Data), Category = paste0("Category ", seq_len(8)))
-  result <- DetectDataAnomalies(df_Data, methods = "isolation", method_args = list(isolation = list(ntrees = 20)),
+  result <- Anomaly_Detect(df_Data, methods = "isolation", method_args = list(isolation = list(ntrees = 20)),
     explanation_args = list(rows = 1), codebook = codebook)
-  unlabelled <- DetectDataAnomalies(df_Data, methods = "isolation", method_args = list(isolation = list(ntrees = 20)),
+  unlabelled <- Anomaly_Detect(df_Data, methods = "isolation", method_args = list(isolation = list(ntrees = 20)),
     explanation_args = list(rows = 1))
   expect_identical(result$Results, unlabelled$Results)
   expect_identical(result$FeatureSensitivity, unlabelled$FeatureSensitivity)
@@ -81,7 +81,7 @@ test_that("whole-record categories use five positive effects, including saved SH
   # Set deterministic saved explanation evidence to exercise grouping, not forest ranking.
   result$FeatureSensitivity$ScoreDecrease <- c(8, 7, 6, 5, 4, 3, 0, -1)
   result$ExplanationMetadata$Fingerprint <- ScidrAnomalyExplanationFingerprint(result)
-  queue <- CreateAnomalyReviewQueue(result, top_n = 40)
+  queue <- Anomaly_CreateReviewQueue(result, top_n = 40)
   display <- ScidrReviewNarratives(queue)$Issues
   finding <- display[display$SourceRow == 1, ]
   expect_setequal(jsonlite::fromJSON(finding$CodebookCategoryKeys), paste0("Category ", 1:5))
@@ -104,17 +104,17 @@ test_that("analysis-specific catalogs and common overrides leave queues unchange
   other <- CategoryCodebook()
   other$Category[1] <- "Other dates"
   b <- CategoryFixture(other)
-  queue <- CreateAnomalyReviewQueue(list(A = a, B = b))
+  queue <- Anomaly_CreateReviewQueue(list(A = a, B = b))
   expect_equal(with(ScidrReviewCatalog(queue, "A"), Category[Variable == "DateA"]), "Dates")
   expect_equal(with(ScidrReviewCatalog(queue, "B"), Category[Variable == "DateA"]), "Other dates")
   override <- data.frame(Variable = "DateB", Label = "Override label", Category = "Override category")
-  replaced <- CreateAnomalyReviewQueue(list(A = a, B = b), codebook = override)
+  replaced <- Anomaly_CreateReviewQueue(list(A = a, B = b), codebook = override)
   expect_identical(queue$Sources, replaced$Sources)
   expect_identical(queue$Issues, replaced$Issues)
   expect_identical(queue$Metadata$QueueFingerprint, replaced$Metadata$QueueFingerprint)
   for (analysis in c("A", "B")) expect_equal(with(ScidrReviewCatalog(replaced, analysis), Category[Variable == "DateB"]), "Override category")
   before <- queue
-  html <- ExploreDataAnomalies(queue, codebook = override, IncludePlots = FALSE)
+  html <- Anomaly_Explore(queue, codebook = override, IncludePlots = FALSE)
   expect_identical(queue, before)
   expect_match(htmltools::renderTags(html)$html, "Override category", fixed = TRUE)
 })
@@ -123,46 +123,46 @@ test_that("longitudinal results retain categories without recoding variables", {
   df_Data <- expand.grid(ID = 1:12, Time = 0:3)
   df_Data$value <- sin(df_Data$ID) + df_Data$Time
   codebook <- data.frame(Variable = "value", Label = "Observed measure", Category = "Measurements", Type = "categorical")
-  raw <- DetectLongitudinalAnomalies(df_Data, "value", "ID", "Time", methods = "change")
-  result <- DetectLongitudinalAnomalies(df_Data, "value", "ID", "Time", methods = "change", codebook = codebook)
+  raw <- Anomaly_DetectLongitudinal(df_Data, "value", "ID", "Time", methods = "change")
+  result <- Anomaly_DetectLongitudinal(df_Data, "value", "ID", "Time", methods = "change", codebook = codebook)
   expect_identical(result$Results, raw$Results)
   expect_identical(result$IntervalResults, raw$IntervalResults)
   expect_true(is.numeric(result$ReviewData$value))
-  queue <- CreateAnomalyReviewQueue(result)
+  queue <- Anomaly_CreateReviewQueue(result)
   expect_equal(ScidrReviewCatalog(queue, "Analysis")$Category[1], "Measurements")
 })
 
 test_that("Excel categories and relabeling accept legacy workbooks and preserve decisions", {
   skip_if_not_installed("openxlsx")
-  original <- CreateAnomalyReviewQueue(CategoryFixture())
-  queue <- CreateAnomalyReviewQueue(original$Sources$Analysis, codebook = CategoryCodebook())
+  original <- Anomaly_CreateReviewQueue(CategoryFixture())
+  queue <- Anomaly_CreateReviewQueue(original$Sources$Analysis, codebook = CategoryCodebook())
   file <- tempfile(fileext = ".xlsx")
   on.exit(unlink(file), add = TRUE)
-  ExportAnomalyReviewQueue(queue, file, layout = "full")
-  expect_identical(ImportAnomalyReviewDecisions(queue, file), queue)
+  Anomaly_ExportReviewQueue(queue, file, layout = "full")
+  expect_identical(Anomaly_ImportReviewDecisions(queue, file), queue)
   data <- openxlsx::read.xlsx(file, "Review", check.names = FALSE, sep.names = " ")
   expect_true("Codebook category" %in% names(data))
   expect_true(any(grepl("Dates", data$`Codebook category`, fixed = TRUE)))
-  ExportAnomalyReviewQueue(original, file, overwrite = TRUE, layout = "full")
+  Anomaly_ExportReviewQueue(original, file, overwrite = TRUE, layout = "full")
   # Emulate a matching pre-category workbook, including its original labels/reasons.
   for (sheet in c("Review", "Evidence", "Contributions")) EditReviewWorkbook(file, function(d)
     d[setdiff(names(d), ScidrReviewHeaders(c("CodebookCategory", "CodebookCategoryKeys", "CategoryBasis", "CategoryVariables", "ConditionCategories")))], sheet)
   edited_id <- openxlsx::read.xlsx(file, "Review", check.names = FALSE, sep.names = " ")$`Issue ID`[1]
   EditReviewWorkbook(file, function(d) { d$`Review status`[1] <- "Correction needed"; d })
-  updated <- ImportAnomalyReviewDecisions(queue, file)
+  updated <- Anomaly_ImportReviewDecisions(queue, file)
   expect_equal(updated$Issues$ReviewStatus[match(edited_id, updated$Issues$IssueID)], "Correction needed")
   expect_identical(updated$Metadata$QueueFingerprint, queue$Metadata$QueueFingerprint)
   expect_identical(updated$Sources, queue$Sources)
-  ExportAnomalyReviewQueue(queue, file, overwrite = TRUE, layout = "full")
+  Anomaly_ExportReviewQueue(queue, file, overwrite = TRUE, layout = "full")
   EditReviewWorkbook(file, function(d) { d$`Recorded value`[1] <- "Changed"; d }, "Evidence")
-  expect_error(ImportAnomalyReviewDecisions(queue, file), "evidence.*changed")
+  expect_error(Anomaly_ImportReviewDecisions(queue, file), "evidence.*changed")
 })
 
 test_that("explorer removes decisions from queue columns and explains methods", {
   skip_if_not_installed("DT")
-  queue <- CreateAnomalyReviewQueue(CategoryFixture(CategoryCodebook()))
+  queue <- Anomaly_CreateReviewQueue(CategoryFixture(CategoryCodebook()))
   before <- queue
-  html <- ExploreDataAnomalies(queue)
+  html <- Anomaly_Explore(queue)
   tables <- ExplorerTables(html)
   issue <- Filter(function(x) "CodebookCategoryKeys" %in% x$x$options$scidrMeta$columns, tables)[[1]]
   columns <- issue$x$options$scidrMeta$columns
@@ -184,17 +184,17 @@ test_that("revalued inputs and escaped codebook text remain presentation-only", 
     Type = c("continuous", "categorical"), Code = c(NA, "0=No;1=Yes"), Category = c("A", "AA"))
   revalued <- RevalueData(df_Data, codebook)$RevaluedData
   before <- revalued
-  result <- DetectDataAnomalies(revalued, methods = "dates", codebook = codebook)
+  result <- Anomaly_Detect(revalued, methods = "dates", codebook = codebook)
   expect_identical(revalued, before)
   expect_identical(result$ReviewData$response, revalued$response)
   expect_true(is.factor(result$ReviewData$response))
-  queue <- CreateAnomalyReviewQueue(CategoryFixture())
+  queue <- Anomaly_CreateReviewQueue(CategoryFixture())
   hostile <- data.frame(Variable = "DateA", Label = "</script><img src=x onerror=alert(1)>", Category = "A < B + (C); AA")
   view <- ScidrReviewCodebook(queue, ScidrAnomalyCodebook(hostile))
   display <- ScidrReviewNarratives(view)$Issues
   date <- display[is.na(display$OtherVariable), ]
   expect_equal(jsonlite::fromJSON(date$CodebookCategoryKeys[1]), hostile$Category)
-  html <- htmltools::renderTags(ExploreDataAnomalies(queue, codebook = hostile, IncludePlots = FALSE))$html
+  html <- htmltools::renderTags(Anomaly_Explore(queue, codebook = hostile, IncludePlots = FALSE))$html
   expect_true(grepl("&lt;img", html, fixed = TRUE))
   skip_if_not_installed("xml2")
   document <- xml2::read_html(html)

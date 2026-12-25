@@ -4,14 +4,14 @@ test_that("all default exports pass the audit without changing fitted models", {
     before <- serialize(model, NULL)
     set.seed(193L)
     rng <- .Random.seed
-    shared <- suppressMessages(suppressWarnings(ShareableClusterModel(model)))
+    shared <- suppressMessages(suppressWarnings(Cluster_CreateShareableModel(model)))
     expect_identical(.Random.seed, rng, info = pipeline)
     expect_identical(serialize(model, NULL), before, info = pipeline)
     expect_true(shared$Specification$sharing$audit$passed, info = pipeline)
     expect_silent(.ClusterExportAudit(shared, model))
     CheckNoTrainingRows(shared, nrow(model$DataWithClusters))
     expect_null(shared$FoldScorers)
-    expect_error(ShareableClusterModel(shared), "original full model")
+    expect_error(Cluster_CreateShareableModel(shared), "original full model")
     projection <- MaskedTestProject(shared, MaskedTestInputs(pipeline, "Projection")[-1L])
     expect_identical(projection$Specification$projection$calibration_source, "synthetic")
   }
@@ -20,7 +20,7 @@ test_that("all default exports pass the audit without changing fitted models", {
 test_that("rounded embedded data export safely and planted profiles remain detectable", {
   for (pipeline in MaskedTestPipelines) {
     model <- MaskedTestModel(pipeline, rounded = TRUE)
-    shared <- suppressMessages(suppressWarnings(ShareableClusterModel(model)))
+    shared <- suppressMessages(suppressWarnings(Cluster_CreateShareableModel(model)))
     expect_true(shared$Specification$sharing$audit$passed, info = pipeline)
     expect_silent(.ClusterExportAudit(shared, model))
     parameters <- .ClusterProjectionParameters(model)
@@ -42,7 +42,7 @@ test_that("rounded embedded data export safely and planted profiles remain detec
 test_that("the guard distinguishes profiles, rare values and common single values", {
   model <- MaskedTestModel("KMeans", rounded = TRUE)
   parameters <- .ClusterProjectionParameters(model)
-  shared <- suppressMessages(suppressWarnings(ShareableClusterModel(model)))
+  shared <- suppressMessages(suppressWarnings(Cluster_CreateShareableModel(model)))
   x <- as.matrix(model$DataWithClusters[, parameters$variables])
   planted <- shared
   planted$extra <- list(profile = x[1L, c(1L, 3L)])
@@ -68,7 +68,7 @@ test_that("the guard distinguishes profiles, rare values and common single value
 test_that("HDBSCAN and medoid exemplars are pooled and recalibrated", {
   for (pipeline in c("HDBSCAN", "Hierarchical", "Gower_PAM")) {
     model <- MaskedTestModel(pipeline)
-    shared <- suppressMessages(suppressWarnings(ShareableClusterModel(model, prepare_masks = list(model$vars_used[1L]))))
+    shared <- suppressMessages(suppressWarnings(Cluster_CreateShareableModel(model, prepare_masks = list(model$vars_used[1L]))))
     parameters <- shared$ProjectionParameters
     expect_true(all(parameters$exemplar_n >= 5L), info = pipeline)
     expect_true(all(vapply(shared$MaskedProjectionCache, function(x) is.null(x$fold_models), logical(1))))
@@ -81,7 +81,7 @@ test_that("HDBSCAN and medoid exemplars are pooled and recalibrated", {
       expect_gte(mean(exported == full), .9)
       expect_gte(mclust::adjustedRandIndex(exported, full), .9)
     } else {
-      expect_warning(kept <- suppressMessages(ShareableClusterModel(model, medoids = "keep")), "exact individual medoid")
+      expect_warning(kept <- suppressMessages(Cluster_CreateShareableModel(model, medoids = "keep")), "exact individual medoid")
       expect_identical(kept$ProjectionParameters$medoids, .ClusterProjectionParameters(model)$medoids)
       expect_silent(.ClusterExportAudit(kept, model, medoids = "keep"))
     }
@@ -90,7 +90,7 @@ test_that("HDBSCAN and medoid exemplars are pooled and recalibrated", {
       expect_true(summary$MeanARI >= 0 && summary$MeanARI <= 1)
       expect_true(all(is.finite(unlist(summary[c("NoveltyShiftMedian", "NoveltyShiftP95", "NoveltyShiftMax", "CommonNoveltyShiftMedian", "CommonNoveltyShiftP95", "CommonNoveltyShiftMax")]))))
     }
-    sweep <- suppressMessages(suppressWarnings(ShareSensitivity(model, c(3L, 5L))))
+    sweep <- suppressMessages(suppressWarnings(.Cluster_ShareSensitivity(model, c(3L, 5L))))
     expect_identical(sweep$SparseMin, c(3L, 5L))
   }
 })
@@ -120,13 +120,13 @@ test_that("mixed Gower modes and pooled SOM range consumers remain usable", {
   df_Training$Binary <- df_Training$CatVar1 == levels(df_Training$CatVar1)[1L]
   model <- suppressMessages(suppressWarnings(CreateClusterModel_Gower_PAM(df_Training,
     names(df_Training), method = "finalize", final_k = 4L)))
-  shared <- suppressMessages(suppressWarnings(ShareableClusterModel(model)))
+  shared <- suppressMessages(suppressWarnings(Cluster_CreateShareableModel(model)))
   expect_true(is.factor(shared$ProjectionParameters$medoids$CatVar1))
   expect_true(is.logical(shared$ProjectionParameters$medoids$Binary))
   expect_true(all(shared$ProjectionParameters$exemplar_n >= 5L))
   expect_silent(.ClusterExportAudit(shared, model))
   som <- MaskedTestModel("SOM_MClust")
-  exported <- suppressMessages(suppressWarnings(ShareableClusterModel(som)))
+  exported <- suppressMessages(suppressWarnings(Cluster_CreateShareableModel(som)))
   ranges <- exported$ProjectionReference$variable_ranges
   expect_true(all(ranges$PoolMinN >= 5L))
   actual <- .ClusterRanges(.ClusterProjectionParameters(som), som$DataWithClusters)
@@ -139,7 +139,7 @@ test_that("mixed Gower modes and pooled SOM range consumers remain usable", {
 
 test_that("two-coordinate tolerance and metadata boundaries are explicit", {
   model <- MaskedTestModel("KMeans", rounded = TRUE)
-  shared <- suppressMessages(suppressWarnings(ShareableClusterModel(model)))
+  shared <- suppressMessages(suppressWarnings(Cluster_CreateShareableModel(model)))
   parameters <- .ClusterProjectionParameters(model)
   x <- as.matrix(model$DataWithClusters[, parameters$variables])
   frequencies <- table(x[, 1L])
@@ -175,7 +175,7 @@ test_that("Gaussian automatic bandwidth survives export recalibration", {
   model$Specification$projection$bandwidth_source <- "auto"
   model$Specification$projection$soft_bandwidth <- 1e6
   before <- serialize(model, NULL)
-  shared <- suppressMessages(suppressWarnings(ShareableClusterModel(model)))
+  shared <- suppressMessages(suppressWarnings(Cluster_CreateShareableModel(model)))
   expect_identical(serialize(model, NULL), before)
   bandwidth <- shared$ProjectionParameters$settings$soft_bandwidth
   expect_lt(bandwidth, 1e3)
@@ -188,7 +188,7 @@ test_that("Gaussian automatic bandwidth survives export recalibration", {
 
 test_that("medoid keep exemptions do not cover similarly named injected fields", {
   model <- MaskedTestModel("Hierarchical")
-  kept <- suppressMessages(suppressWarnings(ShareableClusterModel(model, medoids = "keep")))
+  kept <- suppressMessages(suppressWarnings(Cluster_CreateShareableModel(model, medoids = "keep")))
   profile <- unname(as.numeric(model$DataWithClusters[1L, model$vars_used]))
   kept$extra <- list(medoids = profile)
   expect_error(.ClusterExportAudit(kept, model, medoids = "keep"), "extra.*medoids.*profile")
@@ -207,8 +207,8 @@ test_that("explicit warning mode permits supported but profile-matching aggregat
   model <- suppressMessages(suppressWarnings(CreateClusterModel_KMeans(df_Training,
     names(df_Training), method = "finalize", final_k = 4L, Scaling = "None")))
   before <- serialize(model, NULL)
-  expect_error(suppressMessages(suppressWarnings(ShareableClusterModel(model))), "profile|pooled mean")
-  expect_warning(shared <- suppressMessages(ShareableClusterModel(model, allow_individual_values = TRUE)), "privacy scan")
+  expect_error(suppressMessages(suppressWarnings(Cluster_CreateShareableModel(model))), "profile|pooled mean")
+  expect_warning(shared <- suppressMessages(Cluster_CreateShareableModel(model, allow_individual_values = TRUE)), "privacy scan")
   expect_false(shared$Specification$sharing$audit$passed)
   expect_identical(serialize(model, NULL), before)
   expect_true(all(vapply(shared$ProjectionReference$synthetic$units, `[[`, integer(1), "n") >= 5L))
@@ -217,7 +217,7 @@ test_that("explicit warning mode permits supported but profile-matching aggregat
 
 test_that("unrecognized coordinate names cannot hide common-valued profiles", {
   model <- MaskedTestModel("KMeans", rounded = TRUE)
-  shared <- suppressMessages(suppressWarnings(ShareableClusterModel(model)))
+  shared <- suppressMessages(suppressWarnings(Cluster_CreateShareableModel(model)))
   parameters <- .ClusterProjectionParameters(model)
   x <- as.matrix(model$DataWithClusters[, parameters$variables])
   common <- vapply(seq_len(ncol(x)), function(j) {
@@ -239,7 +239,7 @@ test_that("unrecognized coordinate names cannot hide common-valued profiles", {
 
 test_that("unknown matrix orientations and arrays cannot hide rounded profiles", {
   model <- MaskedTestModel("KMeans", rounded = TRUE)
-  shared <- suppressMessages(suppressWarnings(ShareableClusterModel(model)))
+  shared <- suppressMessages(suppressWarnings(Cluster_CreateShareableModel(model)))
   parameters <- .ClusterProjectionParameters(model)
   x <- as.matrix(model$DataWithClusters[, parameters$variables])
   common <- vapply(seq_len(ncol(x)), function(j) {

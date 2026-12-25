@@ -1,15 +1,15 @@
 #' Plot merge validation diagnostics
 #'
-#' Create diagnostic plots from a `ValidateMerge()` result object. This function
-#' visualizes key merge-audit outputs, including validation check status, key
+#' Create diagnostic plots from a `Merge_Validate()` result. The plots show
+#' validation check status, key
 #' coverage, join-variable auditing, duplicate-variable agreement, and
-#' duplicate-variable conflict counts. Use this after running `ValidateMerge()`
+#' duplicate-variable conflict counts. Use this after running `Merge_Validate()`
 #' to quickly inspect whether a merged dataset appears trustworthy.
 #'
-#' The function expects the object returned by `ValidateMerge()`. It does not
+#' The function expects the object returned by `Merge_Validate()`. It does not
 #' re-run any merge validation checks.
 #'
-#' @param MergeObj A list returned by `ValidateMerge()`.
+#' @param MergeObj A list returned by `Merge_Validate()`.
 #' @param Plot Character value specifying which plot to return. Options are
 #'   `"All"`, `"Checks"`, `"Coverage"`, `"JoinAudit"`, `"Agreement"`, and
 #'   `"Conflicts"`. Default is `"All"`.
@@ -21,6 +21,14 @@
 #' depending on `Interactive`.
 #'
 #' @param Interactive \strong{Deprecated} (since 19.15.0). Use \code{interactive} instead.
+#'
+#' @references
+#' Interactive plots use `plotly::ggplotly()`.
+#'
+#' Sievert C (2020). Interactive Web-Based Data Visualization with R,
+#' plotly, and shiny. Chapman and Hall/CRC. ISBN 9781138331457.
+#' \doi{10.1201/9780429447273}
+#'
 #' @examples
 #' set.seed(1)
 #'
@@ -37,9 +45,9 @@
 #' )
 #' merged <- merge(left, right, by = "id")
 #'
-#' validation <- ValidateMerge(left, right, merged, keys = "id")
+#' validation <- Merge_Validate(left, right, merged, keys = "id")
 #'
-#' diagnostics <- PlotMergeValidation(
+#' diagnostics <- Merge_PlotValidation(
 #'   validation,
 #'   Plot = "All",
 #'   interactive = FALSE
@@ -52,13 +60,16 @@
 #' diagnostics$Agreement
 #' diagnostics$Conflicts
 #' @export
-PlotMergeValidation <- function(MergeObj,
+#' @seealso [Merge_Validate()],
+#'   [Merge_SafeMerge()],
+#'   [Merge_ExploreValidation()]
+Merge_PlotValidation <- function(MergeObj,
     Plot = c("All", "Checks", "Coverage", "JoinAudit", "Agreement", "Conflicts"),
     interactive = TRUE,
     Interactive = lifecycle::deprecated()) {
   # Deprecated argument shims (SciDataReportR 19.15.0)
   if (lifecycle::is_present(Interactive)) {
-    lifecycle::deprecate_warn("19.15.0", "PlotMergeValidation(Interactive)", "PlotMergeValidation(interactive)")
+    lifecycle::deprecate_warn("19.15.0", "Merge_PlotValidation(Interactive)", "Merge_PlotValidation(interactive)")
     interactive <- Interactive
   }
   Interactive <- interactive
@@ -69,7 +80,7 @@ PlotMergeValidation <- function(MergeObj,
   Plot <- match.arg(Plot)
 
   if (!is.list(MergeObj)) {
-    stop("MergeObj must be a list returned by ValidateMerge().")
+    stop("MergeObj must be a list returned by Merge_Validate().")
   }
 
   required_elements <- c(
@@ -89,24 +100,24 @@ PlotMergeValidation <- function(MergeObj,
     stop(
       "MergeObj is missing required element(s): ",
       paste(missing_elements, collapse = ", "),
-      ". Please recreate the object using the latest version of ValidateMerge()."
+      ". Please recreate the object using the latest version of Merge_Validate()."
     )
   }
 
   if (is.null(MergeObj$Checks)) {
-    stop("MergeObj$Checks is NULL. Please recreate the object using the latest version of ValidateMerge().")
+    stop("MergeObj$Checks is NULL. Please recreate the object using the latest version of Merge_Validate().")
   }
 
   if (is.null(MergeObj$IDCoverage)) {
-    stop("MergeObj$IDCoverage is NULL. Please recreate the object using the latest version of ValidateMerge().")
+    stop("MergeObj$IDCoverage is NULL. Please recreate the object using the latest version of Merge_Validate().")
   }
 
   if (is.null(MergeObj$JoinAudit)) {
-    stop("MergeObj$JoinAudit is NULL. Please recreate the object using the latest version of ValidateMerge().")
+    stop("MergeObj$JoinAudit is NULL. Please recreate the object using the latest version of Merge_Validate().")
   }
 
   if (is.null(MergeObj$DuplicateVariables)) {
-    stop("MergeObj$DuplicateVariables is NULL. Please recreate the object using the latest version of ValidateMerge().")
+    stop("MergeObj$DuplicateVariables is NULL. Please recreate the object using the latest version of Merge_Validate().")
   }
 
   if (!is.logical(Interactive) || length(Interactive) != 1) {

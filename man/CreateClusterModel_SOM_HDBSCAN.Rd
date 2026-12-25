@@ -47,7 +47,7 @@ The derived stability seed defaults to 93422; all seeds are stored in Specificat
 
 \item{som_xdim, som_ydim}{Optional integers for SOM grid dimensions. If NULL
 (and no \code{map_from}), the grid is chosen from the map alone by
-\code{\link[=ScreenSOMGrid]{ScreenSOMGrid()}} before any mixture is fitted, so no value of k and no
+\code{\link[=SOM_ScreenGrid]{SOM_ScreenGrid()}} before any mixture is fitted, so no value of k and no
 covariance model influences it: a floor of 3 nodes per clustering
 variable and a ceiling from sparse nodes, measurement noise and the node
 cap. The nominal 30-nodes-per-variable cap is raised to include the target;
@@ -104,13 +104,45 @@ Specification$selected records minPts and lowercase epsilon, matching
 \code{\link[=CreateClusterModel_HDBSCAN]{CreateClusterModel_HDBSCAN()}}.
 }
 \description{
-Trains the same frozen SOM used by
-\code{\link[=CreateClusterModel_SOM_MClust]{CreateClusterModel_SOM_MClust()}},
-then applies HDBSCAN to its node prototypes. Participants inherit the cluster
-(or noise) label of their best-matching node. This is a node-based phenotype
-model: projected participants are mapped to the original nodes and are not
-refit with HDBSCAN.
+Fit a self-organizing map (SOM), then group its nodes using HDBSCAN on the node
+profiles.
 }
+\section{Data requirements}{
+
+Name ordered factors explicitly in \code{variables} to include them. The model uses
+their level ranks and applies the same ranks to new participants.
+
+Use one row per participant and numeric columns on comparable scales. Check the
+number of complete rows available to train the map.
+}
+
+\section{Choosing the number of clusters}{
+
+HDBSCAN determines the number of clusters. Use \code{method = "exploratory"} to compare
+\code{minPts_range} and \code{cluster_selection_epsilon_range}. With \code{method = "finalize"},
+specify \code{final_minPts} and \code{final_cluster_selection_epsilon}.
+}
+
+\section{Evaluating cluster quality}{
+
+Check how many nodes and participants are classified as noise. Compare the size
+and stability of the remaining groups. Use \code{stability_resamples} to assess how
+often the groups recur in subsamples.
+}
+
+\section{Assigning new participants}{
+
+Pass the fitted model and the new data to \code{\link[=Cluster_Project]{Cluster_Project()}}. Find each
+participant’s best-matching node on the training map and use its saved cluster or
+noise label.
+}
+
+\section{Limitations}{
+
+Density is measured across nodes. A densely populated node can still be classified
+as noise.
+}
+
 \section{Stability output}{
 
 Stability assesses internal reproducibility by full-pipeline 90\% participant
@@ -249,3 +281,20 @@ the overlap coefficient; and Monti et al. (2003) describe resampling-based
 consensus co-assignment.
 }
 
+\references{
+The model uses \code{kohonen::supersom()} for the map and \code{dbscan::hdbscan()}
+for clustering.
+
+Wehrens R, Kruisselbrink J (2018). Flexible Self-Organizing Maps in
+kohonen 3.0. Journal of Statistical Software, 87(7), 1-18.
+\doi{10.18637/jss.v087.i07}
+
+Hahsler M, Piekenbrock M, Doran D (2019). dbscan: Fast Density-Based
+Clustering with R. Journal of Statistical Software, 91(1), 1-30.
+\doi{10.18637/jss.v091.i01}
+}
+\seealso{
+\code{\link[=Cluster_Project]{Cluster_Project()}},
+\code{\link[=Cluster_CompareModels]{Cluster_CompareModels()}},
+\code{\link[=Cluster_CompareMethodStability]{Cluster_CompareMethodStability()}}
+}

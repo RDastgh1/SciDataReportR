@@ -47,16 +47,8 @@ are always returned; Plotly widgets require the suggested plotly package.}
 \item{Pthresh}{Significance threshold, default \code{0.05}. An explicitly supplied
 value takes precedence over a legacy significance threshold argument.}
 
-\item{PVar}{P-value column used for significance decisions. Defaults to raw
-\code{"PValue"}; select \code{"PValueFDR"} to use Benjamini-Hochberg adjusted values.
-Explicit legacy p-column names remain accepted. Existing, explicitly named
-FDR plots and adjusted-value columns are retained.
-
-Explicit \code{Pthresh} takes precedence over \code{Alpha}, \code{FDRAlpha}, \code{label_q}, or
-\code{adjusted_significance_threshold}. Pairwise \code{star_p = "adjusted"} retains
-its legacy adjustment method unless \code{PVar} is supplied; \code{PVar = "PValueFDR"}
-always selects BH. \code{star_p = "none"} suppresses legacy pairwise stars.
-Stars retain conventional p-value tiers within the requested cutoff.}
+\item{PVar}{P-values used to determine significance. Use \code{"PValue"} for
+raw p-values or \code{"PValueFDR"} for Benjamini-Hochberg (BH) adjusted p-values.}
 }
 \value{
 A list with \code{Unadjusted} and \code{FDRCorrected}, each containing a
@@ -68,15 +60,14 @@ Optional widgets are in \code{Interactive$Plotly$Unadjusted} and
 \code{Interactive$Plotly$FDRCorrected}.
 }
 \description{
-Each cell represents the same predictor-outcome pair in two strata of long
-data. The first selected stratum occupies the top-left triangle and the
-second occupies the bottom-right triangle. Correlations are calculated by
-\code{\link[=PlotCorrelationsHeatmap]{PlotCorrelationsHeatmap()}} independently within each stratum, including
-covariate adjustment and FDR correction.
+Display within-group correlations for two groups in opposite halves of one
+matrix. BH correction is applied separately within each group. To test whether
+the correlations differ between independent groups, use
+\code{PlotCorrelationComparisons()}.
 }
 \details{
 Stars test the correlation within each stratum, not the difference between
-strata. This function performs no between-stratum comparison test. Missing
+strata. No between-stratum test is performed. Missing
 split values are excluded with a warning. Unavailable correlations remain
 visible as gray triangles, with counts and status in \code{Results}.
 \code{Unadjusted} refers to raw p-values; requested covariate adjustment is
@@ -99,33 +90,51 @@ and existing restrictions on the required number of groups still apply.
 }
 \section{Statistical results and provenance}{
 
-See \link{inference-results} for the shared \code{Results} and \code{Metadata} contract.
+See \link{inference-results} for the columns in \code{Results} and the model settings in \code{Metadata}.
+}
+
+\section{Reading the plot}{
+
+\itemize{
+\item \strong{Rows} show predictors.
+\item \strong{Columns} show outcomes.
+\item \strong{Color} shows the correlation within each stratum. Match each part of the tile
+to the legend.
+\item \strong{Shape and size} are fixed for the tiles. Stars apply to each stratum
+separately. Use \code{\link[=PlotCorrelationComparisons]{PlotCorrelationComparisons()}} to test the difference.
+\item \strong{Missing cells}. A missing portion indicates an unavailable correlation in
+that stratum.
+}
 }
 
 \examples{
-set.seed(42)
-df_Example <- data.frame(
-  Compartment = factor(rep(c("Plasma", "CSF"), each = 30)),
-  IL6 = rnorm(60), TNF = rnorm(60), Cognition = rnorm(60),
-  Age = runif(60, 25, 75)
+library(dplyr)
+
+data(SampleData)
+data(SampleVariableTypes)
+df_All <- RevalueData(SampleData, SampleVariableTypes)$RevaluedData
+
+vars_Biomarkers <- c("Ferritin", "Calbindin", "Cortisol", "Insulin",
+                    "Adiponectin", "Leptin", "Fibrinogen", "MMP7")
+fit <- PlotSplitCorrelationHeatmap(
+  data = df_All, predictor_vars = vars_Biomarkers,
+  split_var = "sex", split_levels = c("Female", "Male")
 )
-df_Example$IL6 <- sjlabelled::set_label(df_Example$IL6, "Interleukin-6")
-df_Example$TNF <- sjlabelled::set_label(df_Example$TNF, "Tumor necrosis factor")
-df_Example$Cognition <- sjlabelled::set_label(
-  df_Example$Cognition, "Cognitive score"
-)
-result <- PlotSplitCorrelationHeatmap(
-  df_Example, predictor_vars = c("IL6", "TNF"),
-  outcome_vars = "Cognition", split_var = "Compartment",
-  split_levels = c("Plasma", "CSF"), covariates = "Age"
-)
-result$FDRCorrected$plot
-# Optional interactive version:
-# result <- PlotSplitCorrelationHeatmap(
-#   df_Example, c("IL6", "TNF"), "Cognition", "Compartment",
-#   covariates = "Age", interactive = "plotly"
-# )
-# result$Interactive$Plotly$FDRCorrected
+fit$FDRCorrected$plot
+fit$Results \%>\% dplyr::select(Group, Outcome, Predictor, PValueFDR) \%>\% head()
+
+}
+\references{
+Interactive plots use \code{plotly::ggplotly()}.
+
+Sievert C (2020). Interactive Web-Based Data Visualization with R,
+plotly, and shiny. Chapman and Hall/CRC. ISBN 9781138331457.
+\doi{10.1201/9780429447273}
+}
+\seealso{
+\code{\link[=PlotCorrelationComparisons]{PlotCorrelationComparisons()}},
+\code{\link[=PlotCorrelationsHeatmap]{PlotCorrelationsHeatmap()}},
+\code{\link[=PlotSigCorrelations]{PlotSigCorrelations()}}
 }
 \author{
 Aparna Bhattacharyya (original split-triangle wrapper).

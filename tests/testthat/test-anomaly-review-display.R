@@ -1,6 +1,6 @@
 NarrativeFixture <- function(method = "conditional") {
   result <- ReviewQueueFixture()
-  queue <- CreateAnomalyReviewQueue(result)
+  queue <- Anomaly_CreateReviewQueue(result)
   queue$Sources$Analysis$ReviewData$Value <- seq_len(nrow(result$ReviewData))
   queue$Sources$Analysis$Metadata$Labels["Value"] <- "Example measure"
   queue$Sources$Analysis$Metadata$Labels["Group"] <- "Comparison group"
@@ -45,7 +45,7 @@ test_that("conditional narratives explain direction and comparison without inven
 
 test_that("date, longitudinal and record narratives describe their native evidence", {
   skip_if_not_installed("digest")
-  queue <- CreateAnomalyReviewQueue(ReviewQueueFixture())
+  queue <- Anomaly_CreateReviewQueue(ReviewQueueFixture())
   expect_match(ScidrReviewNarratives(queue)$Issues$WhyFlagged[1], "learned date boundaries")
   queue <- NarrativeFixture("dates")
   queue$Evidence$Kind <- "date_interval"
@@ -72,20 +72,20 @@ test_that("date, longitudinal and record narratives describe their native eviden
 
 test_that("readable Excel projections preserve legacy imports and reject changed display evidence", {
   skip_if_not_installed("openxlsx")
-  queue <- CreateAnomalyReviewQueue(ReviewQueueFixture(), id_var = "ID")
+  queue <- Anomaly_CreateReviewQueue(ReviewQueueFixture(), id_var = "ID")
   before <- queue
   file <- tempfile(fileext = ".xlsx")
   on.exit(unlink(file), add = TRUE)
-  ExportAnomalyReviewQueue(queue, file, layout = "full")
+  Anomaly_ExportReviewQueue(queue, file, layout = "full")
   displayed <- openxlsx::read.xlsx(file, "Evidence", check.names = FALSE, sep.names = " ")
   expect_equal(displayed$`Why flagged`, ScidrReviewNarratives(queue)$Evidence$WhyFlagged)
-  expect_identical(ImportAnomalyReviewDecisions(queue, file), queue)
+  expect_identical(Anomaly_ImportReviewDecisions(queue, file), queue)
   EditReviewWorkbook(file, function(d) {d$`Why flagged`[1] <- "altered"; d}, "Evidence")
-  expect_error(ImportAnomalyReviewDecisions(queue, file), "evidence.*changed")
-  ExportAnomalyReviewQueue(queue, file, overwrite = TRUE, layout = "full")
+  expect_error(Anomaly_ImportReviewDecisions(queue, file), "evidence.*changed")
+  Anomaly_ExportReviewQueue(queue, file, overwrite = TRUE, layout = "full")
   for (sheet in c("Review", "Evidence")) EditReviewWorkbook(file,
     function(d) d[setdiff(names(d), c("Why flagged", "Comparison details"))], sheet)
-  expect_identical(ImportAnomalyReviewDecisions(queue, file), queue)
+  expect_identical(Anomaly_ImportReviewDecisions(queue, file), queue)
   expect_identical(queue, before)
 })
 
@@ -115,11 +115,11 @@ test_that("interactive plots are lazy, use learned groups and retain complete hi
   expect_null(attr(out, "status"), info = paste(out, collapse = "\n")); expect_true("PASS" %in% out)
   df_Long <- expand.grid(ID = 1:12, Time = 0:3)
   set.seed(51); df_Long$Value <- rnorm(nrow(df_Long)); df_Long$Value[1] <- 20
-  long <- DetectLongitudinalAnomalies(df_Long, "Value", "ID", "Time", methods = "change", thresholds = c(change = 3))
-  long_queue <- CreateAnomalyReviewQueue(long)
+  long <- Anomaly_DetectLongitudinal(df_Long, "Value", "ID", "Time", methods = "change", thresholds = c(change = 3))
+  long_queue <- Anomaly_CreateReviewQueue(long)
   if (!nzchar(system.file("htmlwidgets/lib/plotlyjs/plotly-latest.min.js", package = "plotly"))) skip("Plotly JavaScript unavailable")
   table <- Filter(function(x) length(x$x$options$scidrMeta$evidence) > 0,
-    ExplorerTables(ExploreDataAnomalies(long_queue, IncludePlots = TRUE)))[[1]]
+    ExplorerTables(Anomaly_Explore(long_queue, IncludePlots = TRUE)))[[1]]
   plot_meta <- table$x$options$scidrMeta
   expect_equal(length(plot_meta$plotSources$Analysis$rows), nrow(df_Long))
   expect_equal(length(plot_meta$plotSources$Analysis$values$Time), nrow(df_Long))
@@ -136,8 +136,8 @@ test_that("conditional plot conditions and learned bounds reach the panel for nu
   for (j in 1:8) df_Data[[paste0("Lab", j)]] <- round(stats::rnorm(n, 100, 20), 1)
   df_Data$Trig <- round(ifelse(Statin == 0, stats::rnorm(n, 120, 10), stats::rnorm(n, 260, 10)))
   df_Data$Trig[5] <- 621
-  Result <- suppressMessages(DetectDataAnomalies(df_Data, methods = "conditional"))
-  Tables <- ExplorerTables(suppressMessages(ExploreDataAnomalies(Result)))
+  Result <- suppressMessages(Anomaly_Detect(df_Data, methods = "conditional"))
+  Tables <- ExplorerTables(suppressMessages(Anomaly_Explore(Result)))
   Meta <- Filter(function(x) !is.null(x$x$options$scidrMeta$plotConditions), Tables)
   expect_gt(length(Meta), 0L)
   Conditions <- Meta[[1]]$x$options$scidrMeta$plotConditions
@@ -182,8 +182,8 @@ test_that("the identifier column is headed with the ID column's own label", {
     x = stats::rnorm(n), y = stats::rnorm(n))
   df_Data$y[1] <- 25
   attr(df_Data$PID, "label") <- "Participant number"
-  result <- DetectDataAnomalies(df_Data, c("x", "y"), id_var = "PID", methods = "conditional")
-  html <- as.character(ExploreDataAnomalies(result))
+  result <- Anomaly_Detect(df_Data, c("x", "y"), id_var = "PID", methods = "conditional")
+  html <- as.character(Anomaly_Explore(result))
   expect_true(any(grepl(">Participant number<", html, fixed = TRUE)))
   expect_true(any(grepl(">Other Participant number<", html, fixed = TRUE)))
   expect_false(any(grepl("Study ID", html, fixed = TRUE)))
@@ -195,8 +195,8 @@ test_that("an unlabelled identifier column is headed with its column name", {
   df_Data <- data.frame(PID = sprintf("S%03d", seq_len(n)),
     x = stats::rnorm(n), y = stats::rnorm(n))
   df_Data$y[1] <- 25
-  result <- DetectDataAnomalies(df_Data, c("x", "y"), id_var = "PID", methods = "conditional")
-  html <- as.character(ExploreDataAnomalies(result))
+  result <- Anomaly_Detect(df_Data, c("x", "y"), id_var = "PID", methods = "conditional")
+  html <- as.character(Anomaly_Explore(result))
   expect_true(any(grepl(">PID<", html, fixed = TRUE)))
   expect_false(any(grepl("Study ID", html, fixed = TRUE)))
 })
@@ -207,10 +207,10 @@ test_that("a codebook label for the identifier column reaches the heading", {
   df_Data <- data.frame(PID = sprintf("S%03d", seq_len(n)),
     x = stats::rnorm(n), y = stats::rnorm(n))
   df_Data$y[1] <- 25
-  result <- DetectDataAnomalies(df_Data, c("x", "y"), id_var = "PID", methods = "conditional")
+  result <- Anomaly_Detect(df_Data, c("x", "y"), id_var = "PID", methods = "conditional")
   codebook <- data.frame(Variable = c("PID", "x"), Label = c("Subject code", "Measure x"),
     Category = c("Identifiers", "Labs"))
-  html <- as.character(ExploreDataAnomalies(result, codebook = codebook))
+  html <- as.character(Anomaly_Explore(result, codebook = codebook))
   expect_true(any(grepl(">Subject code<", html, fixed = TRUE)))
 })
 
@@ -219,7 +219,7 @@ test_that("a detection with no identifier column keeps the generic heading", {
   n <- 80
   df_Data <- data.frame(x = stats::rnorm(n), y = stats::rnorm(n))
   df_Data$y[1] <- 25
-  result <- DetectDataAnomalies(df_Data, c("x", "y"), methods = "conditional")
-  expect_silent(html <- as.character(ExploreDataAnomalies(result)))
+  result <- Anomaly_Detect(df_Data, c("x", "y"), methods = "conditional")
+  expect_silent(html <- as.character(Anomaly_Explore(result)))
   expect_true(length(html) > 0L)
 })

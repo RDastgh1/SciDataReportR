@@ -15,7 +15,8 @@ TransformFeatureMatrix(
 \arguments{
 \item{data}{A data frame with samples in rows.}
 
-\item{variables}{Character vector of numeric feature columns.}
+\item{variables}{Character vector of numeric feature columns.
+Ordered factors selected here use level ranks (1, 2, 3, ...).}
 
 \item{method}{One of \code{"none"}, \code{"log1p"}, \code{"log2"}, \code{"log10"}, or \code{"glog"}.}
 
@@ -30,5 +31,23 @@ A list with transformed \code{data}, a feature-level \code{summary}, and a
 before/after skewness \code{plot}.
 }
 \description{
-Transform selected features in a wide data frame
+Apply the same transformation to selected numeric measurements. Compare
+skewness before and after transformation to decide whether to use the
+transformed values.
+}
+\examples{
+data(SampleData)
+data(SampleVariableTypes)
+df_All <- RevalueData(SampleData, SampleVariableTypes)$RevaluedData
+vars_Biomarkers <- c("AXL", "Adiponectin", "Apolipoprotein_A1")
+
+# Some measurements are negative. Use the generalized log.
+transformed <- TransformFeatureMatrix(
+  df_All, variables = vars_Biomarkers, method = "glog"
+)
+transformed$summary
+}
+\seealso{
+\code{\link[=AssessFeatureMissingness]{AssessFeatureMissingness()}},
+\code{\link[=PlotMissingData]{PlotMissingData()}}
 }

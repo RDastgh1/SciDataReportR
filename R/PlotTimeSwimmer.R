@@ -13,9 +13,13 @@
 #' until the next visit (`StateInterval = "forward"`) or shown only as visit
 #' points (`StateInterval = "point"`).
 #'
+#' @param SortBy Deprecated. Use `sort_by`.
+#' @param TimeUnit Deprecated. Use `time_unit`.
+#' @param PointSize Deprecated. Use `point_size`.
+#' @param BaseSize Deprecated. Use `base_size`.
 #' @param data A data frame in long format with one row per visit or observation.
 #' @param id_var Character string naming the participant ID column.
-#' @param Time Character string naming the time variable.
+#' @param time_var Character string naming the time variable.
 #' @param State Optional character string naming a state/group variable used for
 #'   coloring timelines or visit points.
 #' @param Event Optional character string naming a logical or binary event
@@ -32,8 +36,9 @@
 #'
 #'   `"from_event"` normalizes each subject relative to the first occurrence of
 #'   `EventReference`.
-#' @param EventReference Optional event value used when
-#'   `TimeScale = "from_event"`.
+#' @param EventReference Value identifying an event. For a logical indicator,
+#'   set this to `TRUE`. With `NULL`, every nonmissing value gets a marker,
+#'   including `FALSE` and 0. Required for `TimeScale = "from_event"`.
 #' @param StateInterval Character. One of `"forward"` or `"point"`.
 #'
 #'   `"forward"` extends the current state forward until the next visit.
@@ -41,23 +46,23 @@
 #'   `"point"` only colors visit points without extending intervals.
 #' @param Format Character. One of `"state_path"`, `"visit_points"`,
 #'   `"event_rug"`, or `"minimal"`.
-#' @param SortBy Character. One of `"duration"`, `"last_time"`,
+#' @param sort_by Character. One of `"duration"`, `"last_time"`,
 #'   `"first_time"`, `"state"`, or `"id"`.
-#' @param TimeUnit Character. One of `"auto"`, `"days"`, `"weeks"`,
+#' @param time_unit Character. One of `"auto"`, `"days"`, `"weeks"`,
 #'   `"months"`, `"years"`, or `"visits"`.
 #' @param Relabel Logical. If `TRUE`, use labels from `Codebook` or variable
 #'   attributes when available.
 #' @param codebook Optional codebook data frame with columns `Variable` and
 #'   `Label`.
 #' @param LineWidth Numeric line width for swimmer segments. Default is `5`.
-#' @param PointSize Numeric point size for visit/event points. Default is `2.5`.
+#' @param point_size Numeric point size for visit/event points. Default is `2.5`.
 #' @param Alpha Numeric alpha transparency for swimmer segments. Default is
 #'   `0.9`.
-#' @param BaseSize Base font size for the plot theme. Default is `13`.
+#' @param base_size Base font size for the plot theme. Default is `13`.
 #'
 #' @return A `ggplot` object.
 #'
-#' @section What the examples vary:
+#' @section Visit order and event timing:
 #' State paths extend each state to the next visit, and ordering by duration
 #' puts the longest observed timelines at the top. Visit points instead retain
 #' only the observed visits, and `last_time` ranks participants by their most
@@ -81,48 +86,53 @@
 #' PlotTimeSwimmer(
 #'   data = df_swimmer,
 #'   id_var = "ID",
-#'   Time = "Day",
+#'   time_var = "Day",
 #'   State = "State",
 #'   Event = "Event",
 #'   EventType = "EventType",
+#'   EventReference = TRUE,
 #'   Format = "state_path",
-#'   SortBy = "duration",
-#'   TimeUnit = "months"
+#'   sort_by = "duration",
+#'   time_unit = "months"
 #' )
 #'
 #' # Visit points, ordered by last observed follow-up
 #' PlotTimeSwimmer(
 #'   data = df_swimmer,
 #'   id_var = "ID",
-#'   Time = "Day",
+#'   time_var = "Day",
 #'   State = "State",
 #'   Format = "visit_points",
-#'   SortBy = "last_time",
-#'   TimeUnit = "months"
+#'   sort_by = "last_time",
+#'   time_unit = "months"
 #' )
 #'
 #' # Event rugs, centered on each participant's first flare
 #' PlotTimeSwimmer(
 #'   data = subset(df_swimmer, ID %in% c("P01", "P03")),
 #'   id_var = "ID",
-#'   Time = "Day",
+#'   time_var = "Day",
 #'   State = "State",
 #'   Event = "Event",
 #'   EventType = "EventType",
 #'   TimeScale = "from_event",
 #'   EventReference = TRUE,
 #'   Format = "event_rug",
-#'   SortBy = "state",
-#'   TimeUnit = "months"
+#'   sort_by = "state",
+#'   time_unit = "months"
 #' )
 #'
 #' @param Data \strong{Deprecated} (since 19.15.0). Use \code{data} instead.
 #' @param ID \strong{Deprecated} (since 19.15.0). Use \code{id_var} instead.
 #' @param Codebook \strong{Deprecated} (since 19.15.0). Use \code{codebook} instead.
 #' @export
+#' @seealso [PlotSwimmerTransitions()],
+#'   [SummarizeTransitions()],
+#'   [PlotTimeDistribution()]
+#' @param Time Deprecated. Use `time_var`.
 PlotTimeSwimmer <- function(data,
     id_var,
-    Time,
+    time_var,
     State = NULL,
     Event = NULL,
     EventType = NULL,
@@ -130,17 +140,52 @@ PlotTimeSwimmer <- function(data,
     EventReference = NULL,
     StateInterval = c("forward", "point"),
     Format = c("state_path", "visit_points", "event_rug", "minimal"),
-    SortBy = c("duration", "last_time", "first_time", "state", "id"),
-    TimeUnit = c("auto", "days", "weeks", "months", "years", "visits"),
+    sort_by = c("duration", "last_time", "first_time", "state", "id"),
+    time_unit = c("auto", "days", "weeks", "months", "years", "visits"),
     Relabel = TRUE,
     codebook = NULL,
     LineWidth = 5,
-    PointSize = 2.5,
+    point_size = 2.5,
     Alpha = 0.9,
-    BaseSize = 13,
+    base_size = 13,
     Data = lifecycle::deprecated(),
     ID = lifecycle::deprecated(),
-    Codebook = lifecycle::deprecated()) {
+    Codebook = lifecycle::deprecated(),
+    Time = lifecycle::deprecated(),
+    SortBy = lifecycle::deprecated(),
+    TimeUnit = lifecycle::deprecated(),
+    PointSize = lifecycle::deprecated(),
+    BaseSize = lifecycle::deprecated()) {
+  if (lifecycle::is_present(SortBy)) {
+    if (!missing(sort_by)) stop("Supply only one of SortBy and sort_by.")
+    lifecycle::deprecate_warn("23.0.0", "PlotTimeSwimmer(SortBy)", "PlotTimeSwimmer(sort_by)")
+    sort_by <- SortBy
+  }
+  SortBy <- sort_by
+  if (lifecycle::is_present(TimeUnit)) {
+    if (!missing(time_unit)) stop("Supply only one of TimeUnit and time_unit.")
+    lifecycle::deprecate_warn("23.0.0", "PlotTimeSwimmer(TimeUnit)", "PlotTimeSwimmer(time_unit)")
+    time_unit <- TimeUnit
+  }
+  TimeUnit <- time_unit
+  if (lifecycle::is_present(PointSize)) {
+    if (!missing(point_size)) stop("Supply only one of PointSize and point_size.")
+    lifecycle::deprecate_warn("23.0.0", "PlotTimeSwimmer(PointSize)", "PlotTimeSwimmer(point_size)")
+    point_size <- PointSize
+  }
+  PointSize <- point_size
+  if (lifecycle::is_present(BaseSize)) {
+    if (!missing(base_size)) stop("Supply only one of BaseSize and base_size.")
+    lifecycle::deprecate_warn("23.0.0", "PlotTimeSwimmer(BaseSize)", "PlotTimeSwimmer(base_size)")
+    base_size <- BaseSize
+  }
+  BaseSize <- base_size
+  if (!missing(Time)) {
+    if (!missing(time_var)) stop("Supply only one of time_var and Time.", call. = FALSE)
+    lifecycle::deprecate_warn("23.0.0", "PlotTimeSwimmer(Time)", "PlotTimeSwimmer(time_var)")
+    time_var <- Time
+  }
+
   # Deprecated argument shims (SciDataReportR 19.15.0)
   if (lifecycle::is_present(Data)) {
     lifecycle::deprecate_warn("19.15.0", "PlotTimeSwimmer(Data)", "PlotTimeSwimmer(data)")
@@ -162,8 +207,8 @@ PlotTimeSwimmer <- function(data,
   TimeScale <- match.arg(TimeScale)
   StateInterval <- match.arg(StateInterval)
   Format <- match.arg(Format)
-  SortBy <- match.arg(SortBy)
-  TimeUnit <- match.arg(TimeUnit)
+  SortBy <- match.arg(sort_by)
+  TimeUnit <- match.arg(time_unit)
 
   # Validate inputs
 
@@ -171,7 +216,7 @@ PlotTimeSwimmer <- function(data,
     stop("Data must be a data frame.")
   }
 
-  required_vars <- c(ID, Time)
+  required_vars <- c(ID, time_var)
 
   if (!is.null(State)) {
     required_vars <- c(required_vars, State)
@@ -220,7 +265,7 @@ PlotTimeSwimmer <- function(data,
   plot_data <- Data %>%
     dplyr::mutate(
       .ID = as.character(.data[[ID]]),
-      .TimeRaw = .data[[Time]]
+      .TimeRaw = .data[[time_var]]
     )
 
   is_date_time <- inherits(plot_data$.TimeRaw, c("Date", "POSIXct", "POSIXt"))
@@ -553,11 +598,13 @@ PlotTimeSwimmer <- function(data,
 
   # Theme
 
+  state_label <- if (!is.null(State) && Relabel) FeatureDisplayLabel(State, data, codebook) else State
   p <- p +
     .SciDataColourScale() +
     ggplot2::labs(
       x = x_label,
-      y = "Participant"
+      y = "Participant",
+      colour = state_label
     ) +
     ggplot2::theme_bw(base_size = BaseSize) +
     ggplot2::theme(

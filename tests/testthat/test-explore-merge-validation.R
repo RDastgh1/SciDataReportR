@@ -11,16 +11,16 @@ make_messy_validation <- function() {
   )
   merged <- dplyr::left_join(baseline, labs, by = "id")
 
-  ValidateMerge(baseline, labs, merged, Keys = "id")
+  Merge_Validate(baseline, labs, merged, keys = "id")
 }
 
-test_that("ExploreMergeValidation works without a Detail argument", {
+test_that("Merge_ExploreValidation works without a Detail argument", {
   skip_if_not_installed("reactable")
   skip_if_not_installed("htmltools")
 
   v <- make_messy_validation()
 
-  dashboard <- ExploreMergeValidation(v)
+  dashboard <- Merge_ExploreValidation(v)
   expect_s3_class(dashboard, "shiny.tag.list")
 
   html <- as.character(htmltools::renderTags(dashboard)$html)
@@ -35,19 +35,19 @@ test_that("ExploreMergeValidation works without a Detail argument", {
   expect_no_match(html, "<details[^>]*open")
 })
 
-test_that("ExploreMergeValidation Detail = 'Full' expands accordions", {
+test_that("Merge_ExploreValidation Detail = 'Full' expands accordions", {
   skip_if_not_installed("reactable")
   skip_if_not_installed("htmltools")
 
   v <- make_messy_validation()
 
-  dashboard <- ExploreMergeValidation(v, Detail = "Full")
+  dashboard <- Merge_ExploreValidation(v, Detail = "Full")
   html <- as.character(htmltools::renderTags(dashboard)$html)
 
   expect_match(html, "<details[^>]*open")
 })
 
-test_that("ExploreMergeValidation omits empty sections", {
+test_that("Merge_ExploreValidation omits empty sections", {
   skip_if_not_installed("reactable")
   skip_if_not_installed("htmltools")
 
@@ -55,9 +55,9 @@ test_that("ExploreMergeValidation omits empty sections", {
   labs <- data.frame(id = 1:4, glucose = c(90, 110, 100, 95))
   merged <- dplyr::left_join(baseline, labs, by = "id")
 
-  v <- ValidateMerge(baseline, labs, merged, Keys = "id")
+  v <- Merge_Validate(baseline, labs, merged, keys = "id")
 
-  dashboard <- ExploreMergeValidation(v)
+  dashboard <- Merge_ExploreValidation(v)
   html <- as.character(htmltools::renderTags(dashboard)$html)
 
   expect_match(html, "Validation checks")

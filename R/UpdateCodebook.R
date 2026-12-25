@@ -1,25 +1,48 @@
 
-#' Update an existing codebook based on a given dataframe
+#' Update an existing codebook based on a given data frame
 #'
-#' This function updates a codebook by adding missing variables, removing variables
-#' that no longer exist in the dataframe (if specified), and optionally replacing
-#' outdated labels.
+#' Compare the columns in `data` with the entries in `codebook`. Check
+#' `NewVariables`, `NotExistingVariables` and `MismatchedLabels` before using
+#' `UpdatedCodebook`.
 #'
-#' @param data A dataframe for which the codebook needs to be updated.
-#' @param codebook A dataframe representing the existing codebook with at least a 'Variable' column.
-#' @param RemoveMissing Logical; if TRUE, removes variables from the codebook that are not in the dataframe.
-#' @param ReplaceLabels Logical; if TRUE, replaces outdated labels in the codebook with new ones from the dataframe.
+#' @param data Data frame to check against the codebook.
+#' @param codebook One row per variable. The only required column is `Variable`.
+#'   Names must be unique and nonblank.
+#' @param RemoveMissing Defaults to `TRUE`. Set `RemoveMissing = FALSE` when
+#'   checking a subset of a larger dataset so the returned codebook retains
+#'   variables outside the subset.
+#' @param ReplaceLabels Set to `TRUE` to replace codebook labels with different
+#'   labels attached to `data`. Unlabelled variables keep their codebook labels.
+#'   Other columns are retained.
 #'
-#' @return A list containing:
-#'   - `UpdatedCodebook`: The updated codebook dataframe.
-#'   - `NewVariables`: Variables present in the dataframe but missing from the original codebook.
-#'   - `NotExistingVariables`: Variables in the codebook that are not present in the dataframe.
-#'   - `MismatchedLabels`: A dataframe of variables with mismatched labels between the codebook and the dataframe.
+#' @return A list with the updated codebook (`UpdatedCodebook`), variables added
+#' (`NewVariables`), variables absent from `data` (`NotExistingVariables`) and
+#' label differences before replacement (`MismatchedLabels`).
+#'
 
 #' @param Dataframe \strong{Deprecated} (since 19.15.0). Use \code{data} instead.
 #' @param Codebook \strong{Deprecated} (since 19.15.0). Use \code{codebook} instead.
+#' @examples
+#' library(dplyr)
+#'
+#' data(SampleData)
+#' data(SampleVariableTypes)
+#' df_All <- RevalueData(SampleData, SampleVariableTypes)$RevaluedData
+#'
+#' df_Subset <- df_All %>% dplyr::select(age, AXL)
+#' review <- Codebook_Update(
+#'   data = df_Subset, codebook = SampleVariableTypes,
+#'   RemoveMissing = FALSE, ReplaceLabels = FALSE
+#' )
+#' review$NewVariables
+#' head(review$NotExistingVariables)
+#' review$MismatchedLabels
+#'
 #' @export
-UpdateCodebook <- function(data,
+#' @seealso [Codebook_AddVariable()],
+#'   [Codebook_CreateTemplate()],
+#'   [VariableSelection()]
+Codebook_Update <- function(data,
     codebook,
     RemoveMissing = TRUE,
     ReplaceLabels = FALSE,
@@ -27,52 +50,54 @@ UpdateCodebook <- function(data,
     Codebook = lifecycle::deprecated()) {
   # Deprecated argument shims (SciDataReportR 19.15.0)
   if (lifecycle::is_present(Dataframe)) {
-    lifecycle::deprecate_warn("19.15.0", "UpdateCodebook(Dataframe)", "UpdateCodebook(data)")
+    lifecycle::deprecate_warn("19.15.0", "Codebook_Update(Dataframe)", "Codebook_Update(data)")
     data <- Dataframe
   }
   if (!missing(data)) Dataframe <- data
   if (lifecycle::is_present(Codebook)) {
-    lifecycle::deprecate_warn("19.15.0", "UpdateCodebook(Codebook)", "UpdateCodebook(codebook)")
+    lifecycle::deprecate_warn("19.15.0", "Codebook_Update(Codebook)", "Codebook_Update(codebook)")
     codebook <- Codebook
   }
   if (!missing(codebook)) Codebook <- codebook
 
 
-  # Ensure the 'MissingCode' column is character type
-  Codebook$MissingCode <- as.character(Codebook$MissingCode)
-
-  # Identify variables that are in the Dataframe but missing from the Codebook
-  vars_MissingFromCodebook <- setdiff(colnames(Dataframe), Codebook$Variable)
-
-  # If there are missing variables, create a new codebook template for them
-  if (length(vars_MissingFromCodebook) > 0) {
-    NewCodebook <- CreateVariableTypesTemplate(Dataframe %>% dplyr::select(dplyr::all_of(vars_MissingFromCodebook)))
-    Codebook <- bind_rows(Codebook, NewCodebook)
+  if (!is.data.frame(Dataframe) || !is.data.frame(Codebook) || !"Variable" %in% names(Codebook)) {
+    stop("Supply a data frame and a codebook with a Variable column.")
+  }
+  Codebook$Variable <- as.character(Codebook$Variable)
+  for (keys in list(names(Dataframe), Codebook$Variable)) {
+    if (anyNA(keys) || any(!nzchar(trimws(keys))) || anyDuplicated(keys)) {
+      stop("Data column names and codebook Variable entries must be unique and nonblank.")
+    }
   }
 
-  # Identify variables that exist in the Codebook but are not in the Dataframe
-  vars_MissingFromDataFrame <- setdiff(Codebook$Variable, colnames(Dataframe))
-
-  # Remove missing variables from Codebook if RemoveMissing is set to TRUE
+  vars_MissingFromCodebook <- setdiff(names(Dataframe), Codebook$Variable)
+  vars_MissingFromDataFrame <- setdiff(Codebook$Variable, names(Dataframe))
   if (RemoveMissing) {
-    Codebook <- Codebook %>% dplyr::filter(Variable %in% names(Dataframe))
+    Codebook <- Codebook[Codebook$Variable %in% names(Dataframe), , drop = FALSE]
+  }
+  if (!"Label" %in% names(Codebook)) Codebook$Label <- Codebook$Variable
+  Codebook$Label <- as.character(Codebook$Label)
+  df_Template <- if (ncol(Dataframe)) Codebook_CreateTemplate(Dataframe) else {
+    data.frame(Variable = character(), Label = character())
   }
 
-  # Create a reference codebook for the full Dataframe
-  FullCodebook <- CreateVariableTypesTemplate(Dataframe)
+  # Only attached labels can replace codebook labels.
+  proposed <- df_Template$Label[match(Codebook$Variable, df_Template$Variable)]
+  changed <- !is.na(proposed) & nzchar(trimws(proposed)) & proposed != Codebook$Variable &
+    (is.na(Codebook$Label) | proposed != Codebook$Label)
+  mismatched_labels <- data.frame(Variable = Codebook$Variable[changed],
+                                  Label_old = Codebook$Label[changed],
+                                  Label_new = proposed[changed])
+  if (ReplaceLabels) Codebook$Label[changed] <- proposed[changed]
 
-  # Identify variables with mismatched labels between the Codebook and FullCodebook
-  mismatched_labels <- Codebook %>%
-    inner_join(FullCodebook, by = "Variable", suffix = c("_old", "_new")) %>%
-    dplyr::filter(Label_old != Variable & Label_old != Label_new) %>%
-    dplyr::select(Variable, Label_old, Label_new)
-
-  # Update labels if ReplaceLabels is TRUE
-  if (ReplaceLabels) {
-    Codebook <- Codebook %>%
-      dplyr::left_join(FullCodebook %>% dplyr::select(Variable, Label), by = "Variable", suffix = c("_old", "_new")) %>%
-      dplyr::mutate(Label = ifelse(Label_new != Variable, Label_new, Label_old)) %>%
-      dplyr::select(Variable, Label)
+  if (length(vars_MissingFromCodebook)) {
+    df_New <- df_Template[df_Template$Variable %in% vars_MissingFromCodebook, , drop = FALSE]
+    # Keep existing column types when the template supplies only placeholders.
+    for (field in intersect(names(Codebook), names(df_New))) {
+      if (all(is.na(df_New[[field]]) | df_New[[field]] == "")) df_New[[field]] <- NULL
+    }
+    Codebook <- dplyr::bind_rows(Codebook, df_New)
   }
 
   # Return a list containing the updated codebook and relevant metadata

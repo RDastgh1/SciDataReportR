@@ -1,6 +1,6 @@
 #' Merge Two Data Frames by Closest Time
 #'
-#' This function merges two data frames based on the closest time in the specified time columns.
+#' Merge two data frames based on the closest time in the specified time columns.
 #' It optionally merges using one or more matching variables (e.g., IDs).
 #' The resulting merged data frame contains the closest time matches and time differences.
 #'
@@ -12,14 +12,23 @@
 #'                Must exist in BOTH data frames and be in the same order.
 #' @param is_date Logical. Indicates whether the time variables are dates (TRUE) or POSIXct (FALSE).
 #'
-#' @return A list with:
-#' \item{merged_dataframe}{Data frame with closest time matches}
-#' \item{time_differences}{Vector of time differences}
-#'
+#' @param max_time_difference Largest allowed absolute gap in `time_units`.
+#'   The default is unlimited. A gap equal to the limit is included.
+#' @param time_units Use "days", "hours", "minutes" or "seconds". Defaults to
+#'   days for dates and seconds for timestamps. Numeric times must already use
+#'   the requested units (default seconds).
+#' @param direction Match the closest record, or require a record on or
+#'   before ("earlier") or on or after ("later") the first time.
+#' @param ties For equal gaps choose "earlier", "later", "first" in input
+#'   order, or "error". Identical timestamps use input order and are flagged.
+#' @return A list containing `merged_dataframe` in the original row order,
+#'   signed numeric `time_differences`, `time_units` and `Diagnostics`.
+#'   Inspect `Diagnostics$Matches` for source row numbers, ties and exclusions.
 #' @section Checking the match:
-#' A merge like this always produces a match, however far away it had to reach,
-#' so the time gaps are what decide whether a match is usable. The sign gives
-#' the direction: positive means the second record came after the first.
+#' A positive gap means the second record came later. Missing times or keys
+#' never match. Unmatched rows keep their original data and receive missing
+#' values for the added columns. A lab can be used for more than one visit.
+#' Omitting keys allows matches across participants.
 #'
 #' In the example, three participants are matched within two weeks, while the
 #' fourth has only a lab predating the visit by more than seven months - that
@@ -47,13 +56,11 @@
 #' )
 #'
 #' ShowTable <- function(x, caption = NULL) {
-#'   htmltools::browsable(htmltools::HTML(as.character(
-#'     kableExtra::kable_styling(
-#'       knitr::kable(x, format = "html", caption = caption),
-#'       bootstrap_options = c("striped", "hover", "condensed"),
-#'       full_width = FALSE
-#'     )
-#'   )))
+#'   kableExtra::kable_styling(
+#'     knitr::kable(x, format = "html", caption = caption),
+#'     bootstrap_options = c("striped", "hover", "condensed"),
+#'     full_width = FALSE
+#'   )
 #' }
 #'
 #' # The two tables do not line up
@@ -69,6 +76,8 @@
 #'   is_date = TRUE
 #' )
 #'
+#' res$Diagnostics$Matches
+#' # To exclude distant labs during matching, set max_time_difference = 14.
 #' # One row per visit, with the nearest lab attached
 #' ShowTable(res$merged_dataframe, "Visits with nearest lab")
 #'
@@ -84,6 +93,8 @@
 #'
 #' @param MergeBy \strong{Deprecated} (since 19.15.0). Use \code{keys} instead.
 #' @export
+#' @seealso [Merge_FragmentedRecords()],
+#'   [Merge_Validate()]
 
 Merge_ByClosestTime <- function(DataFrame1,
     DataFrame2,
@@ -91,97 +102,87 @@ Merge_ByClosestTime <- function(DataFrame1,
     TimeVar2,
     keys = NULL,
     is_date = FALSE,
-    MergeBy = lifecycle::deprecated()) {
+    MergeBy = lifecycle::deprecated(),
+    max_time_difference = Inf, time_units = NULL,
+    direction = c("closest", "earlier", "later"),
+    ties = c("earlier", "later", "first", "error")) {
   # Deprecated argument shims (SciDataReportR 19.15.0)
   if (lifecycle::is_present(MergeBy)) {
     lifecycle::deprecate_warn("19.15.0", "Merge_ByClosestTime(MergeBy)", "Merge_ByClosestTime(keys)")
     keys <- MergeBy
   }
-  MergeBy <- keys
-
-
-
-
-  # ---- Convert time variables
+  direction <- match.arg(direction)
+  ties <- match.arg(ties)
+  if (!is.numeric(max_time_difference) || length(max_time_difference) != 1L ||
+      is.na(max_time_difference) || max_time_difference < 0) stop("Use a nonnegative max_time_difference.")
+  if (!is.data.frame(DataFrame1) || !is.data.frame(DataFrame2) ||
+      length(TimeVar1) != 1L || length(TimeVar2) != 1L ||
+      !TimeVar1 %in% names(DataFrame1) || !TimeVar2 %in% names(DataFrame2) ||
+      !all(keys %in% intersect(names(DataFrame1), names(DataFrame2)))) stop("Check the time and key columns.")
+  df_Left <- dplyr::ungroup(DataFrame1)
+  df_Right <- dplyr::ungroup(DataFrame2)
   if (is_date) {
-    if (!requireNamespace("lubridate", quietly = TRUE)) {
-      stop(
-        "Package 'lubridate' is required when is_date = TRUE. ",
-        "Install it with install.packages('lubridate')."
-      )
-    }
-    DataFrame1[[TimeVar1]] <- lubridate::as_date(DataFrame1[[TimeVar1]])
-    DataFrame2[[TimeVar2]] <- lubridate::as_date(DataFrame2[[TimeVar2]])
+    df_Left[[TimeVar1]] <- lubridate::as_date(df_Left[[TimeVar1]])
+    df_Right[[TimeVar2]] <- lubridate::as_date(df_Right[[TimeVar2]])
   }
-
-  # ---- Create working columns
-  DataFrame1 <- DataFrame1 %>%
-    dplyr::mutate(
-      FunctionTime1 = .data[[TimeVar1]],
-      DataFrame1Row = dplyr::row_number()
-    )
-
-  DataFrame2 <- DataFrame2 %>%
-    dplyr::mutate(
-      FunctionTime2 = .data[[TimeVar2]]
-    )
-
-  # ---- Handle merge keys
-  if (!is.null(MergeBy)) {
-
-    # Ensure variables exist
-    missing_vars <- setdiff(MergeBy, intersect(names(DataFrame1), names(DataFrame2)))
-    if (length(missing_vars) > 0) {
-      stop(paste("MergeBy variable(s) not found in both data frames:", paste(missing_vars, collapse = ", ")))
-    }
-
-    # Coerce to character to avoid type mismatch hell
-    DataFrame1 <- DataFrame1 %>%
-      dplyr::mutate(dplyr::across(dplyr::all_of(MergeBy), as.character))
-
-    DataFrame2 <- DataFrame2 %>%
-      dplyr::mutate(dplyr::across(dplyr::all_of(MergeBy), as.character))
-
-    # Controlled join ONLY on MergeBy
-    merged_df <- dplyr::left_join(
-      DataFrame1,
-      DataFrame2,
-      by = MergeBy,
-      relationship = "many-to-many"
-    )
-
-  } else {
-
-    # No merge key: full cross join (dangerous but intentional)
-    merged_df <- tidyr::crossing(DataFrame1, DataFrame2)
+  x <- df_Left[[TimeVar1]]
+  y <- df_Right[[TimeVar2]]
+  dates <- inherits(x, "Date") && inherits(y, "Date")
+  stamps <- inherits(x, "POSIXt") && inherits(y, "POSIXt")
+  if (!dates && !stamps && !(is.numeric(x) && is.numeric(y))) {
+    stop("Both time columns must be dates, timestamps or numeric. Use is_date = TRUE for date strings.")
   }
-
-  # ---- Calculate time difference
-  merged_df <- merged_df %>%
-    dplyr::mutate(
-      TimeDiff = as.numeric(FunctionTime2 - FunctionTime1)
-    )
-
-  # ---- Select closest match per row
-  closest_matches <- merged_df %>%
-    dplyr::group_by(DataFrame1Row) %>%
-    dplyr::arrange(abs(TimeDiff), .by_group = TRUE) %>%
-    dplyr::slice(1) %>%
-    dplyr::ungroup()
-
-  # ---- Output prep
-  time_differences <- closest_matches$TimeDiff
-
-  merged_dataframe <- closest_matches %>%
-    dplyr::select(
-      -FunctionTime1,
-      -FunctionTime2,
-      -DataFrame1Row,
-      -TimeDiff
-    )
-
-  return(list(
-    merged_dataframe = merged_dataframe,
-    time_differences = time_differences
-  ))
+  if (is.null(time_units)) time_units <- if (dates) "days" else "seconds"
+  time_units <- match.arg(time_units, c("days", "hours", "minutes", "seconds"))
+  seconds <- switch(time_units, days = 86400, hours = 3600, minutes = 60, seconds = 1)
+  scale <- if (dates) 86400 / seconds else if (stamps) 1 / seconds else 1
+  x <- as.numeric(x)
+  y <- as.numeric(y)
+  left <- seq_along(x)
+  right <- seq_along(y)
+  missing_left <- .MissingMergeKeys(df_Left, keys)
+  missing_right <- .MissingMergeKeys(df_Right, keys)
+  groups <- rep(1L, length(x) + length(y))
+  if (length(keys)) {
+    KeyFrame <- function(data) {
+      data[, keys, drop = FALSE] %>% dplyr::mutate(dplyr::across(dplyr::everything(), as.character))
+    }
+    groups <- dplyr::bind_rows(KeyFrame(df_Left), KeyFrame(df_Right)) %>%
+      dplyr::group_by(dplyr::across(dplyr::everything())) %>% dplyr::group_indices()
+  }
+  usable <- !missing_right & is.finite(y)
+  candidates <- split(right[usable], groups[length(x) + right][usable])
+  matched <- rep(NA_integer_, length(x))
+  tied <- rep(FALSE, length(x))
+  reason <- rep("No eligible record", length(x))
+  reason[!is.finite(x)] <- "Missing time"
+  reason[missing_left] <- "Missing key"
+  for (i in left[!missing_left & is.finite(x)]) {
+    rows <- candidates[[as.character(groups[i])]]
+    gap <- (y[rows] - x[i]) * scale
+    eligible <- abs(gap) <= max_time_difference
+    if (direction == "earlier") eligible <- eligible & gap <= 0
+    if (direction == "later") eligible <- eligible & gap >= 0
+    if (!any(eligible)) next
+    closest <- rows[eligible & abs(gap) == min(abs(gap[eligible]))]
+    tied[i] <- length(closest) > 1L
+    if (tied[i] && ties == "error") stop("Tied matches for row ", i)
+    matched[i] <- switch(ties, earlier = closest[which.min(y[closest])],
+      later = closest[which.max(y[closest])], closest[1L])
+    reason[i] <- "Matched"
+  }
+  gap <- (y[matched] - x) * scale
+  index <- .ResolveScoreNames(".source_row", union(names(df_Left), names(df_Right)))
+  df_Right <- df_Right[, setdiff(names(df_Right), keys), drop = FALSE]
+  df_Right[[index]] <- right
+  df_Left[[index]] <- matched
+  df_Output <- dplyr::left_join(df_Left, df_Right, by = index, na_matches = "never", relationship = "many-to-one")
+  df_Output[[index]] <- NULL
+  checks <- .MergeChecks(DataFrame1, DataFrame2, df_Output, keys, left[is.na(matched)], setdiff(right, matched))
+  checks$Matches <- tibble::tibble(LeftRow = left, RightRow = matched, TimeDifference = gap,
+    Tied = tied, Reused = !is.na(matched) & (duplicated(matched) | duplicated(matched, fromLast = TRUE)),
+    Status = reason)
+  checks$TimeUnits <- time_units
+  checks$MissingTimeRight <- which(!is.finite(y))
+  list(merged_dataframe = df_Output, time_differences = gap, time_units = time_units, Diagnostics = checks)
 }

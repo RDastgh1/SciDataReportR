@@ -37,7 +37,7 @@ MaskedTestProject <- function(model, data, ...) {
   args <- list(object = model, data = data, ...)
   pipeline <- .ClusterProjectionParameters(model)$pipeline
   if (identical(pipeline, "Pipeline_SOM_MClust")) args$structure_test <- FALSE
-  suppressWarnings(suppressMessages(do.call(ProjectCluster, args)))
+  suppressWarnings(suppressMessages(do.call(Cluster_Project, args)))
 }
 
 CheckNoTrainingRows <- function(object, training_n, projected = FALSE, path = "model") {

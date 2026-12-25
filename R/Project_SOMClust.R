@@ -70,7 +70,7 @@
   reason <- ifelse(margin < margin_threshold & entropy > entropy_threshold, "both",
     ifelse(margin < margin_threshold, "low_margin", ifelse(entropy > entropy_threshold, "high_entropy", NA_character_)))
   # The nearest nodes, their distances and weights are returned so that
-  # ExplainSOMAssignment() shows exactly the numbers used here.
+  # SOM_ExplainAssignment() shows exactly the numbers used here.
   list(cluster = max.col(probability, ties.method = "first"), probability = probability, entropy = entropy,
     margin = margin, boundary = !is.na(reason), reason = reason, bandwidth = soft_bandwidth,
     nearest = nearest, distance = sqrt(d2), weights = weights)
@@ -240,56 +240,8 @@
     )
 }
 
-#' Project new data onto an existing SOM clinical phenotype space
+#' Project new participants onto a fitted SOM and mixture model
 #'
-#' @description
-#' Train once, project many: a reusable unsupervised clinical phenotyping
-#' framework that learns phenotype structure in a training cohort and projects
-#' new participants into the fixed phenotype space while quantifying membership
-#' Uncertainty and projection fit. Given a fitted
-#' \code{CreateClusterModel_SOM_MClust()}
-#' object, project a new data frame onto:
-#' \itemize{
-#'   \item The same Z-score scaling (via SciDataReportR::ProjectZScore()) when
-#'         the training object used computed or projected Z-scores.
-#'   \item The same SOM (kohonen), using \code{kohonen::map()}.
-#'   \item The same node-level latent profiles and posterior probabilities.
-#' }
-#'
-#' If the training object used \code{ZScoreType = "PreZScored"}, this function
-#' expects the new data already contains the same Z-score columns (by name)
-#' stored in \code{object$ZScoreVars}. No re-zscoring is performed.
-#'
-#' For each projected case, the function:
-#' \itemize{
-#'   \item Assigns a SOM node and distance to BMU.
-#'   \item Maps node-level cluster/posterior probabilities to the individual.
-#'   \item Scores novelty at three levels (see Details of [ProjectCluster()]):
-#'     \itemize{
-#'       \item person: \code{NoveltyP}, a cross-fitted empirical novelty p-value
-#'       (conformal-style; the share of
-#'             training people at least as far from the map), \code{NoveltyQ}
-#'             (Benjamini-Hochberg across the projected cohort) and
-#'             \code{Flag_Outlier} (\code{NoveltyP <= outlier_alpha}, with the minimum-tail resolution fallback);
-#'       \item cohort: \code{ProjectionFit$cohort_shift} (including marker structure) and \code{ProjectionFit$structure};
-#'       \item group: \code{NoveltyGroups}, people who are unusual together.
-#'     }
-#'   \item Combines these with membership into \code{FitClass}.
-#' }
-#'
-#' Person tables retain input order and the supplied ID column. DataWithClusters
-#' includes .row_id only when id_var is absent; residual/reference tables keep
-#' internal row keys for joins.
-#'
-#' Missing data:
-#' \itemize{
-#'   \item Only rows with complete Z-scores are mapped to the SOM.
-#'   \item Rows with missing Z-scores receive NA for SOM_Node, SOM_Distance,
-#'         and the cluster label.
-#' }
-#'
-#' @param object A fitted SOM cluster model.
-#' @param data Data frame of new cases to project.
 #' @param ClusterVariableName Optional name for the cluster column; defaults to
 #'   \code{object$ClusterVariableName}. If that column already exists in \code{data}
 #'   it is overwritten (with a message).
@@ -311,54 +263,20 @@
 #' @param novel_group_min_overlap Overlap required between qualifying groups:
 #'   intersection divided by the smaller membership, in (0, 1] (default 0.5).
 #' @param structure_test Logical; test whether markers relate to each other as
-#'   in training (default \code{TRUE}). See [CompareClusterStructure()]. Adds
+#'   in training (default \code{TRUE}). See [Cluster_CompareStructure()]. Adds
 #'   \code{ProjectionFit$structure} (overall and within-cluster network
 #'   comparisons) and a "Marker structure" row to \code{cohort_shift}, whose
 #'   no-shift range is 0 to the 95th percentile of the largest edge difference
 #'   across size-ratio-matched training splits. Rank correlations ignore marker
 #'   level and scale, so this test can flag cohorts the distance tests pass.
+#'   Without training rows, projection warns and skips the permutation test.
+#'   An exported network can still provide a descriptive comparison.
 #' @param structure_n_perm Permutations for the structure test (default 2000).
 #' @param benchmark_resamples Positive integer replacement draws for size-matched
 #'   no-shift effect ranges (default 500); no maps or mixtures are refitted.
-#' @return A list of class \code{"Project_SOMClust"} with components:
-#'   \itemize{
-#'     \item \code{vars_used}, \code{ClusterVariableName}
-#'     \item \code{DataWithClusters}: \code{data} with only the requested
-#'           cluster and projection-fit columns appended.
-#'     \item \code{ProjectionFit}: full-length map-fit diagnostics, cohort and
-#'           cluster summaries, node probabilities, groups, training-support violations, policy, and plots.
-#'     \item \code{ModelInfo_SOM}, \code{ModelInfo_MClust}: references to the
-#'           original model objects for convenience.
-#'   }
-#'
-#' @examples
-#' \donttest{
-#' data("SimulatedPhenotypeData")
-#' df_Training <- dplyr::filter(SimulatedPhenotypeData, .data$Cohort == "Training")
-#' df_Projection <- dplyr::filter(SimulatedPhenotypeData, .data$Cohort == "Projection")
-#' model <- CreateClusterModel_SOM_MClust(
-#'   data = df_Training,
-#'   variables = paste0("Var", 1:12),
-#'   method = "finalize",
-#'   final_k = 4,
-#'   final_model = 1,
-#'   som_xdim = 5,
-#'   som_ydim = 5,
-#'   stability_resamples = 2,
-#'   Relabel = FALSE,
-#'   model_min_nodes_per_cluster = NULL
-#' )
-#' projected <- ProjectCluster(object = model, data = df_Projection)
-#' head(projected$DataWithClusters)
-#' projected$ProjectionFit$plots$projection_fit_class_bar
-#' projected$ProjectionFit$cohort_shift
-#' projected$ProjectionFit$groups$verdic
-#' projected$ProjectionFit$plots$som_grid_map
-#' projected$ProjectionFit$plots$individual_ProbAssignedDensity
-#' }
-#' @rdname ProjectCluster
+#' @rdname Cluster_Project
 #' @export
-ProjectCluster.Pipeline_SOM_MClust <- function (object, data, ClusterVariableName = NULL, unusual_alpha = 0.01, outlier_alpha = 0.001, group_screen_alpha = 0.05,
+Cluster_Project.Pipeline_SOM_MClust <- function (object, data, ClusterVariableName = NULL, unusual_alpha = 0.01, outlier_alpha = 0.001, group_screen_alpha = 0.05,
     novel_group_min_n = 10L, novel_group_min_screens = 2L, novel_group_min_overlap = 0.5, benchmark_resamples = 500L,
     structure_test = TRUE, structure_n_perm = 2000L,
     seed = 23492L, missing_variables = NULL, mask_recovery_threshold = 0.8, vars_cluster = NULL, min_observed = 0.5, ...) {
@@ -426,7 +344,8 @@ ProjectCluster.Pipeline_SOM_MClust <- function (object, data, ClusterVariableNam
   }
 
 
-  missing_vars <- setdiff(vars_used, names(data))
+  input_variables <- if (identical(object$Specification$preprocessing$ZScoreType, "PreZScored")) object$ZScoreVars else vars_used
+  missing_vars <- setdiff(input_variables, names(data))
   if (length(missing_vars) > 0) {
     stop(
       "data is missing required original training variable(s): ",
@@ -436,8 +355,7 @@ ProjectCluster.Pipeline_SOM_MClust <- function (object, data, ClusterVariableNam
   }
 
   original_data <- .AddClusterRowID(data, "data")
-  data <- .SOMFiniteData(data, if (identical(object$Specification$preprocessing$ZScoreType, "PreZScored")) object$ZScoreVars else vars_used)
-  input_variables <- if (identical(object$Specification$preprocessing$ZScoreType, "PreZScored")) object$ZScoreVars else vars_used
+  data <- .SOMFiniteData(data, input_variables)
   if (!nrow(data) || !any(stats::complete.cases(data[, input_variables, drop = FALSE]))) {
     return(.SOMUnmappedProjection(object, original_data, ClusterVariableName, settings,
       unusual_alpha, outlier_alpha, group_screen_alpha, novel_group_min_n, novel_group_min_screens,
@@ -448,7 +366,7 @@ ProjectCluster.Pipeline_SOM_MClust <- function (object, data, ClusterVariableNam
   if (is.null(training_variable_summary)) {
     training_variable_summary <- object$Specification$preprocessing$SOMTraining_variable_summary
   }
-  if (!is.null(training_variable_summary)) {
+  if (any(training_variable_summary$Variable %in% names(data))) {
     out_of_range_summary <- training_variable_summary %>%
       dplyr::filter(.data$Variable %in% names(data)) %>%
       dplyr::rowwise() %>%
@@ -553,23 +471,7 @@ ProjectCluster.Pipeline_SOM_MClust <- function (object, data, ClusterVariableNam
       stop("object$ZScoreObject must be a valid ZScoreObj from .CreateClusterModel_SOM_MClust().")
     }
 
-    z_proj <- SciDataReportR::ProjectZScore(
-      data                 = new_df_scidr,
-      variables          = vars_used,
-      parameters         = Z_obj,
-      ParameterInputType = "ZScoreObj",
-      names_prefix       = "Z_"
-    )
-
-    z_df_new <- z_proj$ZScores
-
-    missing_z <- setdiff(ZScoreVars_used, names(z_df_new))
-    if (length(missing_z) > 0) {
-      stop("Projected Z-scores are missing required columns: ",
-           paste(missing_z, collapse = ", "))
-    }
-
-    z_df_new <- z_df_new[, ZScoreVars_used, drop = FALSE]
+    z_df_new <- .SOMProjectedZScores(object, new_df_scidr, ZScoreVars_used)
 
     z_df_new <- .SOMFiniteData(z_df_new, names(z_df_new))
     complete_rows <- stats::complete.cases(z_df_new)
@@ -1103,7 +1005,7 @@ ProjectCluster.Pipeline_SOM_MClust <- function (object, data, ClusterVariableNam
   assignment_data <- dplyr::left_join(
     individual_tbl, grid_points, by = "SOM_Node")
   if (all(c("SOM_X", "SOM_Y") %in% names(assignment_data))) {
-    ProjectionFit$plots$som_grid_map <- PlotClusterMap(
+    ProjectionFit$plots$som_grid_map <- Cluster_PlotMap(
       dplyr::filter(assignment_data, !is.na(.data$SOM_X), !is.na(.data$SOM_Y)),
       "SOM_X", "SOM_Y", "Cluster",
       title = "Projected cases on the frozen SOM grid",
@@ -1119,7 +1021,8 @@ ProjectCluster.Pipeline_SOM_MClust <- function (object, data, ClusterVariableNam
     projection_som$data[[1]] <- zmat_new
     projection_som$unit.classif <- mapping$unit.classif
     projection_som$distances <- mapping$distances
-    projected_data <- as.data.frame(new_df_scidr[complete_rows, vars_used, drop = FALSE])
+    projected_data <- as.data.frame(new_df_scidr[complete_rows, input_variables, drop = FALSE])
+    names(projected_data) <- vars_used
     superclass <- node_df$Cluster
     ProjectionFit$plots$Circular <- aweSOM::aweSOMplot(
       projection_som, type = "Circular", data = projected_data,
@@ -1166,21 +1069,19 @@ ProjectCluster.Pipeline_SOM_MClust <- function (object, data, ClusterVariableNam
   out
 }
 
-#' @description Compatibility wrapper for [ProjectCluster()].
-#' @rdname ProjectCluster
-#' @param ... Arguments passed to [ProjectCluster()].
+#' @noRd
 #' @export
 Project_SOMClust <- function(...) {
-  ProjectCluster(...)
+  lifecycle::deprecate_soft("22.0.0", "Project_SOMClust()", "Cluster_Project()")
+  Cluster_Project(...)
 }
 
-#' @description Deprecated alias for [ProjectCluster()].
-#' @rdname ProjectCluster
+#' @noRd
 #' @export
 ProjectSOMCluster <- function(...) {
   lifecycle::deprecate_warn("20.25.0", "ProjectSOMCluster()",
-    "ProjectCluster()")
-  ProjectCluster(...)
+    "Cluster_Project()")
+  Cluster_Project(...)
 }
 
 # Histogram of novelty p-values: roughly flat when the projected cohort looks
@@ -1200,10 +1101,11 @@ ProjectSOMCluster <- function(...) {
 
 #' Structure test for a projected cohort against the stored training network
 #' @noRd
-.SOMProjectStructure <- function(object, zmat_new, cluster_new, n_perm, seed) {
+.SOMProjectStructure <- function(object, zmat_new, cluster_new, n_perm, seed, variables = object$vars_used) {
   ref <- object$ModelInfo_SOM$ProjectionReference$structure
   train <- .StructureTrainingData(object)
-  colnames(zmat_new) <- sub("^Z_", "", colnames(zmat_new))
+  if (is.null(train)) return(.StructureTrainingUnavailable())
+  colnames(zmat_new) <- variables
   if (nrow(zmat_new) < 2L * ncol(zmat_new) + 2L) {
     message("Structure test skipped: too few projected people for ", ncol(zmat_new), " markers.")
     return(NULL)
@@ -1215,8 +1117,23 @@ ProjectSOMCluster <- function(...) {
   out <- .StructureRun(train$X[, colnames(zmat_new), drop = FALSE], zmat_new, train$cluster, cluster_new,
     by = c("overall", "cluster"), n_perm = n_perm, n_splits = control$n_splits,
     probs = control$probs, method = control$method, seed = seed)
-  # plot() and print() need these; CompareClusterStructure() sets them the same way
+  # plot() and print() need these; Cluster_CompareStructure() sets them the same way
   out$variables <- colnames(zmat_new)
   out$variable_labels <- object$Specification$variable_labels[out$variables]
   .StructureAttachPlots(out, labels = c("Training", "Projection"))
+}
+
+# Projection can add a suffix when new data already contain a training score
+# name. Match by source variable before restoring the SOM input names.
+.SOMProjectedZScores <- function(object, data, vars_scores = object$ZScoreVars) {
+  projected <- ZScore_Project(data, variables = object$vars_used,
+    parameters = object$ZScoreObject, ParameterInputType = "ZScoreObj",
+    ReturnCombinedData = FALSE)
+  index <- match(object$vars_used, projected$Parameters$Variable)
+  if (anyNA(index) || length(vars_scores) != length(index)) {
+    stop("Projected Z-scores are missing required columns.")
+  }
+  df_Scores <- projected$Scores[, index, drop = FALSE]
+  names(df_Scores) <- vars_scores
+  df_Scores
 }

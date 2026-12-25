@@ -1,5 +1,5 @@
 ---
-title: "Screening Outcomes and Predictors with MakeUnivariateRegressionTable()"
+title: "Screening continuous and binary outcomes"
 description: "Create label-aware univariate regression tables across multiple outcomes and predictors."
 format:
   html:
@@ -9,30 +9,16 @@ execute:
   warning: false
   message: false
 vignette: >
-  %\VignetteIndexEntry{Screening Outcomes and Predictors with MakeUnivariateRegressionTable()}
+  %\VignetteIndexEntry{Screening continuous and binary outcomes}
   %\VignetteEngine{quarto::html}
   %\VignetteEncoding{UTF-8}
 ---
 
-## Overview
+How does the outcome determine the model? First, fit separate linear models for each biomarker.
+Then use diagnosis as the outcome and check which group is the event.
 
-`MakeUnivariateRegressionTable()` screens outcome-predictor relationships and returns a report-facing table, a detail table, a tidy results dataframe, fitted models, and metadata.
-
-Use it when you want to quickly ask:
-
-* Which predictors are associated with one or more outcomes?
-* Do associations persist after covariate adjustment?
-* Are the displayed labels and logistic event levels what I think they are?
-
-The function chooses the model family automatically:
-
-* Numeric outcomes use linear regression.
-* Two-level factor, character, or logical outcomes use logistic regression.
-* Logistic estimates are exponentiated by default and reported as odds ratios.
-
-::: {.callout-note}
-`MakeUnivariateRegressionTable()` was previously named `UnivariateRegressionTable()`. The old name still works as a backwards-compatible synonym, so existing scripts continue to run.
-:::
+For a shorter introduction to reading a regression table, see
+[Interpreting individual models](UnivariateRegressions.html).
 
 ## Load packages
 
@@ -84,15 +70,15 @@ Reg_Obj_Un <- MakeUnivariateRegressionTable(
   data = df_Revalued,
   outcome_vars = vars_Outcomes,
   predictor_vars = vars_Predictors,
-  Standardize = TRUE
+  return_models = TRUE,
+  standardize = TRUE
 )
 ```
 
 ## Formatted and detailed tables
 
-`FormattedTable` is the report-facing wide table: each outcome has its own
-column spanner with an estimate (95% CI) and p-value. Significant effects carry
-stars and are bolded.
+`FormattedTable` shows the estimate, 95% confidence interval and p-value for
+each outcome. Stars and bold text indicate significance.
 
 ```{r}
 #| label: DisplayFormattedTable
@@ -104,7 +90,7 @@ error, confidence limits, and p-value as separate columns for QC.
 
 ```{r}
 #| label: DisplayLargeTable
-Reg_Obj_Un$LargeTable
+head(Reg_Obj_Un$LargeTable, 4)
 ```
 
 ## Tidy results dataframe
@@ -113,7 +99,8 @@ Reg_Obj_Un$LargeTable
 
 ```{r}
 #| label: DisplayResults
-Reg_Obj_Un$Results
+Reg_Obj_Un$Results %>%
+  select(OutcomeLabel, PredictorLabel, Estimate, ConfLow, ConfHigh, PValue, N)
 ```
 
 Because it is an ordinary dataframe, you can filter, sort, or export it directly, and pass it (or a subset of it) straight to `PlotForestFromTable()`.
@@ -122,7 +109,8 @@ Because it is an ordinary dataframe, you can filter, sort, or export it directly
 #| label: FilterResults
 Reg_Obj_Un$Results %>%
   filter(Significant) %>%
-  arrange(PValue)
+  arrange(PValue) %>%
+  select(OutcomeLabel, PredictorLabel, Estimate, PValue, PValueFDR, N)
 ```
 
 ## Covariate adjustment
@@ -136,7 +124,7 @@ Reg_Obj_Un_Covar <- MakeUnivariateRegressionTable(
   outcome_vars = vars_Outcomes,
   predictor_vars = vars_Predictors,
   covariates = "sex",
-  Standardize = TRUE
+  standardize = TRUE
 )
 
 Reg_Obj_Un_Covar$FormattedTable
@@ -152,7 +140,8 @@ Reg_Obj_ManyPredictors <- MakeUnivariateRegressionTable(
   data = df_Revalued,
   outcome_vars = "Sortilin",
   predictor_vars = c("Diagnosis", "age", "Calbindin", "Ferritin", "MMP7"),
-  Standardize = TRUE
+  return_models = TRUE,
+  standardize = TRUE
 )
 
 Reg_Obj_ManyPredictors$FormattedTable
@@ -168,13 +157,17 @@ Reg_Obj_Logistic <- MakeUnivariateRegressionTable(
   data = df_Revalued,
   outcome_vars = "Diagnosis",
   predictor_vars = c("age", "Calbindin", "Ferritin", "MMP7"),
-  Standardize = TRUE
+  standardize = TRUE
 )
 
 Reg_Obj_Logistic$FormattedTable
 ```
 
-Always check the metadata for logistic models. It records the reference level and event level.
+The event here is impairment and the reference group is controls. The
+odds ratio for age is 0.93 (95% CI 0.73 to 1.18). With `standardize = TRUE`,
+that’s for a one standard deviation increase in age, about 13 years.
+The interval includes 1. Check the event and reference levels before
+interpreting the direction.
 
 ```{r}
 #| label: InspectLogisticMetadata
@@ -183,7 +176,9 @@ Reg_Obj_Logistic$Metadata$Outcomes
 
 ## Access fitted models
 
-Fitted models are returned by outcome, then predictor.
+Set `return_models = TRUE` when fitting the models you want to inspect. The first
+index in `ModelSummaries` is the outcome and the second is the predictor.
+For example, the last line shows the regression of Sortilin on ferritin.
 
 ```{r}
 #| label: InspectModelObjects
@@ -201,82 +196,63 @@ These examples use the same complete rows for each predictor's scaling and model
 
 ```{r}
 #| label: CompareScreeningModels
+#| fig-alt: "Age associations before and after adjustment for diagnosis for eight biomarkers."
+vars_Screen <- c("Ferritin", "Calbindin", "Cortisol", "Insulin",
+                 "Adiponectin", "Leptin", "Fibrinogen", "MMP7")
 FitScreen <- function(covariates = NULL) {
   MakeUnivariateRegressionTable(
-    data = df_Revalued, outcome_vars = "age", predictor_vars = vars_Outcomes,
+    data = df_Revalued, outcome_vars = "age", predictor_vars = vars_Screen,
     covariates = covariates, Standardization = "predictor",
     standardization_sample = "model_complete", fdr_scope = "per_outcome",
     codebook = SampleVariableTypes
   )$Results
 }
 
-comparison <- CompareAnalysisResults(
-  list(Unadjusted = FitScreen(), Adjusted = FitScreen("Diagnosis")),
-  id_var = "Predictor", codebook = SampleVariableTypes
-)
-comparison$Plots$Forest
+df_Models <- bind_rows(Unadjusted = FitScreen(), Adjusted = FitScreen("Diagnosis"),
+                       .id = "Model")
+stopifnot(!anyNA(df_Models$Predictor), !anyDuplicated(df_Models[c("Predictor", "Model")]),
+          all(table(df_Models$Predictor, df_Models$Model) == 1),
+          length(unique(df_Models$EffectScale)) == 1)
+ggplot2::ggplot(df_Models, ggplot2::aes(Estimate, PredictorLabel)) +
+  ggplot2::geom_vline(xintercept = 0, linetype = 2) +
+  ggplot2::geom_errorbar(ggplot2::aes(xmin = ConfLow, xmax = ConfHigh),
+                         orientation = "y", width = 0.15) +
+  ggplot2::geom_point() +
+  ggplot2::facet_wrap(~ factor(Model, levels = c("Unadjusted", "Adjusted"))) +
+  ggplot2::labs(x = "Age difference (years) per SD of the biomarker", y = NULL) +
+  ggplot2::theme_bw()
 ```
 
-Each table supplies its own BH adjustment across the four predictors. The comparison retains those values. A direction change near zero can give a large relative change, so check absolute changes and intervals alongside the direction flags.
+Each row shows the same biomarker before and after adjustment for diagnosis.
+The two intervals describe the separate estimates. To check whether the
+sample changed, compare `N` in `df_Models`. Each table supplies its own BH adjustment across the eight predictors. Check the size of the shift and both intervals before interpreting a change in direction.
 
 ```{r}
 #| label: PlotScreeningEstimates
+#| fig-alt: "Three biomarker associations with age after accounting for diagnosis."
 volcano <- PlotVolcanoEffects(
   df_Revalued, vars_Outcomes, "age", covariates = "Diagnosis",
   Standardization = "predictor", codebook = SampleVariableTypes
 )
-PlotForestFromTable(volcano, TopN = 3)
+PlotForestFromTable(volcano, top_n = 3)
 ```
 
-## Scoring a panel for new participants
+For an example using a group of biomarkers as a single predictor, see
+[Scoring a biomarker panel](FeatureSetInterpretation.html).
 
-Here the panel is illustrative. Only the training features enter the fit. Read coverage before interpreting the scores. An available mean can use different members for different people. For PCA, inspect the loading signs and the orientation flag. With imputation, the observed fraction still counts only original measurements.
+## Partial regression {#partial-regression}
+
+After adjusting for adiponectin, how does AXL vary with age?
+Each axis shows the part of the measurement left after accounting
+for adiponectin.
 
 ```{r}
-#| label: ProjectPanel
-training <- seq_len(floor(nrow(df_Revalued) * .8))
-panel <- CreateFeatureSetScoreObj(
-  df_Revalued[training, ], list(Example = vars_Outcomes),
-  methods = c("mean_z", "pca"), MissingDataStrategy = "impute",
-  codebook = SampleVariableTypes
-)
-validation <- ProjectFeatureSetScores(panel, df_Revalued[-training, ])
-panel$Coverage
-panel$ExplainedVariance
-validation$Plots$Completeness
+#| label: PartialRegression
+#| fig-alt: "AXL and age residuals after accounting for adiponectin."
+result <- PlotPartialRegressionScatter(df_Revalued, IndepVar = "age",
+  DepVar = "AXL", covariates = "Adiponectin")
+result$plot
 ```
-
-For ssGSEA, supply the entire eligible background in `variables`. Use consistently transformed measurements. The default exponent is 0.25. Ties receive average ranks, so keep the panel order fixed. Unnormalized scores support single-participant projection. Cohort range normalization changes with the sets and participants. A targeted background can omit whole processes and makes scores panel-specific.
-
-## Exploring module resolution and redundant sets
-
-Use a complete participant-by-feature matrix for WGCNA. Supply a settings data frame with one row per cut. Repeated powers share a topology. The adjusted Rand index compares partitions independently of color names and treats grey as a group. Cross-solution eigengene correlations and feature counts help distinguish splits from color changes. These are sensitivity checks on the same participants. They cannot establish preservation in an independent cohort.
-
-```{r}
-#| label: ExploreResolution
-#| eval: false
-df_Settings <- expand.grid(soft_power = c(6, 8), deep_split = c(2, 3))
-network <- CreateWGCNAObj(
-  df_All, vars_Features, sample_id = "study_id",
-  AssessResolution = TRUE, ResolutionSettings = df_Settings,
-  AnalyzeSubmodules = TRUE, SubmoduleSelection = "largest"
-)
-network$Resolution$Summary
-network$Submodules$Status
-```
-
-Within each selected parent the network is rebuilt using the primary power and cut settings. Removing outside neighbors changes topological overlap. Inspect the parent correlations and hubs before testing child traits. Grey features remain unassigned.
-
-```{r}
-#| label: ExploreSetOverlap
-df_Members <- data.frame(
-  Set = c("A", "A", "B", "B", "C"), Member = c("x", "y", "y", "z", "w")
-)
-overlap <- CalculatePathwayOverlap(df_Members, "Set", "Member", cluster_cutoff = .3)
-overlap$nodes
-```
-
-The similarity matrix uses all supplied members before edge filtering. The representative has the highest average similarity within its complete-linkage group. Use a restricted long table for set-specific leading edges. For a common measured panel use `member_subset`. Keep isolated nodes when showing selected hits. Use `PlotPathwayEnrichment(collection_var = "Collection")` with limits from `CalculatePathwayLimits()` to return separate plots on common scales.
 
 ## Reproducibility
 

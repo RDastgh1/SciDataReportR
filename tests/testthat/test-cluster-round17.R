@@ -43,8 +43,8 @@ test_that("probability exports share names, normalized weights and long assignme
   for (pipeline in c("SOM_MClust", "MClust", "LatentClass", "KMeans", "HDBSCAN")) {
     model <- Round17Model(pipeline)
     before <- model
-    wide <- suppressMessages(ExportClusterProbabilities(model))
-    long <- suppressMessages(ExportClusterProbabilities(model, format = "long"))
+    wide <- suppressMessages(Cluster_ExportProbabilities(model))
+    long <- suppressMessages(Cluster_ExportProbabilities(model, format = "long"))
     columns <- grep("^Prob_[0-9]+$", names(wide), value = TRUE)
     keep <- !is.na(wide$Cluster) & wide$Cluster > 0L
     expect_true(any(keep), info = pipeline)
@@ -58,7 +58,7 @@ test_that("probability exports share names, normalized weights and long assignme
     hard <- pipeline %in% c("KMeans", "HDBSCAN")
     expect_identical(attr(wide, "hard_assignments"), hard)
     if (hard) {
-      expect_message(ExportClusterProbabilities(model), "Hard assignments")
+      expect_message(Cluster_ExportProbabilities(model), "Hard assignments")
       expect_true(all(as.matrix(wide[keep, columns]) %in% c(0, 1)))
     } else {
       source <- if (pipeline == "SOM_MClust") sub("Prob_", "SoftProb_", columns, fixed = TRUE) else columns
@@ -82,9 +82,9 @@ test_that("exports preserve identifier labels and exclude unmapped long rows", {
   projected_data <- model$DataWithClusters[1:3, c(model$vars_used, "PersonID")]
   attr(projected_data$PersonID, "label") <- "Person identifier"
   projected_data[3, model$vars_used] <- NA
-  projected <- suppressWarnings(suppressMessages(ProjectCluster(model, projected_data, benchmark_resamples = 5L)))
-  expect_message(wide <- ExportClusterProbabilities(projected), "1 unmapped")
-  long <- suppressMessages(ExportClusterProbabilities(projected, format = "long"))
+  projected <- suppressWarnings(suppressMessages(Cluster_Project(model, projected_data, benchmark_resamples = 5L)))
+  expect_message(wide <- Cluster_ExportProbabilities(projected), "1 unmapped")
+  long <- suppressMessages(Cluster_ExportProbabilities(projected, format = "long"))
   expect_identical(wide$PersonID, projected_data$PersonID)
   expect_identical(attr(wide$PersonID, "label"), "Person identifier")
   expect_identical(attr(long$PersonID, "label"), "Person identifier")
@@ -92,14 +92,14 @@ test_that("exports preserve identifier labels and exclude unmapped long rows", {
   expect_equal(nrow(long), 4L)
   expect_false(3L %in% long$PersonID)
   expect_identical(attr(wide, "unmapped_n"), 1L)
-  minimal <- suppressMessages(ExportClusterProbabilities(projected, include = character()))
+  minimal <- suppressMessages(Cluster_ExportProbabilities(projected, include = character()))
   expect_named(minimal, c("Prob_1", "Prob_2", "MembershipProbability"))
   corrupt <- Round17Model("SOM_MClust")
   corrupt$DataWithClusters$SoftProb_1[1] <- 2
-  expect_error(ExportClusterProbabilities(corrupt), "sum to 1")
+  expect_error(Cluster_ExportProbabilities(corrupt), "sum to 1")
   empty <- projected
   empty$DataWithClusters <- empty$DataWithClusters[FALSE, ]
-  expect_equal(nrow(ExportClusterProbabilities(empty, format = "long")), 0L)
+  expect_equal(nrow(Cluster_ExportProbabilities(empty, format = "long")), 0L)
 })
 
 Round17CheckPlots <- function(plots) {
@@ -121,17 +121,17 @@ test_that("all thirteen pipeline plot lists omit subtitles and captions", {
     expect_s3_class(ggplot2::ggplotGrob(model$plots$fit_plot), "gtable")
     projected_data <- model$DataWithClusters[1:2, model$vars_used, drop = FALSE]
     options <- if (startsWith(pipeline, "SOM_")) list(benchmark_resamples = 5L) else list()
-    projected <- suppressWarnings(suppressMessages(do.call(ProjectCluster, c(list(model, projected_data), options))))
+    projected <- suppressWarnings(suppressMessages(do.call(Cluster_Project, c(list(model, projected_data), options))))
     Round17CheckPlots(projected$ProjectionFit$plots)
   }
   exports <- getNamespaceExports("SciDataReportR")
   expect_false(any(c("PlotClusterProfiles", "PlotClusterAssignment", "PlotClusterPrevalence") %in% exports))
-  expect_true("PlotClusterCentreProfile" %in% exports)
-  expect_error(PlotClusterMap(data.frame(A = 1:3, B = 1:3, Cluster = 1L), "A", "B", subtitle = "removed"), "unused argument")
-  soft <- PlotSoftMembership(Round17Model("SOM_MClust"), shading_n = 1000L)
+  expect_false("PlotGroupProfiles" %in% exports)
+  expect_error(Cluster_PlotMap(data.frame(A = 1:3, B = 1:3, Cluster = 1L), "A", "B", subtitle = "removed"), "unused argument")
+  soft <- SOM_PlotSoftMembership(Round17Model("SOM_MClust"), shading_n = 1000L)
   Round17CheckPlots(soft$plots)
   for (plot in soft$plots) expect_s3_class(ggplot2::ggplotGrob(plot), "gtable")
-  map <- PlotSOMMap(Round17Model("SOM_MClust"))
+  map <- SOM_PlotMap(Round17Model("SOM_MClust"))
   Round17CheckPlots(map)
   expect_s3_class(ggplot2::ggplotGrob(map), "gtable")
 })
@@ -140,16 +140,16 @@ test_that("MCA projection recomputes coordinates and responds to category change
   model <- Round17Model("MCA_MClust")
   variables <- model$vars_used
   data <- Round17Inputs(TRUE)[c(1L, 96L), ]
-  first <- suppressMessages(ProjectCluster(model, data))
+  first <- suppressMessages(Cluster_Project(model, data))
   changed <- data
   changed[1L, ] <- data[2L, ]
-  second <- suppressMessages(ProjectCluster(model, changed))
+  second <- suppressMessages(Cluster_Project(model, changed))
   scores <- model$Specification$preprocessing$MCAVariables
   expect_false(isTRUE(all.equal(as.numeric(first$DataWithClusters[1L, scores]),
     as.numeric(second$DataWithClusters[1L, scores]))))
   expect_false(first$DataWithClusters$Cluster[1] == second$DataWithClusters$Cluster[1])
   expect_equal(second$DataWithClusters$Cluster[1], first$DataWithClusters$Cluster[2])
-  reversed <- suppressMessages(ProjectCluster(model, data[2:1, ]))
+  reversed <- suppressMessages(Cluster_Project(model, data[2:1, ]))
   expect_equal(reversed$DataWithClusters[, scores], first$DataWithClusters[2:1, scores], ignore_attr = TRUE)
   internal <- data
   fit <- model$Specification$preprocessing$MCAObject$mcaresults
@@ -159,18 +159,18 @@ test_that("MCA projection recomputes coordinates and responds to category change
   expected <- FactoMineR::predict.MCA(fit, newdata = internal)$coord[, seq_along(scores), drop = FALSE]
   expect_equal(unname(as.matrix(first$DataWithClusters[, scores])), unname(expected), tolerance = 1e-12)
   expect_message(suppressWarnings(CreateClusterModel_MCA_MClust(Round17Inputs(TRUE), variables,
-    method = "finalize", final_k = 2L, final_model = 1L, components = 2L)), "distinct response patterns")
+    method = "finalize", final_k = 2L, final_model = 1L, n_components = 2L)), "distinct response patterns")
 })
 
 test_that("singleton hard projections retain every frozen candidate cluster", {
   for (pipeline in c("KMeans", "PCA_KMeans", "Hierarchical", "Gower_PAM", "HDBSCAN",
       "SOM_KMeans", "SOM_Hierarchical", "SOM_HDBSCAN")) {
     model <- Round17Model(pipeline)
-    expected <- grep("^Prob_[0-9]+$", names(suppressMessages(ExportClusterProbabilities(model))), value = TRUE)
+    expected <- grep("^Prob_[0-9]+$", names(suppressMessages(Cluster_ExportProbabilities(model))), value = TRUE)
     projected_data <- model$DataWithClusters[1L, model$vars_used, drop = FALSE]
     options <- if (startsWith(pipeline, "SOM_")) list(benchmark_resamples = 5L) else list()
-    projected <- suppressMessages(suppressWarnings(do.call(ProjectCluster, c(list(model, projected_data), options))))
-    wide <- suppressMessages(ExportClusterProbabilities(projected))
+    projected <- suppressMessages(suppressWarnings(do.call(Cluster_Project, c(list(model, projected_data), options))))
+    wide <- suppressMessages(Cluster_ExportProbabilities(projected))
     expect_identical(grep("^Prob_[0-9]+$", names(wide), value = TRUE), expected, info = pipeline)
     expect_identical(attr(wide, "hard_assignments"), TRUE)
     if (wide$Cluster > 0L) expect_equal(sum(unlist(wide[expected])), 1)

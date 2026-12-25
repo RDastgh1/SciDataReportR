@@ -9,7 +9,7 @@ MultivariableRegressionTable(
   outcome_vars,
   predictor_vars,
   covariates = NULL,
-  Standardize = TRUE,
+  standardize = TRUE,
   Relabel = TRUE,
   TreatOrdinalAs = "Categorical",
   FDR = TRUE,
@@ -19,7 +19,7 @@ MultivariableRegressionTable(
   CVFolds = 10,
   Lambda = c("lambda.min", "lambda.1se"),
   seed = 23492L,
-  MissingDataStrategy = c("drop_sparse_impute", "impute", "complete_cases",
+  MissingDataStrategy = c("complete_cases", "drop_sparse_impute", "impute",
     "drop_sparse_complete_cases"),
   MaxMissingPredictor = 0.3,
   ImputeMethod = c("median_mode"),
@@ -32,7 +32,9 @@ MultivariableRegressionTable(
   PredictorVars = lifecycle::deprecated(),
   Covars = lifecycle::deprecated(),
   Pthresh = 0.05,
-  PVar = "PValue"
+  PVar = "PValue",
+  Standardize = lifecycle::deprecated(),
+  id_var = NULL
 )
 }
 \arguments{
@@ -48,9 +50,9 @@ Covariates are treated as mandatory adjustments: for penalized methods
 (\code{penalty.factor = 0}), so they are never shrunk or selected out of the
 model.}
 
-\item{Standardize}{Logical. If \code{TRUE}, ordinary models are fit on
-standardized continuous variables for the primary estimate. Standardized
-coefficients are always calculated separately regardless of this setting.}
+\item{standardize}{Defaults to \code{TRUE}. Set \code{standardize = FALSE} to report
+effects in the original continuous-variable units. Check the coefficient scale
+and reference levels before interpreting the model.}
 
 \item{Relabel}{Logical. If \code{TRUE}, use variable labels from \code{sjlabelled}
 when available.}
@@ -58,7 +60,9 @@ when available.}
 \item{TreatOrdinalAs}{How ordinal outcomes and predictors are handled.}
 
 \item{FDR}{Logical. If \code{TRUE}, calculate FDR-adjusted p-values for ordinary
-regression terms.}
+regression terms. BH covers all estimable non-intercept coefficients across
+outcomes, including covariates. Compact tables show the first coefficient
+per predictor (\code{Coefficient}), not a joint factor test. See \code{Results} for all contrasts.}
 
 \item{FDRAlpha}{Legacy significance-threshold alias, retained in metadata.
 An explicitly supplied \code{Pthresh} takes precedence; \code{PVar} selects the p-value source.}
@@ -75,9 +79,10 @@ An explicitly supplied \code{Pthresh} takes precedence; \code{PVar} selects the 
 
 \item{seed}{Random seed used for deterministic cross-validation folds.}
 
-\item{MissingDataStrategy}{Missing-data handling strategy. The default,
-\code{"drop_sparse_impute"}, drops sparse predictors and covariates, then
-imputes remaining predictor missingness.}
+\item{MissingDataStrategy}{Default \code{"complete_cases"} retains requested terms
+and removes incomplete rows per outcome. Review exclusions for selection bias.
+\code{"drop_sparse_impute"} restores the previous default. Single imputation
+can bias adjusted effects and understates uncertainty in the missing values.}
 
 \item{MaxMissingPredictor}{Maximum allowed missingness proportion for
 predictors and covariates before they are dropped by sparse-drop
@@ -115,62 +120,43 @@ reference then event.}
 \item{Pthresh}{Significance threshold, default \code{0.05}. An explicitly supplied
 value takes precedence over a legacy significance threshold argument.}
 
-\item{PVar}{P-value column used for significance decisions. Defaults to raw
-\code{"PValue"}; select \code{"PValueFDR"} to use Benjamini-Hochberg adjusted values.
-Explicit legacy p-column names remain accepted. Existing, explicitly named
-FDR plots and adjusted-value columns are retained.
+\item{PVar}{P-values used to determine significance. Use \code{"PValue"} for
+raw p-values or \code{"PValueFDR"} for Benjamini-Hochberg (BH) adjusted p-values.}
 
-Explicit \code{Pthresh} takes precedence over \code{Alpha}, \code{FDRAlpha}, \code{label_q}, or
-\code{adjusted_significance_threshold}. Pairwise \code{star_p = "adjusted"} retains
-its legacy adjustment method unless \code{PVar} is supplied; \code{PVar = "PValueFDR"}
-always selects BH. \code{star_p = "none"} suppresses legacy pairwise stars.
-Stars retain conventional p-value tiers within the requested cutoff.}
+\item{Standardize}{Deprecated. Use \code{standardize}.}
+
+\item{id_var}{Optional participant ID column. For penalized regression all
+visits from the same participant stay in one tuning fold. Check \code{Fold}
+in \code{Metadata$AnalysisSettings$Tuning} for the assignment in model row order.
+This changes fold assignment only. Imputation still precedes tuning.}
 }
 \value{
-A named list with stable components: \code{Models}, \code{FormattedTable},
-\code{LargeTable}, \code{RegressionMatrix}, \code{VariableImportanceMatrix},
-\code{Predictions}, \code{Diagnostics}, \code{ModelSummary}, \code{Multicollinearity},
-\code{Plots}, and \code{Metadata}. \code{FormattedTable} is a report-facing \code{gt} table
-grouped by outcome, matching the style of
-\code{\link[=MakeUnivariateRegressionTable]{MakeUnivariateRegressionTable()}}: predictor rows only, a combined
-\verb{Estimate (95\% CI)} cell, and bold significant p-values. \code{LargeTable} is a
-data frame holding the full per-term detail (including covariate rows) for
-programmatic use, plus an \code{Aliased} flag marking perfectly collinear terms
-the model dropped. \code{ModelSummary} reports per-outcome \code{Converged},
-\code{SeparationDetected}, and \code{AliasedTermCount}. For ordinary (\code{"lm"})
-logistic fits, quasi-complete separation is detected (fitted probabilities
-pinned at 0/1, exploded standardized coefficients, or non-convergence); the
-affected model's estimates are blanked (\code{NA}) and \code{Converged} is set to
-\code{FALSE} so unreliable coefficients do not propagate into tables or plots.
-\code{ModelSummary} also carries an omnibus model test per outcome
-(\code{ModelStat}, \code{ModelStatType}, \code{ModelPValue}): an F-test for linear models
-and a likelihood-ratio test for logistic models (\code{NA} for penalized fits,
-which have no valid classical omnibus test). \code{Plots} contains ggplot
-objects built from the stored result tables and predictions without
-refitting models; the coefficient heatmap uses robust, clamped fill limits
-so a single extreme value cannot dominate the scale, and each outcome
-column is annotated at the top with its omnibus p-value (ordinary models)
-or cross-validated deviance explained (penalized models) to discourage
-interpreting coefficients from a model that is not significant overall.
+\code{fit$Results} contains the coefficient-level results. \code{fit$LargeTable}
+shows one coefficient per predictor and outcome contrast, including covariates.
+Check \code{Coefficient} to see which factor contrast is displayed.
+\code{fit$FormattedTable} reports predictors only.
 
-Multi-category outcomes add explicit \code{OutcomeLevel}, \code{ReferenceLevel},
-\code{Contrast}, \code{ComparisonLabel}, and \code{OutcomeMode} fields. Unordered factors
-use nominal multinomial models by default. Ordered factors use
-proportional-odds models; their odds ratios describe movement toward a
-higher category, conditional on the predictors. One-vs-rest models are
-available for level-specific scientific questions, but their overlapping
-comparisons should be interpreted with multiplicity in mind. Binary
-subsets change both the analysis population and estimand. The resolved
-strategy, reference, engine, class counts, and concise scientific advice
-are recorded under \code{Metadata$Outcomes} and \code{Metadata$ModelingAdvice}.
+For ordinary models, BH includes the estimable non-intercept coefficients across
+outcomes, including covariates. Check \verb{$ModelSummary} and \verb{$Diagnostics} for
+failed fits. The other components are \verb{$Models}, \verb{$RegressionMatrix},
+\verb{$VariableImportanceMatrix}, \verb{$Predictions}, \verb{$Multicollinearity}, \verb{$Plots} and
+\verb{$Metadata}.
 }
 \description{
-Fit one multivariable regression model per outcome and return a stable,
-label-aware regression object for downstream tables, diagnostics, and plots.
+Fit each outcome with all selected predictors and covariates together. Use the
+compact table for reporting and the coefficient table to inspect individual
+factor contrasts.
+}
+\details{
+With amyloid beta 42 as the outcome and age and diagnosis as predictors,
+the age coefficient compares people with the same diagnosis.
+\code{\link[=MakeUnivariateRegressionTable]{MakeUnivariateRegressionTable()}} fits age and diagnosis in separate
+models unless you explicitly include one as a covariate. Set \code{standardize}
+explicitly in both calls when comparing coefficients.
 }
 \section{Statistical results and provenance}{
 
-See \link{inference-results} for the shared \code{Results} and \code{Metadata} contract.
+See \link{inference-results} for the columns in \code{Results} and the model settings in \code{Metadata}.
 }
 
 \examples{
@@ -178,10 +164,10 @@ See \link{inference-results} for the shared \code{Results} and \code{Metadata} c
 data(SampleData)
 data(SampleVariableTypes)
 
-Labelled <- RevalueData(SampleData, SampleVariableTypes)$RevaluedData
+df_All <- RevalueData(SampleData, SampleVariableTypes)$RevaluedData
 
 result <- MultivariableRegressionTable(
-  Labelled,
+  df_All,
   outcome_vars = "AXL",
   predictor_vars = c("Adiponectin", "Alpha_1_Antitrypsin", "Alpha_2_Macroglobulin"),
   covariates = "age"
@@ -193,10 +179,10 @@ for (plot_name in names(result$Plots)) {
 }
 
 # Nominal outcome: each non-reference level versus the named reference.
-ExampleData <- Labelled
-ExampleData$Race <- factor(rep(c("Asian", "Black", "White"), length.out = nrow(ExampleData)))
+df_Example <- df_All
+df_Example$Race <- factor(rep(c("Asian", "Black", "White"), length.out = nrow(df_Example)))
 nominal_result <- MultivariableRegressionTable(
-  ExampleData,
+  df_Example,
   outcome_vars = "Race",
   predictor_vars = c("Adiponectin", "Alpha_1_Antitrypsin"),
   Method = "lasso",
@@ -204,15 +190,39 @@ nominal_result <- MultivariableRegressionTable(
 )
 
 # Ordered outcome: one proportional-odds effect per predictor.
-ExampleData$Severity <- ordered(
-  rep(c("Mild", "Moderate", "Severe"), length.out = nrow(ExampleData)),
+df_Example$Severity <- ordered(
+  rep(c("Mild", "Moderate", "Severe"), length.out = nrow(df_Example)),
   levels = c("Mild", "Moderate", "Severe")
 )
 ordinal_result <- MultivariableRegressionTable(
-  ExampleData,
+  df_Example,
   outcome_vars = "Severity",
   predictor_vars = c("Adiponectin", "Alpha_1_Antitrypsin"),
   Method = "lm"
 )
 }
+}
+\references{
+Unpenalized models use \code{stats::lm()}, \code{stats::glm()}, \code{nnet::multinom()}
+or \code{MASS::polr()}. Penalized models use \code{glmnet} or \code{ordinalNet}.
+
+R Core Team (2026). R: A Language and Environment for Statistical
+Computing. R Foundation for Statistical Computing, Vienna, Austria.
+
+Venables WN, Ripley BD (2002). Modern Applied Statistics with S, Fourth
+edition. Springer, New York. ISBN 0-387-95457-0.
+\doi{10.1007/978-0-387-21706-2}
+
+Friedman J, Hastie T, Tibshirani R (2010). Regularization Paths for
+Generalized Linear Models via Coordinate Descent. Journal of Statistical
+Software, 33(1), 1-22. \doi{10.18637/jss.v033.i01}
+
+Wurm MJ, Rathouz PJ, Hanlon BM (2021). Regularized Ordinal Regression and
+the ordinalNet R Package. Journal of Statistical Software, 99(6), 1-42.
+\doi{10.18637/jss.v099.i06}
+}
+\seealso{
+\code{\link[=MakeUnivariateRegressionTable]{MakeUnivariateRegressionTable()}},
+\code{\link[=PlotBetaProfile]{PlotBetaProfile()}},
+\code{\link[=PlotForestFromTable]{PlotForestFromTable()}}
 }

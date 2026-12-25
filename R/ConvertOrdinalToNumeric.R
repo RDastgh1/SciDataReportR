@@ -1,17 +1,28 @@
 #' Prepare ordinal variables for analysis
 #'
-#' Applies a consistent ordinal-treatment policy to selected variables. Ordinal
-#' score mappings recorded by [RevalueData()] are used when available;
-#' otherwise ordered-factor ranks are used.
+#' Use ordered factors as categories or score them by level. For example, low,
+#' moderate and high are scored 1, 2 and 3 even if the original codes in
+#' [RevalueData()] were 0, 2 and 10. Missing observations stay missing.
 #'
-#' @section The four policies:
-#' `"Continuous"` replaces each level with its rank. `"Categorical"` and
-#' `"Exclude"` both leave the values alone; they differ in whether the variable
-#' is offered to the analysis at all. `"Both"` produces one column of each.
+#' @section Handling ordinal variables:
+#' The order of the factor levels determines the ranks. For example, if
+#' severity is recorded as None, Mild, Moderate and Severe, the ranks are
+#' 1, 2, 3 and 4. Severe is still 4 if no one reports moderate symptoms.
+#' Use [RevalueData()] first if your data contain numeric codes.
 #'
-#' With `ReturnMetadata = TRUE` the derived column names come back alongside
-#' the data, so downstream functions know which column carries which treatment
-#' without having to guess from the naming convention.
+#' \describe{
+#'   \item{`"Continuous"`}{Replace the ordered factor with its ranks.}
+#'   \item{`"Categorical"`}{Keep the ordered factor.}
+#'   \item{`"Both"`}{Keep the original column and add a categorical and a
+#'     numeric version. Use `variable_map` to find their names.}
+#'   \item{`"Exclude"`}{Remove the variable from the analysis list. The
+#'     original column stays in the data frame. Use `ReturnMetadata = TRUE`
+#'     and select the columns in `variables` to see the effect.}
+#' }
+#'
+#' Using ranks as a linear predictor assumes the same change in the outcome
+#' for each increase of one level. Use categories if the change from mild to
+#' moderate symptoms may differ from the change from moderate to severe.
 #'
 #' @param data The data frame containing the variables.
 #' @param variables Character vector of variables to consider. If `NULL`, all
@@ -28,60 +39,27 @@
 #'   `ReturnMetadata = TRUE`.
 #'
 #' @examples
-#' \donttest{
-#' df <- data.frame(
-#'   id = 1:6,
-#'   Severity = factor(
-#'     c("None", "Mild", "Severe", "Mild", "Moderate", "None"),
-#'     levels = c("None", "Mild", "Moderate", "Severe"), ordered = TRUE
-#'   ),
-#'   Education = factor(
-#'     c("HighSchool", "College", "Graduate", "College", "Graduate", "HighSchool"),
-#'     levels = c("HighSchool", "College", "Graduate"), ordered = TRUE
-#'   )
+#' df_Visits <- data.frame(
+#'   age = c(52, 61, 77, 48),
+#'   severity = ordered(c("None", "Mild", "Severe", NA),
+#'     levels = c("None", "Mild", "Moderate", "Severe"))
 #' )
+#' ConvertOrdinalToNumeric(df_Visits)
 #'
-#' # The four policies, applied to the same ordinal variable
-#' df_Both <- ConvertOrdinalToNumeric(df, TreatOrdinalAs = "Both")
+#' both <- ConvertOrdinalToNumeric(df_Visits, TreatOrdinalAs = "Both",
+#'   ReturnMetadata = TRUE)
+#' both$data[both$variable_map$severity]
 #'
-#' df_Policies <- data.frame(
-#'   id = df$id,
-#'   Original = as.character(df$Severity),
-#'   Continuous = ConvertOrdinalToNumeric(df, TreatOrdinalAs = "Continuous")$Severity,
-#'   Categorical = as.character(
-#'     ConvertOrdinalToNumeric(df, TreatOrdinalAs = "Categorical")$Severity
-#'   ),
-#'   Both_Categorical = as.character(df_Both$.scidr_ordinal_categorical_Severity),
-#'   Both_Continuous = df_Both$.scidr_ordinal_continuous_Severity
-#' )
-#'
-#' htmltools::browsable(htmltools::HTML(as.character(
-#'   FreezeTableHeader(df_Policies, full_width = TRUE)
-#' )))
-#'
-#' # The derived column names, returned alongside the data
-#' metadata <- ConvertOrdinalToNumeric(
-#'   df, TreatOrdinalAs = "Both", ReturnMetadata = TRUE
-#' )
-#'
-#' df_Map <- data.frame(
-#'   Variable = rep(names(metadata$variable_map),
-#'                  lengths(metadata$variable_map)),
-#'   DerivedColumn = unlist(metadata$variable_map, use.names = FALSE),
-#'   IsOrdinal = rep(names(metadata$variable_map),
-#'                   lengths(metadata$variable_map)) %in%
-#'     metadata$ordinal_variables
-#' )
-#'
-#' htmltools::browsable(htmltools::HTML(as.character(
-#'   FreezeTableHeader(df_Map, full_width = TRUE)
-#' )))
-#' }
+#' selected <- ConvertOrdinalToNumeric(df_Visits, TreatOrdinalAs = "Exclude",
+#'   ReturnMetadata = TRUE)
+#' selected$data[selected$variables]
 #'
 #' @importFrom sjlabelled get_label set_label
 #' @param Data \strong{Deprecated} (since 19.15.0). Use \code{data} instead.
 #' @param Variables \strong{Deprecated} (since 19.15.0). Use \code{variables} instead.
 #' @export
+#' @seealso [RevalueData()],
+#'   [CreateBinaryMapping()]
 ConvertOrdinalToNumeric <- function(data,
     variables = NULL,
     TreatOrdinalAs = c("Continuous", "Categorical", "Both", "Exclude"),
@@ -117,36 +95,13 @@ ConvertOrdinalToNumeric <- function(data,
   }
   TreatOrdinalAs <- match.arg(TreatOrdinalAs)
 
-  IsOrdinal <- function(x) {
-    is.ordered(x) || identical(attr(x, "scidr_type"), "ordinal")
-  }
-  OrdinalAsNumeric <- function(x) {
-    if (!IsOrdinal(x)) return(x)
-
-    levels_x <- levels(x)
-    scores <- attr(x, "scidr_ordinal_scores")
-    score_source <- attr(x, "scidr_ordinal_score_source")
-    if (!is.null(scores) && !is.null(names(scores)) && all(levels_x %in% names(scores))) {
-      scores <- unname(as.numeric(scores[levels_x]))
-      score_source <- if (is.null(score_source)) "codebook" else score_source
-    } else {
-      scores <- seq_along(levels_x)
-      score_source <- "rank"
-    }
-
-    out <- unname(scores[as.integer(x)])
-    out[is.na(x)] <- NA_real_
-    out <- sjlabelled::set_label(out, sjlabelled::get_label(x, def.value = NULL))
-    attr(out, "scidr_ordinal_score_source") <- score_source
-    out
-  }
-
-  ordinal_variables <- variables[vapply(data[variables], IsOrdinal, logical(1))]
+  maps <- .OrdinalMaps(data, variables)
+  ordinal_variables <- variables[vapply(data[variables], .IsOrdinal, logical(1))]
   output_variables <- variables
   variable_map <- stats::setNames(as.list(variables), variables)
 
   if (TreatOrdinalAs == "Continuous") {
-    for (var in ordinal_variables) data[[var]] <- OrdinalAsNumeric(data[[var]])
+    data <- .ApplyOrdinalMaps(data, maps)
   } else if (TreatOrdinalAs == "Exclude") {
     output_variables <- setdiff(variables, ordinal_variables)
     variable_map[ordinal_variables] <- rep(list(character(0)), length(ordinal_variables))
@@ -162,11 +117,13 @@ ConvertOrdinalToNumeric <- function(data,
       }
       categorical_var <- paste0(".scidr_ordinal_categorical_", var)
       continuous_var <- paste0(".scidr_ordinal_continuous_", var)
+      if (any(c(categorical_var, continuous_var) %in% names(data)))
+        stop("Ordinal output column already exists for ", var, ".", call. = FALSE)
       data[[categorical_var]] <- sjlabelled::set_label(
         data[[var]], paste0(display_labels[[var]], " (categorical)")
       )
       data[[continuous_var]] <- sjlabelled::set_label(
-        OrdinalAsNumeric(data[[var]]), paste0(display_labels[[var]], " (continuous)")
+        .ApplyOrdinalMaps(data[var], maps)[[var]], paste0(display_labels[[var]], " (continuous)")
       )
       output_variables <- c(output_variables, categorical_var, continuous_var)
       variable_map[[var]] <- c(categorical_var, continuous_var)

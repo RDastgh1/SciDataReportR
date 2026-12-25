@@ -1,17 +1,26 @@
-#' Plot Chi-Square Tests for Categorical Associations (optionally stratified by covariates)
+#' Compare categorical variables using chi-squared tests
 #'
-#' Conducts Chi-square tests between sets of categorical variables and visualizes the results.
-#' NOTE: Chi-square tests do not natively "adjust" for covariates. If `covars` are provided,
-#' this function can (optionally) run tests *within strata* (each combination of covariate levels),
-#' and combine p-values across strata (Fisher's method) for a single summary p-value per pair.
-#' If you need true covariate adjustment, use regression-based models (logistic/multinomial).
+#' Test whether the distribution of one categorical variable differs across
+#' levels of another. The plot shows Cramer's V for each pair.
 #'
+#' For example, to compare diagnosis by sex, each participant contributes
+#' to one cell of the diagnosis by sex table. If you include study site in
+#' `covariates`, participants missing site are excluded. The test still
+#' pools the sites. Use a regression model to adjust for study site.
+#'
+#' @param continuity_correction Apply Yates' correction to two-by-two
+#'   chi-squared p-values (default `TRUE`). This does not affect Cramer's V
+#'   or Fisher's exact test. Use the same setting when comparing functions.
 #' @param data A data.frame containing the dataset.
 #' @param predictor_vars Character vector of x-axis categorical variables.
-#' @param outcome_vars Character vector of y-axis categorical variables. If NULL, uses xVars.
-#' @param covariates Optional character vector of covariate variables used for stratification (not adjustment).
+#' @param outcome_vars Names of categorical variables on the y-axis. Pass `NULL`
+#'   explicitly to reuse `predictor_vars`.
+#' @param covariates Optional categorical columns required to be nonmissing.
+#'   These columns restrict the sample. They do not stratify or adjust the test.
 #' @param Relabel Logical; whether to use variable labels (sjlabelled) in the plot.
-#' @param Ordinal Logical; included for backward compatibility (currently unused here).
+#' @param Ordinal Set to TRUE to include ordered factors or FALSE to exclude them.
+#' @param TreatOrdinalAs Compare counts across levels. The chi-squared test does not test for an ordered trend.
+#'   Options are `"Categorical"`, `"Exclude"`. Supply only one ordinal option.
 #' @param min_n Minimum number of complete observations required for a tested association.
 #'
 #' @return A list with:
@@ -19,47 +28,34 @@
 #' \item{pvaltable}{wide table of unadjusted p-values}
 #' \item{p_FDR}{ggplot for FDR-adjusted p-values}
 #' \item{pvaltable_FDR}{wide table of FDR-adjusted p-values}
-#' \item{details}{long table with diagnostics (n, warnings, strata info)}
-#' @param fdr_scope Either `"matrix"` (default) or `"per_outcome"`, passed to
-#'   [ApplyFDRCorrection()]. `"matrix"` corrects across all p-values at once
-#'   (historical behavior). `"per_outcome"` corrects separately within each
-#'   outcome: outcomes are the y-axis variables (`outcome_vars`).
+#' \item{Results}{One row per requested pair with the sample size, p-value,
+#'   Cramer's V and the smallest expected cell count (`MinExpected`) for tested pairs.}
+#' @param fdr_scope Use `"matrix"` across all tests, `"per_outcome"` across
+#'   predictors for each y-axis outcome, or `"per_predictor"` across outcomes for
+#'   each x-axis predictor.
 #' @param Data \strong{Deprecated} (since 19.15.0). Use \code{data} instead.
 #' @param xVars \strong{Deprecated} (since 19.15.0). Use \code{predictor_vars} instead.
 #' @param yVars \strong{Deprecated} (since 19.15.0). Use \code{outcome_vars} instead.
 #' @param covars \strong{Deprecated} (since 19.15.0). Use \code{covariates} instead.
 #' @examples
-#' data(SampleData)
-#' data(SampleVariableTypes)
-#'
-#' Labelled <- RevalueData(SampleData, SampleVariableTypes)$RevaluedData
-#'
-#' # Derive a few more categorical variables so the matrix has off-diagonal
-#' # structure to read; self-associations are dropped.
-#' Labelled$APOE4 <- ifelse(
-#'   grepl("E4", as.character(Labelled$Genotype)), "Carrier", "Non-carrier")
-#' Labelled$AgeGroup <- cut(
-#'   Labelled$age, breaks = c(-Inf, 65, 80, Inf),
-#'   labels = c("<65", "65-79", "80+"))
-#' Labelled$TauTertile <- cut(
-#'   Labelled$tau,
-#'   breaks = stats::quantile(Labelled$tau, c(0, 1 / 3, 2 / 3, 1), na.rm = TRUE),
-#'   labels = c("Low", "Middle", "High"), include.lowest = TRUE)
-#'
-#' result <- PlotChiSqCovar(
-#'   Labelled,
-#'   predictor_vars = c("Diagnosis", "sex", "APOE4"),
-#'   outcome_vars = c("Genotype", "AgeGroup", "TauTertile")
+#' # Compare recorded symptoms across sites and treatment groups
+#' set.seed(12)
+#' df_Study <- data.frame(
+#'   Site = factor(rep(c("East", "West", "North"), each = 120)),
+#'   Treatment = factor(rep(c("Active", "Placebo"), 180))
 #' )
-#'
-#' # Raw p-value associations
-#' result$p
-#'
-#' # FDR-adjusted associations
-#' result$p_FDR
+#' df_Study$Fatigue <- factor(rbinom(360, 1, 0.4))
+#' df_Study$Headache <- factor(rbinom(360, 1, 0.25))
+#' df_Study$Nausea <- factor(rbinom(360, 1, ifelse(df_Study$Treatment == "Active", 0.5, 0.2)))
+#' fit <- PlotChiSqCovar(
+#'   data = df_Study, predictor_vars = c("Site", "Treatment"),
+#'   outcome_vars = c("Fatigue", "Headache", "Nausea")
+#' )
+#' fit$p_FDR
+#' fit$pvaltable
 #' @param IncludeTrendSymbol Logical; add a plus sign for `0.05 < p <= 0.10`.
 #' @details
-#' Categorical input safeguards apply to categorical `predictor_vars`, `outcome_vars`, and stratification `covariates`.
+#' Categorical input safeguards apply to categorical `predictor_vars`, `outcome_vars`, and `covariates`.
 #' Numeric columns are converted locally to factors, with a warning, only when
 #' all observed values are finite whole-number codes and there are at most 10
 #' distinct non-missing values. Other numeric inputs error: explicitly convert
@@ -72,13 +68,31 @@
 #' @export
 #' @inheritParams inference-results
 #' @section Statistical results and provenance:
-#' See [inference-results] for the shared `Results` and `Metadata` contract.
+#' See [inference-results] for the columns in `Results` and the model settings in `Metadata`.
+#'
+#' @section Interpreting the test:
+#' P-values use \ifelse{latex}{\code{stats::chisq.test()}}{\code{\link[stats:chisq.test]{stats::chisq.test()}}} with the selected continuity correction
+#' for two-by-two tables. Cramer's V uses the uncorrected Pearson statistic
+#' for the same complete observations. If expected counts are small, the
+#' chi-squared approximation may be inaccurate. Review `Results$MinExpected`
+#' and consider Fisher's exact test for sparse tables.
+#'
+#' @section Reading the plot:
+#' * **Rows** show categorical outcomes.
+#' * **Columns** show categorical predictors.
+#' * **Color** shows Cramer's V, the strength of association.
+#' * **Shape and size** indicate the significance category. Size increases with minus
+#'   log10 of the p-value up to 5.
+#' * **Missing cells**. Self-comparisons are omitted. Check the contingency table if
+#'   a test is unavailable.
+#' @seealso [PlotAnovaRelationshipsMatrix()],
+#'   [PlotMiningMatrix()]
 PlotChiSqCovar <- function(data,
     predictor_vars,
     outcome_vars,
     covariates = NULL,
     Relabel = TRUE,
-    Ordinal = TRUE,
+    Ordinal = NULL,
     min_n = 4,
     Data = lifecycle::deprecated(),
     xVars = lifecycle::deprecated(),
@@ -87,7 +101,14 @@ PlotChiSqCovar <- function(data,
     IncludeTrendSymbol = FALSE,
     covars = lifecycle::deprecated(),
     Pthresh = 0.05,
-    PVar = "PValue") {
+    PVar = "PValue",
+    TreatOrdinalAs = "Categorical",
+    continuity_correction = TRUE) {
+  if (!is.logical(continuity_correction) || length(continuity_correction) != 1L || is.na(continuity_correction)) {
+    stop("continuity_correction must be TRUE or FALSE.")
+  }
+  ordinal_mode <- .OrdinalMode(Ordinal, if (!missing(TreatOrdinalAs)) TreatOrdinalAs,
+    c("Categorical", "Exclude"))
   .scidr_inference <- ScidrStartInference("PlotChiSqCovar", match.call(), environment())
   on.exit({
     if (!is.null(returnValue())) {
@@ -127,6 +148,10 @@ PlotChiSqCovar <- function(data,
   yVars <- ScidrValidateVariables(Data, yVars, "outcome_vars")
   covars <- ScidrValidateVariables(Data, covars, "covariates")
 
+  if (ordinal_mode == "Exclude") {
+    xVars <- xVars[!vapply(Data[xVars], .IsOrdinal, logical(1))]
+    yVars <- yVars[!vapply(Data[yVars], .IsOrdinal, logical(1))]
+  }
   Data <- ScidrPrepareCategorical(Data, xVars, "predictor_vars")
   Data <- ScidrPrepareCategorical(Data, yVars, "outcome_vars")
   Data <- ScidrPrepareCategorical(Data, covars, "covariates")
@@ -154,6 +179,7 @@ PlotChiSqCovar <- function(data,
 
   df0 <- Data %>%
     dplyr::select(dplyr::all_of(unique(c(xVars, yVars, covars)))) %>%
+    dplyr::ungroup() %>%
     dplyr::mutate(.rowID = dplyr::row_number()) %>%
     dplyr::mutate(
       dplyr::across(
@@ -177,8 +203,9 @@ PlotChiSqCovar <- function(data,
     dplyr::select(.rowID, YVar, YVal)
 
   mData <- mX %>%
-    dplyr::inner_join(mY, by = ".rowID") %>%
-    dplyr::left_join(cov_df, by = ".rowID") %>%
+    # Each participant contributes once to each predictor-outcome pair.
+    dplyr::inner_join(mY, by = ".rowID", relationship = "many-to-many") %>%
+    dplyr::left_join(cov_df, by = ".rowID", relationship = "many-to-one") %>%
     tidyr::drop_na(XVal, YVal)
 
   if (length(covars) > 0) {
@@ -203,23 +230,16 @@ PlotChiSqCovar <- function(data,
   stat.test <- mData %>%
     dplyr::group_by(XVar, YVar) %>%
     dplyr::summarise(
-      test = list(tryCatch(ScidrObserveInference(stats::chisq.test(XVal, YVal)), error = function(e) NULL)),
+      test = list(tryCatch(ScidrObserveInference(stats::chisq.test(XVal, YVal, correct = .env$continuity_correction)),
+        error = function(e) NULL)),
+      N = dplyr::n(),
       .groups = "drop"
     ) %>%
     dplyr::rowwise() %>%
     dplyr::mutate(
       pval = if (!is.null(test)) test$p.value else NA_real_,
-      cramers_v = if (!is.null(test)) {
-        tbl <- table(Data[[XVar]], Data[[YVar]])
-        n <- sum(tbl)
-        if (n > 0 && all(dim(tbl) > 1)) {
-          sqrt(test$statistic / (n * (min(dim(tbl)) - 1)))
-        } else {
-          NA_real_
-        }
-      } else {
-        NA_real_
-      }
+      MinExpected = if (!is.null(test)) min(test$expected) else NA_real_,
+      cramers_v = if (!is.null(test)) .CramersV(test$observed) else NA_real_
     ) %>%
     dplyr::ungroup() %>%
     dplyr::filter(!is.na(pval)) %>%
@@ -273,8 +293,8 @@ PlotChiSqCovar <- function(data,
   }
 
   PlotText <- paste(
-    "</br>X:", stat.test$XVar,
-    "</br>Y:", stat.test$YVar,
+    "</br>X:", stat.test$XLabel,
+    "</br>Y:", stat.test$YLabel,
     "</br>p:", stat.test$pval, stat.test$pval.signif,
     "</br>FDR p:", stat.test$pval.adj, stat.test$pval.adj.signif,
     "</br>Cramer's V:", round(stat.test$cramers_v, 3)

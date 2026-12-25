@@ -1,25 +1,35 @@
-#### Create a folder/project and set it as your working directory####
-
-#### Create project setup
+# Open the project in RStudio and run this script from the project root.
 library(SciDataReportR)
 library(here)
-CreateProjectFolders()
+library(readr)
+library(readxl)
 
-# Now, Manually Copy over your data to the Data/Raw folder#######
+CreateProjectFolders(here::here())
+fn_Project <- here::here(".here")
+if (!file.exists(fn_Project)) file.create(fn_Project)
 
+# Put the data in Data/Raw. Use the same filename in the report.
+fn_Data <- here::here("Data", "Raw", "StudyData.csv")
+fn_Draft <- here::here("Data", "Clean", "VariableTypesUnedited.csv")
+fn_VarTypes <- here::here("Data", "Clean", "VariableTypes.csv")
+fn_Report <- here::here("Reports", "EDA_Report.qmd")
 
-### Load Data and Use it to Create Codebook that you can manually edit ####
-Data <- readxl::read_xlsx(here("Data", "Raw", "DataFileName.xlsx"))
-CreateVariableTypesTemplate(Data, here("Data", "Raw", "VariableTypesUnedited.csv"))
+if (!file.exists(fn_Report)) use_EDATemplate(fn_Report)
+if (file.exists(fn_Data)) {
+  df_Raw <- switch(tolower(tools::file_ext(fn_Data)),
+    csv = readr::read_csv(fn_Data, show_col_types = FALSE),
+    xlsx = readxl::read_xlsx(fn_Data),
+    stop("Use a CSV or XLSX file."))
+  if (!file.exists(fn_VarTypes) && !file.exists(fn_Draft)) {
+    Codebook_CreateTemplate(df_Raw, fn_Draft)
+    message("Review types, labels, missing codes and exclusions in ", fn_Draft,
+      ". Save the edited copy as ", fn_VarTypes)
+  }
+} else {
+  message("Copy the study data to ", fn_Data, " and rerun this script.")
+}
 
-# Now, Manually Open the VariableTypesUnedited csv file and edit it.
-# You can add columns for filtering if needed
-# Save it in Data/Clean as a csv or xlsx file depending on your preferences
-# For best practice, append a date to it
-
-### Ready to Analyze!!! #######
-
-# Start from scratch, or with a template
-
-use_EDATemplate()
-
+# Set the report's codebook parameter to null for manual recoding.
+# Existing files are left in place when you rerun this script.
+print(sessionInfo())
+# save.image(file = here::here("Data", "Clean", "ProjectSetup.RData"))

@@ -2,30 +2,45 @@
 % Please edit documentation in R/inference-results.R
 \name{inference-results}
 \alias{inference-results}
-\title{Statistical results and model provenance}
+\title{Reading Results and Metadata}
 \arguments{
 \item{Pthresh}{Significance threshold, default \code{0.05}. An explicitly supplied
 value takes precedence over a legacy significance threshold argument.}
 
-\item{PVar}{P-value column used for significance decisions. Defaults to raw
-\code{"PValue"}; select \code{"PValueFDR"} to use Benjamini-Hochberg adjusted values.
-Explicit legacy p-column names remain accepted. Existing, explicitly named
-FDR plots and adjusted-value columns are retained.
-
-Explicit \code{Pthresh} takes precedence over \code{Alpha}, \code{FDRAlpha}, \code{label_q}, or
-\code{adjusted_significance_threshold}. Pairwise \code{star_p = "adjusted"} retains
-its legacy adjustment method unless \code{PVar} is supplied; \code{PVar = "PValueFDR"}
-always selects BH. \code{star_p = "none"} suppresses legacy pairwise stars.
-Stars retain conventional p-value tiers within the requested cutoff.}
+\item{PVar}{P-values used to determine significance. Use \code{"PValue"} for
+raw p-values or \code{"PValueFDR"} for Benjamini-Hochberg (BH) adjusted p-values.}
 }
 \description{
-Inferential functions expose a numerical \code{Results} tibble and a \code{Metadata}
-list without replacing their existing plots, matrices, or reporting tables.
-Bare plots and tables continue to print normally; use \code{x$Results} and
-\code{x$Metadata} to inspect their analysis. Positional lists of plots retain
-their length and numeric indexing. The compatibility class stores these
-two fields as attributes for data frames, HTML tables, and positional lists.
+This help topic describes the fields shared by several functions.
+Use \code{x$Results} for estimates and tests and \code{x$Metadata} for model settings,
+reference levels and adjustment methods. Plots and tables retain their
+usual print methods.
 }
+\section{Diagnostics}{
+
+Use \code{x$Diagnostics} to inspect one analysis. For a comparison the rows are
+groups and outcomes, for a regression they describe models, and for a
+score object they count the rows scored for each variable. The table
+keeps its original columns. Use \code{x$Diagnostics$Coverage} for a plain table.
+\code{x$Diagnostics$Overview} reports input rows, participants when known, and
+the number of rows excluded from all outcomes. A participant can contribute
+to one outcome and have another outcome missing. Do not sum exclusions
+across outcomes. \code{x$Diagnostics$ExcludedRows} gives the original positions.
+
+Use \verb{$Tests}, \verb{$Adjustment}, \verb{$Failures} and \verb{$ModelWarnings} on the
+diagnostics table for the available model details. These describe the
+original fit. A missing field means the analysis did not record it.
+For \code{\link[=NormativeTScore_Apply]{NormativeTScore_Apply()}} use \code{attr(x, "Diagnostics")} on the returned
+data frame. For \code{\link[=MakeComparisonTable]{MakeComparisonTable()}}, \code{diagnostics = FALSE} skips the table.
+}
+
+\section{Significance thresholds}{
+
+An explicit \code{Pthresh} overrides \code{Alpha}, \code{FDRAlpha}, \code{label_q} or
+\code{adjusted_significance_threshold}. For pairwise plots, see the individual
+function for the interaction between \code{star_p} and \code{PVar}.
+}
+
 \section{Results}{
 
 Standard columns are \code{Outcome}, \code{Predictor}, \code{OutcomeLabel}, \code{PredictorLabel},
@@ -67,10 +82,18 @@ default raw-p significance decision.
 }
 
 \examples{
+comparison <- MakeComparisonTable(iris, "Species", "Sepal.Length")
+comparison$Diagnostics$Overview
+comparison$Diagnostics$Coverage
+
 set.seed(42)
 df_Example <- data.frame(outcome = rnorm(40), predictor = rnorm(40))
 analysis <- MakeUnivariateRegressionTable(df_Example, "outcome", "predictor")
 analysis$Results
 analysis$Metadata$Models
 
+}
+\seealso{
+\code{\link[=ApplyFDRCorrection]{ApplyFDRCorrection()}},
+\code{\link[=MakeComparisonTable]{MakeComparisonTable()}}
 }

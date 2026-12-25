@@ -26,6 +26,7 @@ test_that("adjusted ANCOVA p-values support non-syntactic two-group names", {
     group_var = "Group Status",
     variables = "outcome",
     covariates = "Age",
+    ancova_method = "classical",
     AddEffectSize = TRUE
   )
   got <- GetAdjustedMainRow(tbl, "outcome")
@@ -58,6 +59,7 @@ test_that("adjusted ANCOVA p-values support non-syntactic multi-group names", {
     group_var = "Group Status",
     variables = "outcome",
     covariates = "Age",
+    ancova_method = "classical",
     AddEffectSize = TRUE
   )
   got <- GetAdjustedMainRow(tbl, "outcome")

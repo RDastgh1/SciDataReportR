@@ -95,7 +95,7 @@
   # Pool within-group ranks (scaled to 0-1) so a level or scale difference
   # between the groups cannot leak into the permutation null: the test is
   # about relationships only. Spearman correlations of each group are
-  # unchanged by this. Training-scale scoring in ProjectCluster() is not.
+  # unchanged by this. Training-scale scoring in Cluster_Project() is not.
   WithinRank <- function(M) apply(as.matrix(M), 2, function(x) rank(x, na.last = "keep") / (sum(!is.na(x)) + 1))
   X <- rbind(WithinRank(A), WithinRank(B))
   colnames(X) <- vars
@@ -180,14 +180,14 @@
 #' uses an upper tail of the maximum absolute partial-correlation difference;
 #' global strength uses a two-sided absolute tail. Each P is `(1 + exceedances)
 #' / (n_perm + 1)`. The global tables add `PResolution = 1 / (n_perm + 1)`
-#' and `NResamples = n_perm`; [FormatProjectionP()] formats their resolution
+#' and `NResamples = n_perm`; Printed output shows their resolution
 #' without changing P. Edge P values use the same plus-one construction,
 #' with Holm adjustment across all marker pairs within each comparison.
 #'
 #' @param object A finalized SOM + Mclust model from
 #'   [CreateClusterModel_SOM_MClust()], or a data frame (group A).
 #' @param data New data (group B): raw data for a model (projected with
-#'   [ProjectCluster()] when `by` includes `"cluster"`), or a data frame.
+#'   [Cluster_Project()] when `by` includes `"cluster"`), or a data frame.
 #' @param variables Variables to compare when `object` is a data frame;
 #'   defaults to the model's variables.
 #' @param by `"overall"`, `"cluster"`, or both. Cluster comparisons pair
@@ -224,15 +224,10 @@
 #'
 #' Tibshirani R, Walther G (2005). Cluster validation by prediction strength.
 #' Journal of Computational and Graphical Statistics 14(3):511-528.
-#' @examples
-#' \dontrun{
-#' data("SimulatedPhenotypeData")
-#' train <- SimulatedPhenotypeData[SimulatedPhenotypeData$Cohort == "Training", ]
-#' test  <- SimulatedPhenotypeData[SimulatedPhenotypeData$Cohort != "Training", ]
-#' CompareClusterStructure(train, test, variables = c("Var1", "Var2", "Var3"))
-#' }
 #' @export
-CompareClusterStructure <- function(object, data, variables = NULL,
+#' @seealso [Cluster_CompareModels()],
+#'   [Cluster_ModelSelectionTable()]
+Cluster_CompareStructure <- function(object, data, variables = NULL,
                                     by = c("overall", "cluster"), n_perm = 5000L,
                                     alpha = 0.05, n_splits = 200L, probs = 0.95,
                                     min_n = 30L, method = "spearman", seed = 23492L,
@@ -244,15 +239,20 @@ CompareClusterStructure <- function(object, data, variables = NULL,
   if (is_model) {
     variables <- variables %||% object$vars_used
     ref <- .StructureTrainingData(object)
+    if (is.null(ref)) return(.StructureTrainingUnavailable())
+    vars_Input <- variables
+    if (identical(object$Specification$preprocessing$ZScoreType, "PreZScored"))
+      vars_Input <- object$ZScoreVars[match(variables, object$vars_used)]
     A <- ref$X[, variables, drop = FALSE]
     cl_a <- ref$cluster
     if ("cluster" %in% by) {
-      proj <- ProjectCluster(object, data, seed = seed)
-      B <- as.matrix(proj$DataWithClusters[, variables, drop = FALSE])
+      proj <- Cluster_Project(object, data, seed = seed)
+      B <- as.matrix(proj$DataWithClusters[, vars_Input, drop = FALSE])
       cl_b <- proj$DataWithClusters$Cluster
     } else {
-      B <- as.matrix(data[, variables, drop = FALSE]); cl_b <- NULL
+      B <- as.matrix(data[, vars_Input, drop = FALSE]); cl_b <- NULL
     }
+    colnames(B) <- variables
   } else {
     if (!is.data.frame(object) || !is.data.frame(data)) {
       stop("`object` must be a finalized Pipeline_SOM_MClust model or a data frame.", call. = FALSE)
@@ -278,7 +278,7 @@ CompareClusterStructure <- function(object, data, variables = NULL,
   .StructureAttachPlots(out, labels, variable_groups, edge_threshold)
 }
 
-#' Shared engine for CompareClusterStructure() and ProjectCluster()
+#' Shared engine for Cluster_CompareStructure() and Cluster_Project()
 #' @noRd
 .StructureRun <- function(A, B, cl_a = NULL, cl_b = NULL, by = "overall", n_perm = 2000L,
                           alpha = 0.05, n_splits = 200L, probs = 0.95, min_n = 30L,
@@ -304,7 +304,7 @@ CompareClusterStructure <- function(object, data, variables = NULL,
   verdict <- sprintf(
     "Structure: M = %.3f (no-shift %s %.3f, P = %s); %d of %d edges differ meaningfully (Holm P < %.2g and |difference| > %.3f)",
     M, paste0(round(100 * no_shift$probs), "th pct"), no_shift$delta,
-    FormatProjectionP(overall$global$P[1], overall$global$PResolution[1]),
+    .FormatResampledP(overall$global$P[1], overall$global$PResolution[1]),
     n_meaningful, nrow(overall$edges), alpha, no_shift$delta)
   if (isTRUE(overall$holm_floor_blocks)) {
     message(sprintf("With %d permutations the smallest Holm-adjusted edge P is %.3f; increase n_perm.",
@@ -325,10 +325,27 @@ CompareClusterStructure <- function(object, data, variables = NULL,
 #' @noRd
 .StructureTrainingData <- function(object) {
   df <- object$DataWithClusters
-  z <- as.matrix(object$ZScoreObject$ZScores)
-  colnames(z) <- sub("^Z_", "", colnames(z))
+  if (is.null(df$Cluster)) return(NULL)
+  z <- .SOMTrainingMatrix(object)
+  if (is.null(z) || !nrow(z)) return(NULL)
+  if (identical(object$Specification$preprocessing$ZScoreType, "PreZScored")) {
+    colnames(z) <- object$vars_used
+  } else {
+    colnames(z) <- sub("^Z_", "", colnames(z))
+  }
+  # The retained SOM input contains only rows that entered the fit.
+  if (nrow(z) != nrow(df)) {
+    df <- df[!is.na(df$Cluster), , drop = FALSE]
+    if (nrow(z) != nrow(df)) stop("Structure training scores are not aligned to eligible people.", call. = FALSE)
+  }
   complete <- stats::complete.cases(z) & !is.na(df$Cluster)
+  if (!any(complete)) return(NULL)
   list(X = z[complete, , drop = FALSE], cluster = df$Cluster[complete])
+}
+
+.StructureTrainingUnavailable <- function() {
+  warning("Structure test skipped because training rows are unavailable.", call. = FALSE)
+  NULL
 }
 
 #' Structure reference stored at finalize
@@ -351,7 +368,7 @@ CompareClusterStructure <- function(object, data, variables = NULL,
 print.ClusterStructureComparison <- function(x, ...) {
   cat("Cluster structure comparison\n", x$verdict, "\n\n", sep = "")
   df_Global <- x$global
-  df_Global$P <- FormatProjectionP(df_Global$P, df_Global$PResolution %||% NA_real_)
+  df_Global$P <- .FormatResampledP(df_Global$P, df_Global$PResolution %||% NA_real_)
   print(df_Global)
   top <- x$edges[x$edges$Meaningful %in% TRUE, c("Var1", "Var2", "PcorA", "PcorB", "PcorDiff", "P_Holm")]
   if (nrow(top)) { cat("\nMeaningful edges (largest first):\n"); print(top) }
@@ -360,7 +377,7 @@ print.ClusterStructureComparison <- function(x, ...) {
     print(tibble::tibble(
       Cluster = names(x$by_cluster),
       M = vapply(x$by_cluster, function(r) r$global$Statistic[1], numeric(1)),
-      P = vapply(x$by_cluster, function(r) FormatProjectionP(r$global$P[1],
+      P = vapply(x$by_cluster, function(r) .FormatResampledP(r$global$P[1],
         r$global$PResolution[1] %||% NA_real_), character(1)),
       Meaningful = vapply(x$by_cluster, function(r) sum(r$edges$Meaningful, na.rm = TRUE), integer(1))))
   }
@@ -377,6 +394,8 @@ print.ClusterStructureComparison <- function(x, ...) {
 #' @param ... Unused.
 #' @return The stored ggplot heatmap.
 #' @export
+#' @seealso [Cluster_CompareStructure()],
+#'   [Cluster_CompareModels()]
 plot.ClusterStructureComparison <- function(x, cluster = NULL, labels = c("A", "B"), ...) {
   res <- if (is.null(cluster)) x else x$by_cluster[[as.character(cluster)]]
   if (is.null(res)) stop("No comparison for that cluster.", call. = FALSE)

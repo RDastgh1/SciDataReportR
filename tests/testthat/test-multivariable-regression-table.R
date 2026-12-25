@@ -12,10 +12,10 @@ test_that("MultivariableRegressionTable returns a stable ordinary regression obj
   attr(df$x1, "label") <- "Marker one"
 
   res <- MultivariableRegressionTable(
-    Data = df,
-    OutcomeVars = c("y", "ybin"),
-    PredictorVars = c("x1", "x2"),
-    Covars = "cov",
+    data = df,
+    outcome_vars = c("y", "ybin"),
+    predictor_vars = c("x1", "x2"),
+    covariates = "cov",
     Method = "lm"
   )
 
@@ -65,9 +65,9 @@ test_that("MultivariableRegressionTable stores logistic diagnostics and predicti
   )
 
   res <- MultivariableRegressionTable(
-    Data = df,
-    OutcomeVars = "ybin",
-    PredictorVars = c("x1", "x2"),
+    data = df,
+    outcome_vars = "ybin",
+    predictor_vars = c("x1", "x2"),
     Method = "lm"
   )
 
@@ -92,10 +92,10 @@ test_that("MultivariableRegressionTable stores penalized regression tuning", {
   )
 
   res <- MultivariableRegressionTable(
-    Data = df,
-    OutcomeVars = "y",
-    PredictorVars = c("x1", "x2"),
-    Covars = "cov",
+    data = df,
+    outcome_vars = "y",
+    predictor_vars = c("x1", "x2"),
+    covariates = "cov",
     Method = "elasticnet",
     CVFolds = 5
   )
@@ -279,7 +279,7 @@ test_that("ScidrRobustFillLimits clamps extreme values to symmetric limits", {
   expect_null(SciDataReportR:::ScidrRobustFillLimits(c(NA_real_, NA_real_)))
 })
 
-test_that("MultivariableRegressionTable drops sparse predictors and imputes by default", {
+test_that("MultivariableRegressionTable drops sparse predictors and imputes when requested", {
   skip_if_not_installed("pROC")
 
   set.seed(407)
@@ -294,9 +294,10 @@ test_that("MultivariableRegressionTable drops sparse predictors and imputes by d
   df$x_sparse[sample(seq_len(90), 50)] <- NA
 
   res <- MultivariableRegressionTable(
-    Data = df,
-    OutcomeVars = "cohort",
-    PredictorVars = c("x1", "x2", "x_sparse")
+    data = df,
+    outcome_vars = "cohort",
+    predictor_vars = c("x1", "x2", "x_sparse"),
+    MissingDataStrategy = "drop_sparse_impute"
   )
 
   expect_equal(sort(res$RegressionMatrix$Predictor), c("x1", "x2"))
@@ -320,9 +321,9 @@ test_that("MultivariableRegressionTable preserves strict complete-case behavior 
   df$x2[sample(seq_len(80), 20)] <- NA
 
   res <- MultivariableRegressionTable(
-    Data = df,
-    OutcomeVars = "cohort",
-    PredictorVars = c("x1", "x2"),
+    data = df,
+    outcome_vars = "cohort",
+    predictor_vars = c("x1", "x2"),
     MissingDataStrategy = "complete_cases"
   )
 
@@ -388,7 +389,7 @@ test_that("MultivariableRegressionTable validates missingness", {
   )
 
   expect_warning(
-    failed_sparse <- MultivariableRegressionTable(df_all_dropped, "cohort", "x1"),
+    failed_sparse <- MultivariableRegressionTable(df_all_dropped, "cohort", "x1", MissingDataStrategy = "drop_sparse_impute"),
     "dropped for excessive missingness"
   )
   expect_true(all(failed_sparse$Results$Status == "failed"))

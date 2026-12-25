@@ -11,11 +11,8 @@
   data
 }
 
-#' Reusable numeric clustering models
-#'
-#' @description Fit projectable Mclust or K-means models. These functions keep
-#' training scaling parameters and assign new observations without refitting.
-#' @keywords internal
+#' Prepare numeric variables and retain the scaling parameters for projection.
+#' @noRd
 .PrepareClusterNumeric <- function(data, variables, Scaling) {
   if (!is.data.frame(data)) stop("data must be a data frame.")
   if (is.null(variables)) variables <- names(data)[vapply(data, is.numeric, logical(1))]
@@ -27,7 +24,7 @@
     X <- as.matrix(df_scidr[variables])
     z_obj <- NULL
   } else {
-    z_obj <- CreateZScoreObject(
+    z_obj <- ZScore_CreateObject(
       data = df_scidr, variables = variables, names_prefix = ".scidr_z_",
       RetainLabels = FALSE,
       center = Scaling %in% c("Center and Scale", "Center Only"),
@@ -293,12 +290,13 @@
   if (length(setdiff(vars, names(data)))) {
     stop("data is missing required clustering variable(s): ", paste(setdiff(vars, names(data)), collapse = ", "))
   }
+  data <- .ApplyOrdinalMaps(data, object$Specification$OrdinalScores)
   df_scidr <- .AddClusterRowID(data, "data")
   Scaling <- object$Specification$preprocessing$Scaling
   if (Scaling == "None" || Scaling == "PreZScored") {
     X <- as.matrix(df_scidr[vars])
   } else {
-    z <- ProjectZScore(data = df_scidr, variables = vars,
+    z <- ZScore_Project(data = df_scidr, variables = vars,
                        parameters = object$Specification$preprocessing$ZScoreObject,
                        ParameterInputType = "ZScoreObj", names_prefix = ".scidr_z_")
     X <- as.matrix(z$ZScores)
@@ -584,7 +582,7 @@
 }
 
 .ClusterSystemMemory <- function() {
-  memory <- tryCatch(ps::ps_system_memory(), error = function(e) NULL)
+  memory <- if (requireNamespace("ps", quietly = TRUE)) tryCatch(ps::ps_system_memory(), error = function(e) NULL)
   available <- if (!is.null(memory$avail)) memory$avail else memory$available
   if (is.null(memory) || is.null(memory$total) || is.null(available) ||
       !is.finite(memory$total) || !is.finite(available) ||
@@ -1137,11 +1135,51 @@
 
 #' Fit a projectable Gaussian-mixture clustering model
 #'
-#' @description Best for continuous measures when clinically meaningful groups
-#' may differ in means, variance, or covariance and posterior uncertainty is useful.
-#' @references Scrucca L, Fop M, Murphy TB, Raftery AE. mclust 5: Clustering,
+#' @description Fit a Gaussian mixture model to identify groups with different means or covariance
+#'   patterns.
+#'
+#' @section Data requirements:
+#' Name ordered factors explicitly in `variables` to include them. The model uses
+#' their level ranks and applies the same ranks to new participants.
+#'
+#' Use one row per participant and one numeric column per measurement. Standardize
+#'   measurements recorded in different units.
+#'
+#' @section Choosing the number of clusters:
+#' Use `method = "exploratory"` to compare cluster counts in `k_range` and covariance
+#'   structures in `models`. Use `method = "finalize"` with `final_k` and `final_model`
+#'   to fit the selected solution.
+#'
+#' @section Evaluating cluster quality:
+#' Compare information criteria, cluster sizes and posterior membership
+#'   probabilities. Check for participants with similar probabilities in two groups.
+#'   Use `stability_resamples` to assess how often the groups recur in subsamples.
+#'
+#' @section Assigning new participants:
+#' Pass the fitted model and the new data to [Cluster_Project()]. Calculate
+#'   membership probabilities under the fitted mixture and assign the most likely
+#'   group.
+#'
+#' @section Limitations:
+#' Small groups may have too few observations to estimate a separate covariance
+#'   matrix.
+#'
+#' @references
+#' `tidyLPA::estimate_profiles()` fits the Gaussian mixture models with
+#' `mclust`.
+#'
+#' Rosenberg J, Beymer P, Anderson D, Van Lissa C, Schmidt J (2018).
+#' tidyLPA: An R Package to Easily Carry Out Latent Profile Analysis (LPA)
+#' Using Open-Source or Commercial Software. Journal of Open Source
+#' Software, 3(30), 978. \doi{10.21105/joss.00978}
+#'
+#' Scrucca L, Fraley C, Murphy TB, Raftery AE (2023). Model-Based
+#' Clustering, Classification, and Density Estimation Using mclust in R.
+#' Chapman and Hall/CRC. ISBN 978-1032234953. \doi{10.1201/9781003277965}
+#'
+#' Scrucca L, Fop M, Murphy TB, Raftery AE. mclust 5: Clustering,
 #' classification and density estimation using Gaussian finite mixture models.
-#' *J Stat Softw.* 2016;8(1):1-29.
+#' *J Stat Softw.* 2016;71(4):1-29. \doi{10.18637/jss.v071.i04}
 #'
 #' @param data Data frame containing numeric clustering variables.
 #' @param variables Variables used for clustering.
@@ -1187,30 +1225,6 @@
 #'   histogram;
 #'   `ModelFit$plots` holds posterior-confidence figures; and `Stability$plots`
 #'   holds cluster-recovery and complementary stability diagnostics.
-#' @examples
-#' \donttest{
-#' data("SimulatedPhenotypeData")
-#' df_Training <- dplyr::filter(SimulatedPhenotypeData, .data$Cohort == "Training")
-#' df_Projection <- dplyr::filter(SimulatedPhenotypeData, .data$Cohort == "Projection")
-#' vars_Numeric <- paste0("Var", 1:12)
-#' review <- CreateClusterModel_MClust(
-#'   df_Training, vars_Numeric, k_range = 2:4, models = 1,
-#'   stability_resamples = 2
-#' )
-#' review$ModelInfo_MClust$fit_table
-#' review$ModelInfo_MClust$AHP$recommendation
-#' review$plots$fit_plot
-#' review$plots$bic
-#' model <- CreateClusterModel_MClust(
-#'   df_Training, vars_Numeric, method = "finalize", final_k = 4,
-#'   final_model = 1, stability_resamples = 2
-#' )
-#' model$plots$centre_heatmap
-#' model$plots$centre_profile
-#' model$ModelFit$plots$confidence_density
-#' projected <- ProjectCluster(model, df_Projection)
-#' projected$ProjectionFit$plots$projection_fit_class_bar
-#' }
 #' @inheritSection cluster-native-output Native output scheme
 #' @param k Selected cluster count for finalize, accepted directly from Specification$selected; do not also supply final_k.
 #' @param model Selected covariance-model number for finalize; do not also supply final_model.
@@ -1221,6 +1235,9 @@
 #'   selected returned model is calibrated; each fold refits the finalized
 #'   specification and preprocessing without re-selection. Candidate, stability
 #'   and benchmark refits do not recursively calibrate.
+#' @seealso [Cluster_Project()],
+#'   [Cluster_CompareModels()],
+#'   [Cluster_CompareMethodStability()]
 CreateClusterModel_MClust <- function (data, variables = NULL, method = c("exploratory", "finalize"), k_range = 2:10, models = c(1L,
     2L, 3L, 6L), final_k = NULL, final_model = NULL, ZScoreType = NULL, Scaling = NULL, ClusterVariableName = "Cluster",
     seed = 23492L, stability_resamples = 0L, stability_progress = FALSE, stability_cores = NULL,
@@ -1326,11 +1343,11 @@ CreateClusterModel_MClust <- function (data, variables = NULL, method = c("explo
     bic = .ClusterCandidateCurve(fit_table, "BIC", "Bayesian information criterion"),
     icl = .ClusterCandidateCurve(fit_table, "ICL", "Integrated complete-data likelihood"),
     entropy = .ClusterCandidateCurve(fit_table, "Entropy", "Classification entropy"),
-    centre_heatmap = PlotClusterCentreHeatmap(
-      centers, variable_labels, "Component mean profiles", centre_scale),
-    centre_profile = PlotClusterCentreProfile(
-      centers, variable_labels, "Component mean profiles", centre_scale),
-    profiles = PlotClusterBoxplot(
+    centre_heatmap = PlotGroupHeatmap(
+      centers, variable_labels, "Component mean profiles", centre_scale, group_label = "Cluster"),
+    centre_profile = PlotGroupProfiles(
+      centers, variable_labels, "Component mean profiles", centre_scale, group_label = "Cluster"),
+    profiles = PlotGroupBoxplot(
       dplyr::mutate(base$DataWithClusters, dplyr::across(dplyr::all_of(ClusterVariableName), factor)), ClusterVariableName, prep$variables)))
   base$ModelInfo <- ModelInfo
   base$ModelFit <- .ClusterModelFit(
@@ -1338,7 +1355,7 @@ CreateClusterModel_MClust <- function (data, variables = NULL, method = c("explo
   if (!is.null(Stability)) Stability$plots <- .ClusterStabilityPlots(Stability)
   out <- c(list(method = method, vars_used = prep$variables, ClusterVariableName = ClusterVariableName,
                 Preprocessing = list(ZScoreType = Scaling, Scaling = Scaling, ZScoreObject = prep$ZScoreObject),
-                fit_plot = PlotClusterFitReview(fit_table)), base)
+                fit_plot = Cluster_PlotFitReview(fit_table)), base)
   out$Stability <- Stability
   out$ModelInfo_MClust <- out$ModelInfo
   out$Specification <- .ClusterSpecification(
@@ -1417,26 +1434,9 @@ CreateClusterModel_MClust <- function (data, variables = NULL, method = c("explo
 #'   distance reference and holds the projected distance histogram, the
 #'   fit-class summaries and method-specific projection diagnostics;
 #'   `ModelFit$plots` holds posterior-confidence figures.
-#' @examples
-#' \donttest{
-#' data("SimulatedPhenotypeData")
-#' df_Training <- dplyr::filter(SimulatedPhenotypeData, .data$Cohort == "Training")
-#' df_Projection <- dplyr::filter(SimulatedPhenotypeData, .data$Cohort == "Projection")
-#' vars_Numeric <- paste0("Var", 1:12)
-#' model <- CreateClusterModel_MClust(
-#'   df_Training, vars_Numeric, method = "finalize", final_k = 4,
-#'   final_model = 1, stability_resamples = 2
-#' )
-#' projected <- ProjectCluster(model, df_Projection)
-#' head(projected$DataWithClusters)
-#' projected$ProjectionFit$overall_fit_summary
-#' projected$ProjectionFit$plots$projection_fit_class_bar
-#' projected$ProjectionFit$plots$training_vs_projected_cluster_occupancy
-#' projected$ProjectionFit$plots$separation_map
-#' }
 #' @noRd
 #' @export
-ProjectCluster.Pipeline_MClust <- function (object, data, ClusterVariableName = object$ClusterVariableName, seed = 23492L, unusual_alpha = 0.01, outlier_alpha = 0.001, missing_variables = NULL, mask_recovery_threshold = 0.8, vars_cluster = NULL, min_observed = 0.5, ...) {
+Cluster_Project.Pipeline_MClust <- function (object, data, ClusterVariableName = object$ClusterVariableName, seed = 23492L, unusual_alpha = 0.01, outlier_alpha = 0.001, missing_variables = NULL, mask_recovery_threshold = 0.8, vars_cluster = NULL, min_observed = 0.5, ...) {
   .ProjectClusterNoExtraArgs(...)
   .ClusterRunProjection(match.call(expand.dots = FALSE), .ProjectCluster.Pipeline_MClust, environment())
 }
@@ -1481,10 +1481,46 @@ ProjectCluster.Pipeline_MClust <- function (object, data, ClusterVariableName = 
 
 #' Fit a projectable K-means clustering model
 #'
-#' @description Best for approximately spherical, similarly sized groups in a
-#' numeric feature space; use scaling unless all variables are commensurate.
-#' @references MacQueen JB. Some methods for classification and analysis of
+#' @description Use K-means to group participants with similar measurements around a cluster mean.
+#'
+#' @section Data requirements:
+#' Name ordered factors explicitly in `variables` to include them. The model uses
+#' their level ranks and applies the same ranks to new participants.
+#'
+#' Use one row per participant and one numeric column per measurement. Standardize
+#'   measurements recorded in different units.
+#'
+#' @section Choosing the number of clusters:
+#' Use `method = "exploratory"` to compare cluster counts in `k_range`. Use `method =
+#'   "finalize"` with `final_k` to fit the selected solution.
+#'
+#' @section Evaluating cluster quality:
+#' Compare silhouette widths and cluster sizes. Check whether the group means differ
+#'   on several measurements or just one. Use `stability_resamples` to assess how often
+#'   the groups recur in subsamples.
+#'
+#' @section Assigning new participants:
+#' Pass the fitted model and the new data to [Cluster_Project()]. Assign each
+#'   participant to the closest fitted cluster mean.
+#'
+#' @section Limitations:
+#' Outliers can shift the means. Long, narrow clusters may split across several
+#'   groups.
+#'
+#' @references
+#' `stats::kmeans()` assigns observations to clusters. Silhouette widths use
+#' `cluster::silhouette()`.
+#'
+#' R Core Team (2026). R: A Language and Environment for Statistical
+#' Computing. R Foundation for Statistical Computing, Vienna, Austria.
+#'
+#' Maechler M, Rousseeuw P, Struyf A, Hubert M, Hornik K (2026). cluster:
+#' Cluster Analysis Basics and Extensions. R package version 2.1.8.2.
+#' \doi{10.32614/CRAN.package.cluster}
+#'
+#' MacQueen JB. Some methods for classification and analysis of
 #' multivariate observations. In: *Proceedings of the Fifth Berkeley Symposium*; 1967.
+#'
 #' @inheritParams CreateClusterModel_MClust
 #' @param final_k Number of clusters for a finalized K-means solution.
 #' @param nstart Number of random K-means starts.
@@ -1505,30 +1541,6 @@ ProjectCluster.Pipeline_MClust <- function (object, data, ClusterVariableName = 
 #'   `ModelInfo$ReviewSpace` freezes the two-dimensional review space shared by
 #'   the training and projection maps; it is diagnostic only and does not
 #'   affect clustering.
-#' @examples
-#' \donttest{
-#' data("SimulatedPhenotypeData")
-#' df_Training <- dplyr::filter(SimulatedPhenotypeData, .data$Cohort == "Training")
-#' df_Projection <- dplyr::filter(SimulatedPhenotypeData, .data$Cohort == "Projection")
-#' vars_Numeric <- paste0("Var", 1:12)
-#' review <- CreateClusterModel_KMeans(
-#'   df_Training, vars_Numeric, k_range = 2:5, nstart = 10,
-#'   stability_resamples = 2
-#' )
-#' review$ModelInfo_KMeans$fit_table
-#' review$ModelInfo_KMeans$AHP$recommendation
-#' review$plots$fit_plot
-#' review$plots$elbow
-#' review$plots$silhouette_by_k
-#' model <- CreateClusterModel_KMeans(
-#'   df_Training, vars_Numeric, method = "finalize", final_k = 4,
-#'   nstart = 10, stability_resamples = 2
-#' )
-#' model$plots$silhouette
-#' model$plots$centre_heatmap
-#' projected <- ProjectCluster(model, df_Projection)
-#' projected$ProjectionFit$plots$projection_fit_class_bar
-#' }
 #' @inheritSection cluster-native-output Native output scheme
 #' @param k Selected cluster count for finalize, accepted directly from Specification$selected; do not also supply final_k.
 #' @export
@@ -1536,6 +1548,9 @@ ProjectCluster.Pipeline_MClust <- function (object, data, ClusterVariableName = 
 #'   selected returned model is calibrated; each fold refits the finalized
 #'   specification and preprocessing without re-selection. Candidate, stability
 #'   and benchmark refits do not recursively calibrate.
+#' @seealso [Cluster_Project()],
+#'   [Cluster_CompareModels()],
+#'   [Cluster_CompareMethodStability()]
 CreateClusterModel_KMeans <- function (data, variables = NULL, method = c("exploratory", "finalize"), k_range = 2:10, final_k = NULL,
     ZScoreType = NULL, Scaling = NULL, ClusterVariableName = "Cluster", seed = 23492L, nstart = 50L,
     stability_resamples = 0L, stability_progress = FALSE, stability_cores = NULL,
@@ -1620,7 +1635,7 @@ CreateClusterModel_KMeans <- function (data, variables = NULL, method = c("explo
     elbow = .ClusterCandidateCurve(
       rows, "WSS", "Within-cluster sum of squares by k",
       "Within-cluster sum of squares"),
-    silhouette = PlotClusterSilhouette(
+    silhouette = Cluster_PlotSilhouette(
       silhouette_object,
       paste0("Silhouette profile (k = ", nrow(best$centers), ")")),
     silhouette_by_k = .ClusterCandidateCurve(
@@ -1628,11 +1643,11 @@ CreateClusterModel_KMeans <- function (data, variables = NULL, method = c("explo
       "Average silhouette width"),
     calinski_harabasz = .ClusterCandidateCurve(
       rows, "CalinskiHarabasz", "Calinski-Harabasz index by k"),
-    centre_heatmap = PlotClusterCentreHeatmap(
-      best$centers, variable_labels, "Cluster centroid profiles", centre_scale),
-    centre_profile = PlotClusterCentreProfile(
-      best$centers, variable_labels, "Cluster centroid profiles", centre_scale),
-    profiles = PlotClusterBoxplot(
+    centre_heatmap = PlotGroupHeatmap(
+      best$centers, variable_labels, "Cluster centroid profiles", centre_scale, group_label = "Cluster"),
+    centre_profile = PlotGroupProfiles(
+      best$centers, variable_labels, "Cluster centroid profiles", centre_scale, group_label = "Cluster"),
+    profiles = PlotGroupBoxplot(
       dplyr::mutate(base$DataWithClusters, dplyr::across(dplyr::all_of(ClusterVariableName), factor)), ClusterVariableName, prep$variables)))
   base$ModelInfo <- ModelInfo
   base$ModelFit <- .ClusterModelFit(
@@ -1641,7 +1656,7 @@ CreateClusterModel_KMeans <- function (data, variables = NULL, method = c("explo
   if (!is.null(Stability)) Stability$plots <- .ClusterStabilityPlots(Stability)
   out <- c(list(method = method, vars_used = prep$variables, ClusterVariableName = ClusterVariableName,
                 Preprocessing = list(ZScoreType = Scaling, Scaling = Scaling, ZScoreObject = prep$ZScoreObject),
-                fit_plot = PlotClusterFitReview(rows)), base)
+                fit_plot = Cluster_PlotFitReview(rows)), base)
   out$Stability <- Stability
   out$ModelInfo_KMeans <- out$ModelInfo
   out$Specification <- .ClusterSpecification(
@@ -1654,30 +1669,15 @@ CreateClusterModel_KMeans <- function (data, variables = NULL, method = c("explo
 }
 
 #' Project data onto a K-means cluster model
-#' @inheritParams ProjectCluster
+#' @inheritParams Cluster_Project
 #' @return A full-length projection object with nearest-centroid assignments,
 #'   distances, and assignment margins. `ProjectionFit` triages every projected
 #'   case against the frozen training distance reference and holds the projected
 #'   distance histogram, the frozen-centroid `separation_map`, the
 #'   fit-class summaries and method-specific projection diagnostics.
-#' @examples
-#' \donttest{
-#' data("SimulatedPhenotypeData")
-#' df_Training <- dplyr::filter(SimulatedPhenotypeData, .data$Cohort == "Training")
-#' df_Projection <- dplyr::filter(SimulatedPhenotypeData, .data$Cohort == "Projection")
-#' model <- CreateClusterModel_KMeans(
-#'   df_Training, paste0("Var", 1:12), method = "finalize",
-#'   final_k = 4, nstart = 10, stability_resamples = 2
-#' )
-#' projected <- ProjectCluster(model, df_Projection)
-#' head(projected$DataWithClusters)
-#' projected$ProjectionFit$overall_fit_summary
-#' projected$ProjectionFit$plots$separation_map
-#' projected$ProjectionFit$plots$training_vs_projected_cluster_occupancy
-#' }
 #' @noRd
 #' @export
-ProjectCluster.Pipeline_KMeans <- function (object, data, ClusterVariableName = object$ClusterVariableName, seed = 23492L, unusual_alpha = 0.01, outlier_alpha = 0.001, missing_variables = NULL, mask_recovery_threshold = 0.8, vars_cluster = NULL, min_observed = 0.5, ...) {
+Cluster_Project.Pipeline_KMeans <- function (object, data, ClusterVariableName = object$ClusterVariableName, seed = 23492L, unusual_alpha = 0.01, outlier_alpha = 0.001, missing_variables = NULL, mask_recovery_threshold = 0.8, vars_cluster = NULL, min_observed = 0.5, ...) {
   .ProjectClusterNoExtraArgs(...)
   .ClusterRunProjection(match.call(expand.dots = FALSE), .ProjectCluster.Pipeline_KMeans, environment())
 }
@@ -1724,10 +1724,10 @@ ProjectCluster.Pipeline_KMeans <- function (object, data, ClusterVariableName = 
   prep <- .PrepareClusterNumeric(data, variables, Scaling)
   if (!any(prep$complete_rows)) stop("No complete rows available for PCA clustering.")
   df_PCA <- as.data.frame(prep$X[prep$complete_rows, , drop = FALSE])
-  pca <- CreatePCAObject(
-    data = df_PCA, VarsToReduce = colnames(df_PCA), backend = "prcomp",
-    center = FALSE, scale = FALSE, minThresh = pca_variance_threshold,
-    numComponents = components, MissingDataStrategy = "complete_cases", Relabel = FALSE)
+  pca <- PCA_CreateObject(
+    data = df_PCA, variables = colnames(df_PCA), backend = "psych",
+    center = FALSE, scale = FALSE, variance_threshold = pca_variance_threshold,
+    n_components = components, MissingDataStrategy = "complete_cases", Relabel = FALSE)
   df_Scores <- as.data.frame(pca$Scores)
   score_vars <- names(df_Scores)
 
@@ -1845,7 +1845,7 @@ ProjectCluster.Pipeline_KMeans <- function (object, data, ClusterVariableName = 
     list(scree = pca$p_scree, loadings = pca$Lollipop),
     score_plots,
     list(
-      profiles = PlotClusterBoxplot(
+      profiles = PlotGroupBoxplot(
         dplyr::mutate(base$DataWithClusters, dplyr::across(dplyr::all_of(ClusterVariableName), factor)), ClusterVariableName, prep$variables))))
   ModelInfo$fit_table <- review$fit_table
   ModelInfo$AHP <- review$AHP
@@ -1858,7 +1858,7 @@ ProjectCluster.Pipeline_KMeans <- function (object, data, ClusterVariableName = 
     Preprocessing = list(
       ZScoreType = Scaling, Scaling = Scaling, ZScoreObject = prep$ZScoreObject, PCAObject = pca,
       PCVariables = score_vars), PCA = pca,
-    fit_plot = PlotClusterFitReview(review$fit_table)), base)
+    fit_plot = Cluster_PlotFitReview(review$fit_table)), base)
   out$Stability <- Stability
   out[[if (algorithm == "mclust") "ModelInfo_MClust" else "ModelInfo_KMeans"]] <- out$ModelInfo
   out$ModelInfo_PCA <- list(PCAObject = pca, ZScoreType = Scaling, Scaling = Scaling,
@@ -1899,7 +1899,7 @@ ProjectCluster.Pipeline_KMeans <- function (object, data, ClusterVariableName = 
     return(.ClusterOutput(
       prep, integer(), ClusterVariableName, individual, object$ModelInfo))
   }
-  pca_projection <- ProjectPCA(
+  pca_projection <- PCA_Project(
     data = as.data.frame(prep$X[complete, , drop = FALSE]),
     PCAInput = object$Specification$preprocessing$PCAObject, InputType = "PCAObj",
     center = FALSE, scale = FALSE)
@@ -1933,12 +1933,56 @@ ProjectCluster.Pipeline_KMeans <- function (object, data, ClusterVariableName = 
 
 #' Fit PCA followed by Mclust
 #'
-#' @description Best for correlated continuous measures when clustering a
-#' lower-dimensional, frozen PCA representation is preferable to raw features.
-#' @references Jolliffe IT, Cadima J. Principal component analysis: a review
+#' @description Use PCA to summarize correlated variables, then fit a Gaussian mixture model to
+#'   the component scores.
+#'
+#' @section Data requirements:
+#' Name ordered factors explicitly in `variables` to include them. The model uses
+#' their level ranks and applies the same ranks to new participants.
+#'
+#' Use one row per participant and one numeric column per measurement. Standardize
+#'   measurements recorded in different units.
+#'
+#' @section Choosing the number of clusters:
+#' Use `method = "exploratory"` to compare cluster counts in `k_range` and covariance
+#'   structures in `models`. Use `method = "finalize"` with `final_k` and `final_model`
+#'   to fit the selected solution.
+#'
+#' @section Evaluating cluster quality:
+#' Review the loadings and compare information criteria, group sizes and posterior
+#'   probabilities across models. Use `stability_resamples` to assess how often the
+#'   groups recur in subsamples.
+#'
+#' @section Assigning new participants:
+#' Pass the fitted model and the new data to [Cluster_Project()]. Apply the training
+#'   PCA, then calculate group membership probabilities from the fitted mixture.
+#'
+#' @section Limitations:
+#' A component can explain little overall variance and still distinguish groups.
+#'   Check how the result changes with the number retained.
+#'
+#' @references
+#' `stats::prcomp()` calculates the component scores.
+#' `tidyLPA::estimate_profiles()` fits the mixture models with `mclust`.
+#'
+#' R Core Team (2026). R: A Language and Environment for Statistical
+#' Computing. R Foundation for Statistical Computing, Vienna, Austria.
+#'
+#' Rosenberg J, Beymer P, Anderson D, Van Lissa C, Schmidt J (2018).
+#' tidyLPA: An R Package to Easily Carry Out Latent Profile Analysis (LPA)
+#' Using Open-Source or Commercial Software. Journal of Open Source
+#' Software, 3(30), 978. \doi{10.21105/joss.00978}
+#'
+#' Scrucca L, Fraley C, Murphy TB, Raftery AE (2023). Model-Based
+#' Clustering, Classification, and Density Estimation Using mclust in R.
+#' Chapman and Hall/CRC. ISBN 978-1032234953. \doi{10.1201/9781003277965}
+#'
+#' Jolliffe IT, Cadima J. Principal component analysis: a review
 #' and recent developments. *Phil Trans R Soc A.* 2016;374:20150202.
+#'
 #' @inheritParams CreateClusterModel_MClust
-#' @param pca_variance_threshold Cumulative variance retained by the existing PCA workflow.
+#' @param variance_threshold Proportion of cumulative variance to retain when `n_components` is NULL.
+#' @param pca_variance_threshold Deprecated. Use `variance_threshold`.
 #' @inheritSection cluster-stability-output Stability output
 #' @return A frozen PCA and Gaussian-mixture pipeline with full-pipeline
 #'   subsample stability. `ModelInfo$plots` leads with the reduction layer's
@@ -1947,26 +1991,11 @@ ProjectCluster.Pipeline_KMeans <- function (object, data, ClusterVariableName = 
 #'   Candidate metrics and the advisory recommendation are in
 #'   `ModelInfo$fit_table` and `ModelInfo$AHP`; BIC/ICL/AIC, entropy, and
 #'   uncertainty use the same interpretation as Mclust.
-#' @examples
-#' \donttest{
-#' data("SimulatedPhenotypeData")
-#' df_Training <- dplyr::filter(SimulatedPhenotypeData, .data$Cohort == "Training")
-#' vars_Numeric <- paste0("Var", 1:12)
-#' review <- CreateClusterModel_PCA_MClust(
-#'   df_Training, vars_Numeric, k_range = 2:4, models = 1,
-#'   stability_resamples = 2
-#' )
-#' review$ModelInfo_MClust$fit_table
-#' review$ModelInfo_MClust$AHP$recommendation
-#' review$plots$fit_plot
-#' review$plots$scree
-#' review$plots$loadings
-#' review$plots$profiles
-#' }
 #' @inheritSection cluster-native-output Native output scheme
 #' @param k Selected cluster count for finalize, accepted directly from Specification$selected; do not also supply final_k.
 #' @param model Selected covariance-model number for finalize; do not also supply final_model.
-#' @param components Number of retained reduction components for finalize; NULL retains the variance-threshold rule.
+#' @param components Deprecated. Use `n_components`.
+#' @param n_components Number of retained reduction components for finalize; NULL retains the variance-threshold rule.
 #' @param boundary_margin_threshold Boundary diagnostic threshold: margin below this value (default 0.2). Defines boundary membership after the cross-fitted distance-fit priority.
 #' @param boundary_entropy_threshold Boundary diagnostic threshold: normalized entropy above this value (default 0.6). Defines boundary membership after the cross-fitted distance-fit priority.
 #' @export
@@ -1974,11 +2003,15 @@ ProjectCluster.Pipeline_KMeans <- function (object, data, ClusterVariableName = 
 #'   selected returned model is calibrated; each fold refits the finalized
 #'   specification and preprocessing without re-selection. Candidate, stability
 #'   and benchmark refits do not recursively calibrate.
+#' @seealso [Cluster_Project()],
+#'   [Cluster_CompareModels()],
+#'   [Cluster_CompareMethodStability()]
 CreateClusterModel_PCA_MClust <- function (data, variables = NULL, method = c("exploratory", "finalize"), k_range = 2:10, models = c(1L,
     2L, 3L, 6L), final_k = NULL, final_model = NULL, ZScoreType = NULL, Scaling = NULL, ClusterVariableName = "Cluster",
-    seed = 23492L, pca_variance_threshold = 0.85, stability_resamples = 0L, stability_progress = FALSE,
+    seed = 23492L, variance_threshold = 0.85, stability_resamples = 0L, stability_progress = FALSE,
     stability_cores = NULL,
-    k = NULL, model = NULL, components = NULL, boundary_margin_threshold = .2, boundary_entropy_threshold = .6, crossfit_folds = 5L)
+    k = NULL, model = NULL, n_components = NULL, boundary_margin_threshold = .2, boundary_entropy_threshold = .6, crossfit_folds = 5L,
+    components = lifecycle::deprecated(), pca_variance_threshold = lifecycle::deprecated())
 .ClusterRunModel(match.call(expand.dots = FALSE), .CreateClusterModel_PCA_MClust, environment())
 
 .CreateClusterModel_PCA_MClust <- function(data, variables = NULL, method = c("exploratory", "finalize"),
@@ -2003,27 +2036,13 @@ CreateClusterModel_PCA_MClust <- function (data, variables = NULL, method = c("e
 }
 
 #' Project data onto a PCA + Mclust model
-#' @inheritParams ProjectCluster
+#' @inheritParams Cluster_Project
 #' @return A full-length projection through the frozen scaling, PCA, and
 #'   Mclust layers, with posterior membership in `ModelFit` and the projection
 #'   triage in `ProjectionFit`.
-#' @examples
-#' \donttest{
-#' data("SimulatedPhenotypeData")
-#' df_Training <- dplyr::filter(SimulatedPhenotypeData, .data$Cohort == "Training")
-#' df_Projection <- dplyr::filter(SimulatedPhenotypeData, .data$Cohort == "Projection")
-#' model <- CreateClusterModel_PCA_MClust(
-#'   df_Training, paste0("Var", 1:12), method = "finalize",
-#'   final_k = 4, final_model = 1, stability_resamples = 2
-#' )
-#' projected <- ProjectCluster(model, df_Projection)
-#' head(projected$DataWithClusters)
-#' projected$ProjectionFit$overall_fit_summary
-#' projected$ProjectionFit$plots$projection_fit_class_bar
-#' }
 #' @noRd
 #' @export
-ProjectCluster.Pipeline_PCA_MClust <- function (object, data, ClusterVariableName = object$ClusterVariableName, seed = 23492L, unusual_alpha = 0.01, outlier_alpha = 0.001, missing_variables = NULL, mask_recovery_threshold = 0.8, vars_cluster = NULL, min_observed = 0.5, ...) {
+Cluster_Project.Pipeline_PCA_MClust <- function (object, data, ClusterVariableName = object$ClusterVariableName, seed = 23492L, unusual_alpha = 0.01, outlier_alpha = 0.001, missing_variables = NULL, mask_recovery_threshold = 0.8, vars_cluster = NULL, min_observed = 0.5, ...) {
   .ProjectClusterNoExtraArgs(...)
   .ClusterRunProjection(match.call(expand.dots = FALSE), .ProjectCluster.Pipeline_PCA_MClust, environment())
 }
@@ -2035,12 +2054,50 @@ ProjectCluster.Pipeline_PCA_MClust <- function (object, data, ClusterVariableNam
 
 #' Fit PCA followed by K-means
 #'
-#' @description Best for high-dimensional correlated continuous measures with
-#' compact clusters in PCA score space.
-#' @references Jolliffe IT, Cadima J. *Phil Trans R Soc A.* 2016;374:20150202.
+#' @description Use principal component analysis (PCA) to summarize correlated variables, then
+#'   cluster participants by their component scores using K-means.
+#'
+#' @section Data requirements:
+#' Name ordered factors explicitly in `variables` to include them. The model uses
+#' their level ranks and applies the same ranks to new participants.
+#'
+#' Use one row per participant and one numeric column per measurement. Standardize
+#'   measurements recorded in different units.
+#'
+#' @section Choosing the number of clusters:
+#' Use `method = "exploratory"` to compare cluster counts in `k_range`. Use `method =
+#'   "finalize"` with `final_k` to fit the selected solution.
+#'
+#' @section Evaluating cluster quality:
+#' Review the PCA loadings, silhouette widths and cluster sizes. Repeat with a
+#'   different number of components to assess sensitivity. Use `stability_resamples` to
+#'   assess how often the groups recur in subsamples.
+#'
+#' @section Assigning new participants:
+#' Pass the fitted model and the new data to [Cluster_Project()]. Calculate scores
+#'   using the training PCA and assign each participant to the nearest cluster mean in
+#'   that space.
+#'
+#' @section Limitations:
+#' Differences on discarded components cannot separate the clusters.
+#'
+#' @references
+#' The analysis uses `stats::prcomp()` and `stats::kmeans()`. Silhouette
+#' widths use `cluster::silhouette()`.
+#'
+#' R Core Team (2026). R: A Language and Environment for Statistical
+#' Computing. R Foundation for Statistical Computing, Vienna, Austria.
+#'
+#' Maechler M, Rousseeuw P, Struyf A, Hubert M, Hornik K (2026). cluster:
+#' Cluster Analysis Basics and Extensions. R package version 2.1.8.2.
+#' \doi{10.32614/CRAN.package.cluster}
+#'
+#' Jolliffe IT, Cadima J. *Phil Trans R Soc A.* 2016;374:20150202.
+#'
 #' @inheritParams CreateClusterModel_KMeans
 #' @param final_k Number of clusters for a finalized PCA + K-means solution.
-#' @param pca_variance_threshold Cumulative variance retained by the existing PCA workflow.
+#' @param variance_threshold Proportion of cumulative variance to retain when `n_components` is NULL.
+#' @param pca_variance_threshold Deprecated. Use `variance_threshold`.
 #' @inheritSection cluster-stability-output Stability output
 #' @return A frozen PCA and K-means pipeline with full-pipeline subsample
 #'   stability. `ModelInfo$plots` leads with the reduction layer's `scree` and
@@ -2048,39 +2105,23 @@ ProjectCluster.Pipeline_PCA_MClust <- function (object, data, ClusterVariableNam
 #'   (including the per-participant `silhouette` profile) and `profiles`
 #'   restated in the original measurement scale. WSS/BSS, silhouette, and
 #'   Calinski-Harabasz use the same interpretation as K-means.
-#' @examples
-#' \donttest{
-#' data("SimulatedPhenotypeData")
-#' df_Training <- dplyr::filter(SimulatedPhenotypeData, .data$Cohort == "Training")
-#' vars_Numeric <- paste0("Var", 1:12)
-#' review <- CreateClusterModel_PCA_KMeans(
-#'   df_Training, vars_Numeric, k_range = 2:5, nstart = 10,
-#'   stability_resamples = 2
-#' )
-#' review$ModelInfo_KMeans$fit_table
-#' review$ModelInfo_KMeans$AHP$recommendation
-#' review$plots$fit_plot
-#'
-#' # The reduction layer comes first: how many components were retained, and
-#' # what each one is actually made of.
-#' review$plots$scree
-#' review$plots$loadings
-#'
-#' # Then the clustering in that score space.
-#' review$plots$silhouette
-#' }
 #' @inheritSection cluster-native-output Native output scheme
 #' @param k Selected cluster count for finalize, accepted directly from Specification$selected; do not also supply final_k.
-#' @param components Number of retained reduction components for finalize; NULL retains the variance-threshold rule.
+#' @param components Deprecated. Use `n_components`.
+#' @param n_components Number of retained reduction components for finalize; NULL retains the variance-threshold rule.
 #' @export
 #' @param crossfit_folds Balanced held-out novelty folds (default 5L). Only the
 #'   selected returned model is calibrated; each fold refits the finalized
 #'   specification and preprocessing without re-selection. Candidate, stability
 #'   and benchmark refits do not recursively calibrate.
+#' @seealso [Cluster_Project()],
+#'   [Cluster_CompareModels()],
+#'   [Cluster_CompareMethodStability()]
 CreateClusterModel_PCA_KMeans <- function (data, variables = NULL, method = c("exploratory", "finalize"), k_range = 2:10, final_k = NULL,
     ZScoreType = NULL, Scaling = NULL, ClusterVariableName = "Cluster", seed = 23492L, nstart = 50L,
-    pca_variance_threshold = 0.85, stability_resamples = 0L, stability_progress = FALSE, stability_cores = NULL,
-    k = NULL, components = NULL, crossfit_folds = 5L)
+    variance_threshold = 0.85, stability_resamples = 0L, stability_progress = FALSE, stability_cores = NULL,
+    k = NULL, n_components = NULL, crossfit_folds = 5L,
+    components = lifecycle::deprecated(), pca_variance_threshold = lifecycle::deprecated())
 .ClusterRunModel(match.call(expand.dots = FALSE), .CreateClusterModel_PCA_KMeans, environment())
 
 .CreateClusterModel_PCA_KMeans <- function(data, variables = NULL, method = c("exploratory", "finalize"),
@@ -2103,26 +2144,13 @@ CreateClusterModel_PCA_KMeans <- function (data, variables = NULL, method = c("e
 }
 
 #' Project data onto a PCA + K-means model
-#' @inheritParams ProjectCluster
+#' @inheritParams Cluster_Project
 #' @return A full-length projection through frozen scaling, PCA, and centroid
 #'   layers, with distances and margins in `ModelFit` and the projection triage
 #'   in `ProjectionFit`.
-#' @examples
-#' \donttest{
-#' data("SimulatedPhenotypeData")
-#' df_Training <- dplyr::filter(SimulatedPhenotypeData, .data$Cohort == "Training")
-#' df_Projection <- dplyr::filter(SimulatedPhenotypeData, .data$Cohort == "Projection")
-#' model <- CreateClusterModel_PCA_KMeans(
-#'   df_Training, paste0("Var", 1:12), method = "finalize",
-#'   final_k = 4, nstart = 10, stability_resamples = 2
-#' )
-#' projected <- ProjectCluster(model, df_Projection)
-#' head(projected$DataWithClusters)
-#' projected$ProjectionFit$plots$projection_fit_class_bar
-#' }
 #' @noRd
 #' @export
-ProjectCluster.Pipeline_PCA_KMeans <- function (object, data, ClusterVariableName = object$ClusterVariableName, seed = 23492L, unusual_alpha = 0.01, outlier_alpha = 0.001, missing_variables = NULL, mask_recovery_threshold = 0.8, vars_cluster = NULL, min_observed = 0.5, ...) {
+Cluster_Project.Pipeline_PCA_KMeans <- function (object, data, ClusterVariableName = object$ClusterVariableName, seed = 23492L, unusual_alpha = 0.01, outlier_alpha = 0.001, missing_variables = NULL, mask_recovery_threshold = 0.8, vars_cluster = NULL, min_observed = 0.5, ...) {
   .ProjectClusterNoExtraArgs(...)
   .ClusterRunProjection(match.call(expand.dots = FALSE), .ProjectCluster.Pipeline_PCA_KMeans, environment())
 }
@@ -2154,10 +2182,45 @@ ProjectCluster.Pipeline_PCA_KMeans <- function (object, data, ClusterVariableNam
 
 #' Fit a projectable HDBSCAN model
 #'
-#' @description Best for irregularly shaped numeric clusters, variable density,
-#' and data where a meaningful noise/outlier group is expected.
-#' @references McInnes L, Healy J, Astels S. hdbscan: Hierarchical density based
+#' @description Use HDBSCAN to identify dense groups of participants and flag observations outside
+#'   those groups as noise.
+#'
+#' @section Data requirements:
+#' Name ordered factors explicitly in `variables` to include them. The model uses
+#' their level ranks and applies the same ranks to new participants.
+#'
+#' Use one row per participant and one numeric column per measurement. Standardize
+#'   measurements recorded in different units.
+#'
+#' @section Choosing the number of clusters:
+#' HDBSCAN determines the number of clusters. Use `method = "exploratory"` to compare
+#'   `minPts_range` and `cluster_selection_epsilon_range`. With `method = "finalize"`,
+#'   specify `final_minPts` and `final_cluster_selection_epsilon`.
+#'
+#' @section Evaluating cluster quality:
+#' Compare cluster sizes, the proportion assigned to noise and stability across
+#'   settings. Use `stability_resamples` to assess how often the groups recur in
+#'   subsamples.
+#'
+#' @section Assigning new participants:
+#' Pass the fitted model and the new data to [Cluster_Project()]. Use the nearest
+#'   training core point and the fitted distance rule. A participant can remain
+#'   unassigned.
+#'
+#' @section Limitations:
+#' Projection approximates the density-based fit. A cluster specific to the new
+#'   cohort cannot be discovered by projection.
+#'
+#' @references
+#' `dbscan::hdbscan()` identifies clusters and noise points.
+#'
+#' Hahsler M, Piekenbrock M, Doran D (2019). dbscan: Fast Density-Based
+#' Clustering with R. Journal of Statistical Software, 91(1), 1-30.
+#' \doi{10.18637/jss.v091.i01}
+#'
+#' McInnes L, Healy J, Astels S. hdbscan: Hierarchical density based
 #' clustering. *J Open Source Softw.* 2017;2(11):205.
+#'
 #' @inheritParams CreateClusterModel_MClust
 #' @param minPts_range Candidate minimum-points settings in exploratory mode.
 #' @param cluster_selection_epsilon_range Candidate extraction epsilon values.
@@ -2177,31 +2240,6 @@ ProjectCluster.Pipeline_PCA_KMeans <- function (object, data, ClusterVariableNam
 #'   triaged on; `ModelFit$plots` holds
 #'   membership-probability figures; and `Stability$plots` holds subsample
 #'   agreement, per-cluster recovery, and noise recovery.
-#' @examples
-#' \donttest{
-#' data("SimulatedPhenotypeData")
-#' df_Training <- dplyr::filter(SimulatedPhenotypeData, .data$Cohort == "Training")
-#' df_Projection <- dplyr::filter(SimulatedPhenotypeData, .data$Cohort == "Projection")
-#' review <- CreateClusterModel_HDBSCAN(
-#'   df_Training, c("DensityX", "DensityY"), minPts_range = c(6, 10),
-#'   cluster_selection_epsilon_range = c(0, 0.05),
-#'   stability_resamples = 2
-#' )
-#' review$ModelInfo_HDBSCAN$fit_table
-#' review$ModelInfo_HDBSCAN$AHP$recommendation
-#' review$plots$fit_plot
-#' review$plots$density_review
-#' model <- CreateClusterModel_HDBSCAN(
-#'   df_Training, c("DensityX", "DensityY"), method = "finalize",
-#'   final_minPts = 10, final_cluster_selection_epsilon = 0,
-#'   stability_resamples = 2
-#' )
-#' model$plots$density_review
-#' model$plots$cluster_persistence
-#' model$plots$outlier_score_by_cluster
-#' projected <- ProjectCluster(model, df_Projection)
-#' projected$ProjectionFit$plots$nearest_core_support
-#' }
 #' @inheritSection cluster-native-output Native output scheme
 #' @param minPts Selected density minPts for finalize; do not also supply final_minPts.
 #' @param epsilon Selected density epsilon for finalize; do not also supply final_cluster_selection_epsilon.
@@ -2210,6 +2248,9 @@ ProjectCluster.Pipeline_PCA_KMeans <- function (object, data, ClusterVariableNam
 #'   selected returned model is calibrated; each fold refits the finalized
 #'   specification and preprocessing without re-selection. Candidate, stability
 #'   and benchmark refits do not recursively calibrate.
+#' @seealso [Cluster_Project()],
+#'   [Cluster_CompareModels()],
+#'   [Cluster_CompareMethodStability()]
 CreateClusterModel_HDBSCAN <- function (data, variables = NULL, method = c("exploratory", "finalize"), minPts_range = 2:10, cluster_selection_epsilon_range = c(0,
     0.05, 0.1), final_minPts = NULL, final_cluster_selection_epsilon = NULL, ZScoreType = NULL, Scaling = NULL,
     ClusterVariableName = "Cluster", seed = 23492L, stability_resamples = 0L, stability_progress = FALSE,
@@ -2347,7 +2388,7 @@ CreateClusterModel_HDBSCAN <- function (data, variables = NULL, method = c("expl
       rows, "Persistence", "Mean cluster persistence by minPts",
       x = "MinPts"),
     cluster_persistence = p_cluster_persistence,
-    profiles = if (any(base$DataWithClusters$Cluster > 0, na.rm = TRUE)) PlotClusterBoxplot(
+    profiles = if (any(base$DataWithClusters$Cluster > 0, na.rm = TRUE)) PlotGroupBoxplot(
       dplyr::mutate(dplyr::filter(base$DataWithClusters, .data[[ClusterVariableName]] > 0),
         dplyr::across(dplyr::all_of(ClusterVariableName), factor)),
       ClusterVariableName, prep$variables)))
@@ -2357,7 +2398,7 @@ CreateClusterModel_HDBSCAN <- function (data, variables = NULL, method = c("expl
   if (!is.null(Stability)) Stability$plots <- .ClusterStabilityPlots(Stability)
   out <- c(list(method = method, vars_used = prep$variables, ClusterVariableName = ClusterVariableName,
                 Preprocessing = list(ZScoreType = Scaling, Scaling = Scaling, ZScoreObject = prep$ZScoreObject),
-                fit_plot = PlotClusterFitReview(rows, x = "MinPts")), base)
+                fit_plot = Cluster_PlotFitReview(rows, x = "MinPts")), base)
   out$Stability <- Stability
   out$ModelInfo_HDBSCAN <- out$ModelInfo
   out$Specification <- .ClusterSpecification(
@@ -2370,30 +2411,15 @@ CreateClusterModel_HDBSCAN <- function (data, variables = NULL, method = c("expl
 }
 
 #' Project data onto an HDBSCAN model using conservative nearest-core support
-#' @inheritParams ProjectCluster
+#' @inheritParams Cluster_Project
 #' @return A full-length conservative projection containing cluster/noise
 #'   assignments, nearest-core distance, and support flags. `ProjectionFit`
 #'   holds the projected distance histogram, the frozen-space
 #'   `separation_map`, the fit-class summaries and the method-specific
 #'   `nearest_core_support` plot.
-#' @examples
-#' \donttest{
-#' data("SimulatedPhenotypeData")
-#' df_Training <- dplyr::filter(SimulatedPhenotypeData, .data$Cohort == "Training")
-#' df_Projection <- dplyr::filter(SimulatedPhenotypeData, .data$Cohort == "Projection")
-#' model <- CreateClusterModel_HDBSCAN(
-#'   df_Training, c("DensityX", "DensityY"), method = "finalize",
-#'   final_minPts = 10, final_cluster_selection_epsilon = 0,
-#'   stability_resamples = 2
-#' )
-#' projected <- ProjectCluster(model, df_Projection)
-#' head(projected$DataWithClusters)
-#' projected$ProjectionFit$plots$nearest_core_support
-#' projected$ProjectionFit$plots$training_vs_projected_cluster_occupancy
-#' }
 #' @noRd
 #' @export
-ProjectCluster.Pipeline_HDBSCAN <- function (object, data, ClusterVariableName = object$ClusterVariableName, seed = 23492L, unusual_alpha = 0.01, outlier_alpha = 0.001, missing_variables = NULL, mask_recovery_threshold = 0.8, vars_cluster = NULL, min_observed = 0.5, ...) {
+Cluster_Project.Pipeline_HDBSCAN <- function (object, data, ClusterVariableName = object$ClusterVariableName, seed = 23492L, unusual_alpha = 0.01, outlier_alpha = 0.001, missing_variables = NULL, mask_recovery_threshold = 0.8, vars_cluster = NULL, min_observed = 0.5, ...) {
   .ProjectClusterNoExtraArgs(...)
   .ClusterRunProjection(match.call(expand.dots = FALSE), .ProjectCluster.Pipeline_HDBSCAN, environment())
 }
@@ -2516,14 +2542,43 @@ ProjectCluster.Pipeline_HDBSCAN <- function (object, data, ClusterVariableName =
 
 #' Fit a projectable Gower-distance PAM model for mixed clinical data
 #'
-#' @description Best for mixed continuous, binary, ordinal, and nominal clinical
-#' measures where medoid exemplars are more interpretable than centroids.
-#' @references Gower JC. A general coefficient of similarity and some of its
+#' @description Calculate Gower distances and partition participants around medoids. A medoid is
+#'   an observed participant who represents the group.
+#'
+#' @section Data requirements:
+#' Combine numeric measurements, factors, ordered factors and binary indicators. Use
+#'   one row per participant.
+#'
+#' @section Choosing the number of clusters:
+#' Use `method = "exploratory"` to compare cluster counts in `k_range`. Use `method =
+#'   "finalize"` with `final_k` to fit the selected solution.
+#'
+#' @section Evaluating cluster quality:
+#' Compare silhouette widths and inspect the profiles of the selected medoids. Use
+#'   `stability_resamples` to assess how often the groups recur in subsamples.
+#'
+#' @section Assigning new participants:
+#' Pass the fitted model and the new data to [Cluster_Project()]. Calculate Gower
+#'   distances to the saved training medoids and assign the closest group.
+#'
+#' @section Limitations:
+#' Check the coding of binary and ordered variables. Coding a nominal group as a
+#'   number changes the distances.
+#'
+#' @references
+#' `cluster::daisy()` calculates Gower dissimilarities for `cluster::pam()`.
+#'
+#' Maechler M, Rousseeuw P, Struyf A, Hubert M, Hornik K (2026). cluster:
+#' Cluster Analysis Basics and Extensions. R package version 2.1.8.2.
+#' \doi{10.32614/CRAN.package.cluster}
+#'
+#' Gower JC. A general coefficient of similarity and some of its
 #' properties. *Biometrics.* 1971;27:857-871. Kaufman L, Rousseeuw PJ.
 #' *Finding Groups in Data*. Wiley; 1990.
+#'
 #' @param data Data frame containing numeric, logical, factor, or ordered variables.
 #' @param variables Variables used for clustering.
-#' @param method Either `"exploratory"`/`"explore"` or `"finalize"`.
+#' @param method Either `"exploratory"` or `"finalize"`.
 #' @param k_range Candidate medoid counts in exploratory mode.
 #' @param final_k Final medoid count in finalized mode.
 #' @param seed Root random seed; stability uses seed + 1. Random seed.
@@ -2548,30 +2603,6 @@ ProjectCluster.Pipeline_HDBSCAN <- function (object, data, ClusterVariableName =
 #'   histogram;
 #'   `ModelFit$plots` holds assignment-margin figures; and `Stability$plots`
 #'   holds cluster-recovery and complementary stability diagnostics.
-#' @examples
-#' \donttest{
-#' data("SimulatedPhenotypeData")
-#' df_Training <- dplyr::filter(SimulatedPhenotypeData, .data$Cohort == "Training")
-#' df_Projection <- dplyr::filter(SimulatedPhenotypeData, .data$Cohort == "Projection")
-#' vars_Mixed <- c("Var1", "Var2", "Var3", "CatVar1", "CatVar2", "CatVar3")
-#' review <- CreateClusterModel_Gower_PAM(
-#'   df_Training, vars_Mixed, k_range = 2:5, stability_resamples = 2
-#' )
-#' review$ModelInfo_GowerPAM$fit_table
-#' review$ModelInfo_GowerPAM$AHP$recommendation
-#' review$plots$fit_plot
-#' review$plots$silhouette_by_k
-#' model <- CreateClusterModel_Gower_PAM(
-#'   df_Training, vars_Mixed, method = "finalize", final_k = 4,
-#'   stability_resamples = 2
-#' )
-#' model$plots$silhouette
-#' model$plots$gower_map
-#' model$plots$categorical_composition
-#' model$ModelInfo_GowerPAM$medoids
-#' projected <- ProjectCluster(model, df_Projection)
-#' projected$ProjectionFit$plots$projection_fit_class_bar
-#' }
 #' @inheritSection cluster-native-output Native output scheme
 #' @param k Selected cluster count for finalize, accepted directly from Specification$selected; do not also supply final_k.
 #' @export
@@ -2579,6 +2610,9 @@ ProjectCluster.Pipeline_HDBSCAN <- function (object, data, ClusterVariableName =
 #'   selected returned model is calibrated; each fold refits the finalized
 #'   specification and preprocessing without re-selection. Candidate, stability
 #'   and benchmark refits do not recursively calibrate.
+#' @seealso [Cluster_Project()],
+#'   [Cluster_CompareModels()],
+#'   [Cluster_CompareMethodStability()]
 CreateClusterModel_Gower_PAM <- function (data, variables = NULL, method = c("exploratory", "finalize"), k_range = 2:10, final_k = NULL,
     ClusterVariableName = "Cluster", seed = 23492L, stability_resamples = 0L, stability_progress = FALSE,
     stability_cores = NULL,
@@ -2647,10 +2681,10 @@ CreateClusterModel_Gower_PAM <- function (data, variables = NULL, method = c("ex
   ind$DistanceToMedoid[complete] <- apply(d, 1, min); ind$AssignmentMargin[complete] <- apply(d, 1, function(x) diff(sort(x))[1])
   categorical <- variables[!vapply(training, is.numeric, logical(1))]
   numeric_variables <- variables[vapply(training, is.numeric, logical(1))]
-  p_categorical <- PlotClusterComposition(training, categorical, fit$clustering)
-  p_categorical_by_cluster <- PlotClusterComposition(
+  p_categorical <- Cluster_PlotComposition(training, categorical, fit$clustering)
+  p_categorical_by_cluster <- Cluster_PlotComposition(
     training, categorical, fit$clustering, facet_by = "cluster")
-  p_categorical_enrichment <- PlotClusterComposition(
+  p_categorical_enrichment <- Cluster_PlotComposition(
     training, categorical, fit$clustering, style = "enrichment")
   # The Gower configuration is frozen so the training map stays the reference
   # picture; projected cases are reviewed against the medoids instead, because
@@ -2659,7 +2693,7 @@ CreateClusterModel_Gower_PAM <- function (data, variables = NULL, method = c("ex
   gower_assignment <- as.data.frame(gower_coordinates)
   names(gower_assignment) <- c("GowerDimension1", "GowerDimension2")
   gower_assignment[[ClusterVariableName]] <- fit$clustering
-  p_gower_map <- PlotClusterMap(
+  p_gower_map <- Cluster_PlotMap(
     gower_assignment, "GowerDimension1", "GowerDimension2", ClusterVariableName,
     title = "Training cluster review map",
 
@@ -2677,7 +2711,7 @@ CreateClusterModel_Gower_PAM <- function (data, variables = NULL, method = c("ex
   ModelInfo$FitDiagnostics <- .ClusterFitDiagnostics(
     individual, "DistanceToMedoid", "Gower distance to assigned medoid")
   ModelInfo$plots <- .DropNullPlots(list(
-    silhouette = PlotClusterSilhouette(
+    silhouette = Cluster_PlotSilhouette(
       fit$silinfo$widths, paste0("Silhouette profile (k = ", k, ")")),
     silhouette_by_k = .ClusterCandidateCurve(
       rows, "Silhouette", "Average silhouette width by k",
@@ -2688,14 +2722,14 @@ CreateClusterModel_Gower_PAM <- function (data, variables = NULL, method = c("ex
     categorical_composition_by_cluster = p_categorical_by_cluster,
     categorical_enrichment = p_categorical_enrichment,
     profiles = if (length(numeric_variables)) {
-      PlotClusterBoxplot(dplyr::mutate(base$DataWithClusters, dplyr::across(dplyr::all_of(ClusterVariableName), factor)), ClusterVariableName, numeric_variables)
+      PlotGroupBoxplot(dplyr::mutate(base$DataWithClusters, dplyr::across(dplyr::all_of(ClusterVariableName), factor)), ClusterVariableName, numeric_variables)
     } else p_categorical))
   base$ModelInfo <- ModelInfo
   base$ModelFit <- .ClusterModelFit(
     individual, "AssignmentMargin",
     "Gower distance margin to the second-nearest medoid", bounded = FALSE)
   if (!is.null(Stability)) Stability$plots <- .ClusterStabilityPlots(Stability)
-  out <- c(list(method = method, vars_used = variables, ClusterVariableName = ClusterVariableName, Preprocessing = list(Scaling = "Gower", ZScoreObject = NULL), fit_plot = PlotClusterFitReview(rows)), base)
+  out <- c(list(method = method, vars_used = variables, ClusterVariableName = ClusterVariableName, Preprocessing = list(Scaling = "Gower", ZScoreObject = NULL), fit_plot = Cluster_PlotFitReview(rows)), base)
   out$Stability <- Stability
   out$ModelInfo_GowerPAM <- out$ModelInfo
   out$Specification <- .ClusterSpecification(
@@ -2708,31 +2742,16 @@ CreateClusterModel_Gower_PAM <- function (data, variables = NULL, method = c("ex
 }
 
 #' Project data onto a Gower + PAM model
-#' @inheritParams ProjectCluster
+#' @inheritParams Cluster_Project
 #' @return A full-length projection using frozen Gower ranges, levels, and
 #'   medoids. `ModelFit` holds the distance to the assigned medoid and the
 #'   margin to the second-nearest medoid; `ProjectionFit` triages every case
 #'   against the frozen training distance reference and holds the projected
 #'   distance histogram, a `medoid_map` placing cases by their two nearest
 #'   medoid distances, fit-class summaries, and the fit-class bar.
-#' @examples
-#' \donttest{
-#' data("SimulatedPhenotypeData")
-#' df_Training <- dplyr::filter(SimulatedPhenotypeData, .data$Cohort == "Training")
-#' df_Projection <- dplyr::filter(SimulatedPhenotypeData, .data$Cohort == "Projection")
-#' vars_Mixed <- c("Var1", "Var2", "Var3", "CatVar1", "CatVar2", "CatVar3")
-#' model <- CreateClusterModel_Gower_PAM(
-#'   df_Training, vars_Mixed, method = "finalize", final_k = 4,
-#'   stability_resamples = 2
-#' )
-#' projected <- ProjectCluster(model, df_Projection)
-#' head(projected$DataWithClusters)
-#' projected$ProjectionFit$plots$medoid_map
-#' projected$ProjectionFit$plots$training_vs_projected_cluster_occupancy
-#' }
 #' @noRd
 #' @export
-ProjectCluster.Pipeline_Gower_PAM <- function (object, data, ClusterVariableName = object$ClusterVariableName, seed = 23492L, unusual_alpha = 0.01, outlier_alpha = 0.001, missing_variables = NULL, mask_recovery_threshold = 0.8, vars_cluster = NULL, min_observed = 0.5, ...) {
+Cluster_Project.Pipeline_Gower_PAM <- function (object, data, ClusterVariableName = object$ClusterVariableName, seed = 23492L, unusual_alpha = 0.01, outlier_alpha = 0.001, missing_variables = NULL, mask_recovery_threshold = 0.8, vars_cluster = NULL, min_observed = 0.5, ...) {
   .ProjectClusterNoExtraArgs(...)
   .ClusterRunProjection(match.call(expand.dots = FALSE), .ProjectCluster.Pipeline_Gower_PAM, environment())
 }
@@ -2780,7 +2799,7 @@ ProjectCluster.Pipeline_Gower_PAM <- function (object, data, ClusterVariableName
     NearestMedoidDistance = sorted_distances[, 1],
     SecondNearestMedoidDistance = sorted_distances[, min(2L, ncol(sorted_distances))],
     Cluster = cl[prep$complete_rows])
-  p_medoid_map <- PlotClusterMap(
+  p_medoid_map <- Cluster_PlotMap(
     distance_plot_data, "NearestMedoidDistance", "SecondNearestMedoidDistance",
     "Cluster", title = "Projected cluster review map",
 

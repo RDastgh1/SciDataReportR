@@ -2,7 +2,7 @@
 # Regenerate interactive dashboard reference screenshots
 # =============================================================================
 #
-# The ExploreDatasetComparison() and ExploreMergeValidation() reference pages
+# The Dataset_ExploreComparison() and Merge_ExploreValidation() reference pages
 # use static previews because pkgdown cannot host their live htmltools/reactable
 # dashboards. This script writes the previews to man/figures/.
 #
@@ -18,7 +18,7 @@ if (!requireNamespace("chromote", quietly = TRUE)) {
        "Install it with install.packages('chromote').")
 }
 
-if (!exists("ExploreDatasetComparison", mode = "function")) {
+if (!exists("Dataset_ExploreComparison", mode = "function")) {
   library(SciDataReportR)
 }
 
@@ -65,9 +65,9 @@ new_data <- rbind(
   transform(new_data[1, ], id = max(old_data$id) + 1, QualityReview = "New record")
 )
 
-comparison <- CompareDatasets(old_data, new_data, keys = "id")
+comparison <- Dataset_Compare(old_data, new_data, keys = "id")
 CaptureDashboard(
-  ExploreDatasetComparison(comparison, TopN = 8),
+  Dataset_ExploreComparison(comparison, TopN = 8),
   file.path(out_dir, "ExploreDatasetComparison.png")
 )
 
@@ -76,9 +76,9 @@ set.seed(1)
 left <- data.frame(id = 1:50, x = rnorm(50))
 right <- data.frame(id = 1:50, y = rnorm(50))
 merged <- merge(left, right, by = "id")
-validation <- ValidateMerge(left, right, merged, keys = "id")
+validation <- Merge_Validate(left, right, merged, keys = "id")
 CaptureDashboard(
-  ExploreMergeValidation(validation),
+  Merge_ExploreValidation(validation),
   file.path(out_dir, "ExploreMergeValidation.png")
 )
 

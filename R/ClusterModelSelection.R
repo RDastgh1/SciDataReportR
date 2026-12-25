@@ -2,14 +2,14 @@
 #'
 #' @description One row per candidate model with the criteria used to choose
 #' the number of clusters, formatted for reports and slides. It shows the same
-#' metrics as [PlotClusterFitReview()], in the same order and labelled with the
+#' metrics as [Cluster_PlotFitReview()], in the same order and labelled with the
 #' same preferred directions, together with eligibility, the composite (AHP)
 #' recommendation and, for SOM + Mclust, the participant cluster sizes each
 #' candidate gives.
 #' @param object A fitted model from a `CreateClusterModel_*()` function, or
 #'   its candidate fit table.
 #' @param metrics Metric columns to show, in column order. When `NULL`, the
-#'   pipeline's review metrics are used, as in [PlotClusterFitReview()].
+#'   pipeline's review metrics are used, as in [Cluster_PlotFitReview()].
 #' @details Numbers are rounded for display; use the fit table
 #'   (`ModelInfo_MClust$fit_table` for SOM + Mclust, `ModelInfo_<Method>$fit_table`
 #'   for other pipelines) for exact values.
@@ -27,17 +27,11 @@
 #'   [CreateClusterModel_SOM_MClust()]).
 #' @return A data frame with one row per candidate, sorted by number of
 #'   clusters and then model.
-#' @examples
-#' \donttest{
-#' data(SimulatedPhenotypeData)
-#' df_Training <- dplyr::filter(SimulatedPhenotypeData, .data$Cohort == "Training")
-#' model <- CreateClusterModel_KMeans(
-#'   df_Training, paste0("Var", 1:12), k_range = 2:4
-#' )
-#' ClusterModelSelectionTable(model)
-#' }
 #' @export
-ClusterModelSelectionTable <- function(object, metrics = NULL) {
+#' @seealso [Cluster_CompareModels()],
+#'   [Cluster_CompareStructure()],
+#'   [Cluster_PlotFitReview()]
+Cluster_ModelSelectionTable <- function(object, metrics = NULL) {
   fit_table <- as.data.frame(.ClusterFitTableFrom(object))
   if (!nrow(fit_table)) stop("The fit table has no candidates.")
   if (is.null(metrics)) metrics <- .ClusterReviewMetrics(fit_table)

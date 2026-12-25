@@ -77,6 +77,8 @@ CalculateContinuousScreeningEffects <- function(data,
       return(EmptyResult(note))
     }
 
+    problem <- RegressionFitProblem(model_fit)
+    if (!is.null(problem)) return(EmptyResult(problem))
     coefficient_table <- summary(model_fit)$coefficients
     if (!".scidr_x_scaled" %in% rownames(coefficient_table) ||
         !is.finite(coefficient_table[".scidr_x_scaled", "Estimate"])) {

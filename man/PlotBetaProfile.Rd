@@ -12,18 +12,21 @@ PlotBetaProfile(
   VariableCategories = NULL,
   Sort = c("original", "pvalue", "fdr", "effect", "within_category_pvalue",
     "within_category_effect"),
-  AdjustMethod = "fdr",
+  adjust_method = "fdr",
   Alpha = 0.05,
   Relabel = TRUE,
   codebook = NULL,
   RemoveXAxisLabels = TRUE,
   InteractiveLabels = TRUE,
   Pthresh = 0.05,
-  PVar = "PValue"
+  PVar = "PValue",
+  AdjustMethod = lifecycle::deprecated(),
+  CategoryColumn = "Category"
 )
 }
 \arguments{
-\item{data}{A data frame containing the outcome, predictors, and covariates.}
+\item{data}{A data frame containing the outcome, predictors, and covariates.
+Ordered predictors and outcomes use level ranks (1, 2, 3, ...).}
 
 \item{predictor_vars}{Nonempty character vector of numeric predictor names.}
 
@@ -32,15 +35,14 @@ PlotBetaProfile(
 \item{covariates}{Optional character vector of covariate names. Covariates
 are included without automatic standardization.}
 
-\item{VariableCategories}{Optional categories for the predictors. Supply a
-vector corresponding to \code{predictor_vars}, a named vector keyed by predictor
-name, or a data frame with \code{Variable} and \code{Category} columns.}
+\item{VariableCategories}{A codebook with a \code{Variable} column, a vector named
+by variable, or a vector in the same order as the requested variables.}
 
 \item{Sort}{Variable ordering. One of \code{"original"}, \code{"pvalue"}, \code{"fdr"},
 \code{"effect"}, \code{"within_category_pvalue"}, or
 \code{"within_category_effect"}.}
 
-\item{AdjustMethod}{Multiple-testing method passed to \code{\link[stats:p.adjust]{stats::p.adjust()}}.}
+\item{adjust_method}{Method for \code{Results$AdjustedPValue} and the tooltip. \code{FDR} always uses BH.}
 
 \item{Alpha}{Numeric significance threshold recorded in the returned
 metadata. Significance does not control plot color.}
@@ -59,81 +61,108 @@ the fallback.}
 \item{Pthresh}{Significance threshold, default \code{0.05}. An explicitly supplied
 value takes precedence over a legacy significance threshold argument.}
 
-\item{PVar}{P-value column used for significance decisions. Defaults to raw
-\code{"PValue"}; select \code{"PValueFDR"} to use Benjamini-Hochberg adjusted values.
-Explicit legacy p-column names remain accepted. Existing, explicitly named
-FDR plots and adjusted-value columns are retained.
+\item{PVar}{P-values used to determine significance. Use \code{"PValue"} for
+raw p-values or \code{"PValueFDR"} for Benjamini-Hochberg (BH) adjusted p-values.}
 
-Explicit \code{Pthresh} takes precedence over \code{Alpha}, \code{FDRAlpha}, \code{label_q}, or
-\code{adjusted_significance_threshold}. Pairwise \code{star_p = "adjusted"} retains
-its legacy adjustment method unless \code{PVar} is supplied; \code{PVar = "PValueFDR"}
-always selects BH. \code{star_p = "none"} suppresses legacy pairwise stars.
-Stars retain conventional p-value tiers within the requested cutoff.}
+\item{AdjustMethod}{Deprecated. Use \code{adjust_method}.}
+
+\item{CategoryColumn}{Column in the codebook used to color the points.
+Defaults to \code{"Category"}. Use \code{"Subcategory"} for the biomarker examples.}
 }
 \value{
-A named list with three elements:
+A named list with four elements:
 \describe{
 \item{\code{Plot}}{A ggplot object showing standardized betas and 95\% CIs.}
 \item{\code{ResultsTable}}{A tibble with one successfully analyzed predictor
 per row and columns \code{Variable}, \code{Label}, \code{Category}, \code{Beta}, \code{SE},
 \code{CILow}, \code{CIHigh}, \code{PValue}, \code{FDR}, \code{N}, \code{R}, \code{AdjustedR}, and
 \code{Tooltip}.}
+\item{\code{Results}}{Model estimates, raw and adjusted p-values and model status.}
 \item{\code{Metadata}}{A named list describing the outcome, requested and
 analyzed predictors, covariates, adjustment method, alpha threshold,
 sorting mode, confidence level, and number of fitted models.}
 }
 }
 \description{
-Fits a separate linear model for every predictor and displays the resulting
-standardized regression coefficients with 95\% confidence intervals. This is
-the continuous-outcome companion to \code{\link[=PlotZScore]{PlotZScore()}}: use it to compare the
-direction and magnitude of associations across a panel of predictors.
+Fit a separate linear regression model for each predictor and plot the
+standardized coefficients and 95\% confidence intervals for one outcome.
 }
-\details{
-Each model has the form \code{scale(outcome) ~ scale(predictor) + covariates}.
-Covariates retain their original representation and are not standardized.
-The plotted beta is therefore the standard-deviation change in the outcome
-associated with a one-standard-deviation increase in the predictor,
-conditional on the supplied covariates. Complete cases are selected
-independently for every predictor model.
+\section{Interpreting the coefficients}{
+
+A beta of 0.35 means that a one standard deviation increase in the predictor
+is associated with a 0.35 standard deviation increase in the outcome,
+holding the specified covariates constant. Only the predictor and outcome
+are standardized. Check \code{ResultsTable$N} because each model uses its own
+complete observations.
+
+Each model includes one predictor and the covariates. Use
+\code{\link[=MultivariableRegressionTable]{MultivariableRegressionTable()}} to adjust for the other predictors as well.
 }
+
+\section{Choosing a plot}{
+
+Use \code{\link[=PlotZScore]{PlotZScore()}} to compare mean biomarker levels between groups.
+Use \code{PlotBetaProfile()} to see how each biomarker is associated with a continuous
+outcome, such as blood pressure, with or without adjusting for age and sex.
+
+Use this function to group predictors by category and sort within each
+category. If you already ran \code{\link[=PlotVolcanoEffects]{PlotVolcanoEffects()}} for a continuous
+outcome, pass that result to \code{\link[=PlotForestFromTable]{PlotForestFromTable()}} to plot its estimates
+and intervals without refitting. With the same data and covariates, the
+default continuous volcano model uses the same standardization.
+}
+
+\section{Choosing a p-value}{
+
+In \code{Results}, \code{PValue} is the raw p-value, \code{PValueFDR} uses the
+Benjamini-Hochberg correction and \code{AdjustedPValue} uses \code{adjust_method}.
+The \code{FDR} column in \code{ResultsTable} always uses Benjamini-Hochberg.
+}
+
 \section{Statistical results and provenance}{
 
-See \link{inference-results} for the shared \code{Results} and \code{Metadata} contract.
+See \link{inference-results} for the columns in \code{Results} and the model settings in \code{Metadata}.
 }
 
 \examples{
 data(SampleData)
 data(SampleVariableTypes)
-Labelled <- RevalueData(SampleData, SampleVariableTypes)$RevaluedData
-predictors <- c("Adiponectin", "C_Reactive_Protein", "Ferritin", "tau")
+df_All <- RevalueData(SampleData, SampleVariableTypes)$RevaluedData
+vars_Predictors <- c("Ferritin", "Calbindin", "Cortisol", "Insulin",
+                    "Adiponectin", "Leptin", "Fibrinogen", "MMP7")
 
 # Unadjusted
 unadjusted <- PlotBetaProfile(
-  data = Labelled,
-  predictor_vars = predictors,
+  data = df_All,
+  predictor_vars = vars_Predictors,
   outcome_var = "AXL"
 )
 unadjusted$Plot
 
 # Adjusted
 adjusted <- PlotBetaProfile(
-  data = Labelled,
-  predictor_vars = predictors,
+  data = df_All,
+  predictor_vars = vars_Predictors,
   outcome_var = "AXL",
   covariates = c("age", "sex")
 )
 adjusted$ResultsTable
+adjusted$Results[c("Predictor", "PValue", "PValueFDR", "AdjustedPValue")]
 
 # Categories and within-category sorting
-categories <- c("Metabolic", "Inflammation", "Inflammation", "Neurology")
 categorized <- PlotBetaProfile(
-  data = Labelled,
-  predictor_vars = predictors,
+  data = df_All,
+  predictor_vars = vars_Predictors,
   outcome_var = "AXL",
   covariates = c("age", "sex"),
-  VariableCategories = categories,
+  VariableCategories = SampleVariableTypes, CategoryColumn = "Subcategory",
   Sort = "within_category_pvalue"
 )
 categorized$Plot
+}
+\seealso{
+\href{https://rdastgh1.github.io/SciDataReportR/articles/getting-started.html}{See full example}
+
+\code{\link[=PlotVolcanoEffects]{PlotVolcanoEffects()}}, \code{\link[=PlotForestFromTable]{PlotForestFromTable()}},
+\code{\link[=MultivariableRegressionTable]{MultivariableRegressionTable()}}
 }

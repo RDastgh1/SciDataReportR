@@ -1,29 +1,23 @@
-#' Replace Missing Labels in Dataframe Columns
+#' Fill in missing variable labels
 #'
-#' This function iterates through the columns of a dataframe and assigns the column name as the label to any column that does not have a label.
+#' Use the column name when a variable label is missing, empty or contains
+#' only spaces. Existing labels are retained.
 #'
-#' @param data A dataframe.
-#' @return The input dataframe with missing labels replaced.
+#' @param data A data frame.
+#' @return The data frame with variable labels added where needed.
 #' @importFrom sjlabelled get_label set_label
 #' @importFrom labelled var_label
 #' @examples
-#' # A data frame where only some columns carry a variable label
-#' df <- data.frame(
-#'   age    = c(52, 61, 77),
-#'   bmi    = c(24.1, 29.7, 22.0),
-#'   smoker = c(0, 1, 0)
-#' )
-#' labelled::var_label(df$age) <- "Age (years)"
+#' df_Visits <- data.frame(age = c(52, 61, 77), bmi = c(24, 30, 22), smoker = c(0, 1, 0))
+#' labelled::var_label(df_Visits$age) <- "Age (years)"
+#' labelled::var_label(df_Visits$bmi) <- ""
 #'
-#' # Before: bmi and smoker have no label
-#' sapply(df, function(x) sjlabelled::get_label(x))
-#'
-#' # After: unlabelled columns are labelled with their column name
-#' filled <- ReplaceMissingLabels(df)
-#' sapply(filled, function(x) sjlabelled::get_label(x))
+#' df_Labelled <- ReplaceMissingLabels(df_Visits)
+#' labelled::var_label(df_Labelled)
 #'
 #' @param df \strong{Deprecated} (since 19.15.0). Use \code{data} instead.
 #' @export
+#' @seealso [RevalueData()]
 
 ReplaceMissingLabels <- function(data,
     df = lifecycle::deprecated()) {
@@ -34,13 +28,11 @@ ReplaceMissingLabels <- function(data,
   }
   if (!missing(data)) df <- data
 
-  # Find columns without labels
-  cols_without_labels <- names(df)[sapply(df, function(x) is.null(sjlabelled::get_label(x)))]
-
-  # Assign column name as label
-  for (col_name in cols_without_labels) {
-    labelled::var_label(df[[col_name]]) <- col_name
+  for (i in seq_along(df)) {
+    label <- attr(df[[i]], "label", exact = TRUE)
+    if (!length(label) || all(is.na(label) | !nzchar(trimws(label)))) {
+      labelled::var_label(df[[i]]) <- names(df)[i]
+    }
   }
-
   return(df)
 }

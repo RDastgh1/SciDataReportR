@@ -11,7 +11,7 @@ format:
     smooth-scroll: true
     theme: zephyr
 execute:
-  echo: false
+  echo: true
   message: false
   warning: false
   cache: false
@@ -21,10 +21,11 @@ vignette: >
   %\VignetteEncoding{UTF-8}
 ---
 
-The same workflow accepts an assay panel mapped to proteins, metabolites or
-other measured variables. Resolve biological identifiers upstream. Keep each
-assay once per set, or collapse measurements to one value per biological
-identifier consistently in both the ranking and the sets.
+Do participants with higher inflammatory marker scores have lower
+amyloid beta 42? Each row in that analysis represents a participant.
+A second question is whether inflammatory markers are overrepresented
+among the proteins associated with amyloid beta 42. Now each protein
+counts once.
 
 ```{r}
 #| label: LoadPackages
@@ -33,31 +34,48 @@ library(SciDataReportR)
 
 ```{r}
 #| label: LoadData
-df_All <- iris
-vars_Panel <- names(df_All)[1:3]
-sets <- list(Sepal = vars_Panel[1:2], Length = vars_Panel[c(1,3)])
+data(SampleData)
+data(SampleVariableTypes)
 ```
 
 ::: callout-note
-The built-in iris data and illustrative groups show how to align identifiers.
-There is no external codebook. The small groups illustrate mechanics only.
+The measurements come from `SampleData`. The codebook is `SampleVariableTypes`.
 :::
+
+```{r}
+#| label: PrepareProteinPanel
+df_All <- RevalueData(SampleData, SampleVariableTypes)$RevaluedData
+sets <- list(
+  Inflammation = c("IL_6", "IL_8", "MCP_1", "C_Reactive_Protein", "Fibrinogen"),
+  Metabolism = c("Adiponectin", "Insulin", "Leptin", "Resistin", "Cortisol")
+)
+vars_Panel <- c(unlist(sets, use.names = FALSE), "Calbindin", "MMP7",
+                "MMP10", "Sortilin", "Cystatin_C", "AXL")
+df_Study <- df_All[complete.cases(df_All[c(vars_Panel, "Ab_42", "age")]), ]
+```
+
+These are illustrative groups of measurements. Use the same identifiers
+in the feature sets and the data. This leaves `r nrow(df_Study)` of
+`r nrow(df_All)` participants with complete measurements so the scores
+and individual regressions use the same participants. Amyloid beta 42 is the
+outcome and is excluded from both sets.
 
 ## Compare predefined scores
 
 ```{r}
 #| label: ScoreModels
-scores <- CreateFeatureSetScoreObj(df_All, sets, variables = vars_Panel,
+scores <- FeatureSet_CreateScoreObject(df_Study, sets, variables = vars_Panel,
   methods = c("mean_z", "pca"), method_strategies = c(pca = "impute"))
-models <- AnalyzeFeatureSetOutcomes(scores$CombinedData, "Petal.Width",
-  scores$Codebook$Variable, models = list(Unadjusted = NULL, Adjusted = "Species"),
+models <- FeatureSet_AnalyzeOutcomes(scores$CombinedData, "Ab_42",
+  scores$Codebook$Variable, models = list(Unadjusted = NULL, Adjusted = "age"),
   Standardization = "predictor", fdr_scope = "per_outcome")
 models$Results[, c("Model", "Predictor", "Estimate", "N", "PValueFDR")]
-projected <- ProjectFeatureSetScores(scores, df_All[1:4, ])
+head(scores$CombinedData[c("Ab_42", scores$Codebook$Variable)])
 ```
 
-Predictor scaling preserves outcome units. For validation, reserve independent
-observations before fitting. These four training rows only check projection.
+The score columns are already in `scores$CombinedData`. Each estimate
+is the difference in amyloid beta 42 per standard deviation of the score.
+Read the sign alongside the loadings for a PCA score.
 Choose a fixed measured background for ssGSEA, including variables outside
 the sets. Inspect coverage before comparing scoring methods.
 
@@ -65,44 +83,54 @@ the sets. Inspect coverage before comparing scoring methods.
 
 ```{r}
 #| label: GroupEvidence
-df_Stats <- FitFeatureRegressions(df_All[vars_Panel], df_All$Petal.Width)
-ora <- AnalyzeFeatureSetORA(sets, df_Stats$Variable[df_Stats$PValue < .05],
-  background = vars_Panel)
-signature <- AnnotateFeatureSignatures(prcomp(df_All[vars_Panel], scale. = TRUE)$rotation,
-  collections = sets, top_n = 2)
+screen <- MakeUnivariateRegressionTable(
+  df_Study, outcome_vars = "Ab_42", predictor_vars = vars_Panel,
+  Standardization = "predictor", standardization_sample = "model_complete",
+  fdr_scope = "per_outcome"
+)
+df_Stats <- screen$Results
+df_Stats$Variable <- df_Stats$Predictor
+vars_Tested <- df_Stats$Variable[is.finite(df_Stats$PValue)]
+vars_Selected <- df_Stats$Variable[which(df_Stats$PValue < .05)]
+ora <- FeatureSet_AnalyzeORA(sets, vars_Selected, background = vars_Tested)
+PCA <- PCA_CreateObject(df_Study, variables = vars_Panel, rotate = "varimax")
+signature <- FeatureSet_AnnotateSignatures(PCA, collections = sets)
 evidence <- CreateFeatureEvidenceObj(df_Stats, ora = ora,
   signatures = list(PCA = signature))
 evidence$EvidenceTable[, c("Variable", "Estimate", "FDR", "TestStatus")]
 ```
 
-Include every tested feature eligible for selection in the ORA background.
+Each protein enters a separate model. The estimate gives the difference in
+amyloid beta 42 per SD of that protein among participants with both measurements.
+The screen uses a raw p-value below 0.05 for selection. Check `PValueFDR` across
+the full panel before interpreting individual associations. Include every
+successfully tested feature in the ORA background.
 Grey WGCNA features stay in the background when using
-`ComputeModuleFeatureSetEnrichment(wgcna_obj, sets)`. View suggested
+`WGCNA_ComputeModuleFeatureSetEnrichment(wgcna_obj, sets)`. View suggested
 labels alongside contributors and overlap before assigning biological names.
 
-## Rank a larger synthetic panel
+## Optional analysis using gene set enrichment
+
+Rank all 16 proteins by their correlation with amyloid beta 42. Positive values
+put proteins associated with higher amyloid beta 42 at the top of the ranking.
+Use all proteins, including those with large p-values. Each set has only
+five members, so lower the minimum from 10 to 5.
 
 ```{r}
 #| label: RankedSets
 if (requireNamespace("fgsea", quietly = TRUE)) {
-  ranks <- stats::setNames(seq(-13, 12), letters)
-  pathways <- list(First = letters[1:10], Second = letters[8:23])
-  ranked <- AnalyzeFeatureSetGSEA(pathways, ranks, algorithm = "simple",
-    nperm = 1000, seed = 42, min_size = 5, sensitivity_size = 15)
-  ranked$Results[, c("Term", "NES", "FDR", "SensitivityFDR")]
+  ranks <- vapply(df_Study[vars_Panel], function(x) cor(x, df_Study$Ab_42), numeric(1))
+  ranked <- FeatureSet_AnalyzeGSEA(sets, ranks, algorithm = "simple",
+    n_perm = 1000, seed = 42, min_size = 5)
+
+  ranked$Results[, c("Term", "NES", "FDR")]
 }
 ```
 
-Rank all finite tested statistics. Supply a list with FeatureSets and a
-Coverage table keyed by FeatureSet with Source and Term to separate databases.
-GSEA adjusts within source by default. ORA adjusts within group and source.
-The example requests the old sensitivity cutoff explicitly. By default,
-`Sensitivity` has zero rows and `SensitivityFDR` is omitted. A numeric
-cutoff re-adjusts retained tests without refitting. The default GSEA minimum
-is 10. Use 5 to include smaller pathways. Both methods add `Meets5`,
-`Meets10` and `Meets15` using distinct ranked or background members.
-Set `size_thresholds = NULL` to omit flags or supply custom positive integers.
-Filtering the table leaves the original FDR family intact.
+A positive normalized enrichment score (NES) means the set tends to fall
+near the top of the ranking. A negative NES places it toward the bottom.
+Here the ranking uses unadjusted correlations. The age-adjusted models
+above answer a different question.
 
 ```{r}
 #| label: FilterPathways
@@ -115,6 +143,72 @@ if (requireNamespace("DT", quietly = TRUE) && exists("ranked")) {
 
 Leading-edge scores selected using an outcome remain exploratory in the same
 cohort. Agreement across methods is descriptive.
+
+## Scoring a panel for new participants
+
+A follow-up file may be missing a measurement that was available at
+baseline. Remove one interleukin 6 measurement from a copy of the data
+and check how much of the inflammatory panel is still available.
+
+```{r}
+#| label: ProjectPanel
+#| fig-alt: "Coverage of the inflammatory panel after removing one interleukin 6 measurement."
+panel <- FeatureSet_CreateScoreObject(
+  df_Study, list(Inflammation = sets$Inflammation),
+  methods = "mean_z", codebook = SampleVariableTypes
+)
+df_FollowUp <- df_Study
+df_FollowUp$IL_6[1] <- NA_real_
+follow_up <- FeatureSet_ProjectScores(panel, df_FollowUp)
+follow_up$Plots$Completeness
+```
+
+Check the fraction of measured proteins for each participant. If some are missing, two participants can have scores based on different subsets of proteins.
+
+## Optional analysis of larger networks
+
+To illustrate the effect of changing the network settings, simulate three
+groups of correlated measurements. This makes it possible to compare
+partitions without assuming that the 16 proteins above form modules.
+
+```{r}
+#| label: ExploreResolution
+#| eval: false
+set.seed(12)
+df_Network <- data.frame(study_id = seq_len(80))
+for (i in 1:3) {
+  shared <- rnorm(80, sd = 3)
+  for (j in 1:20) {
+    df_Network[[paste0("Module", i, "_", j)]] <- shared + rnorm(80)
+  }
+}
+vars_Features <- setdiff(names(df_Network), "study_id")
+df_Settings <- expand.grid(soft_power = c(6, 8), deep_split = c(2, 3))
+network <- WGCNA_CreateObject(
+  df_Network, vars_Features, sample_id = "study_id",
+  soft_power = 6, min_module_size = 5,
+  AssessResolution = TRUE, ResolutionSettings = df_Settings
+)
+network$Resolution$Summary
+head(network$EigengeneData)
+```
+
+Compare the number of modules and their membership across settings. Agreement across settings in the same sample does not establish that the modules will replicate in another cohort.
+
+## Check whether the original sets share proteins
+
+```{r}
+#| label: ExploreSetOverlap
+df_Members <- data.frame(
+  Set = rep(names(sets), lengths(sets)), Member = unlist(sets, use.names = FALSE)
+)
+overlap <- Pathway_CalculateOverlap(df_Members, "Set", "Member", cluster_cutoff = .3)
+overlap$nodes
+```
+
+The two predefined groups share no members. For overlapping sets, review shared members before interpreting two enrichment results as independent findings.
+
+## Reproducibility
 
 ```{r}
 #| label: Reproducibility

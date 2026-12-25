@@ -1,7 +1,7 @@
 test_that("soft and hard certainty use the correct probabilities and keep node sizes", {
   for (assignment in c("soft", "hard")) {
     model <- ProjectionTestModel(assignment)
-    result <- suppressWarnings(suppressMessages(ProjectCluster(model, EmbeddedTestData("Projection"))))
+    result <- suppressWarnings(suppressMessages(Cluster_Project(model, EmbeddedTestData("Projection"))))
     df_Individual <- result$DataWithClusters
     expected <- if (assignment == "soft") apply(as.matrix(df_Individual[, grep("^SoftProb_", names(df_Individual)), drop = FALSE]), 1, max) else df_Individual$NodeProbMax
     expect_equal(df_Individual$MembershipProbability, unname(expected))
@@ -16,9 +16,9 @@ test_that("soft and hard certainty use the correct probabilities and keep node s
 test_that("projection requires cross-fitted distances and rejects removed selectors", {
   model <- ProjectionTestModel()
   model$DataWithClusters$SOM_Distance_CrossFit <- NULL
-  expect_error(ProjectCluster(model, EmbeddedTestData("Projection")), "refit.*cross-fitting")
+  expect_error(Cluster_Project(model, EmbeddedTestData("Projection")), "refit.*cross-fitting")
   model <- ProjectionTestModel()
-  expect_error(ProjectCluster(model, EmbeddedTestData("Projection"), distance_reference = "training"), "unused argument.*distance_reference")
+  expect_error(Cluster_Project(model, EmbeddedTestData("Projection"), distance_reference = "training"), "unused argument.*distance_reference")
 })
 
 test_that("cross-fitting is reproducible, row aligned and preserves random state", {
@@ -41,7 +41,7 @@ test_that("cross-fitting is reproducible, row aligned and preserves random state
 
 test_that("cross-fitting controls summaries, percentiles and residual drift", {
   model <- ProjectionTestModel()
-  result <- suppressWarnings(suppressMessages(ProjectCluster(model, EmbeddedTestData("Projection"))))
+  result <- suppressWarnings(suppressMessages(Cluster_Project(model, EmbeddedTestData("Projection"))))
   distance <- model$DataWithClusters$SOM_Distance_CrossFit
   individual <- result$DataWithClusters
   expect_equal(individual$NoveltyP, .SOMConformalP(individual$SOM_Distance, distance))
@@ -69,7 +69,7 @@ test_that("cross-fitting leaves maps, assignments and soft probabilities identic
 
 test_that("occupancy compares two estimated count distributions", {
   model <- ProjectionTestModel()
-  result <- suppressMessages(suppressWarnings(ProjectCluster(model, EmbeddedTestData("Projection"))))
+  result <- suppressMessages(suppressWarnings(Cluster_Project(model, EmbeddedTestData("Projection"))))
   n_nodes <- nrow(model$ModelInfo_SOM$som_codes)
   training_counts <- tabulate(model$DataWithClusters$SOM_Node, n_nodes)
   projected_counts <- tabulate(result$DataWithClusters$SOM_Node, n_nodes)

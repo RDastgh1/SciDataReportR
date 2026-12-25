@@ -15,13 +15,15 @@ CreateClusterModel_PCA_KMeans(
   ClusterVariableName = "Cluster",
   seed = 23492L,
   nstart = 50L,
-  pca_variance_threshold = 0.85,
+  variance_threshold = 0.85,
   stability_resamples = 0L,
   stability_progress = FALSE,
   stability_cores = NULL,
   k = NULL,
-  components = NULL,
-  crossfit_folds = 5L
+  n_components = NULL,
+  crossfit_folds = 5L,
+  components = lifecycle::deprecated(),
+  pca_variance_threshold = lifecycle::deprecated()
 )
 }
 \arguments{
@@ -45,7 +47,7 @@ CreateClusterModel_PCA_KMeans(
 
 \item{nstart}{Number of random K-means starts.}
 
-\item{pca_variance_threshold}{Cumulative variance retained by the existing PCA workflow.}
+\item{variance_threshold}{Proportion of cumulative variance to retain when \code{n_components} is NULL.}
 
 \item{stability_resamples}{Number of 90\% participant subsample refits used
 to estimate candidate reproducibility. Subsamples are drawn without
@@ -60,12 +62,16 @@ this budget.}
 
 \item{k}{Selected cluster count for finalize, accepted directly from Specification$selected; do not also supply final_k.}
 
-\item{components}{Number of retained reduction components for finalize; NULL retains the variance-threshold rule.}
+\item{n_components}{Number of retained reduction components for finalize; NULL retains the variance-threshold rule.}
 
 \item{crossfit_folds}{Balanced held-out novelty folds (default 5L). Only the
 selected returned model is calibrated; each fold refits the finalized
 specification and preprocessing without re-selection. Candidate, stability
 and benchmark refits do not recursively calibrate.}
+
+\item{components}{Deprecated. Use \code{n_components}.}
+
+\item{pca_variance_threshold}{Deprecated. Use \code{variance_threshold}.}
 }
 \value{
 A frozen PCA and K-means pipeline with full-pipeline subsample
@@ -76,9 +82,42 @@ restated in the original measurement scale. WSS/BSS, silhouette, and
 Calinski-Harabasz use the same interpretation as K-means.
 }
 \description{
-Best for high-dimensional correlated continuous measures with
-compact clusters in PCA score space.
+Use principal component analysis (PCA) to summarize correlated variables, then
+cluster participants by their component scores using K-means.
 }
+\section{Data requirements}{
+
+Name ordered factors explicitly in \code{variables} to include them. The model uses
+their level ranks and applies the same ranks to new participants.
+
+Use one row per participant and one numeric column per measurement. Standardize
+measurements recorded in different units.
+}
+
+\section{Choosing the number of clusters}{
+
+Use \code{method = "exploratory"} to compare cluster counts in \code{k_range}. Use \code{method = "finalize"} with \code{final_k} to fit the selected solution.
+}
+
+\section{Evaluating cluster quality}{
+
+Review the PCA loadings, silhouette widths and cluster sizes. Repeat with a
+different number of components to assess sensitivity. Use \code{stability_resamples} to
+assess how often the groups recur in subsamples.
+}
+
+\section{Assigning new participants}{
+
+Pass the fitted model and the new data to \code{\link[=Cluster_Project]{Cluster_Project()}}. Calculate scores
+using the training PCA and assign each participant to the nearest cluster mean in
+that space.
+}
+
+\section{Limitations}{
+
+Differences on discarded components cannot separate the clusters.
+}
+
 \section{Stability output}{
 
 Stability assesses internal reproducibility by full-pipeline 90\% participant
@@ -219,12 +258,10 @@ consensus co-assignment.
 
 \section{Native output scheme}{
 
-The nine non-SOM pipelines retain their existing clustering, preprocessing,
-probability and distance calculations; novelty now determines fit labels. Person-level results live in DataWithClusters, with integer Cluster
-(HDBSCAN noise is 0), input order preserved, and incomplete people retained.
-Native MCA training retains its existing treatment of missing categories:
-such a training row can remain assigned. Incomplete projected rows remain
-unmapped. This cleanup does not change that training/projection distinction.
+\code{DataWithClusters} retains the input rows in order. The \code{Cluster}
+column contains integer assignments. HDBSCAN uses 0 for noise.
+MCA can retain missing categories during training. \code{\link[=Cluster_Project]{Cluster_Project()}}
+uses available measurements when the minimum coverage requirement is met.
 Probabilistic workflows (Mclust, PCA + Mclust, MCA + Mclust and latent class)
 provide MembershipProbability (largest assigned-class posterior), Prob_1,
 Prob_2, etc. (person-level class posteriors), Entropy (normalized to 0-1),
@@ -278,28 +315,21 @@ seed + 2 modulo the largest R integer and stored under Specification$seeds.
 The added calibration phase restores the caller's random stream.
 }
 
-\examples{
-\donttest{
-data("SimulatedPhenotypeData")
-df_Training <- dplyr::filter(SimulatedPhenotypeData, .data$Cohort == "Training")
-vars_Numeric <- paste0("Var", 1:12)
-review <- CreateClusterModel_PCA_KMeans(
-  df_Training, vars_Numeric, k_range = 2:5, nstart = 10,
-  stability_resamples = 2
-)
-review$ModelInfo_KMeans$fit_table
-review$ModelInfo_KMeans$AHP$recommendation
-review$plots$fit_plot
-
-# The reduction layer comes first: how many components were retained, and
-# what each one is actually made of.
-review$plots$scree
-review$plots$loadings
-
-# Then the clustering in that score space.
-review$plots$silhouette
-}
-}
 \references{
+The analysis uses \code{stats::prcomp()} and \code{stats::kmeans()}. Silhouette
+widths use \code{cluster::silhouette()}.
+
+R Core Team (2026). R: A Language and Environment for Statistical
+Computing. R Foundation for Statistical Computing, Vienna, Austria.
+
+Maechler M, Rousseeuw P, Struyf A, Hubert M, Hornik K (2026). cluster:
+Cluster Analysis Basics and Extensions. R package version 2.1.8.2.
+\doi{10.32614/CRAN.package.cluster}
+
 Jolliffe IT, Cadima J. \emph{Phil Trans R Soc A.} 2016;374:20150202.
+}
+\seealso{
+\code{\link[=Cluster_Project]{Cluster_Project()}},
+\code{\link[=Cluster_CompareModels]{Cluster_CompareModels()}},
+\code{\link[=Cluster_CompareMethodStability]{Cluster_CompareMethodStability()}}
 }

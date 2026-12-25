@@ -15,3 +15,47 @@ home:
 authors:
   Raha Dastgheyb:
     href: https://orcid.org/0000-0002-4992-711X
+
+navbar:
+  structure:
+    left: [intro, gallery, articles, reference, news]
+    right: [search, github]
+  components:
+    intro:
+      text: Getting started
+      href: articles/getting-started.html
+    gallery:
+      text: Gallery
+      href: index.html#visualization-gallery
+
+articles:
+  - title: Getting started
+    contents:
+      - getting-started
+  - title: Prepare and review data
+    contents:
+      - merge-qc-workflow
+      - data-anomalies
+      - OrdinalVariables
+  - title: Compare groups and explore associations
+    contents:
+      - MakeComparisonTable
+      - PlotMiningMatrix
+      - associations
+      - PlotCorrelationsHeatmap
+      - fdr-correction
+  - title: Fit and interpret models
+    contents:
+      - UnivariateRegressions
+      - MakeUnivariateRegressionTable
+      - PlotForestFromTable
+      - BiomarkerPerformance
+      - longitudinal-analysis
+      - survival-analysis
+  - title: Feature sets and pathways
+    contents:
+      - FeatureSetInterpretation
+  - title: Customize plots and update scripts
+    contents:
+      - PValueColorScales
+      - argument-renaming

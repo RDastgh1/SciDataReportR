@@ -1,10 +1,21 @@
 #' Plot non-directional mixed-type pairwise mining matrices
 #'
-#' Builds referent-centred phenotype screening matrices that show the magnitude
-#' of pairwise separation only. Signed continuous contrasts and category-level
-#' prevalence contrasts are retained in returned audit objects for follow-up,
-#' but are deliberately not displayed in the mining matrices.
+#' Screen continuous and categorical variables against a referent group. Color
+#' shows magnitude. The continuous panel uses absolute differences on the referent
+#' scale. The categorical panel uses Cramér’s V. Covariates apply only to
+#' continuous comparisons. For these models, `N` counts all observations used
+#' in the fit. `NGroup` and `NReferent` count the two groups in each contrast
+#' after excluding missing outcomes and covariates.
 #'
+#' @param CatMethod Use `"auto"` to select Fisher's test if any expected count
+#'   is below five and Pearson's chi-squared test otherwise. Use `"fisher"`
+#'   or `"chisq"` to choose the test. Fisher's test is exact for two-by-two
+#'   tables and uses 10,000 simulations for larger tables.
+#' @param fisher_seed Local seed for simulated Fisher tests. Use `NULL` to use
+#'   the current random number stream.
+#' @param continuity_correction Apply Yates' correction to two-by-two
+#'   chi-squared p-values (default `TRUE`). This does not affect Cramer's V
+#'   or Fisher's exact test. Use the same setting when comparing functions.
 #' @param data A data frame with labelled variables.
 #' @param group_var Character scalar naming the grouping variable.
 #' @param variables Character vector of continuous or categorical variables.
@@ -13,9 +24,11 @@
 #'   contrasts use these covariates; Cramer's V screening remains unadjusted.
 #' @param adjust_scope Multiple-comparison correction scope: `"per_group"`,
 #'   `"per_variable"`, `"matrix"`, or `"none"`.
-#' @param p_adjust_method Method passed to [stats::p.adjust()].
-#' @param star_p Which p-values drive cell stars: `"raw"`, `"adjusted"`, or
-#'   `"none"`.
+#' @param adjust_method Method passed to \ifelse{latex}{\code{stats::p.adjust()}}{\code{\link[stats:p.adjust]{stats::p.adjust()}}}.
+#' @param star_p Defaults to `"raw"` even though the default adjustment method is
+#'   `"fdr"`. Choose `"adjusted"` for corrected stars or `"none"` to hide stars.
+#'   Omit `PVar` when hiding stars because an explicit `PVar` overrides `star_p`
+#'   here.
 #' @param adjusted_outline Logical; outline cells significant after adjustment.
 #' @param IncludeTrendSymbol Logical; add a plus sign for `0.05 < p <= 0.10`.
 #' @param adjusted_significance_threshold Threshold for adjusted-significant
@@ -29,6 +42,9 @@
 #'   plotting limits for the continuous and categorical magnitude matrices.
 #' @param x_axis_text_angle Numeric angle for phenotype labels.
 #' @param row_label_width Approximate character width used to wrap row labels.
+#' @param PVar Choose `"PValue"` for raw values, `"PValueFDR"` for BH, or
+#'   `"AdjustedPValue"` for the method selected by `adjust_method`. Without an
+#'   explicit `PVar`, `star_p` selects the source.
 #'
 #' @return An object of class `"SciDataReportRPairwiseMiningMatrix"` with
 #'   `Plots`, `Results`, `ContinuousAudit`, `CategoryLevelResults`, `Settings`,
@@ -40,8 +56,10 @@
 #' The required Referent determines the phenotype comparison columns.
 #' Continuous cells are absolute `Group - Referent` contrasts in reference-SD
 #' units. Categorical cells are pairwise Cramer's V values from contingency
-#' tables, one row per variable. These metrics intentionally have separate
-#' legends and should not be compared as interchangeable effect sizes.
+#' tables, one row per variable. Check `Test` and `MinExpected` in `Results`
+#' for each comparison. Cramer's V uses the uncorrected Pearson
+#' statistic. For a two-by-two chi-squared test, the p-value uses Yates' continuity
+#' correction by default. Each panel has its own legend because the units differ.
 #'
 #' @details
 #' Categorical input safeguards apply to `group_var`.
@@ -54,17 +72,56 @@
 #' columns are accepted; more than 10 observed categories warn and continue.
 #' Entirely missing columns produce unavailable statistical requests; unsupported types error. Caller data are unchanged,
 #' and existing restrictions on the required number of groups still apply.
+#'
+#' @references
+#' Model contrasts use `emmeans::contrast()`.
+#'
+#' Lenth R, Piaskowski J (2026). emmeans: Estimated Marginal Means, aka
+#' Least-Squares Means. R package version 2.0.3.
+#' \doi{10.32614/CRAN.package.emmeans}
+#'
+#' @examples
+#' data(SampleData)
+#' data(SampleVariableTypes)
+#' df_All <- RevalueData(SampleData, SampleVariableTypes)$RevaluedData
+#' table(df_All$Genotype)
+#' # Only two participants have E2E2.
+#' df_Genotypes <- dplyr::filter(df_All, Genotype != "E2E2")
+#' vars_Biomarkers <- c("Apolipoprotein_E", "Ab_42", "tau", "p_tau")
+#' screen <- PlotPairwiseMiningMatrix(
+#'   df_Genotypes, group_var = "Genotype", variables = c(vars_Biomarkers, "sex"),
+#'   Referent = "E3E3", adjust_scope = "matrix", star_p = "adjusted"
+#' )
+#' screen$Plots$Continuous
+#' screen$Plots$Categorical
+#' # Check the counts before interpreting chi-square tests for small groups.
+#' table(df_Genotypes$Genotype, df_Genotypes$sex)
+#'
 #' @export
 #' @inheritParams inference-results
 #' @section Statistical results and provenance:
-#' See [inference-results] for the shared `Results` and `Metadata` contract.
+#' See [inference-results] for the columns in `Results` and the model settings in `Metadata`.
+#'
+#' @section Reading the plot:
+#' * **Rows** show measurements or individual category levels.
+#' * **Columns** show groups compared with `Referent`.
+#' * **Color** shows effect magnitude. The same color can represent differences in
+#'   either direction.
+#' * **Shape and size** are fixed for the tiles. Stars and optional outlines indicate
+#'   significance.
+#' * **Missing cells**. Check group counts and missing values when a contrast cannot
+#'   be estimated.
+#' @seealso [MakePairwiseHeatmap()],
+#'   [PlotMiningMatrix()]
+#' @param p_adjust_method Deprecated. Use `adjust_method`.
+#' @param TreatOrdinalAs Use ordered groups by default or `"Continuous"` to analyze level ranks.
 PlotPairwiseMiningMatrix <- function(data,
                                      group_var,
                                      variables,
                                      Referent,
                                      covariates = NULL,
                                      adjust_scope = c("per_group", "per_variable", "matrix", "none"),
-                                     p_adjust_method = c("fdr", "bonferroni", "holm", "none"),
+                                     adjust_method = c("fdr", "bonferroni", "holm", "none"),
                                      star_p = c("raw", "adjusted", "none"),
                                      adjusted_outline = FALSE,
                                      adjusted_significance_threshold = 0.05,
@@ -78,7 +135,21 @@ PlotPairwiseMiningMatrix <- function(data,
                                      row_label_width = 58,
                                      IncludeTrendSymbol = FALSE,
     Pthresh = 0.05,
-    PVar = "PValue") {
+    PVar = "PValue",
+    TreatOrdinalAs = "Categorical",
+    p_adjust_method = lifecycle::deprecated(),
+    continuity_correction = TRUE,
+    CatMethod = c("auto", "chisq", "fisher"), fisher_seed = 1L) {
+  CatMethod <- match.arg(CatMethod)
+  if (!is.null(fisher_seed)) withr::local_seed(fisher_seed)
+  if (!is.logical(continuity_correction) || length(continuity_correction) != 1L || is.na(continuity_correction)) {
+    stop("continuity_correction must be TRUE or FALSE.")
+  }
+  if (!missing(p_adjust_method)) {
+    if (!missing(adjust_method)) stop("Supply only one of adjust_method and p_adjust_method.")
+    lifecycle::deprecate_warn("23.0.0", "PlotPairwiseMiningMatrix(p_adjust_method)", "PlotPairwiseMiningMatrix(adjust_method)")
+    adjust_method <- p_adjust_method
+  }
   .scidr_inference <- ScidrStartInference("PlotPairwiseMiningMatrix", match.call(), environment())
   on.exit({
     if (!is.null(returnValue())) {
@@ -87,7 +158,7 @@ PlotPairwiseMiningMatrix <- function(data,
   }, add = TRUE)
 
   adjust_scope <- match.arg(adjust_scope)
-  p_adjust_method <- match.arg(p_adjust_method)
+  adjust_method <- match.arg(adjust_method)
   star_p <- match.arg(star_p)
   if ("PVar" %in% names(.scidr_inference$Call) || !is.null(.scidr_inference$Parent)) star_p <- if (PVar == "PValue") "raw" else "adjusted"
   if (!"PVar" %in% names(.scidr_inference$Call) && is.null(.scidr_inference$Parent) && star_p == "adjusted") .scidr_inference$PVar <- "AdjustedPValue"
@@ -103,6 +174,8 @@ PlotPairwiseMiningMatrix <- function(data,
 
   data <- ScidrPrepareCategorical(data, group_var, "group_var")
   variables <- unique(variables)
+  TreatOrdinalAs <- match.arg(TreatOrdinalAs, c("Categorical", "Continuous"))
+  if (TreatOrdinalAs == "Continuous") data <- .ScoreOrdinals(data, variables)
   df_Data <- data
   df_Data$.PMM_Group <- if (is.factor(df_Data[[group_var]])) droplevels(df_Data[[group_var]]) else factor(df_Data[[group_var]])
   if (!length(stats::na.omit(df_Data$.PMM_Group))) return(ScidrFailRequestedInference("PlotPairwiseMiningMatrix",
@@ -111,8 +184,8 @@ PlotPairwiseMiningMatrix <- function(data,
   group_levels <- setdiff(levels(df_Data$.PMM_Group), Referent)
   if (!length(group_levels)) stop("At least one non-referent group is required.")
 
-  MakeContrast <- function(level) {
-    contrast <- stats::setNames(rep(0, length(levels(df_Data$.PMM_Group))), levels(df_Data$.PMM_Group))
+  MakeContrast <- function(level, observed) {
+    contrast <- stats::setNames(rep(0, length(observed)), observed)
     contrast[Referent] <- -1
     contrast[level] <- 1
     stats::setNames(list(contrast), level)
@@ -126,13 +199,13 @@ PlotPairwiseMiningMatrix <- function(data,
       df_Results$AdjustedPValue <- numeric(0)
       return(df_Results)
     }
-    if (p_adjust_method == "none" || adjust_scope == "none") {
+    if (adjust_method == "none" || adjust_scope == "none") {
       df_Results$AdjustedPValue <- df_Results$PValue
       return(df_Results)
     }
     df_Results$AdjustedPValue <- NA_real_
     split_key <- switch(adjust_scope, matrix = rep("Matrix", nrow(df_Results)), per_group = df_Results$Group, per_variable = df_Results$Variable)
-    for (idx in split(seq_len(nrow(df_Results)), split_key)) df_Results$AdjustedPValue[idx] <- stats::p.adjust(df_Results$PValue[idx], method = p_adjust_method)
+    for (idx in split(seq_len(nrow(df_Results)), split_key)) df_Results$AdjustedPValue[idx] <- stats::p.adjust(df_Results$PValue[idx], method = adjust_method)
     df_Results
   }
   AddMetadata <- function(df_Results) {
@@ -160,9 +233,9 @@ PlotPairwiseMiningMatrix <- function(data,
         none = "Significance stars hidden",
         raw = "Significance: raw p-values (no multiple-comparison correction)",
         adjusted = if (.scidr_inference$PVar != "AdjustedPValue") ScidrAdjustedSignificanceSubtitle(if (adjust_scope == "none") "matrix" else adjust_scope) else
-          if (adjust_scope == "none" || p_adjust_method == "none") "Significance: raw p-values (no multiple-comparison correction)" else
-          if (p_adjust_method == "fdr") ScidrAdjustedSignificanceSubtitle(adjust_scope) else
-          ScidrAdjustedSignificanceSubtitle(adjust_scope, method = p_adjust_method))) +
+          if (adjust_scope == "none" || adjust_method == "none") "Significance: raw p-values (no multiple-comparison correction)" else
+          if (adjust_method == "fdr") ScidrAdjustedSignificanceSubtitle(adjust_scope) else
+          ScidrAdjustedSignificanceSubtitle(adjust_scope, method = adjust_method))) +
       ggplot2::theme_bw() +
       ggplot2::theme(plot.subtitle = ggplot2::element_text(size = 7, color = "grey40"),
       axis.title = ggplot2::element_blank(), panel.grid = ggplot2::element_blank(), axis.text.x = ggplot2::element_text(angle = x_axis_text_angle, hjust = if (x_axis_text_angle == 0) 0.5 else 1))
@@ -206,12 +279,22 @@ PlotPairwiseMiningMatrix <- function(data,
         warnings <- c(warnings, paste0(v, ": ", conditionMessage(fit)))
         next
       }
+      model_group <- stats::model.frame(fit)$.PMM_Group
+      if (!Referent %in% model_group) {
+        warnings <- c(warnings, paste0(v, ": no complete observations in the referent group."))
+        next
+      }
       models[[v]] <- fit
       emm <- emmeans::emmeans(fit, specs = ".PMM_Group")
-      contrast_df <- as.data.frame(summary(ScidrObserveInference(emmeans::contrast(emm, method = unlist(lapply(group_levels, MakeContrast), recursive = FALSE), adjust = "none")), infer = c(TRUE, TRUE)))
+      contrast_df <- as.data.frame(summary(ScidrObserveInference(emmeans::contrast(emm, method = unlist(lapply(setdiff(levels(model_group), Referent),
+        MakeContrast, observed = levels(model_group)), recursive = FALSE), adjust = "none")), infer = c(TRUE, TRUE)))
+      # Inside tibble(), Referent becomes a column with one row per contrast.
+      n_referent <- sum(model_group == Referent)
       df_ContinuousResults <- dplyr::bind_rows(df_ContinuousResults, tibble::tibble(
         Variable = v, VariableLabel = label, Level = NA_character_, RowLabel = label, Type = "Continuous", Group = contrast_df$contrast, Referent = Referent,
-        N = stats::nobs(fit), NGroup = vapply(contrast_df$contrast, function(g) sum(df_Model$.PMM_Group == g & !is.na(df_Model[[scaled_name]])), numeric(1)), NReferent = sum(df_Model$.PMM_Group == Referent & !is.na(df_Model[[scaled_name]])), Missing = sum(is.na(values)),
+        N = stats::nobs(fit),
+        NGroup = vapply(contrast_df$contrast, function(g) sum(model_group == g), numeric(1), USE.NAMES = FALSE),
+        NReferent = n_referent, Missing = sum(is.na(values)),
         SignedEstimatedMeanDifference = contrast_df$estimate, EstimatedMeanDifference = contrast_df$estimate, PercentagePointDifference = NA_real_, CramersV = NA_real_, EffectMagnitude = abs(contrast_df$estimate), PValue = contrast_df$p.value,
         Test = "Linear model + emmeans referent contrast", ModelFormula = paste(deparse(formula), collapse = " ")
       ))
@@ -228,17 +311,18 @@ PlotPairwiseMiningMatrix <- function(data,
         pair_groups <- droplevels(factor(df_Data$.PMM_Group[include], levels = c(Referent, g)))
         pair_values <- droplevels(factor(factor_values[include]))
         table_values <- table(pair_groups, pair_values)
-        chi <- suppressWarnings(tryCatch(ScidrObserveInference(stats::chisq.test(table_values)), error = function(e) NULL))
-        denominator <- sum(table_values) * min(nrow(table_values) - 1, ncol(table_values) - 1)
-        if (is.null(chi) || denominator <= 0) {
+        test <- ScidrCategoricalTest(table_values, CatMethod, continuity_correction)
+        cramers_v <- .CramersV(table_values)
+        if (!is.finite(cramers_v)) {
           warnings <- c(warnings, paste0(v, " / ", g, ": pairwise Cramer's V unavailable."))
           next
         }
-        cramers_v <- sqrt(as.numeric(chi$statistic) / denominator)
         df_CategoricalResults <- dplyr::bind_rows(df_CategoricalResults, tibble::tibble(
           Variable = v, VariableLabel = label, Level = NA_character_, RowLabel = label, Type = "Categorical", Group = g, Referent = Referent, N = sum(table_values), NGroup = sum(pair_groups == g), NReferent = sum(pair_groups == Referent), Missing = sum(is.na(values)),
-          SignedEstimatedMeanDifference = NA_real_, EstimatedMeanDifference = NA_real_, PercentagePointDifference = NA_real_, CramersV = cramers_v, EffectMagnitude = cramers_v, PValue = chi$p.value,
-          Test = "Pairwise chi-square Cramer's V", ModelFormula = "Unadjusted Referent-versus-group contingency table"
+          SignedEstimatedMeanDifference = NA_real_, EstimatedMeanDifference = NA_real_, PercentagePointDifference = NA_real_, CramersV = cramers_v, EffectMagnitude = cramers_v, PValue = test$p,
+          MinExpected = test$MinExpected, Test = test$label,
+          Status = if (is.finite(test$p)) "ok" else "failed",
+          Reason = if (is.finite(test$p)) NA_character_ else test$label, ModelFormula = "Unadjusted Referent-versus-group contingency table"
         ))
         for (level in levels_values) {
           prevalence <- tapply(pair_values == level, pair_groups, mean)
@@ -263,7 +347,7 @@ PlotPairwiseMiningMatrix <- function(data,
   out <- list(
     Plots = list(Continuous = MakeMatrixPlot(continuous_results, continuous_fill_limits, "Absolute Referent-scaled difference"), Categorical = MakeMatrixPlot(categorical_results, categorical_fill_limits, "Pairwise Cramer's V")),
     Results = results, ContinuousAudit = continuous_results, CategoryLevelResults = df_CategoryLevelResults,
-    Settings = list(group_var = group_var, variables = variables, Referent = Referent, covariates = covariates, adjust_scope = adjust_scope, p_adjust_method = p_adjust_method, star_p = star_p, adjusted_outline = adjusted_outline, adjusted_significance_threshold = adjusted_significance_threshold, adjusted_outline_color = adjusted_outline_color, adjusted_outline_linewidth = adjusted_outline_linewidth, continuous_fill_limits = continuous_fill_limits, categorical_fill_limits = categorical_fill_limits, colors = c(low = "#F1F5F9", high = "#2166AC"), row_label_width = row_label_width),
+    Settings = list(CatMethod = CatMethod, continuity_correction = continuity_correction, fisher_seed = fisher_seed, group_var = group_var, variables = variables, Referent = Referent, covariates = covariates, adjust_scope = adjust_scope, p_adjust_method = adjust_method, star_p = star_p, adjusted_outline = adjusted_outline, adjusted_significance_threshold = adjusted_significance_threshold, adjusted_outline_color = adjusted_outline_color, adjusted_outline_linewidth = adjusted_outline_linewidth, continuous_fill_limits = continuous_fill_limits, categorical_fill_limits = categorical_fill_limits, colors = c(low = "#F1F5F9", high = "#2166AC"), row_label_width = row_label_width),
     Models = models, Warnings = unique(warnings)
   )
   class(out) <- c("SciDataReportRPairwiseMiningMatrix", class(out))

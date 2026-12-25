@@ -18,19 +18,39 @@
 #'
 #' Candidate review is in `plots$fit_plot`; a figure lives next to the table
 #' it summarises so that the object stays self-describing.
-#' @keywords internal
+#' @noRd
 #' @name ClusterPlots
 NULL
 
 #' Plot training cluster recovery after masking variables
+#'
+#' @description Check whether participants stay in the same cluster when
+#' one or more measurements are left out.
+#'
+#' @section Reading the plot:
+#' Suppose 100 participants were originally in cluster 2. When CRP is
+#' left out, 85 stay in cluster 2 and 10 move into it from other clusters.
+#'
+#' * **Recall** is the proportion of the original members who stayed in the
+#'   cluster. In this example, recall is 85/100 (85%).
+#' * **Precision** is the proportion of the new membership that came from
+#'   the original cluster. Here, precision is 85/95 (89.5%). If nobody is
+#'   assigned to a cluster, its precision is undefined and the bar is omitted.
+#'
+#' The dashed line is the minimum recall used to flag a cluster as reliable
+#' (default 80%). Each panel shows a different set of missing measurements.
+#' The comparison uses training participants or a simulated reference for
+#' a shared model. It measures agreement with the full set of measurements.
+#'
 #' @param object A projection with one or more missingness patterns, or a model
 #'   with exactly one prepared mask.
 #' @return A ggplot showing per-cluster recall and precision, with the recovery
-#'   threshold, faceted by pattern when needed. Values are reference agreement
-#'   diagnostics, not validation
-#'   against an external outcome. Works with shareable aggregate summaries.
+#'   threshold, faceted by pattern when needed.
 #' @export
-PlotMaskRecovery <- function(object) {
+#' @seealso [Cluster_Project()],
+#'   [Cluster_CreateShareableModel()],
+#'   [Cluster_PrepareMask()]
+Cluster_PlotMaskRecovery <- function(object) {
   check <- object$ProjectionFit$mask_check
   if (is.null(check) && length(object$MaskedProjectionCache) == 1L)
     check <- object$MaskedProjectionCache[[1L]]$mask_check
@@ -220,7 +240,7 @@ PlotMaskRecovery <- function(object) {
 # density-based noise group is held out in grey rather than taking a cluster
 # colour of its own.
 #
-# Noise is matched by prefix, not equality: PlotClusterMap() rewrites its
+# Noise is matched by prefix, not equality: Cluster_PlotMap() rewrites its
 # levels to "Noise (n = 12, 10%)" before the scale sees them, and an equality
 # test would silently give noise a real cluster colour and shift every other
 # cluster by one.
@@ -266,17 +286,7 @@ PlotMaskRecovery <- function(object) {
 #' @param title Optional plot title.
 #' @param noise_label Cluster value treated as noise, or `NULL` to disable.
 #' @return A `ggplot` object.
-#' @examples
-#' \donttest{
-#' data(SimulatedPhenotypeData)
-#' df_Training <- dplyr::filter(SimulatedPhenotypeData, .data$Cohort == "Training")
-#' model <- CreateClusterModel_MClust(
-#'   df_Training, paste0("Var", 1:12), method = "finalize",
-#'   final_k = 4, final_model = 1
-#' )
-#' PlotClusterDiagnostic(model$DataWithClusters, "MembershipProbability")
-#' }
-#' @export
+#' @noRd
 PlotClusterDiagnostic <- function(individual, value, title = NULL,
     noise_label = 0L) {
   df_Plot <- dplyr::filter(
@@ -364,17 +374,11 @@ PlotClusterDiagnostic <- function(individual, value, title = NULL,
 #' @param title,xlab,ylab Plot annotations.
 #' @param noise_label Cluster value treated as noise, or `NULL` to disable.
 #' @return A `ggplot` object.
-#' @examples
-#' \donttest{
-#' data(SimulatedPhenotypeData)
-#' df_Training <- dplyr::filter(SimulatedPhenotypeData, .data$Cohort == "Training")
-#' model <- CreateClusterModel_KMeans(
-#'   df_Training, paste0("Var", 1:12), method = "finalize", final_k = 4
-#' )
-#' PlotClusterMap(model$DataWithClusters, "Var1", "Var2", "Cluster")
-#' }
 #' @export
-PlotClusterMap <- function(data, x, y, ClusterVar = "Cluster",
+#' @seealso [Cluster_PlotComposition()],
+#'   [Cluster_PlotSilhouette()],
+#'   [Cluster_PlotSplits()]
+Cluster_PlotMap <- function(data, x, y, ClusterVar = "Cluster",
     centroids = NULL, title = "Cluster review map",
     xlab = NULL, ylab = NULL, noise_label = 0L) {
   df_Plot <- data
@@ -442,7 +446,7 @@ PlotClusterMap <- function(data, x, y, ClusterVar = "Cluster",
   centroid_coordinates <- if (is.null(centers)) NULL else
     .ClusterReviewCoordinates(review_space, centers)
   axis_labels <- .ClusterReviewAxisLabels(review_space)
-  PlotClusterMap(
+  Cluster_PlotMap(
     coordinates, "ReviewDimension1", "ReviewDimension2", "Cluster",
     centroids = centroid_coordinates,
     title = paste(prefix, "cluster review map"),
@@ -465,17 +469,11 @@ PlotClusterMap <- function(data, x, y, ClusterVar = "Cluster",
 #' @param observation_unit Label for the observations represented by bars;
 #'   defaults to `"Participant"`. Use `"SOM node"` for node clustering.
 #' @return A `ggplot` object, or `NULL` when silhouette widths are unavailable.
-#' @examples
-#' \donttest{
-#' data(SimulatedPhenotypeData)
-#' df_Training <- dplyr::filter(SimulatedPhenotypeData, .data$Cohort == "Training")
-#' model <- CreateClusterModel_KMeans(
-#'   df_Training, paste0("Var", 1:12), method = "finalize", final_k = 4
-#' )
-#' model$plots$silhouette
-#' }
 #' @export
-PlotClusterSilhouette <- function(silhouette, title = "Silhouette profile",
+#' @seealso [Cluster_PlotComposition()],
+#'   [Cluster_PlotMap()],
+#'   [Cluster_PlotSplits()]
+Cluster_PlotSilhouette <- function(silhouette, title = "Silhouette profile",
     observation_unit = "Participant") {
   if (is.null(silhouette)) return(NULL)
   df_Silhouette <- as.data.frame(unclass(silhouette))
@@ -511,60 +509,120 @@ PlotClusterSilhouette <- function(silhouette, title = "Silhouette profile",
       x = observation_unit, y = "Silhouette width", fill = "Cluster")
 }
 
-.ClusterCenterTable <- function(centers, variable_labels = NULL) {
-  if (is.null(centers) || !nrow(centers)) return(NULL)
-  df_Centers <- as.data.frame(centers)
-  variable_names <- names(df_Centers)
-  if (is.null(variable_labels) || length(variable_labels) != length(variable_names)) {
-    variable_labels <- variable_names
+.GroupProfileTable <- function(data, variable_labels, group_var, variables, statistic, codebook) {
+  if (is.null(data)) return(NULL)
+  if (!is.data.frame(data) && !is.matrix(data)) stop("Supply a matrix or data frame.")
+  if (!nrow(data)) return(NULL)
+  df_Data <- as.data.frame(data, check.names = FALSE)
+  if (anyDuplicated(names(df_Data))) stop("Supply distinct column names.")
+  if (!is.null(group_var)) ScidrValidateVariable(df_Data, group_var, "group_var")
+  if (is.null(variables)) variables <- setdiff(names(df_Data), group_var)
+  ScidrValidateVariables(df_Data, variables, "variables")
+  df_Data <- .ScoreOrdinals(df_Data, variables)
+  if (!length(variables) || any(variables %in% group_var) ||
+      !all(vapply(df_Data[variables], is.numeric, logical(1)))) {
+    stop("Select numeric measurement columns with variables.")
   }
-  df_Centers$Cluster <- .ClusterFactor(
-    if (is.null(rownames(centers))) seq_len(nrow(centers)) else rownames(centers),
-    NULL)
-  df_Long <- tidyr::pivot_longer(
-    df_Centers, -dplyr::all_of("Cluster"),
-    names_to = "Variable", values_to = "Value")
-  df_Long$Variable <- factor(
-    df_Long$Variable, levels = variable_names, labels = variable_labels)
+  Label <- function(vars) {
+    labels <- unname(ScidrDisplayLabels(df_Data, vars))
+    if (!is.null(codebook)) {
+      if (!all(c("Variable", "Label") %in% names(codebook))) stop("Supply Variable and Label in codebook.")
+      text <- as.character(codebook$Label[match(vars, codebook$Variable)])
+      use <- !is.na(text) & nzchar(text)
+      labels[use] <- text[use]
+    }
+    labels
+  }
+  if (is.null(variable_labels)) variable_labels <- Label(variables)
+  if (length(variable_labels) != length(variables) || anyNA(variable_labels)) stop("Supply one label per measurement.")
+  if (is.null(group_var)) {
+    groups <- rownames(df_Data)
+    values <- as.matrix(df_Data[variables])
+    group_title <- "Group"
+  } else {
+    group <- df_Data[[group_var]]
+    groups <- if (is.factor(group)) levels(droplevels(group)) else unique(as.character(group[!is.na(group)]))
+    if (!length(groups)) stop("No observed groups.")
+    SummaryFun <- switch(statistic, mean = mean, median = stats::median)
+    values <- matrix(NA_real_, length(groups), length(variables))
+    for (i in seq_along(groups)) {
+      rows <- which(as.character(group) == groups[i])
+      values[i, ] <- vapply(df_Data[rows, variables, drop = FALSE], function(z) {
+        if (all(is.na(z))) NA_real_ else SummaryFun(z, na.rm = TRUE)
+      }, numeric(1))
+    }
+    group_title <- Label(group_var)
+  }
+  if (!any(is.finite(values)) || any(is.infinite(values))) stop("Supply finite measurements.")
+  df_Long <- data.frame(Group = factor(rep(groups, times = length(variables)), levels = groups),
+    Variable = factor(rep(variables, each = length(groups)), levels = variables,
+      labels = make.unique(as.character(variable_labels))), Value = as.vector(values))
+  attr(df_Long, "group_title") <- group_title
   df_Long
 }
 
-#' Plot cluster centre profiles as a heatmap
+#' Plot group summaries as a heatmap
 #'
-#' @description Cluster centres across clustering variables. Values are the
-#' centres in the frozen analysis scale, so a centred and scaled model reads
-#' directly as standard deviations from the cohort mean.
-#' @param centers Matrix or data frame of cluster centres, one row per cluster.
-#' @param variable_labels Optional display labels for the columns.
-#' @param title Plot title.
-#' @param value_label Legend title describing the centre scale.
-#' @param cluster_rows,cluster_columns Logical; cluster heatmap rows and columns.
-#' @return A `ggplot` object, or `NULL` when centres are unavailable.
+#' Supply one row per group, or specify a grouping variable to calculate
+#' means or medians from individual observations. Use measures on a comparable
+#' scale. The heatmap uses the original measurement scale.
+#' @param data Numeric matrix or data frame. Row names identify groups when
+#'   group_var is omitted.
+#' @param group_var Optional grouping column. Rows without a group are excluded.
+#' @param variables Measurement names. Defaults to all columns except group_var.
+#'   Ordered measurements use level ranks (1, 2, 3, ...).
+#' @param statistic Group summary, "mean" or "median". Missing measurements are
+#'   excluded separately for each group and variable.
+#' @param codebook Optional data frame with Variable and Label columns.
+#' @param variable_labels Optional display labels in measurement order.
+#' @param group_label Optional group axis or legend title.
+#' @param title,value_label Plot title and measurement label.
+#' @param cluster_rows,cluster_columns Use hierarchical clustering to place
+#'   groups or measurements with similar profiles next to each other. This changes
+#'   the order of the rows or columns and keeps all groups separate.
+#' @return A ggplot, or NULL for empty input.
 #' @examples
-#' \donttest{
-#' data(SimulatedPhenotypeData)
-#' df_Training <- dplyr::filter(SimulatedPhenotypeData, .data$Cohort == "Training")
-#' model <- CreateClusterModel_KMeans(
-#'   df_Training, paste0("Var", 1:12), method = "finalize", final_k = 4
-#' )
-#' model$plots$centre_heatmap
-#' }
+#' data(SampleData)
+#' data(SampleVariableTypes)
+#' df_All <- RevalueData(SampleData, SampleVariableTypes)$RevaluedData
+#' vars_Selected <- c("tau", "p_tau", "Osteopontin", "Ab_42", "Apolipoprotein_E")
+#' df_All[vars_Selected] <- lapply(df_All[vars_Selected], function(x) as.numeric(scale(x)))
+#' PlotGroupHeatmap(df_All, group_var = "Genotype", variables = vars_Selected,
+#'                  codebook = SampleVariableTypes, value_label = "Mean Z-score",
+#'                  cluster_rows = TRUE, cluster_columns = TRUE)
 #' @export
-PlotClusterCentreHeatmap <- function(centers, variable_labels = NULL,
-    title = "Cluster centre profiles", value_label = "Centre",
-    cluster_rows = FALSE, cluster_columns = FALSE) {
-  df_Long <- .ClusterCenterTable(centers, variable_labels)
+#'
+#' @section Reading the plot:
+#' * **Rows** show groups.
+#' * **Columns** show measurements.
+#' * **Color** shows the group summary or the supplied matrix value.
+#' * **Shape and size** are fixed for the tiles.
+#' * **Missing cells**. A missing summary means there was no usable value for that
+#'   group and measurement.
+#' @seealso [AssemblePlots()],
+#'   [PlotGroupBoxplot()],
+#'   [PlotSpiderChart()]
+PlotGroupHeatmap <- function(data, variable_labels = NULL,
+    title = NULL, value_label = NULL,
+    cluster_rows = FALSE, cluster_columns = FALSE,
+    group_var = NULL, variables = NULL, statistic = c("mean", "median"),
+    codebook = NULL, group_label = NULL) {
+  statistic <- match.arg(statistic)
+  df_Long <- .GroupProfileTable(data, variable_labels, group_var, variables, statistic, codebook)
+  if (is.null(group_label)) group_label <- attr(df_Long, "group_title")
+  if (is.null(value_label)) value_label <- if (is.null(group_var)) "Value" else tools::toTitleCase(statistic)
   if (is.null(df_Long)) return(NULL)
   AxisOrder <- .OrderHeatmapAxes(
-    df_Long, row_id = "Cluster", column_id = "Variable", value = "Value",
+    df_Long, row_id = "Group", column_id = "Variable", value = "Value",
     cluster_rows = cluster_rows, cluster_columns = cluster_columns
   )
-  df_Long$ClusterOrder <- factor(df_Long$Cluster, levels = rev(AxisOrder$rows))
+  df_Long$GroupOrder <- factor(df_Long$Group, levels = rev(AxisOrder$rows))
   df_Long$VariableOrder <- factor(df_Long$Variable, levels = AxisOrder$columns)
   limit <- max(abs(df_Long$Value), na.rm = TRUE)
+  if (limit == 0) limit <- 1
   plot <- ggplot2::ggplot(
     df_Long,
-    ggplot2::aes(x = .data$VariableOrder, y = .data$ClusterOrder, fill = .data$Value)) +
+    ggplot2::aes(x = .data$VariableOrder, y = .data$GroupOrder, fill = .data$Value)) +
     ggplot2::geom_tile() +
     ggplot2::scale_fill_gradient2(
       low = "#1864AB", mid = "white", high = "#C92A2A", midpoint = 0,
@@ -573,35 +631,40 @@ PlotClusterCentreHeatmap <- function(centers, variable_labels = NULL,
     ggplot2::theme(
       axis.text.x = ggplot2::element_text(angle = 45, hjust = 1)) +
     ggplot2::labs(
-      title = title, x = "Variable", y = "Cluster", fill = value_label)
+      title = title, x = "Variable", y = group_label, fill = value_label)
   attr(plot, "AxisOrder") <- AxisOrder
   plot
 }
 
-#' @description `PlotClusterCentreProfile()` shows the same centres as connected
-#'   lines, which reads more like the SOM line map when variables have a
-#'   meaningful order.
-#' @rdname PlotClusterCentreHeatmap
-#' @export
-PlotClusterCentreProfile <- function(centers, variable_labels = NULL,
-    title = "Cluster centre profiles", value_label = "Centre") {
-  df_Long <- .ClusterCenterTable(centers, variable_labels)
+# Used by fitted models to display their centre profiles.
+PlotGroupProfiles <- function(data, variable_labels = NULL,
+    title = NULL, value_label = NULL,
+    group_var = NULL, variables = NULL, statistic = c("mean", "median"),
+    codebook = NULL, group_label = NULL) {
+  statistic <- match.arg(statistic)
+  df_Long <- .GroupProfileTable(data, variable_labels, group_var, variables, statistic, codebook)
+  if (is.null(group_label)) group_label <- attr(df_Long, "group_title")
+  if (is.null(value_label)) value_label <- if (is.null(group_var)) "Value" else tools::toTitleCase(statistic)
   if (is.null(df_Long)) return(NULL)
   ggplot2::ggplot(
     df_Long,
     ggplot2::aes(
-      x = .data$Variable, y = .data$Value, color = .data$Cluster,
-      group = .data$Cluster)) +
+      x = .data$Variable, y = .data$Value, color = .data$Group,
+      group = .data$Group)) +
     ggplot2::geom_hline(yintercept = 0, linewidth = 0.3, color = "grey50") +
     ggplot2::geom_line() + ggplot2::geom_point() +
     ggplot2::theme_bw() +
     ggplot2::theme(
       axis.text.x = ggplot2::element_text(angle = 45, hjust = 1)) +
     ggplot2::labs(
-      title = title, x = "Variable", y = value_label, color = "Cluster")
+      title = title, x = "Variable", y = value_label, color = group_label)
 }
 
 #' Plot categorical composition by cluster
+#'
+#' @description Compare the distribution of categorical variables across clusters. Use
+#' the group sizes to check how many participants each proportion
+#' represents.
 #' @param data Data frame containing the categorical variables.
 #' @param variables Categorical variable names.
 #' @param cluster Cluster assignment vector aligned to `data`.
@@ -621,18 +684,11 @@ PlotClusterCentreProfile <- function(centers, variable_labels = NULL,
 #'   Enrichment colours show percentage-point differences from the cohort;
 #'   text shows within-cluster percentages. Noise 0 remains a numbered label.
 #' @return A `ggplot` object, or `NULL` when no categorical variables are given.
-#' @examples
-#' \donttest{
-#' data(SimulatedPhenotypeData)
-#' df_Training <- dplyr::filter(SimulatedPhenotypeData, .data$Cohort == "Training")
-#' model <- CreateClusterModel_Gower_PAM(
-#'   df_Training, c("Var1", "Var2", "CatVar1", "CatVar2"),
-#'   method = "finalize", final_k = 4
-#' )
-#' model$plots$categorical_composition
-#' }
 #' @export
-PlotClusterComposition <- function(data, variables, cluster,
+#' @seealso [Cluster_PlotMap()],
+#'   [Cluster_PlotSilhouette()],
+#'   [Cluster_PlotSplits()]
+Cluster_PlotComposition <- function(data, variables, cluster,
     facet_by = c("variable", "cluster"), style = c("stacked", "enrichment", "heatmap"), positive = NULL,
     show_cohort = TRUE, digits = 0L) {
   if (!length(variables)) return(NULL)
@@ -706,7 +762,7 @@ PlotClusterComposition <- function(data, variables, cluster,
 #' @description The candidate-model review used to choose the number of
 #' clusters: one panel per criterion, one line per model family, with each
 #' panel labelled by its preferred direction. A clustering model's own
-#' `fit_plot` is this figure, so `PlotClusterFitReview(model)` and
+#' `fit_plot` is this figure, so `Cluster_PlotFitReview(model)` and
 #' `model$plots$fit_plot` show the same thing.
 #' @param fit_table Candidate-model fit table, or a fitted model from a
 #'   `CreateClusterModel_*()` function (its candidate fit table is used).
@@ -725,7 +781,7 @@ PlotClusterComposition <- function(data, variables, cluster,
 #'   package defaults.
 #' @param ncol Number of panel columns (default 1, one metric per row). Use 2
 #'   for slides or other wide, short spaces.
-#' @param base_size Base font size passed to [ggplot2::theme_bw()] (default 11).
+#' @param base_size Base font size passed to \ifelse{latex}{\code{ggplot2::theme_bw()}}{\code{\link[ggplot2:theme_bw]{ggplot2::theme_bw()}}} (default 11).
 #' @details
 #' SOM mixture reviews show the smallest cluster as a percentage of people,
 #' without point labels. Metric directions and marker meanings are described below.
@@ -775,17 +831,10 @@ PlotClusterComposition <- function(data, variables, cluster,
 #' mixture, not the number of participants. Compare them across candidates on
 #' the same map, never across grid sizes.
 #' @return A `ggplot` object.
-#' @examples
-#' \donttest{
-#' data(SimulatedPhenotypeData)
-#' df_Training <- dplyr::filter(SimulatedPhenotypeData, .data$Cohort == "Training")
-#' model <- CreateClusterModel_KMeans(
-#'   df_Training, paste0("Var", 1:12), k_range = 2:4
-#' )
-#' PlotClusterFitReview(model)
-#' }
 #' @export
-PlotClusterFitReview <- function(fit_table, x = "Classes", metrics = NULL,
+#' @seealso [Cluster_ModelSelectionTable()],
+#'   [Cluster_CompareModels()]
+Cluster_PlotFitReview <- function(fit_table, x = "Classes", metrics = NULL,
     group = NULL, title = "Candidate model review", metric_direction = NULL,
     ncol = 1, base_size = 11) {
   if (!is.numeric(ncol) || length(ncol) != 1L || !is.finite(ncol) || ncol < 1) stop("ncol must be a positive integer.")
@@ -923,7 +972,7 @@ PlotClusterFitReview <- function(fit_table, x = "Classes", metrics = NULL,
     x = "Classes") {
   if (!metric %in% names(fit_table) ||
       !any(is.finite(fit_table[[metric]]))) return(NULL)
-  PlotClusterFitReview(fit_table, x = x, metrics = metric, title = title) +
+  Cluster_PlotFitReview(fit_table, x = x, metrics = metric, title = title) +
     ggplot2::facet_null() +
     ggplot2::labs(y = if (is.null(ylab)) {
       .ClusterMetricDirectionLabel(metric, fit_table)

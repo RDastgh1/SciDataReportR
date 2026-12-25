@@ -1,7 +1,7 @@
 #' Plot Interaction Effects Matrix
 #'
-#' Creates a heatmap visualization of interaction effects between continuous variables,
-#' showing whether interactions result in slope reversals or maintain the same direction.
+#' Compare simple slopes or test the interaction between each predictor and
+#' the moderator. Each row represents an outcome and each column a predictor.
 #'
 #' @param data A data frame containing the variables to be analyzed
 #' @param interVar Character string specifying the interaction variable (moderator). Can be categorical or continuous.
@@ -12,10 +12,9 @@
 #' @param TreatOrdinalAs How ordinal variables are handled. This interaction
 #'   matrix accepts `"Exclude"`, `"Continuous"`, or `"Categorical"`.
 #'   Categorical ordinal outcomes are not supported by the linear models.
-#' @param Ordinal \strong{Deprecated} (since 20.20.0). Use
-#'   \code{TreatOrdinalAs} instead.
+#' @param Ordinal TRUE uses `TreatOrdinalAs = "Continuous"`. FALSE excludes ordered factors.
 #'
-#' @return A list containing:
+#' @return In coefficient mode, `Results` contains one interaction test per pair and `Coefficients` contains the individual terms. `C` and `pvals` contain estimates and raw p-values. `p` uses `PVar`. `p_FDR` and `pvals_FDR` use BH-adjusted p-values. Slope mode returns the following components:
 #' \describe{
 #'   \item{Unadjusted}{List with unadjusted results including:
 #'     \itemize{
@@ -40,7 +39,7 @@
 #'   \item{SlopeDifferenceLimits}{Shared symmetric plot limits}
 #' }
 #'
-#' @details
+#' @details The following describes slope mode.
 #' Models use `outcome ~ predictor * interVar + covariates` by default.
 #' With `covariate_interactions = TRUE`, every covariate also interacts with
 #' the moderator. For categorical moderators, point estimates of group slopes
@@ -99,7 +98,8 @@
 #'
 #' @param Pthresh Interaction significance cutoff, default 0.05. Cells are
 #'   displayed when their raw (unadjusted plot) or BH-adjusted (FDR plot)
-#'   interaction p-value is less than or equal to this cutoff.
+#'   interaction p-value is at or below this cutoff in slope mode.
+#'   Coefficient mode uses a strict cutoff (p < Pthresh).
 #' @param PVar P-value column used for `Results$Significant`, default
 #'   `"PValue"`. `"PValueFDR"` uses BH-adjusted values. The named raw and FDR
 #'   matrix plots always use their respective p-value columns.
@@ -112,7 +112,7 @@
 #' data(SampleVariableTypes)
 #'
 #' # Attach labels and factor levels for readable axes
-#' Labelled <- RevalueData(SampleData, SampleVariableTypes)$RevaluedData
+#' df_All <- RevalueData(SampleData, SampleVariableTypes)$RevaluedData
 #'
 #' outcomes <- c("age", "ACE_CD143_Angiotensin_Converti",
 #'               "ACTH_Adrenocorticotropic_Hormon", "AXL", "Adiponectin",
@@ -123,9 +123,15 @@
 #'                 "Apolipoprotein_A2", "Apolipoprotein_B", "Apolipoprotein_CI",
 #'                 "Apolipoprotein_CIII", "Apolipoprotein_D", "Apolipoprotein_E")
 #'
+#' # Test the interaction for each predictor and outcome
+#' df_Tests <- PlotInteractionEffectsMatrix(
+#'   data = df_All, interVar = "sex",
+#'   predictor_vars = "Diagnosis", outcome_vars = outcomes
+#' )$Results
+#'
 #' # With a categorical interaction variable (Diagnosis)
 #' results <- PlotInteractionEffectsMatrix(
-#'   data = Labelled,
+#'   data = df_All,
 #'   interVar = "Diagnosis",
 #'   outcome_vars = outcomes,
 #'   predictor_vars = predictors
@@ -133,7 +139,7 @@
 #'
 #' # With a continuous interaction variable (age)
 #' results_cont <- PlotInteractionEffectsMatrix(
-#'   data = Labelled,
+#'   data = df_All,
 #'   interVar = "age",
 #'   outcome_vars = setdiff(outcomes, "age"),
 #'   predictor_vars = predictors
@@ -155,6 +161,13 @@
 #' @param outcomeVars \strong{Deprecated} (since 19.15.0). Use \code{outcome_vars} instead.
 #' @param predictorVars \strong{Deprecated} (since 19.15.0). Use \code{predictor_vars} instead.
 #' @param covars \strong{Deprecated} (since 19.15.0). Use \code{covariates} instead.
+#' @param mode By default, numeric predictors use simple slopes. If any predictor
+#'   is categorical, the entire matrix uses interaction tests. A categorical moderator
+#'   alone does not change the choice. Use factors for numeric category codes.
+#'   Set "coefficients" for interaction tests with numeric predictors. Terms with
+#'   multiple coefficients use a joint F-test. Metadata$InteractionMode records the choice.
+#' @param xVarLabels,yVarLabels Optional axis labels in predictor and outcome
+#'   order for coefficient mode. By default, use variable labels when available.
 #' @export
 #' @importFrom dplyr %>% left_join mutate select rename filter
 #' @importFrom tidyr pivot_longer pivot_wider
@@ -163,14 +176,27 @@
 #' @importFrom stats lm coef p.adjust as.formula sd
 
 #' @section Statistical results and provenance:
-#' See [inference-results] for the shared `Results` and `Metadata` contract.
+#' See [inference-results] for the columns in `Results` and the model settings in `Metadata`.
+#'
+#' @section Reading the plot:
+#' * **Rows** show outcomes.
+#' * **Columns** show predictors.
+#' * **Color** shows the standardized slope difference in slope mode. In coefficient
+#'   mode it shows direction and significance. Purple indicates a joint test.
+#' * **Shape and size** are fixed for the tiles. Stars show significance in slope
+#'   mode. Hatching marks a change in sign.
+#' * **Missing cells**. White can indicate a result above the display threshold. Grey
+#'   marks a failed or unavailable test. Check `Results` before interpreting a blank
+#'   cell.
+#' @seealso [PlotInteractionEffectsContinuous()],
+#'   [PlotSigInteractions()]
 PlotInteractionEffectsMatrix <- function(data,
     interVar = NULL,
     outcome_vars = NULL,
     predictor_vars = NULL,
     covariates = NULL,
     Relabel = TRUE,
-    Ordinal = lifecycle::deprecated(),
+    Ordinal = NULL,
     TreatOrdinalAs = "Exclude",
     Data = lifecycle::deprecated(),
     outcomeVars = lifecycle::deprecated(),
@@ -179,11 +205,15 @@ PlotInteractionEffectsMatrix <- function(data,
     covars = lifecycle::deprecated(),
     Pthresh = 0.05,
     PVar = "PValue",
-    covariate_interactions = FALSE) {
+    covariate_interactions = FALSE,
+    mode = c("auto", "slopes", "coefficients"),
+    xVarLabels = NULL, yVarLabels = NULL) {
   .scidr_inference <- ScidrStartInference("PlotInteractionEffectsMatrix", match.call(), environment())
   on.exit({
     if (!is.null(returnValue())) {
-      return(ScidrFinishInference(returnValue(), .scidr_inference, environment()))
+      result <- ScidrFinishInference(returnValue(), .scidr_inference, environment())
+      result$Metadata$InteractionMode <- mode
+      return(result)
     }
   }, add = TRUE)
 
@@ -209,14 +239,26 @@ PlotInteractionEffectsMatrix <- function(data,
   }
   covars <- covariates
   fdr_scope <- match.arg(fdr_scope)
-  if (lifecycle::is_present(Ordinal)) {
-    lifecycle::deprecate_warn("20.20.0", "PlotInteractionEffectsMatrix(Ordinal)", "PlotInteractionEffectsMatrix(TreatOrdinalAs)")
-    TreatOrdinalAs <- if (isTRUE(Ordinal)) "Continuous" else "Exclude"
+  if (!is.null(Ordinal)) {
+    TreatOrdinalAs <- .OrdinalMode(Ordinal, if (!missing(TreatOrdinalAs)) TreatOrdinalAs,
+      c("Continuous", "Exclude"))
   }
   TreatOrdinalAs <- match.arg(TreatOrdinalAs, c("Categorical", "Continuous", "Both", "Exclude"))
   if (TreatOrdinalAs == "Both") {
     stop("TreatOrdinalAs = 'Both' is not meaningful for PlotInteractionEffectsMatrix().", call. = FALSE)
   }
+
+
+  mode <- match.arg(mode)
+  if (is.null(interVar)) stop("interVar must be provided.", call. = FALSE)
+  if (mode == "coefficients" && is.null(outcomeVars)) outcomeVars <- predictorVars
+
+
+
+
+
+
+
 
 
   # Check for required packages
@@ -243,8 +285,8 @@ PlotInteractionEffectsMatrix <- function(data,
     }
   }
 
-  if (!exists("getNumVars")) {
-    getNumVars <- function(data, Ordinal = FALSE) {
+  if (!exists("GetNumVars")) {
+    GetNumVars <- function(data, Ordinal = FALSE) {
       if (Ordinal) {
         vars <- names(data)[sapply(data, function(x) is.numeric(x) || is.ordered(x))]
       } else {
@@ -259,9 +301,6 @@ PlotInteractionEffectsMatrix <- function(data,
     stop("Data must be a non-null data frame")
   }
 
-  if (is.null(interVar)) {
-    stop("interVar must be specified")
-  }
 
   if (!interVar %in% names(Data)) {
     stop(paste("interVar", interVar, "not found in Data"))
@@ -279,10 +318,11 @@ PlotInteractionEffectsMatrix <- function(data,
 
   # If outcomeVars is null, get all numeric variables
   if (is.null(outcomeVars)) {
-    outcomeVars <- getNumVars(Data, Ordinal = FALSE)
+    outcomeVars <- GetNumVars(Data, Ordinal = FALSE)
     if (TreatOrdinalAs == "Continuous") {
-      outcomeVars <- getNumVars(Data, Ordinal = TRUE)
+      outcomeVars <- GetNumVars(Data, Ordinal = TRUE)
     }
+    outcomeVars <- setdiff(outcomeVars, interVar)
   }
 
   if (is.null(predictorVars)) predictorVars <- outcomeVars
@@ -327,6 +367,19 @@ PlotInteractionEffectsMatrix <- function(data,
   if (!length(outcomeVars) || !length(predictorVars)) {
     stop("At least one outcome and predictor are required.", call. = FALSE)
   }
+  predictor_vars <- predictorVars
+  outcome_vars <- outcomeVars
+  # Excluded ordinal variables are not failed model fits.
+  .scidr_inference$InputAxes <- ScidrInferenceAxes(.scidr_inference, environment())
+  numeric_predictors <- all(vapply(Data[predictorVars], is.numeric, logical(1)))
+  if (mode == "auto") mode <- if (numeric_predictors) "slopes" else "coefficients"
+  if (mode == "coefficients") {
+    if (covariate_interactions) stop("covariate_interactions requires slope mode.", call. = FALSE)
+    return(ScidrCoefficientMatrix(Data, predictorVars, outcomeVars, interVar,
+      covars, xVarLabels, yVarLabels, Relabel, fdr_scope, PVar, Pthresh))
+  }
+  if (!numeric_predictors) stop("Simple slopes require numeric predictors.", call. = FALSE)
+  if (!is.null(xVarLabels) || !is.null(yVarLabels)) stop("Custom axis labels require coefficient mode.", call. = FALSE)
   interVar_is_continuous <- is.numeric(Data[[interVar]])
   if (!interVar_is_continuous) Data[[interVar]] <- factor(Data[[interVar]])
 

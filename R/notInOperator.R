@@ -1,23 +1,24 @@
-#' Negated "in" Operator
+#' Check which values are absent from a vector
 #'
-#' This custom operator returns TRUE if the element on the left-hand side of the operator is not found
-#' in the vector on the right-hand side when using the %in% operator. Otherwise, it returns FALSE.
+#' @description Return `TRUE` for each value in the first vector that is absent from the
+#' second. Use this to identify variables missing from a codebook.
 #'
 #' @name not_in_operator
-#' @aliases %!in%
-#' @aliases %notin%
-#' @param x The element to be tested for absence in the vector.
-#' @param y The vector in which to search for the element.
-#' @return TRUE if the element is not found in the vector, otherwise FALSE.
-#' @export
-`%!in%` <- function(x, y) {
-  # Return the negation of the result of the %in% operator
-  !('%in%'(x, y))
-}
-
-#' @rdname not_in_operator
+#' @seealso [VariableSelection()],
+#'   [Codebook_Update()]
+#' @param x Values to check.
+#' @param y Reference values.
+#' @return A logical vector with one entry per value in `x`.
+#' @examples
+#' c("age", "score") %notin% c("age", "sex")
 #' @export
 `%notin%` <- function(x, y) {
-  # Return the negation of the result of the %in% operator
-  !('%in%'(x, y))
+  !(x %in% y)
+}
+
+#' @noRd
+#' @export
+`%!in%` <- function(x, y) {
+  lifecycle::deprecate_soft("22.0.0", "`%!in%`()", "`%notin%`()")
+  x %notin% y
 }

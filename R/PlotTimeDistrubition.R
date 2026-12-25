@@ -1,6 +1,6 @@
 #' Plot Time Distribution
 #'
-#' This function plots the distribution of time-based data.
+#' Plot the distribution of time-based data.
 #'
 #' @param data The data frame containing the time-based data.
 #' @param DateVariable The name of the column in the data frame containing the date information. Default is "Date".
@@ -8,6 +8,15 @@
 #' @importFrom ggplot2 ggplot geom_boxplot scale_y_reverse theme_linedraw
 #' @importFrom dplyr %>%
 #' @param Data \strong{Deprecated} (since 19.15.0). Use \code{data} instead.
+#'
+#' @references
+#' The distribution and dot layers use `ggdist::stat_halfeye()` and
+#' `ggdist::stat_dots()`.
+#'
+#' Kay M (2024). ggdist: Visualizations of Distributions and Uncertainty in
+#' the Grammar of Graphics. IEEE Transactions on Visualization and Computer
+#' Graphics, 30(1), 414-424. \doi{10.1109/TVCG.2023.3327195}
+#'
 #' @examples
 #' set.seed(1)
 #' df <- data.frame(
@@ -16,6 +25,9 @@
 #'
 #' PlotTimeDistribution(df, DateVariable = "Date")
 #' @export
+#' @seealso [PlotSwimmerTransitions()],
+#'   [PlotTimeSwimmer()],
+#'   [SummarizeTransitions()]
 PlotTimeDistribution <- function(data,
     DateVariable = "Date",
     Data = lifecycle::deprecated()) {

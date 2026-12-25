@@ -1,11 +1,12 @@
 # =============================================================================
-# CodebookMergeApp
+# Codebook_MergeApp
 # =============================================================================
 
 #' Interactive codebook harmonization dashboard
 #'
-#' Launch a Shiny dashboard for reviewing and harmonizing multiple
-#' codebooks before deterministic merging with MergeCodebooks().
+#' Compare two or more codebooks and review differences in variable names,
+#' labels, data types and other metadata. Choose how to resolve conflicts
+#' and generate rules for [Codebook_Merge()].
 #'
 #' @param codebooks Named list of codebook data frames.
 #' @param VariableCol Name of variable identifier column.
@@ -15,10 +16,9 @@
 #' @return Launches a Shiny app.
 #'
 #' @section Dashboard walkthrough:
-#' Because this function launches an interactive Shiny dashboard, the reference
-#' page uses static screenshots. Regenerate them with
-#' `data-raw/CodebookMergeApp-screenshot.R`, which drives the app with
-#' \pkg{shinytest2} and writes to `man/figures/`.
+#' Changes made in the app do not modify the original codebooks. After
+#' reviewing the differences, use the Export tab to generate merge rules
+#' or download the merged codebook.
 #'
 #' \subsection{1. Overview}{
 #' Start on the Overview tab. Variable Presence shows whether each variable is
@@ -28,6 +28,7 @@
 #' }
 #'
 #' \if{html}{\figure{CodebookMergeApp.png}{options: width="800" alt="Overview tab showing variable presence and structure comparison"}}
+#' \if{latex}{\figure{CodebookMergeApp.png}{options: width=4.95in}}
 #'
 #' \subsection{2. Harmonization}{
 #' The Harmonization tab lists each conflicting variable-column pair and its
@@ -38,15 +39,17 @@
 #' }
 #'
 #' \if{html}{\figure{CodebookMergeApp-harmonization.png}{options: width="800" alt="Harmonization tab showing the conflict browser and resolution controls"}}
+#' \if{latex}{\figure{CodebookMergeApp-harmonization.png}{options: width=4.95in}}
 #'
 #' \subsection{3. Export and merge}{
 #' On Export, select Generate Rules to create reproducible `MergeRules` code and
 #' inspect the merged-codebook preview. Copy the rules or download the preview,
-#' then pass the generated object to [MergeCodebooks()] through its `Rules`
+#' then pass the generated object to [Codebook_Merge()] through its `Rules`
 #' argument to repeat the reviewed merge deterministically.
 #' }
 #'
 #' \if{html}{\figure{CodebookMergeApp-export.png}{options: width="800" alt="Export tab showing generated merge rules and merged codebook preview"}}
+#' \if{latex}{\figure{CodebookMergeApp-export.png}{options: width=4.95in}}
 #'
 #' @examples
 #' \dontrun{
@@ -58,73 +61,26 @@
 #' cb_b$Type[cb_b$Type == "Double"] <- "numeric"
 #'
 #' # Launch the interactive harmonization dashboard
-#' CodebookMergeApp(
+#' Codebook_MergeApp(
 #'   codebooks = list(CohortA = cb_a, CohortB = cb_b),
 #'   VariableCol = "Variable"
 #' )
 #' }
 #' @export
+#' @details Within each source, compatible recoding rows are combined in
+#'   their original order. Conflicting entries identify the source and rows
+#'   to correct before opening the app. The preview and CSV use the saved
+#'   choices. Check unresolved differences on the Harmonization tab.
+#' @seealso [Codebook_Merge()], [RevalueData()]
 
-CodebookMergeApp <- function(
+Codebook_MergeApp <- function(
     codebooks,
     VariableCol = "Variable",
     auto_type_mapping = TRUE,
     ignore_columns = NULL
 ) {
 
-  # Validate inputs --------------------------------------------------------
-
-  if (!is.list(codebooks)) {
-    stop("codebooks must be a named list.")
-  }
-
-  if (is.null(names(codebooks))) {
-    stop("codebooks must be a named list.")
-  }
-
-  if (any(names(codebooks) == "")) {
-    stop("All codebooks must have names.")
-  }
-
-  # Preserve original order -----------------------------------------------
-
-  original_order <- purrr::imap_dfr(
-
-    codebooks,
-
-    function(cb, source_name) {
-
-      tibble::tibble(
-        SourceCodebook = source_name,
-        !!VariableCol := cb[[VariableCol]],
-        OriginalOrder = seq_len(nrow(cb))
-      )
-    }
-  )
-
-  # Helper functions -------------------------------------------------------
-
-  normalize_type <- function(x) {
-
-    x <- stringr::str_trim(as.character(x))
-
-    dplyr::case_when(
-
-      x %in% c(
-        "Double",
-        "double",
-        "numeric",
-        "Numeric"
-      ) ~ "Continuous",
-
-      x %in% c(
-        "Integer",
-        "integer"
-      ) ~ "Continuous",
-
-      TRUE ~ x
-    )
-  }
+  codebooks <- .PrepareMergeCodebooks(codebooks, VariableCol, auto_type_mapping)
 
   # Structure overview -----------------------------------------------------
 
@@ -186,18 +142,6 @@ CodebookMergeApp <- function(
             as.character
           )
         )
-
-      if (
-        auto_type_mapping &&
-        "Type" %in% colnames(cb)
-      ) {
-
-        cb <- cb %>%
-
-          dplyr::mutate(
-            Type = normalize_type(Type)
-          )
-      }
 
       cb$SourceCodebook <- source_name
 
@@ -554,6 +498,9 @@ CodebookMergeApp <- function(
 
       source_order <- names(codebooks)
 
+      for (source in setdiff(source_order, names(wide_conflicts))) {
+        wide_conflicts[[source]] <- rep(NA_character_, nrow(wide_conflicts))
+      }
       wide_conflicts$Resolution <- purrr::pmap_chr(
 
         wide_conflicts[, source_order],
@@ -621,12 +568,13 @@ CodebookMergeApp <- function(
         rownames = FALSE
       )
 
+      if (!nrow(df)) return(dt)
       source_cols <- names(codebooks)
 
       mismatch_rows <- which(
 
         purrr::map_lgl(
-          1:nrow(df),
+          seq_len(nrow(df)),
 
           function(i) {
 
@@ -887,6 +835,12 @@ CodebookMergeApp <- function(
       }
     )
 
+    merge_rules <- shiny::reactive({
+      list(CodebookNames = names(codebooks), AutoTypeMapping = auto_type_mapping,
+        ConflictSnapshot = as.data.frame(conflicts[, c(VariableCol, "Column")]),
+        VariableRules = as.data.frame(dplyr::rename(resolutions(), PreferredValue = "Resolution")))
+    })
+
     # Export ---------------------------------------------------------------
 
     shiny::observeEvent(
@@ -895,76 +849,9 @@ CodebookMergeApp <- function(
 
       {
 
-        rules_tbl <- resolutions()
-
-        conflict_snapshot <- conflicts %>%
-
-          dplyr::select(
-            dplyr::all_of(VariableCol),
-            Column
-          )
-
-        rules_code <- paste0(
-          "# Auto-generated harmonization rules\n\n",
-          "MergeRules <- list(\n\n",
-          "  CodebookNames = c(\n",
-          paste0(
-            '    "',
-            names(codebooks),
-            '"',
-            collapse = ",\n"
-          ),
-          "\n  ),\n\n",
-          "  ConflictSnapshot = tibble::tribble(\n",
-          paste0(
-            "    ~",
-            VariableCol,
-            ", ~Column,\n\n"
-          ),
-          paste0(
-            apply(
-              conflict_snapshot,
-              1,
-              function(x) {
-                paste0(
-                  '    "',
-                  x[1],
-                  '", "',
-                  x[2],
-                  '"'
-                )
-              }
-            ),
-            collapse = ",\n"
-          ),
-          "\n\n  ),\n\n",
-          "  VariableRules = tibble::tribble(\n",
-          "    ~Variable, ~Column, ~PreferredValue,\n\n",
-          if (nrow(rules_tbl) > 0) {
-            paste0(
-              apply(
-                rules_tbl,
-                1,
-                function(x) {
-                  paste0(
-                    '    "',
-                    x[1],
-                    '", "',
-                    x[2],
-                    '", "',
-                    x[3],
-                    '"'
-                  )
-                }
-              ),
-              collapse = ",\n"
-            )
-          } else {
-            ""
-          },
-          "\n\n  )\n",
-          ")\n"
-        )
+        # dput quotes labels and handles a rules table with zero rows.
+        rules_code <- paste0("MergeRules <- ", paste(utils::capture.output(
+          dput(merge_rules())), collapse = "\n"))
 
         shiny::updateTextAreaInput(
           session,
@@ -1002,25 +889,7 @@ CodebookMergeApp <- function(
     # Preview --------------------------------------------------------------
 
     merged_preview <- shiny::reactive({
-
-      merged_long %>%
-
-        dplyr::left_join(
-          original_order,
-          by = c(
-            VariableCol,
-            "SourceCodebook"
-          )
-        ) %>%
-
-        dplyr::arrange(
-          SourceCodebook,
-          OriginalOrder
-        ) %>%
-
-        dplyr::select(
-          -OriginalOrder
-        )
+      Codebook_Merge(codebooks, Rules = merge_rules(), VariableCol = VariableCol, warn = FALSE)$Codebook
     })
 
     output$merged_preview <- DT::renderDT({
@@ -1061,25 +930,26 @@ CodebookMergeApp <- function(
 
 
 # =============================================================================
-# MergeCodebooks
+# Codebook_Merge
 # =============================================================================
 
 #' Merge multiple codebooks using harmonization rules
 #'
-#' Deterministically merge multiple codebooks using optional harmonization
-#' rules generated from `CodebookMergeApp()`.
+#' Merge metadata by variable name. Use [Codebook_MergeApp()] to review
+#' differences across sources and save your choices as rules.
 #'
-#' If the supplied rules match the current codebooks and conflict structure,
-#' warnings are suppressed because the harmonization has already been reviewed.
+#' @details Within one source, separate rows for `0=None` and `1=Mild`
+#' become `0=None;1=Mild`. The order determines ordinal levels in [RevalueData()].
+#' A conflicting label, level order or other metadata within a source stops
+#' the merge and identifies the rows to review.
 #'
-#' Warnings are only emitted when:
-#' - new conflicts appear
-#' - codebooks differ from those used to generate rules
-#' - conflict structure changes
+#' Across sources, review `ConflictReport`. Without a rule the first nonblank
+#' value in source order is used. Set `strict = TRUE` to stop on any unresolved
+#' difference. Rules exported by the app retain its type mapping setting.
 #'
 #' @param codebooks Named list of codebook data frames.
 #' @param Rules Optional harmonization rules generated from
-#'   `CodebookMergeApp()`.
+#'   `Codebook_MergeApp()`.
 #' @param VariableCol Name of variable identifier column.
 #' @param warn Logical; emit warnings.
 #' @param strict Logical; stop on unresolved conflicts.
@@ -1092,23 +962,16 @@ CodebookMergeApp <- function(
 #' }
 #'
 #' @examples
-#' \dontrun{
-#'
-#' MergedCB <- MergeCodebooks(
-#'
-#'   codebooks = list(
-#'     Study1 = cb1,
-#'     Study2 = cb2
-#'   ),
-#'
-#'   Rules = MergeRules
-#' )
-#'
-#' }
-#'
+#' df_A <- data.frame(Variable = c("Severity", "Severity"), Type = "Ordinal",
+#'   Code = c("0=None", "1=Mild"))
+#' df_B <- data.frame(Variable = "Severity", Type = "Ordinal", Code = "0=None;1=Mild")
+#' merged <- Codebook_Merge(list(A = df_A, B = df_B), strict = TRUE)
+#' merged$Codebook
+#' merged$ConflictReport
 #' @export
+#' @seealso [Codebook_MergeApp()], [RevalueData()]
 
-MergeCodebooks <- function(
+Codebook_Merge <- function(
     codebooks,
     Rules = NULL,
     VariableCol = "Variable",
@@ -1116,35 +979,7 @@ MergeCodebooks <- function(
     strict = FALSE
 ) {
 
-  # Validate inputs --------------------------------------------------------
-
-  if (!is.list(codebooks)) {
-    stop("codebooks must be a named list.")
-  }
-
-  if (is.null(names(codebooks))) {
-    stop("codebooks must be a named list.")
-  }
-
-  if (any(names(codebooks) == "")) {
-    stop("All codebooks must have names.")
-  }
-
-  # Preserve original order -----------------------------------------------
-
-  original_order <- purrr::imap_dfr(
-
-    codebooks,
-
-    function(cb, source_name) {
-
-      tibble::tibble(
-        SourceCodebook = source_name,
-        !!VariableCol := cb[[VariableCol]],
-        OriginalOrder = seq_len(nrow(cb))
-      )
-    }
-  )
+  codebooks <- .PrepareMergeCodebooks(codebooks, VariableCol, isTRUE(Rules$AutoTypeMapping))
 
   # Standardize structure --------------------------------------------------
 
@@ -1262,165 +1097,31 @@ MergeCodebooks <- function(
     )
   }
 
-  # Rename variable column if needed --------------------------------------
-
-  rule_table_renamed <- rule_table %>%
-
-    dplyr::rename(
-      !!VariableCol := Variable
-    )
-
-  # Merge metadata ---------------------------------------------------------
-
-  merged_codebook <- long_compare %>%
-
-    dplyr::left_join(
-      original_order,
-      by = c(
-        VariableCol,
-        "SourceCodebook"
-      )
-    ) %>%
-
-    dplyr::group_by(
-      .data[[VariableCol]],
-      Column
-    ) %>%
-
-    dplyr::summarise(
-
-      Value = {
-
-        current_variable <- dplyr::first(
-          .data[[VariableCol]]
-        )
-
-        current_column <- dplyr::first(
-          Column
-        )
-
-        matching_rule <- rule_table_renamed %>%
-
-          dplyr::filter(
-            .data[[VariableCol]] ==
-              current_variable,
-            Column == current_column
-          )
-
-        if (nrow(matching_rule) > 0) {
-
-          matching_rule$PreferredValue[1]
-
-        } else {
-
-          Value[which.min(OriginalOrder)]
-        }
-      },
-
-      MinOrder = min(OriginalOrder),
-
-      .groups = "drop"
-    ) %>%
-
-    dplyr::arrange(MinOrder) %>%
-
-    tidyr::pivot_wider(
-      names_from = Column,
-      values_from = Value
-    ) %>%
-
-    dplyr::select(
-      -MinOrder
-    )
-
-  # Unresolved conflicts ---------------------------------------------------
-
-  unresolved_conflicts <- conflict_report %>%
-
-    dplyr::anti_join(
-      rule_table_renamed,
-      by = c(
-        VariableCol,
-        "Column"
-      )
-    )
-
-  # Determine whether warnings are needed ---------------------------------
-
-  warnings_needed <- TRUE
-
-  if (!is.null(Rules)) {
-
-    if (
-      "ConflictSnapshot" %in% names(Rules) &&
-      "CodebookNames" %in% names(Rules)
-    ) {
-
-      same_codebooks <- identical(
-        sort(Rules$CodebookNames),
-        sort(names(codebooks))
-      )
-
-      current_snapshot <- conflict_report %>%
-
-        dplyr::select(
-          dplyr::all_of(VariableCol),
-          Column
-        ) %>%
-
-        dplyr::arrange(
-          .data[[VariableCol]],
-          Column
-        )
-
-      saved_snapshot <- Rules$ConflictSnapshot %>%
-
-        dplyr::arrange(
-          .data[[VariableCol]],
-          Column
-        )
-
-      same_conflicts <- identical(
-        current_snapshot,
-        saved_snapshot
-      )
-
-      if (
-        same_codebooks &&
-        same_conflicts
-      ) {
-
-        warnings_needed <- FALSE
-      }
-    }
+  if (!all(c("Variable", "Column", "PreferredValue") %in% names(rule_table)) ||
+      anyDuplicated(rule_table[c("Variable", "Column")])) {
+    stop("Supply one PreferredValue per Variable and Column.")
+  }
+  rule_table_renamed <- dplyr::rename(rule_table, !!VariableCol := "Variable")
+  keys <- c(VariableCol, "Column")
+  unresolved_conflicts <- dplyr::anti_join(conflict_report, rule_table_renamed, by = keys)
+  if (strict && nrow(unresolved_conflicts)) stop("Unresolved conflicts detected in strict mode.")
+  if (warn && nrow(unresolved_conflicts)) {
+    warning(nrow(unresolved_conflicts), " unresolved conflicts detected.", call. = FALSE)
   }
 
-  # Warnings ---------------------------------------------------------------
-
-  if (
-    warn &&
-    warnings_needed &&
-    nrow(unresolved_conflicts) > 0
-  ) {
-
-    warning(
-      paste0(
-        nrow(unresolved_conflicts),
-        " unresolved conflicts detected."
-      )
-    )
+  # Keep variables with empty metadata and let only the variable identify a row.
+  df_Keys <- unique(merged_long[VariableCol])
+  df_Values <- long_compare %>%
+    dplyr::group_by(.data[[VariableCol]], .data$Column) %>%
+    dplyr::summarise(Value = dplyr::first(.data$Value), .groups = "drop") %>%
+    dplyr::left_join(rule_table_renamed, by = keys) %>%
+    dplyr::mutate(Value = dplyr::coalesce(as.character(.data$PreferredValue), .data$Value)) %>%
+    tidyr::pivot_wider(id_cols = dplyr::all_of(VariableCol), names_from = "Column", values_from = "Value")
+  merged_codebook <- dplyr::left_join(df_Keys, df_Values, by = VariableCol)
+  for (field in setdiff(metadata_cols, names(merged_codebook))) {
+    merged_codebook[[field]] <- rep(NA_character_, nrow(merged_codebook))
   }
-
-  if (
-    strict &&
-    warnings_needed &&
-    nrow(unresolved_conflicts) > 0
-  ) {
-
-    stop(
-      "Unresolved conflicts detected in strict mode."
-    )
-  }
+  merged_codebook <- merged_codebook[, c(VariableCol, metadata_cols), drop = FALSE]
 
   # Return result ----------------------------------------------------------
 

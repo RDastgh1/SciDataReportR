@@ -1,24 +1,27 @@
 test_that("standardization compatibility wrappers return identical objects", {
   df <- data.frame(a = c(1, 2, 3), b = c(4, 5, 6))
 
+  expect_warning(legacy <- CalcZScore(df, variables = c("a", "b"), RetainLabels = FALSE), "deprecated")
   expect_identical(
-    CalcZScore(df, variables = c("a", "b"), RetainLabels = FALSE),
-    CreateZScoreObject(df, variables = c("a", "b"), RetainLabels = FALSE)
+    legacy,
+    ZScore_CreateObject(df, variables = c("a", "b"), RetainLabels = FALSE)
   )
 
+  expect_warning(legacy <- CalcMScore(df, variables = c("a", "b"), RetainLabels = FALSE), "deprecated")
   expect_identical(
-    CalcMScore(df, variables = c("a", "b"), RetainLabels = FALSE),
-    CreateMScoreObject(df, variables = c("a", "b"), RetainLabels = FALSE)
+    legacy,
+    MScore_CreateObject(df, variables = c("a", "b"), RetainLabels = FALSE)
   )
 })
 
 test_that("Project_ZScore remains a compatibility wrapper", {
   df <- data.frame(a = c(1, 2, 3), b = c(4, 5, 6))
-  z_obj <- CreateZScoreObject(df, variables = c("a", "b"), RetainLabels = FALSE)
+  z_obj <- ZScore_CreateObject(df, variables = c("a", "b"), RetainLabels = FALSE)
 
+  expect_warning(legacy <- Project_ZScore(df, parameters = z_obj, ParameterInputType = "ZScoreObj"), "deprecated")
   expect_identical(
-    Project_ZScore(df, parameters = z_obj, ParameterInputType = "ZScoreObj"),
-    ProjectZScore(df, parameters = z_obj, ParameterInputType = "ZScoreObj")
+    legacy,
+    ZScore_Project(df, parameters = z_obj, ParameterInputType = "ZScoreObj")
   )
 })
 
@@ -30,9 +33,10 @@ test_that("data dictionary compatibility wrapper returns identical output", {
     value = c(1, 2, 3)
   )
 
+  expect_warning(legacy <- Make_DataDictionary(df), "deprecated")
   expect_identical(
-    Make_DataDictionary(df),
-    MakeDataDictionary(df)
+    legacy,
+    Codebook_MakeDictionary(df)
   )
 })
 
@@ -46,12 +50,13 @@ test_that("plot compatibility wrappers return ggplot objects", {
     y = c(2, 3, 4, 5, 3, 4, 5, 6)
   )
 
+  expect_warning(legacy <- CreateZScorePlot(df, TargetVar = "group", variables = c("x", "y")), "deprecated")
   expect_s3_class(
-    CreateZScorePlot(df, TargetVar = "group", Variables = c("x", "y")),
+    legacy,
     "ggplot"
   )
   expect_s3_class(
-    PlotZScore(df, TargetVar = "group", Variables = c("x", "y")),
+    PlotZScore(df, TargetVar = "group", variables = c("x", "y")),
     "ggplot"
   )
 })
@@ -81,12 +86,12 @@ test_that("PCA and MCA compatibility wrappers expose the same structures", {
 
   pca_df <- data.frame(
     a = c(1, 2, 3, 4, 5, 6),
-    b = c(2, 3, 4, 5, 6, 7),
-    c = c(6, 5, 4, 3, 2, 1)
+    b = c(2, 5, 4, 6, 3, 7),
+    c = c(6, 1, 4, 3, 2, 5)
   )
 
-  pca_old <- CreatePCATable(pca_df, VarsToReduce = c("a", "b", "c"), numComponents = 2)
-  pca_new <- CreatePCAObject(pca_df, VarsToReduce = c("a", "b", "c"), numComponents = 2)
+  expect_warning(pca_old <- CreatePCATable(pca_df, variables = c("a", "b", "c"), n_components = 2), "deprecated")
+  pca_new <- PCA_CreateObject(pca_df, variables = c("a", "b", "c"), n_components = 2)
 
   expect_named(pca_old, names(pca_new))
 
@@ -96,8 +101,8 @@ test_that("PCA and MCA compatibility wrappers expose the same structures", {
     c = factor(c("x", "x", "y", "y", "z", "z"))
   )
 
-  mca_old <- CreateMCATable(mca_df, VarsToReduce = c("a", "b", "c"), numComponents = 2)
-  mca_new <- CreateMCAObject(mca_df, VarsToReduce = c("a", "b", "c"), numComponents = 2)
+  expect_warning(mca_old <- CreateMCATable(mca_df, variables = c("a", "b", "c"), n_components = 2), "deprecated")
+  mca_new <- MCA_CreateObject(mca_df, variables = c("a", "b", "c"), n_components = 2)
 
   expect_named(mca_old, names(mca_new))
 })

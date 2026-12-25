@@ -19,7 +19,8 @@ PlotPartialRegressionScatter(
 \arguments{
 \item{data}{The dataset to use.}
 
-\item{IndepVar}{A string specifying the independent variable.}
+\item{IndepVar}{A string specifying the independent variable.
+Ordered measurements use level ranks (1, 2, 3, ...).}
 
 \item{DepVar}{A string specifying the dependent variable.}
 
@@ -34,16 +35,8 @@ PlotPartialRegressionScatter(
 \item{Pthresh}{Significance threshold, default \code{0.05}. An explicitly supplied
 value takes precedence over a legacy significance threshold argument.}
 
-\item{PVar}{P-value column used for significance decisions. Defaults to raw
-\code{"PValue"}; select \code{"PValueFDR"} to use Benjamini-Hochberg adjusted values.
-Explicit legacy p-column names remain accepted. Existing, explicitly named
-FDR plots and adjusted-value columns are retained.
-
-Explicit \code{Pthresh} takes precedence over \code{Alpha}, \code{FDRAlpha}, \code{label_q}, or
-\code{adjusted_significance_threshold}. Pairwise \code{star_p = "adjusted"} retains
-its legacy adjustment method unless \code{PVar} is supplied; \code{PVar = "PValueFDR"}
-always selects BH. \code{star_p = "none"} suppresses legacy pairwise stars.
-Stars retain conventional p-value tiers within the requested cutoff.}
+\item{PVar}{P-values used to determine significance. Use \code{"PValue"} for
+raw p-values or \code{"PValueFDR"} for Benjamini-Hochberg (BH) adjusted p-values.}
 }
 \value{
 A list containing:
@@ -64,21 +57,25 @@ are returned.
 }
 \section{Statistical results and provenance}{
 
-See \link{inference-results} for the shared \code{Results} and \code{Metadata} contract.
+See \link{inference-results} for the columns in \code{Results} and the model settings in \code{Metadata}.
 }
 
 \examples{
 data(SampleData)
 data(SampleVariableTypes)
 
-Labelled <- RevalueData(SampleData, SampleVariableTypes)$RevaluedData
+df_All <- RevalueData(SampleData, SampleVariableTypes)$RevaluedData
 
 result <- PlotPartialRegressionScatter(
-  Labelled,
+  df_All,
   IndepVar = "age",
   DepVar = "AXL",
   covariates = "Adiponectin"
 )
 
 result$plot
+}
+\seealso{
+\code{\link[=PlotAssociations]{PlotAssociations()}},
+\code{\link[=PlotSigAssociations]{PlotSigAssociations()}}
 }

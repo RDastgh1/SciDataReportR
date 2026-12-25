@@ -195,7 +195,7 @@ ScidrAnomalyFinish <- function(setup, results, cells, intervals, call, type, set
   structure(list(Results = df_Results, CellResults = df_Cells,
     DateResults = df_Dates, IntervalResults = df_Intervals, ParticipantSummary = participant, Summary = summary,
     Diagnostics = setup$diagnostics(), ReviewData = setup$ReviewData,
-    Metadata = list(Call = call, RequestedVariables = setup$requested_variables,
+    Metadata = list(Call = call, TreatOrdinalAs = setup$ordinal_mode, RequestedVariables = setup$requested_variables,
       Variables = setup$variables, DateConversions = setup$date_conversions, Labels = setup$labels, Relabel = setup$Relabel,
       IDVariable = setup$id_var, TimeVariable = setup$time_var, StrataVariables = setup$stratify_by,
       Covariates = setup$covariates, seed = setup$seed, Methods = setup$methods,
@@ -226,7 +226,10 @@ ScidrAnomalyRecords <- function(n, method, groups, thresholds) {
 #' Screen explicitly selected variables without changing the input data.
 #' Flags are review candidates, not proof of entry errors. Attached variable
 #' labels (for example from [RevalueData()]) are used for display.
+#'
 #' @param data A data frame with uniquely named columns.
+#' @param TreatOrdinalAs Keep ordered factors as categories or use `"Continuous"`
+#'   to model their level ranks. ReviewData retains the original values.
 #' @param variables Unique character vector of model input columns. NULL (default)
 #'   selects all supported columns except supplied ID and strata columns, reporting
 #'   unsupported columns in Diagnostics. Names that \code{data} does not carry are
@@ -254,7 +257,7 @@ ScidrAnomalyRecords <- function(n, method, groups, thresholds) {
 #'   second minus first in selected-variable order, even if a supplied pair is
 #'   reversed. Self-pairs and duplicate unordered pairs error. A zero-row, two-column
 #'   matrix disables pair checks. More than 100 automatic pairs warns.
-#' @param codebook Optional dataframe with exact raw names in Variable and optional
+#' @param codebook Optional data frame with exact raw names in Variable and optional
 #'   Label and Category columns. Nonblank explicit labels override attached labels;
 #'   categories default to Uncategorized. Explicit Type = clock/duration plus
 #'   TimeUnit/TimeFormat control temporal modeling copies; other Type values do
@@ -316,8 +319,11 @@ ScidrAnomalyRecords <- function(n, method, groups, thresholds) {
 #' set `min_distinct = 0` to disable the conversion entirely.
 #'
 #' @section Unexpected missingness:
-#' The default `"missingness"` method asks whether a blank is unexpected for
-#' that record, not whether the column is mostly complete. For each selected
+#' The default `"missingness"` method checks whether a blank is unexpected for
+#' that record. Without `rpart`, it only checks for gaps in groups of variables
+#' that tend to go missing together. For example, if three fields are usually
+#' completed together, a record missing just one of them may be flagged.
+#' With `rpart` installed, for each selected
 #' field with both observed and missing values it fits one small `rpart`
 #' classification tree per analysis group, predicting whether the field is
 #' blank from the other selected fields' values and from their own
@@ -427,27 +433,62 @@ ScidrAnomalyRecords <- function(n, method, groups, thresholds) {
 #'   `.Row` is reserved. ID, time, and strata columns cannot use result field
 #'   names (`Method`, `Stratum`, `Status`, `Score`, `Flag`, `Threshold`,
 #'   `Explanation`, `Rank`); rename conflicting context columns first.
+#'
+#' @references
+#' The conditional, isolation, local, distance and cellwise methods use
+#' `outliertree`, `isotree`, `dbscan`, `robustbase` and `cellWise`,
+#' respectively. Missingness trees use `rpart`. Optional SHAP estimates use
+#' `fastshap`.
+#'
+#' Cortes D (2026). outliertree: Explainable Outlier Detection Through
+#' Decision Tree Conditioning. R package version 1.10.0-2.
+#' \doi{10.32614/CRAN.package.outliertree}
+#'
+#' Cortes D (2026). isotree: Isolation-Based Outlier Detection. R package
+#' version 0.6.1-5. \doi{10.32614/CRAN.package.isotree}
+#'
+#' Hahsler M, Piekenbrock M, Doran D (2019). dbscan: Fast Density-Based
+#' Clustering with R. Journal of Statistical Software, 91(1), 1-30.
+#' \doi{10.18637/jss.v091.i01}
+#'
+#' Maechler M, Rousseeuw P, Croux C, Todorov V, Ruckstuhl A,
+#' Salibian-Barrera M, Verbeke T, Koller M, Conceicao EL, Anna di Palma M
+#' (2026). robustbase: Basic Robust Statistics. R package version 0.99-7.
+#' \doi{10.32614/CRAN.package.robustbase}
+#'
+#' Raymaekers J, Rousseeuw P (2026). cellWise: Analyzing Data with Cellwise
+#' Outliers. R package version 2.5.7. \doi{10.32614/CRAN.package.cellWise}
+#'
+#' Therneau T, Atkinson B (2026). rpart: Recursive Partitioning and
+#' Regression Trees. R package version 4.1.27.
+#' \doi{10.32614/CRAN.package.rpart}
+#'
+#' Greenwell B (2024). fastshap: Fast Approximate Shapley Values. R package
+#' version 0.1.1. \doi{10.32614/CRAN.package.fastshap}
+#'
 #' @examples
 #' set.seed(24)
 #' df_Example <- data.frame(ID = 1:80, x = rnorm(80))
 #' df_Example$y <- df_Example$x + rnorm(80, sd = 0.1)
 #' df_Example$y[1] <- 10
 #' if (requireNamespace("robustbase", quietly = TRUE)) {
-#'   anomalies <- DetectDataAnomalies(df_Example, c("x", "y"),
+#'   anomalies <- Anomaly_Detect(df_Example, c("x", "y"),
 #'     id_var = "ID", methods = "distance")
 #'   anomalies$Results
 #' }
 #' @family data anomalies
-#' @seealso [CreateDataAnomalyReport()], [ExploreDataAnomalies()],
-#'   [CreateAnomalyReviewQueue()], [DetectLongitudinalAnomalies()];
+#' @seealso [See full example](https://rdastgh1.github.io/SciDataReportR/articles/data-anomalies.html)
+#' @seealso [Anomaly_CreateReport()], [Anomaly_Explore()],
+#'   [Anomaly_CreateReviewQueue()], [Anomaly_DetectLongitudinal()];
 #'   `vignette("data-anomalies")` for the workflow.
 #' @export
-DetectDataAnomalies <- function(data, variables = NULL, id_var = NULL,
+Anomaly_Detect <- function(data, variables = NULL, id_var = NULL,
     stratify_by = NULL, methods = c("conditional", "isolation", "dates", "missingness"), thresholds = NULL,
     method_args = list(), Relabel = TRUE, seed = 23492L, date_pairs = NULL,
     explain_isolation = TRUE, explanation_args = list(), codebook = NULL,
     time_types = NULL, time_units = NULL, time_formats = NULL,
-    flag_percentile = 0.99) {
+    flag_percentile = 0.99, TreatOrdinalAs = "Categorical") {
+  TreatOrdinalAs <- match.arg(TreatOrdinalAs, c("Categorical", "Continuous"))
   codebook <- ScidrAnomalyCodebook(codebook)
   flag_percentile <- ScidrAnomalyPercentile(flag_percentile)
   explanation_settings <- ScidrAnomalyExplanationArgs(explanation_args, explain_isolation, methods, nrow(data))
@@ -468,11 +509,12 @@ DetectDataAnomalies <- function(data, variables = NULL, id_var = NULL,
   if ("missingness" %in% names(thresholds) && (thresholds[["missingness"]] < 0 || thresholds[["missingness"]] > 1)) stop("The missingness cutoff must be between 0 and 1.")
   if (length(excluded_variables)) setup$Add(issue = "unsupported_auto_excluded",
     detail = paste(excluded_variables, collapse = ", "))
+  setup$ordinal_mode <- TreatOrdinalAs
   variables <- setup$variables
   vars_Dates <- variables[vapply(data[variables], ScidrAnomalyIsDate, logical(1))]
   if (!is.null(date_pairs) && !"dates" %in% methods) stop("date_pairs requires the dates method.")
   pairs <- if ("dates" %in% methods) ScidrAnomalyDatePairs(date_pairs, vars_Dates) else NULL
-  df_ModelData <- data
+  df_ModelData <- if (TreatOrdinalAs == "Continuous") .ScoreOrdinals(data, variables) else data
   setup$date_conversions <- list()
   for (variable in vars_Dates) {
     days <- ScidrAnomalyDateDays(data[[variable]])

@@ -15,10 +15,10 @@ test_that("MakeUnivariateRegressionTable fits linear and logistic outcomes", {
     data = df,
     outcome_vars = c("y", "ybin"),
     predictor_vars = c("x1", "x2"),
-    ReturnModels = TRUE
+    return_models = TRUE
   )
 
-  expect_named(res, c("FormattedTable", "LargeTable", "Results", "ModelSummaries", "Metadata"))
+  expect_named(res, c("FormattedTable", "LargeTable", "Results", "ModelSummaries", "Metadata", "Diagnostics"))
   expect_s3_class(res$FormattedTable, "gt_tbl")
   expect_s3_class(res$LargeTable, "gt_tbl")
   expect_s3_class(res$ModelSummaries$y$x1, "lm")
@@ -99,7 +99,7 @@ test_that("MakeUnivariateRegressionTable supports non-syntactic variable names",
     outcome_vars = c("Global Mean T", "Global Mean T change"),
     predictor_vars = c("log AB-38 CSF", "log IL-12/IL-23p40 Plasma"),
     covariates = "Age-years",
-    ReturnModels = TRUE
+    return_models = TRUE
   )
 
   expect_equal(nrow(res$Results), 4)
@@ -174,7 +174,7 @@ test_that("MakeUnivariateRegressionTable returns a tidy Results dataframe", {
     data = df,
     outcome_vars = c("y", "ybin"),
     predictor_vars = c("x1", "x2"),
-    ReturnModels = TRUE
+    return_models = TRUE
   )
 
   results <- res$Results
@@ -222,6 +222,7 @@ test_that("UnivariateRegressionTable is a backwards-compatible synonym", {
       data = df,
       outcome_vars = "y",
       predictor_vars = "x1",
+      Standardize = TRUE,
       ReturnModels = TRUE
     )
   )
@@ -229,7 +230,8 @@ test_that("UnivariateRegressionTable is a backwards-compatible synonym", {
     data = df,
     outcome_vars = "y",
     predictor_vars = "x1",
-    ReturnModels = TRUE
+    standardize = TRUE,
+    return_models = TRUE
   )
 
   expect_named(res_old, names(res_new))
@@ -251,7 +253,7 @@ test_that("MakeUnivariateRegressionTable handles binary character outcomes", {
     data = df,
     outcome_vars = "ychar",
     predictor_vars = "x1",
-    ReturnModels = TRUE
+    return_models = TRUE
   )
 
   expect_s3_class(res$ModelSummaries$ychar$x1, "glm")
@@ -292,8 +294,8 @@ test_that("MakeUnivariateRegressionTable does not standardize binary logistic ou
     data = df,
     outcome_vars = "ybin",
     predictor_vars = "x1",
-    Standardize = TRUE,
-    ReturnModels = TRUE
+    standardize = TRUE,
+    return_models = TRUE
   )
 
   model_frame <- stats::model.frame(res$ModelSummaries$ybin$x1)
@@ -322,7 +324,7 @@ test_that("PlotForestFromTable keeps outcome labels aligned with table order", {
     data = df,
     outcome_vars = c("CBF", "E", "VTT", "PS"),
     predictor_vars = "cohort",
-    Standardize = TRUE
+    standardize = TRUE
   )
   p <- PlotForestFromTable(res)
   built_plot <- ggplot2::ggplot_build(p)
@@ -358,7 +360,7 @@ test_that("PlotForestFromTable can flip outcomes and terms", {
     data = df,
     outcome_vars = c("CBF", "E", "VTT", "PS"),
     predictor_vars = "cohort",
-    Standardize = TRUE
+    standardize = TRUE
   )
   p <- PlotForestFromTable(res, Flip = TRUE)
   built_plot <- ggplot2::ggplot_build(p)
@@ -466,7 +468,7 @@ test_that("PlotForestFromTable uses outcome labels from metadata", {
     data = df,
     outcome_vars = c("cbf_m_l_100_g_min", "e"),
     predictor_vars = "cohort",
-    Standardize = TRUE
+    standardize = TRUE
   )
 
   p_default <- PlotForestFromTable(res)
@@ -496,7 +498,7 @@ test_that("PlotForestFromTable uses odds ratio null line for logistic models", {
     data = df,
     outcome_vars = "ybin",
     predictor_vars = c("x1", "x2"),
-    Standardize = TRUE
+    standardize = TRUE
   )
   p <- PlotForestFromTable(res)
   built_plot <- ggplot2::ggplot_build(p)
@@ -518,7 +520,7 @@ test_that("MakeUnivariateRegressionTable still accepts deprecated argument names
       Data = df,
       OutcomeVars = "y",
       PredictorVars = "x1",
-      ReturnModels = TRUE
+      return_models = TRUE
     )
   )
   expect_length(deprecation_warnings, 3)

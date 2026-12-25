@@ -1,16 +1,16 @@
 CheckProjectionAlias <- function(model, df_New) {
-  expected <- suppressWarnings(suppressMessages(ProjectCluster(model, data = df_New)))
-  positional <- suppressWarnings(suppressMessages(ProjectCluster(model, df_New)))
+  expected <- suppressWarnings(suppressMessages(Cluster_Project(model, data = df_New)))
+  positional <- suppressWarnings(suppressMessages(Cluster_Project(model, df_New)))
   expect_equal(positional$DataWithClusters, expected$DataWithClusters)
-  expect_error(ProjectCluster(model, new_df = df_New), "unused argument.*new_df")
+  expect_error(Cluster_Project(model, new_df = df_New), "unused argument.*new_df")
 }
 
 test_that("generic dispatch rejects aliases without forcing unrelated arguments", {
   changed <- FALSE
   object <- structure(list(), class = "unsupported")
-  expect_error(ProjectCluster(object, data.frame(), lazy = {changed <- TRUE; NULL}), "unused argument.*lazy")
+  expect_error(Cluster_Project(object, data.frame(), lazy = {changed <- TRUE; NULL}), "unused argument.*lazy")
   expect_false(changed)
-  expect_error(ProjectCluster(object, data.frame(), new_df = {changed <- TRUE; stop("must not evaluate")}),
+  expect_error(Cluster_Project(object, data.frame(), new_df = {changed <- TRUE; stop("must not evaluate")}),
     "unused argument.*new_df")
   expect_false(changed)
 })
@@ -61,8 +61,8 @@ test_that("data works and new_df is rejected across SOM methods and rejection me
   }
   for (class_name in c("Pipeline_SOM_HDBSCAN_Exploratory", "unsupported")) {
     object <- structure(list(), class = class_name)
-    expect_error(ProjectCluster(object, data = data.frame()), "requires|not a supported")
-    expect_error(ProjectCluster(object, new_df = data.frame()), "unused argument.*new_df")
+    expect_error(Cluster_Project(object, data = data.frame()), "requires|not a supported")
+    expect_error(Cluster_Project(object, new_df = data.frame()), "unused argument.*new_df")
   }
 })
 

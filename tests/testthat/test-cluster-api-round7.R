@@ -60,7 +60,7 @@ test_that("all thirteen workflows project their selected exploratory and finaliz
       }
       projection_args <- list(object = model, data = df_Input[1:2, , drop = FALSE])
       if (grepl("^SOM_", name)) projection_args$benchmark_resamples <- 5L
-      projected <- suppressWarnings(suppressMessages(do.call(ProjectCluster, projection_args)))
+      projected <- suppressWarnings(suppressMessages(do.call(Cluster_Project, projection_args)))
       expect_null(projected$ModelFit)
       expect_null(projected$NoveltyGroups)
       expect_equal(nrow(projected$DataWithClusters), 2L, info = paste(name, mode))
@@ -93,10 +93,10 @@ test_that("grid caps preserve the target and kappa remains descriptive", {
     table = data.frame(Side = 7:28, QuantizationError = 2,
       SmoothedOnePersonNodeShare = 0, SmoothedEmptyNodeShare = 0, KappaSeed = .2, KappaJitter = .1,
       TopographicError = .01, Trustworthiness = .95)), class = "SOMGridScreen")
-  selected <- SelectSOMGrid(screen)
+  selected <- SOM_SelectGrid(screen)
   expect_equal(selected$selection$side, 26L)
   expect_setequal(names(selected$selection$ceilings), c("sparsity", "cap"))
-  high_noise <- SelectSOMGrid(screen, noise_sd = 0.75)
+  high_noise <- SOM_SelectGrid(screen, noise_sd = 0.75)
   expect_false(any(selected$table$FinerThanNoise))
   expect_true(all(high_noise$table$FinerThanNoise))
   expect_identical(high_noise$selection$side, selected$selection$side)
@@ -132,7 +132,7 @@ test_that("shared SOM workflows honor explicit, automatic and reused grids in bo
         expect_null(model$ModelInfo_SOM$grid_screen)
         if (mode == "exploratory") reference <- model
       } else expect_s3_class(model$ModelInfo_SOM$grid_screen, "SOMGridScreen")
-      projected <- suppressMessages(suppressWarnings(ProjectCluster(model, df_Training[1:2, ], benchmark_resamples = 5L)))
+      projected <- suppressMessages(suppressWarnings(Cluster_Project(model, df_Training[1:2, ], benchmark_resamples = 5L)))
       expect_equal(nrow(projected$DataWithClusters), 2L)
     }
     args$som_xdim <- args$som_ydim <- NULL
@@ -157,10 +157,10 @@ test_that("MCA mixtures retain person assignments for four made-up yes-no items"
     expect_equal(length(model$DataWithClusters$Cluster), 200L)
     expect_false(anyNA(model$DataWithClusters$Cluster))
     expect_s3_class(model$Specification$preprocessing$MCAObject$mcaresults, "MCA")
-    projection <- suppressMessages(suppressWarnings(ProjectCluster(model, df_Items[1:3, ])))
+    projection <- suppressMessages(suppressWarnings(Cluster_Project(model, df_Items[1:3, ])))
     expect_equal(nrow(projection$DataWithClusters), 3L)
     expect_false(anyNA(projection$DataWithClusters$Cluster))
-    training_projection <- suppressMessages(suppressWarnings(ProjectCluster(model, df_Items)))
+    training_projection <- suppressMessages(suppressWarnings(Cluster_Project(model, df_Items)))
     expect_identical(training_projection$DataWithClusters$Cluster, model$DataWithClusters$Cluster)
   }
 })

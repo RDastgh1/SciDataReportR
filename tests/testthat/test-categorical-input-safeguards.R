@@ -107,8 +107,8 @@ test_that("categorical public entry points reject accidental continuous groups e
     PlotContinuousDistributions = function() PlotContinuousDistributions(df_Test, "marker", Fill = "group"),
     PlotSplitViolin = function() PlotSplitViolin(df_Test, "marker", "group"),
     PlotSpiderChart = function() PlotSpiderChart(df_Test, "marker", group_var = "group"),
-    PlotClusterBoxplot = function() PlotClusterBoxplot(df_Test, ClusterVar = "group", variables = "marker"),
-    PlotClusterComposition = function() PlotClusterComposition(df_Test, "other", df_Test$group, style = "heatmap"),
+    PlotGroupBoxplot = function() PlotGroupBoxplot(df_Test, group_var = "group", variables = "marker"),
+    Cluster_PlotComposition = function() Cluster_PlotComposition(df_Test, "other", df_Test$group, style = "heatmap"),
     PlotSplitCorrelationHeatmap = function() PlotSplitCorrelationHeatmap(df_Test, "marker", "marker", split_var = "group"),
     PlotCorrelationComparisons = function() PlotCorrelationComparisons(df_Test, "marker", "marker", group_var = "group"),
     Plot2GroupStats = function() Plot2GroupStats(df_Test, variables = "marker", group_var = "group"),
@@ -118,18 +118,18 @@ test_that("categorical public entry points reject accidental continuous groups e
     MakePairwiseHeatmap = function() MakePairwiseHeatmap(df_Test, "group", "marker", Referent = "1"),
     MakeComparisonTable = function() MakeComparisonTable(df_Test, "group", "marker"),
     CreateStatisticsTable = function() CreateStatisticsTable(df_Test, "group"),
-    CreateNormativeTScoreModel = function() CreateNormativeTScoreModel(df_Test, "marker", "count", "marker", "group", 1),
+    NormativeTScore_CreateModel = function() NormativeTScore_CreateModel(df_Test, "marker", "count", "marker", "group", 1),
     PlotCategoricalDistributions = function() PlotCategoricalDistributions(df_Test, "group"),
     PlotAnovaRelationshipsMatrix = function() PlotAnovaRelationshipsMatrix(df_Test, "group", "marker"),
     PlotChiSqCovarPredictor = function() PlotChiSqCovar(df_Test, "group", "other"),
     PlotChiSqCovarOutcome = function() PlotChiSqCovar(df_Test, "other", "group"),
     PlotChiSqCovarStratum = function() PlotChiSqCovar(df_Test, "other", "other", covariates = "group"),
-    DiagnosticLikelihoodRatioTablePredictor = function() DiagnosticLikelihoodRatioTable(df_Test, "other", "group"),
-    DiagnosticLikelihoodRatioTableStratum = function() DiagnosticLikelihoodRatioTable(df_Test, "other", "other", stratify_by = "group")
+    DiagnosticLikelihoodRatioTablePredictor = function() DiagnosticLR_CreateTable(df_Test, "other", "group"),
+    DiagnosticLikelihoodRatioTableStratum = function() DiagnosticLR_CreateTable(df_Test, "other", "other", stratify_by = "group")
   )
   for (name in names(Calls)) {
     expect_error(Calls[[name]](),
-      if (name == "PlotClusterComposition") "explicitly convert `cluster` to a factor" else "explicitly convert `group` to a factor", info = name)
+      if (name == "Cluster_PlotComposition") "explicitly convert `cluster` to a factor" else "explicitly convert `group` to a factor", info = name)
   }
 })
 
@@ -155,7 +155,7 @@ test_that("numeric diagnostic codes support multiple categories without changing
   skip_if_not_installed("gt")
   df_Test <- data.frame(outcome = rep(c(FALSE, TRUE), each = 30),
     code = rep(1:3, 20), stratum = rep(0:1, 30))
-  result <- CaptureCategoricalWarnings(DiagnosticLikelihoodRatioTable(df_Test, "outcome", "code", stratify_by = "stratum"))
+  result <- CaptureCategoricalWarnings(DiagnosticLR_CreateTable(df_Test, "outcome", "code", stratify_by = "stratum"))
   expect_length(result$messages, 2)
   expect_equal(nrow(result$value$Results), 6)
   expect_equal(result$value$Metadata$OutcomeLevels$outcome$positive, "TRUE")
@@ -195,9 +195,9 @@ test_that("normative plots prepare reference groups without changing model input
   df_Test <- data.frame(score = rnorm(80, 50, 4), count = 1,
     age = runif(80, 20, 70), group = rep(0:1, each = 40))
   df_Original <- df_Test
-  without_plots <- CreateNormativeTScoreModel(df_Test, "score", "count", "age",
+  without_plots <- NormativeTScore_CreateModel(df_Test, "score", "count", "age",
     "group", 0, log_transform = FALSE, return_plots = FALSE)
-  result <- CaptureCategoricalWarnings(CreateNormativeTScoreModel(
+  result <- CaptureCategoricalWarnings(NormativeTScore_CreateModel(
     df_Test, "score", "count", "age", "group", 0,
     log_transform = FALSE, return_plots = TRUE
   ))
@@ -214,11 +214,11 @@ test_that("PCA continuous colours and explicit categorical authorization coexist
   set.seed(90)
   df_Test <- as.data.frame(matrix(rnorm(240), nrow = 60))
   df_Test$colour <- seq(0.1, 6, by = 0.1)
-  pca <- suppressWarnings(CreatePCAObject(df_Test, VarsToReduce = paste0("V", 1:4), numComponents = 2))
-  continuous <- CaptureCategoricalWarnings(plotPCA(pca, Var = "colour", ColorType = "continuous", Mode = "2D", Components = 1:2))
+  pca <- suppressWarnings(PCA_CreateObject(df_Test, variables = paste0("V", 1:4), n_components = 2))
+  continuous <- CaptureCategoricalWarnings(PCA_Plot(pca, Var = "colour", ColorType = "continuous", Mode = "2D", component_indices = 1:2))
   expect_false(any(grepl("categorical|observed categories|converting locally", continuous$messages)))
   expect_s3_class(continuous$value, "plotly")
-  explicit <- CaptureCategoricalWarnings(plotPCA(pca, Var = "colour", ColorType = "factor", Mode = "2D", Components = 1:2))
+  explicit <- CaptureCategoricalWarnings(PCA_Plot(pca, Var = "colour", ColorType = "factor", Mode = "2D", component_indices = 1:2))
   expect_equal(sum(grepl("60 observed categories", explicit$messages)), 1)
   expect_s3_class(explicit$value, "plotly")
   expect_no_error(suppressWarnings(plotly::plotly_build(explicit$value)))

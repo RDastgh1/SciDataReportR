@@ -28,26 +28,19 @@ library(ggplot2)
 library(dplyr)
 ```
 
-## Motivation
+On a linear scale from 0 to 1, p-values of 0.001 and 0.05 can look
+almost identical. Use `scale_color_pvalue()` for points and lines or
+`scale_fill_pvalue()` for filled areas to show more detail around
+0.05, 0.01 and 0.001.
 
-Perceptually uniform palettes such as Viridis and Inferno are excellent
-general-purpose continuous color scales. Equal changes in the underlying
-quantity produce reasonably consistent visual changes, the palettes remain
-legible for many viewers with color-vision deficiencies, and their ordering
-survives conversion to greyscale better than many rainbow palettes.
+Supply p-values on their original scale. If the y-axis shows
+`-log10(p)`, map color to the original p-value. The scale changes how
+the values are displayed. It does not adjust for multiple comparisons.
 
-P-values are different from most continuous measurements. Scientists usually
-interpret evidence around familiar thresholds such as 0.05, 0.01, and 0.001,
-rather than by equal numerical spacing between 0 and 1. A standard linear
-color scale gives most of its visual range to large, non-significant p-values
-and compresses the region where evidence is commonly compared.
-
-`scale_color_pvalue()` and `scale_fill_pvalue()` therefore use a
-threshold-aware mapping. They expect **raw p-values between 0 and 1**, allocate
-additional visual resolution near common thresholds, and progressively
-desaturate values above 0.05. The legend uses the same warped coordinates, so
-its raw p-value labels remain separated around the thresholds instead of
-collapsing at one end. Inferno is the default palette.
+For example, a raw p-value of 0.01 has a height of 2 on a `-log10(p)`
+axis. Pass 0.01 to the color scale. If the question is which results
+remain significant after correction, map color to the adjusted p-value
+and identify the adjustment in the legend.
 
 ## Basic usage
 
@@ -264,3 +257,12 @@ The same rule applies to `fill`: use `fill = PValue`, not
 `fill = -log10(PValue)`. Do not use these scales for effect sizes, fold
 changes, correlations, z-scores, probabilities, feature importance, or other
 continuous quantities.
+
+## Reproducibility
+
+```{r}
+#| label: Reproducibility
+#| include: false
+# save.image()
+print(sessionInfo())
+```

@@ -1,4 +1,4 @@
-#' Internal categorical prevalence heatmap for PlotClusterComposition
+#' Internal categorical prevalence heatmap for Cluster_PlotComposition
 #' @param data Input person table.
 #' @param variables Categorical variable names.
 #' @param cluster Row-aligned numbered cluster assignments.

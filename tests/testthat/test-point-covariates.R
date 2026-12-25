@@ -13,7 +13,7 @@ test_that("partial point-biserial results share the continuous correlation engin
   attr(df_Test$outcome, "label") <- "Outcome label"
   vars_Covariates <- c("age years", "site group")
   for (positive in c("yes", "no")) {
-    df_Map <- createBinaryMapping(df_Test, "binary")
+    df_Map <- CreateBinaryMapping(df_Test, "binary")
     df_Map$PositiveLevel <- positive
     df_Coded <- df_Test
     df_Coded$binary <- as.integer(df_Test$binary == positive)
@@ -47,4 +47,11 @@ test_that("shared pair engine handles collapsed and singular pairs", {
   df_Test$x <- 1
   expect_true(is.na(SciDataReportR:::ScidrCorrelationPair(df_Test, "pearson", 3, 1e-12, "y", "x")$r))
   expect_true(is.na(SciDataReportR:::ScidrCorrelationPair(df_Test[1:2, ], "pearson", 3, 1e-12, "y", "x")$p))
+})
+
+test_that("CreateBinaryMapping retains the requested positive levels", {
+  df_Binary <- data.frame(Status = c("Absent", "Present"), Flag = c(FALSE, TRUE))
+  mapping <- CreateBinaryMapping(df_Binary, c("Status", "Flag"), prefer = c(Status = "Absent"))
+  expect_equal(mapping$PositiveLevel[match(c("Status", "Flag"), mapping$Variable)], c("Absent", "TRUE"))
+  expect_equal(mapping$NegativeLevel[match(c("Status", "Flag"), mapping$Variable)], c("Present", "FALSE"))
 })

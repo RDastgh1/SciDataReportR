@@ -89,24 +89,29 @@ if (requireNamespace("DT", quietly = TRUE)) {
 data(SampleData)
 data(SampleVariableTypes)
 
-Labelled <- RevalueData(SampleData, SampleVariableTypes)$RevaluedData
+df_All <- RevalueData(SampleData, SampleVariableTypes)$RevaluedData
 
-# Repeat the full comparison table to make scrolling and the frozen header
-# obvious on the reference page.
-tbl_Base <- MakeComparisonTable(
-  data = Labelled,
-  group_var = "Diagnosis",
-  variables = setdiff(names(Labelled), "Diagnosis")
+# Compare the biomarkers by diagnosis, adjusting for age.
+vars_Biomarkers <- subset(SampleVariableTypes, Category == "Lab Measures")$Variable
+comparison <- MakeComparisonTable(
+  df_All, group_var = "Diagnosis", variables = vars_Biomarkers,
+  covariates = "age", AddEffectSize = TRUE
 )
-
-tbl_All <- dplyr::bind_rows(rep(list(tbl_Base$table_body), 8))
-
-# Inside a fixed-height vertical scroll box
-htmltools::browsable(htmltools::HTML(as.character(
-  FreezeTableHeader(tbl_All, height = "450px", width = "100\%")
-)))
+# Pass the comparison directly to retain the labels, statistics and footnotes.
+FreezeTableHeader(comparison, height = "400px", width = "100\%")
 }
 
+}
+\references{
+\code{kableExtra::kable_styling()} keeps the header visible. Tables from
+\code{gtsummary} are converted with \code{gtsummary::as_kable_extra()}.
+
+Zhu H (2024). kableExtra: Construct Complex Table with 'kable' and Pipe
+Syntax. R package version 1.4.0. \doi{10.32614/CRAN.package.kableExtra}
+
+Sjoberg D, Whiting K, Curry M, Lavery J, Larmarange J (2021).
+Reproducible Summary Tables with the gtsummary Package. The R Journal,
+13(1), 570-580. \doi{10.32614/RJ-2021-053}
 }
 \seealso{
 \code{\link[=MakeComparisonTable]{MakeComparisonTable()}}

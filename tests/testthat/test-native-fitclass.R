@@ -53,7 +53,7 @@ test_that("overlapping native groups use boundary membership and cross-fitted di
   for (pipeline in c("MClust", "PCA_MClust", "MCA_MClust", "LatentClass")) {
     input <- fixtures[[if (pipeline %in% c("MClust", "PCA_MClust")) "numeric" else "categorical"]]
     model <- NativeUncertainModel(pipeline)
-    projected <- suppressWarnings(suppressMessages(ProjectCluster(model, input$projection)))
+    projected <- suppressWarnings(suppressMessages(Cluster_Project(model, input$projection)))
     for (object in list(model, projected)) {
       people <- object$DataWithClusters
       expect_false(anyNA(people$FitClass))
@@ -75,7 +75,7 @@ test_that("unmapped native people have an explicit class alongside uncertain peo
     fixtures <- UncertainFixture()
     input <- fixtures[[if (pipeline %in% c("MClust", "PCA_MClust")) "numeric" else "categorical"]]
     input$projection[nrow(input$projection), ] <- NA
-    projected <- suppressWarnings(suppressMessages(ProjectCluster(model, input$projection)))
+    projected <- suppressWarnings(suppressMessages(Cluster_Project(model, input$projection)))
     expect_false(anyNA(projected$DataWithClusters$FitClass))
     expect_identical(as.character(tail(projected$DataWithClusters$FitClass, 1L)), "Not mapped (incomplete data)")
   }

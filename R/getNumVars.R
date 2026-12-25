@@ -1,53 +1,51 @@
-#' Get Numeric Variables
+#' Select numeric, categorical and binary variables
 #'
-#' Extracts numeric variables from a data frame.
+#' @name VariableSelection
+#' @description
+#' Use these functions after [RevalueData()] to select variables by their
+#' class in the recoded data.
 #'
-#' @param data The data frame from which to extract numeric variables.
-#' @param Ordinal Logical, indicating whether to include ordinal variables.
-#' @return A character vector containing the names of numeric variables.
+#' @param data Data frame to check.
+#' @param Ordinal Include ordered factors. Defaults to `FALSE` for `GetNumVars()`
+#'   and `TRUE` for `GetCatVars()` and `GetBinaryVars()`.
+#' @param Revalued With `TRUE`, `GetBinaryVars()` selects factors with two levels,
+#'   including unused levels. With `FALSE`, it checks all columns for exactly
+#'   two distinct observed values and ignores `Ordinal`.
+#' @param count_missing For raw data only. Set `TRUE` to count missingness
+#'   as a separate value as in earlier versions. By default 0, 1 and NA are
+#'   binary, whereas 1, 1 and NA are constant.
+#' @param DataFrame Deprecated. Use `data`.
+#' @return A character vector of column names in data order.
 #' @details
-#' The variable-selector helpers exist so that a variable set is derived from
-#' the data rather than typed out and left to drift. `getNumVars()`,
-#' [getCatVars()], and [getBinaryVars()] partition a labelled data frame the way
-#' the analysis functions expect, and each takes an `Ordinal` argument because
-#' an ordered factor can legitimately count as either continuous or categorical
-#' depending on the analysis.
-#'
-#' Run them on a frame that has already been through [RevalueData()]. Before
-#' relabelling, a 0/1 diagnosis is still numeric and would be picked up here as
-#' continuous.
-#'
-#' @seealso [getCatVars()], [getBinaryVars()], and [ConvertOrdinalToNumeric()]
-#'   for the ordinal policy these share.
-#'
+#' `GetNumVars()` selects numeric columns, including numeric IDs and 0/1 codes.
+#' `GetCatVars()` selects factors. A two-level factor can appear in both the
+#' categorical and binary lists. Setting `Ordinal = TRUE` includes ordered
+#' factors without converting them to numbers.
+#' @seealso [CreateBinaryMapping()] to check the positive level for each variable.
 #' @examples
 #' data(SampleData)
 #' data(SampleVariableTypes)
+#' df_All <- RevalueData(SampleData, SampleVariableTypes)$RevaluedData
 #'
-#' Labelled <- RevalueData(SampleData, SampleVariableTypes)$RevaluedData
+#' vars_Numeric <- GetNumVars(df_All)
+#' vars_Categorical <- GetCatVars(df_All)
+#' vars_Binary <- GetBinaryVars(df_All)
+#' head(vars_Numeric)
+#' vars_Categorical
+#' vars_Binary
 #'
-#' # 128 numeric columns: age plus the biomarker panel
-#' vars_Numeric <- getNumVars(Labelled)
-#' length(vars_Numeric)
-#' utils::head(vars_Numeric)
-#'
-#' # Ordinal variables are excluded by default; include them when they should
-#' # be modelled on their numeric scale.
-#' length(getNumVars(Labelled, Ordinal = TRUE))
-#'
-#' # The point of deriving the set: it feeds straight into an analysis without
-#' # a hand-typed vector that can fall out of date.
-#' MakeTable1(Labelled, variables = utils::head(vars_Numeric, 5))
-#'
+#' # Exclude ordered factors from the categorical variables.
+#' GetCatVars(df_All, Ordinal = FALSE)
+#' @rdname VariableSelection
+#' @order 1
 #' @importFrom dplyr select where
-#' @param DataFrame \strong{Deprecated} (since 19.15.0). Use \code{data} instead.
 #' @export
-getNumVars <- function(data,
+GetNumVars <- function(data,
     Ordinal = FALSE,
     DataFrame = lifecycle::deprecated()) {
   # Deprecated argument shims (SciDataReportR 19.15.0)
   if (lifecycle::is_present(DataFrame)) {
-    lifecycle::deprecate_warn("19.15.0", "getNumVars(DataFrame)", "getNumVars(data)")
+    lifecycle::deprecate_warn("19.15.0", "GetNumVars(DataFrame)", "GetNumVars(data)")
     data <- DataFrame
   }
   if (!missing(data)) DataFrame <- data

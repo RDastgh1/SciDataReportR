@@ -1,8 +1,6 @@
 InferenceContractFixture <- function() {
   set.seed(43)
   df_Test <- data.frame(y = rnorm(80), x = rnorm(80), z = rnorm(80), g = factor(rep(c('A', 'B'), 40)), h = factor(rep(c('C', 'D'), each = 40)), time = rexp(80), event = sample(0:1, 80, TRUE))
-  obj_Module <- structure(list(datExpr = matrix(df_Test$x, ncol = 1), eigengenes = data.frame(MEblue = df_Test$x)), class = 'feature_wgcna_obj')
-  attr(obj_Module$datExpr, 'sample_ids') <- seq_len(nrow(df_Test))
   df_Test$id <- seq_len(nrow(df_Test))
   obj_Correlation <- suppressWarnings(PlotCorrelationsHeatmap(df_Test, predictor_vars = 'x', outcome_vars = 'y'))
   obj_Anova <- suppressWarnings(PlotAnovaRelationshipsMatrix(df_Test, 'g', 'y'))
@@ -17,12 +15,10 @@ InferenceContractFixture <- function() {
    PlotPointCorrelationsHeatmap = quote(PlotPointCorrelationsHeatmap(df_Test, 'g', 'y')),
    PlotDirectionalHeatmaps = quote(PlotDirectionalHeatmaps(df_Test, c('g','h','x','y'))),
    PlotInteractionEffectsMatrix = quote(PlotInteractionEffectsMatrix(df_Test, 'g', 'y', 'x')),
-   PlotNumInteractionEffectsMatrix = quote(PlotNumInteractionEffectsMatrix(df_Test,'x','y', interVar = 'z')),
-   PlotCatInteractionEffectsMatrix = quote(PlotCatInteractionEffectsMatrix(df_Test,'x','y', interVar = 'g')),
    PlotInteractionEffectsContinuous = quote(PlotInteractionEffectsContinuous(df_Test, 'g','y','x')),
    MakeUnivariateRegressionTable = quote(MakeUnivariateRegressionTable(df_Test,'y','x')),
    MultivariableRegressionTable = quote(MultivariableRegressionTable(df_Test,'y',c('x','z'))),
-   MakeCoxRegressionTable = quote(MakeCoxRegressionTable(df_Test,'time','event','x')),
+   Survival_Analyze = quote(Survival_Analyze(df_Test,'time','event','x')),
    MakeComparisonTable = quote(MakeComparisonTable(df_Test,'g',c('x','y'))),
    MakeFacetCatComparisonTable = quote(MakeFacetCatComparisonTable(df_Test,c('g','h'), c('x','y'))),
    CreateStatisticsTable = quote(CreateStatisticsTable(df_Test[,c('g','x','y')],'g')),
@@ -34,16 +30,14 @@ InferenceContractFixture <- function() {
    PlotZScore = quote(PlotZScore(df_Test,'g',c('x','y'))),
    PlotBetaProfile = quote(PlotBetaProfile(df_Test,c('x','z'),'y')),
    PlotVolcanoEffects = quote(PlotVolcanoEffects(df_Test,c('x','z'),'y')),
-   EvaluateBiomarkerPerformance = quote(EvaluateBiomarkerPerformance(df_Test, 'g', 'x', CIBootstrapR = 0, Validation = 'none')),
-   ScreenBiomarkerPerformance = quote(ScreenBiomarkerPerformance(df_Test, 'g', c('x','z'), CIBootstrapR = 0, Validation = 'none')),
-   DiagnosticLikelihoodRatioTable = quote(DiagnosticLikelihoodRatioTable(df_Test, 'g', 'h')),
+   Biomarker_EvaluatePerformance = quote(Biomarker_EvaluatePerformance(df_Test, 'g', 'x', CIBootstrapR = 0, Validation = 'none')),
+   Biomarker_ScreenPerformance = quote(Biomarker_ScreenPerformance(df_Test, 'g', c('x','z'), CIBootstrapR = 0, Validation = 'none')),
+   DiagnosticLR_CreateTable = quote(DiagnosticLR_CreateTable(df_Test, 'g', 'h')),
    PlotAssociations = quote(PlotAssociations(df_Test,'x','y')),
    PlotPartialRegressionScatter = quote(PlotPartialRegressionScatter(df_Test,'x','y','z')),
    PlotBlandAltman = quote(PlotBlandAltman(df_Test,'x','y')),
-   AnalyzeFeatureModuleTraits = quote(AnalyzeFeatureModuleTraits(obj_Module, df_Test, 'id', outcome = 'y')),
-   calculate_pathway_results = quote(calculate_pathway_results(df_Test, 'y', metabolites = c('x','z'))),
-   plotSigAssociations = quote(plotSigAssociations(df_Test,obj_Anova,Pthresh=.99)),
-   plotSigCorrelations = quote(plotSigCorrelations(df_Test,obj_Correlation,Pthresh=.99))
+   PlotSigAssociations = quote(PlotSigAssociations(df_Test,obj_Anova,Pthresh=.99)),
+   PlotSigCorrelations = quote(PlotSigCorrelations(df_Test,obj_Correlation,Pthresh=.99))
   )
   list(Data = df_Test, Calls = calls, Environment = environment())
 }
@@ -71,9 +65,9 @@ CheckInferenceContract <- function(value, function_name) {
   expect_identical(value$Metadata$PackageVersion, as.character(utils::packageVersion("SciDataReportR")))
 }
 
-test_that("all 37 inferential entrypoints expose numerical results and provenance", {
+test_that("all 33 inferential entrypoints expose numerical results and provenance", {
   fixture <- InferenceContractFixture()
-  expect_length(fixture$Calls, 37)
+  expect_length(fixture$Calls, 33)
   for (function_name in names(fixture$Calls)) {
     if (function_name == "PlotBlandAltman" && !requireNamespace("BlandAltmanLeh", quietly = TRUE)) next
     if (function_name == "CreateStatisticsTable" && !requireNamespace("arsenal", quietly = TRUE)) next
@@ -104,7 +98,7 @@ test_that("canonical linear and logistic estimates retain their model scale", {
   expect_identical(result$Metadata$Arguments$data, "df_Test")
   expect_equal(result$Metadata$ModelCounts$Fit, 1L)
 
-  result <- MultivariableRegressionTable(df_Test, "binary", c("x", "cov"), Standardize = FALSE)
+  result <- MultivariableRegressionTable(df_Test, "binary", c("x", "cov"), standardize = FALSE)
   model <- stats::glm(binary ~ x + cov, data = df_Test, family = stats::binomial())
   expect_equal(result$Results$Estimate, exp(unname(stats::coef(model)[result$Results$Predictor])))
   expect_true(all(result$Results$ReferenceValue == 1))
@@ -146,7 +140,7 @@ test_that("raw p-values control defaults while FDR selection is explicit", {
 test_that("standardization metadata records actual SDs and primary model IDs", {
   set.seed(912)
   df_Test <- data.frame(x = rnorm(60, 10, 3), y = rnorm(60, 20, 5), z = rnorm(60))
-  result <- MakeUnivariateRegressionTable(df_Test, "y", "x", Standardize = TRUE)
+  result <- MakeUnivariateRegressionTable(df_Test, "y", "x", standardize = TRUE)
   df_Scale <- result$Metadata$Standardization
   expect_equal(df_Scale$SD[match(c("y", "x"), df_Scale$Variable)], c(stats::sd(df_Test$y), stats::sd(df_Test$x)))
   expect_true(all(df_Scale$ModelID %in% result$Metadata$Models$ModelID))
@@ -220,11 +214,7 @@ test_that("plot and table classes, composition, indexing, and legacy elements su
   result <- eval(fixture$Calls$MakeComparisonTable, fixture$Environment)
   expect_s3_class(result, "gtsummary")
   expect_no_error(gtsummary::as_gt(result))
-  result <- eval(fixture$Calls$calculate_pathway_results, fixture$Environment)
-  expect_s3_class(result, "data.frame")
-  expect_true("Metabolite" %in% names(result))
-  expect_false("Results" %in% names(result))
-  result <- eval(fixture$Calls$plotSigCorrelations, fixture$Environment)
+  result <- eval(fixture$Calls$PlotSigCorrelations, fixture$Environment)
   expect_length(result, nrow(result$Results))
   if (length(result)) expect_s3_class(result[[1]], "ggplot")
   result <- eval(fixture$Calls$MakeUnivariateRegressionTable, fixture$Environment)
@@ -238,7 +228,7 @@ test_that("empty requests return a typed schema and diagnostic boundaries remain
   expect_equal(nrow(result$Results), 0L)
   expect_equal(result$Metadata$ModelCounts$Attempted, 0L)
   df_Diagnostic <- data.frame(outcome = factor(c("No", "No", "Yes", "Yes")), test = factor(c("Negative", "Negative", "Positive", "Positive")))
-  result <- DiagnosticLikelihoodRatioTable(df_Diagnostic, "outcome", "test", positive_level = "Yes")
+  result <- DiagnosticLR_CreateTable(df_Diagnostic, "outcome", "test", positive_level = "Yes")
   expect_true(any(result$Results$Estimate == 0))
   expect_true(any(is.infinite(result$Results$Estimate)))
   expect_true(all(is.na(result$Results$PValue)))
@@ -255,7 +245,7 @@ test_that("every estimation family returns an inspectable all-failed analysis", 
   df_Test$g[seq_len(40)] <- NA
   df_Test$h[41:80] <- NA
   assign("df_Test", df_Test, envir = fixture$Environment)
-  for (function_name in setdiff(names(fixture$Calls), c("plotSigAssociations", "plotSigCorrelations"))) {
+  for (function_name in setdiff(names(fixture$Calls), c("PlotSigAssociations", "PlotSigCorrelations"))) {
     if (function_name == "PlotBlandAltman" && !requireNamespace("BlandAltmanLeh", quietly = TRUE)) next
     if (function_name == "CreateStatisticsTable" && !requireNamespace("arsenal", quietly = TRUE)) next
     captured <- CaptureInferenceWarnings(eval(fixture$Calls[[function_name]], fixture$Environment))
@@ -268,8 +258,8 @@ test_that("every estimation family returns an inspectable all-failed analysis", 
   }
   obj_Correlation <- eval(fixture$Calls$PlotCorrelationsHeatmap, InferenceContractFixture()$Environment)
   obj_Anova <- eval(fixture$Calls$PlotAnovaRelationshipsMatrix, InferenceContractFixture()$Environment)
-  for (call in list(quote(plotSigCorrelations(df_Test, obj_Correlation, Pthresh = 1e-100)),
-                    quote(plotSigAssociations(df_Test, obj_Anova, Pthresh = 1e-100)))) {
+  for (call in list(quote(PlotSigCorrelations(df_Test, obj_Correlation, Pthresh = 1e-100)),
+                    quote(PlotSigAssociations(df_Test, obj_Anova, Pthresh = 1e-100)))) {
     result <- eval(call)
     expect_length(result, 0L)
     expect_equal(nrow(result$Results), 0L)
@@ -281,7 +271,7 @@ test_that("factor regression results retain every coefficient and model count", 
   set.seed(916)
   df_Test <- data.frame(y = rnorm(90), g = factor(rep(c("A", "B", "C"), 30)), x = rnorm(90),
     outcome = factor(sample(c("Control", "Mild", "Severe"), 90, replace = TRUE)))
-  result <- MultivariableRegressionTable(df_Test, "y", c("g", "x"), Standardize = FALSE)
+  result <- MultivariableRegressionTable(df_Test, "y", c("g", "x"), standardize = FALSE)
   model <- stats::lm(y ~ g + x, data = df_Test)
   expect_setequal(result$Results$Term, c("gB", "gC", "x"))
   expect_equal(result$Results$Estimate, unname(stats::coef(model)[result$Results$Term]))
@@ -322,7 +312,7 @@ test_that("entirely missing categorical data remain failed analysis requests", {
     quote(MakeComparisonTable(df_Test, "g", "y")),
     quote(MakeUnivariateRegressionTable(df_Test, "g", "x")),
     quote(MultivariableRegressionTable(df_Test, "g", "x")),
-    quote(DiagnosticLikelihoodRatioTable(df_Test, "g", "h"))
+    quote(DiagnosticLR_CreateTable(df_Test, "g", "h"))
   )
   for (call in calls) {
     captured <- CaptureInferenceWarnings(eval(call))
@@ -341,7 +331,7 @@ test_that("missing grouping columns remain inspectable across grouped entrypoint
   df_Test$g[] <- NA
   assign("df_Test", df_Test, envir = fixture$Environment)
   for (function_name in c("PlotSplitCorrelationHeatmap", "PlotCorrelationComparisons", "MakePairwiseHeatmap",
-    "PlotPairwiseMiningMatrix", "Plot2GroupStats", "PlotPValueComparisons", "plotSigAssociations")) {
+    "PlotPairwiseMiningMatrix", "Plot2GroupStats", "PlotPValueComparisons", "PlotSigAssociations")) {
     captured <- CaptureInferenceWarnings(eval(fixture$Calls[[function_name]], fixture$Environment))
     CheckInferenceContract(captured$Value, function_name)
     expect_gt(nrow(captured$Value$Metadata$Failed), 0L)
@@ -349,17 +339,17 @@ test_that("missing grouping columns remain inspectable across grouped entrypoint
   }
 })
 
-test_that("unadjusted correlation fallbacks warn and record the failed adjustment", {
+test_that("failed correlation adjustment never displays an unadjusted fallback", {
   set.seed(918)
   df_Test <- data.frame(x = rnorm(30), y = rnorm(30), cov = factor(rep("Only level", 30)))
   captured <- CaptureInferenceWarnings(PlotCorrelationsHeatmap(df_Test, "x", "y", covariates = "cov"))
-  expect_true(any(grepl("y.*x.*unadjusted", captured$Warnings)))
+  expect_true(any(grepl("y.*x.*adjustment", captured$Warnings)))
   expect_equal(captured$Value$Metadata$Failed$Stage, "adjustment")
-  expect_identical(captured$Value$Results$AdjustmentStatus, "unadjusted_fallback")
+  expect_identical(captured$Value$Results$AdjustmentStatus, "failed")
   expect_identical(captured$Value$Results$Status, "failed")
   expect_true(is.na(captured$Value$Results$PValue))
   expect_equal(captured$Value$Metadata$ModelCounts$Failed, 1L)
-  expect_equal(captured$Value$Unadjusted$r[1, 1], stats::cor(df_Test$x, df_Test$y))
+  expect_true(is.na(captured$Value$Unadjusted$r[1, 1]))
 })
 
 test_that("wrappers aggregate unavailable adjustments without duplicating warnings", {
@@ -381,8 +371,8 @@ test_that("pairwise primary stars use BH independently of legacy corrections", {
   df_Test$V1 <- df_Test$V1 + 0.4 * (df_Test$g == "B")
   vars_Outcomes <- paste0("V", seq_len(12))
   for (Compute in list(MakePairwiseHeatmap, PlotPairwiseMiningMatrix)) {
-    raw <- Compute(df_Test, "g", vars_Outcomes, "A", p_adjust_method = "none")
-    fdr <- Compute(df_Test, "g", vars_Outcomes, "A", p_adjust_method = "none", PVar = "PValueFDR")
+    raw <- Compute(df_Test, "g", vars_Outcomes, "A", adjust_method = "none")
+    fdr <- Compute(df_Test, "g", vars_Outcomes, "A", adjust_scope = "per_group", adjust_method = "none", PVar = "PValueFDR")
     expect_equal(fdr$Results$PValueFDR, stats::p.adjust(fdr$Results$PValue, "BH"))
     expect_equal(fdr$Results$AdjustedPValue, fdr$Results$PValue)
     expect_true(any(nzchar(raw$Results$SignificanceLabel)))
@@ -391,7 +381,7 @@ test_that("pairwise primary stars use BH independently of legacy corrections", {
     expect_true(all(!nzchar(plot$data$SignificanceLabel)))
     none <- Compute(df_Test, "g", vars_Outcomes, "A", star_p = "none")
     expect_true(all(!nzchar(none$Results$SignificanceLabel)))
-    legacy <- Compute(df_Test, "g", vars_Outcomes, "A", star_p = "adjusted", p_adjust_method = "holm")
+    legacy <- Compute(df_Test, "g", vars_Outcomes, "A", star_p = "adjusted", adjust_method = "holm")
     expect_equal(legacy$Metadata$Arguments$PVar, "AdjustedPValue")
     if (identical(Compute, MakePairwiseHeatmap)) {
       expect_equal(raw$Results$ConfLow, raw$Results$ConfidenceIntervalLower)

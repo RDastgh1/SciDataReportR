@@ -1,37 +1,53 @@
 #' Plot categorical distributions
 #'
-#' This function creates plots to visualize the distributions of categorical
-#' variables in a dataframe.
+#' Plot the distributions of categorical
+#' variables in a data frame.
 #'
-#' @param data The dataframe containing the variables to be plotted.
+#' @param data The data frame containing the variables to be plotted.
 #' @param variables Optional. A character vector specifying the names of the
 #'   categorical variables to be plotted. If NULL, categorical variables are
 #'   automatically detected.
-#' @param Relabel Logical. If TRUE, missing labels in the dataframe are replaced
-#'   with column names as labels for plotting.
+#' @param Relabel Use attached labels when available. Variables with the same
+#'   label also show their names so each variable has a separate bar.
 #' @param TreatOrdinalAs How ordinal variables are handled. This categorical
 #' plot accepts `"Categorical"` or `"Exclude"`.
-#' @param Ordinal Deprecated logical compatibility option; use
-#' `TreatOrdinalAs` instead.
+#' @param Ordinal TRUE uses `TreatOrdinalAs = "Categorical"`. FALSE excludes ordered factors.
 #' @param LabelType Character. Either "percent" or "count", indicating what
 #'   should be shown on the x-axis and inside the bars.
 #' @param MissingLabel Character label to use for missing values.
 #'
-#' @return A ggplot object visualizing the distributions of categorical variables.
+#' @param Output Use `"plot"` for a stacked bar plot or `"data"` for frequencies.
+#' @return A ggplot by default. With `Output = "data"`, a tibble with one row
+#' per observed level, the variable name and label, count, percentage, missing
+#' count and missing percentage. Percentages use all rows and range from 0 to 100.
+#' `IsMissing` distinguishes missing observations from a category named "Missing".
 #' @importFrom sjlabelled get_label
 #' @importFrom magrittr %>%
 #' @param DataFrame \strong{Deprecated} (since 19.15.0). Use \code{data} instead.
 #' @param Variables \strong{Deprecated} (since 19.15.0). Use \code{variables} instead.
+#' @references
+#' This plot was inspired by `inspectdf::inspect_cat()` and
+#' `inspectdf::show_plot()`.
+#'
+#' Rushworth A (2024). inspectdf: Inspection, Comparison and Visualisation
+#' of Data Frames. R package version 0.0.12.1.
+#' \doi{10.32614/CRAN.package.inspectdf}
+#'
 #' @examples
 #' data(SampleData)
 #' data(SampleVariableTypes)
 #'
-#' Labelled <- RevalueData(SampleData, SampleVariableTypes)$RevaluedData
+#' df_All <- RevalueData(SampleData, SampleVariableTypes)$RevaluedData
 #'
 #' PlotCategoricalDistributions(
-#'   Labelled,
+#'   df_All,
 #'   variables = c("Diagnosis", "Genotype")
 #' )
+#'
+#' df_Frequencies <- PlotCategoricalDistributions(
+#'   df_All, variables = c("Diagnosis", "Genotype"), Output = "data"
+#' )
+#' df_Frequencies
 #' @details
 #' Categorical input safeguards apply to categorical `variables`.
 #' Numeric columns are converted locally to factors, with a warning, only when
@@ -44,15 +60,18 @@
 #' Entirely missing or unsupported columns error. Caller data are unchanged,
 #' and existing restrictions on the required number of groups still apply.
 #' @export
+#' @seealso [CreateSummaryTable()], [PlotContinuousDistributions()]
 PlotCategoricalDistributions <- function(data,
     variables = NULL,
     Relabel = TRUE,
-    Ordinal = lifecycle::deprecated(),
+    Ordinal = NULL,
     TreatOrdinalAs = "Categorical",
     LabelType = "percent",
     MissingLabel = "Missing",
     DataFrame = lifecycle::deprecated(),
-    Variables = lifecycle::deprecated()) {
+    Variables = lifecycle::deprecated(),
+    Output = c("plot", "data")) {
+  Output <- match.arg(Output)
   # Deprecated argument shims (SciDataReportR 19.15.0)
   if (lifecycle::is_present(DataFrame)) {
     lifecycle::deprecate_warn("19.15.0", "PlotCategoricalDistributions(DataFrame)", "PlotCategoricalDistributions(data)")
@@ -65,9 +84,9 @@ PlotCategoricalDistributions <- function(data,
   }
   Variables <- variables
 
-  if (lifecycle::is_present(Ordinal)) {
-    lifecycle::deprecate_warn("20.20.0", "PlotCategoricalDistributions(Ordinal)", "PlotCategoricalDistributions(TreatOrdinalAs)")
-    TreatOrdinalAs <- if (isTRUE(Ordinal)) "Categorical" else "Exclude"
+  if (!is.null(Ordinal)) {
+    TreatOrdinalAs <- .OrdinalMode(Ordinal, if (!missing(TreatOrdinalAs)) TreatOrdinalAs,
+      c("Categorical", "Exclude"))
   }
   TreatOrdinalAs <- match.arg(TreatOrdinalAs, c("Categorical", "Continuous", "Both", "Exclude"))
   if (TreatOrdinalAs %in% c("Continuous", "Both")) {
@@ -82,7 +101,7 @@ PlotCategoricalDistributions <- function(data,
   }
 
   if (is.null(Variables)) {
-    Variables <- getCatVars(DataFrame)
+    Variables <- GetCatVars(DataFrame)
   }
 
   if (!is.character(Variables)) {
@@ -121,18 +140,7 @@ PlotCategoricalDistributions <- function(data,
     stop("No variables available to plot.")
   }
 
-  if (Relabel) {
-    DataFrame <- ReplaceMissingLabels(DataFrame)
-
-    facetlabels <- sjlabelled::get_label(
-      DataFrame %>% dplyr::select(dplyr::all_of(Variables))
-    )
-
-    names(facetlabels) <- NULL
-    facetlabels[is.na(facetlabels) | facetlabels == ""] <- Variables[is.na(facetlabels) | facetlabels == ""]
-  } else {
-    facetlabels <- Variables
-  }
+  facetlabels <- .CreateFacetLabels(DataFrame, Variables, Relabel)
 
   plot_df <- purrr::map_dfr(Variables, function(var) {
     x <- DataFrame[[var]]
@@ -147,10 +155,10 @@ PlotCategoricalDistributions <- function(data,
       Level = x
     ) %>%
       dplyr::mutate(
-        Level = as.character(Level),
-        Level = tidyr::replace_na(Level, MissingLabel)
+        IsMissing = is.na(Level),
+        Level = tidyr::replace_na(as.character(Level), MissingLabel)
       ) %>%
-      dplyr::count(VariableRaw, Level, name = "n") %>%
+      dplyr::count(VariableRaw, IsMissing, Level, name = "n") %>%
       dplyr::group_by(VariableRaw) %>%
       dplyr::mutate(
         prop = n / sum(n)
@@ -160,9 +168,6 @@ PlotCategoricalDistributions <- function(data,
 
   # Order levels within each variable so Missing is semantically last
   plot_df <- plot_df %>%
-    dplyr::mutate(
-      IsMissing = Level == MissingLabel
-    ) %>%
     dplyr::group_by(VariableRaw) %>%
     dplyr::arrange(IsMissing, dplyr::desc(prop), .by_group = TRUE) %>%
     dplyr::mutate(
@@ -170,11 +175,24 @@ PlotCategoricalDistributions <- function(data,
     ) %>%
     dplyr::ungroup()
 
+  if (Output == "data") {
+    return(plot_df %>%
+      dplyr::group_by(.data$VariableRaw) %>%
+      dplyr::mutate(MissingN = sum(.data$n[.data$IsMissing]),
+                    MissingPercent = 100 * .data$MissingN / sum(.data$n)) %>%
+      dplyr::ungroup() %>%
+      dplyr::transmute(Variable = .data$VariableRaw,
+        Label = as.character(facetlabels[match(.data$VariableRaw, Variables)]),
+        Level = .data$Level, IsMissing = .data$IsMissing, N = .data$n,
+        Percent = 100 * .data$prop, MissingN = .data$MissingN,
+        MissingPercent = .data$MissingPercent))
+  }
+
   # Create unique fill keys so each variable can have its own within-bar order
   plot_df <- plot_df %>%
     dplyr::mutate(
       Variable = factor(VariableRaw, levels = Variables, labels = facetlabels),
-      FillKey = paste0(VariableRaw, "___", Level)
+      FillKey = make.unique(paste0(VariableRaw, "___", Level))
     )
 
   fill_key_order <- plot_df %>%

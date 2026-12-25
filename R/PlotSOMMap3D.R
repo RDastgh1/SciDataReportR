@@ -5,7 +5,7 @@
 #' adjacent grid nodes, making folds and stretches visible. This diagnostic
 #' does not refit or reassign the model.
 #' @param object A fitted SOM + Mclust, k-means, hierarchical or HDBSCAN pipeline,
-#'   or a ProjectCluster result retaining its frozen training map and residuals.
+#'   or a Cluster_Project result retaining its frozen training map and residuals.
 #' @param color_by Colour people by numbered Cluster (default) or NoveltyP,
 #'   using [scale_color_pvalue()] for the latter. Nodes always use their saved
 #'   cluster colours.
@@ -38,9 +38,9 @@
 #'   DistanceFit-shape keys are separate legend groups and do not multiply by
 #'   cluster. Three independent training components are required.
 #' @details Requires the optional plotly package. PCA uses the SOM's frozen
-#'   training matrix via CreatePCAObject(Mode = "omics", backend = "prcomp", rotate = "none",
-#'   center = TRUE, scale = FALSE, numComponents = 3, Relabel = FALSE).
-#'   Nodes and people are placed with ProjectPCA(). Projections
+#'   training matrix via PCA_CreateObject(Mode = "omics", backend = "prcomp", rotate = "none",
+#'   center = TRUE, scale = FALSE, n_components = 3, Relabel = FALSE).
+#'   Nodes and people are placed with PCA_Project(). Projections
 #'   use the same training PCA basis; their transformed values are recovered
 #'   from retained full-map residuals plus the corresponding node vectors.
 #'   Node size describes training occupancy for a fitted model and projected
@@ -52,8 +52,18 @@
 #'   Parameter-only projections retain the frozen training PCA basis and omit
 #'   the training cloud. Masked projections cannot display unmeasured full
 #'   coordinates. A shareable fit cannot display its removed training people.
+#'
+#' @references
+#' The interactive map uses `plotly::plot_ly()`.
+#'
+#' Sievert C (2020). Interactive Web-Based Data Visualization with R,
+#' plotly, and shiny. Chapman and Hall/CRC. ISBN 9781138331457.
+#' \doi{10.1201/9780429447273}
+#'
 #' @export
-PlotSOMMap3D <- function(object, color_by = c("Cluster", "NoveltyP"),
+#' @seealso [SOM_PlotMap()],
+#'   [SOM_PlotSoftMembership()]
+SOM_PlotMap3D <- function(object, color_by = c("Cluster", "NoveltyP"),
     show_training = TRUE, show_links = FALSE, shape_by = c("DistanceFit", "none"),
     show_grid = TRUE, max_people = NULL, seed = 23492L) {
   portable <- !is.null(object$ProjectionParameters)
@@ -68,7 +78,7 @@ PlotSOMMap3D <- function(object, color_by = c("Cluster", "NoveltyP"),
     show_training <- FALSE
   }
   if (!requireNamespace("plotly", quietly = TRUE)) {
-    stop("Package 'plotly' is required; install.packages('plotly') to use PlotSOMMap3D().", call. = FALSE)
+    stop("Package 'plotly' is required; install.packages('plotly') to use SOM_PlotMap3D().", call. = FALSE)
   }
   color_by <- match.arg(color_by)
   if (!is.null(max_people) && (!is.numeric(max_people) || length(max_people) != 1L ||
@@ -124,7 +134,7 @@ PlotSOMMap3D <- function(object, color_by = c("Cluster", "NoveltyP"),
     Project <- function(values) {
       df_Values <- as.data.frame(values)
       names(df_Values) <- basis$variables
-      as.matrix(ProjectPCA(df_Values, PCAInput = basis$PCAObject, center = TRUE, scale = FALSE)$Scores)[, basis$order, drop = FALSE]
+      as.matrix(PCA_Project(df_Values, PCAInput = basis$PCAObject, center = TRUE, scale = FALSE)$Scores)[, basis$order, drop = FALSE]
     }
   } else {
   zmat <- zmat[rowSums(!is.finite(zmat)) == 0L, , drop = FALSE]
@@ -132,18 +142,18 @@ PlotSOMMap3D <- function(object, color_by = c("Cluster", "NoveltyP"),
   df_Training <- as.data.frame(zmat)
   # Stable variable names are shared by the frozen nodes and projected people.
   names(df_Training) <- paste0("SOMVariable", seq_len(ncol(zmat)))
-  pca <- CreatePCAObject(df_Training, names(df_Training), Mode = "omics", backend = "prcomp",
-    rotate = "none", center = TRUE, scale = FALSE, numComponents = 3L, Relabel = FALSE)
+  pca <- PCA_CreateObject(df_Training, names(df_Training), Mode = "omics", backend = "prcomp",
+    rotate = "none", center = TRUE, scale = FALSE, n_components = 3L, Relabel = FALSE)
   eigenvalues <- pca$pcaresults$values
   if (length(eigenvalues) < 3L || eigenvalues[3] <= .Machine$double.eps * eigenvalues[1])
     stop("Three independent training components are required.", call. = FALSE)
-  # CreatePCAObject orders loading displays by their largest loading. Restore
+  # PCA_CreateObject orders loading displays by their largest loading. Restore
   # descending score variance for PC1-PC3, without recomputing the PCA basis.
   pc_order <- order(vapply(pca$Scores, stats::var, numeric(1)), decreasing = TRUE)
   Project <- function(values) {
     df_Values <- as.data.frame(values)
     names(df_Values) <- names(df_Training)
-    as.matrix(ProjectPCA(df_Values, PCAInput = pca, center = TRUE, scale = FALSE)$Scores)[, pc_order, drop = FALSE]
+    as.matrix(PCA_Project(df_Values, PCAInput = pca, center = TRUE, scale = FALSE)$Scores)[, pc_order, drop = FALSE]
   }
   }
   person_pc <- Project(person_matrix[mapped, , drop = FALSE])

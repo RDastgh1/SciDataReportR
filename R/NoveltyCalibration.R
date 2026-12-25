@@ -1,24 +1,4 @@
-#' Check empirical novelty calibration in a reference-population projection
-#'
-#' Supply a projection of held-out people from the training population.
-#' NoveltyP is a cross-fitted empirical novelty p-value (conformal-style).
-#' Reference distances use maps trained without each reference person, whereas
-#' projected people use the final full-data map. Split-conformal finite-sample
-#' validity is not guaranteed: calibration is empirical. Training people scored
-#' against their own reference ranks are not an independent calibration check.
-#'
-#' @param object A projection with `DataWithClusters$NoveltyP`.
-#' @param thresholds Numeric thresholds between zero and one.
-#' @return A tibble with `threshold`, `observed_share`, finite-score count `n`,
-#'   and exact binomial 95% limits `conf_low` and `conf_high`. Missing scores
-#'   are excluded; with no usable scores, shares and limits are missing.
-#' @export
-CheckNoveltyCalibration <- function(object, thresholds = c(0.001, 0.01, 0.05, 0.10)) {
-  p <- .NoveltyCalibrationScores(object)
-  if (!is.numeric(thresholds) || any(!is.finite(thresholds)) ||
-      any(thresholds < 0 | thresholds > 1)) {
-    stop("thresholds must be finite numbers between zero and one.", call. = FALSE)
-  }
+.CheckNoveltyCalibration <- function(p, thresholds) {
   n <- length(p)
   counts <- vapply(thresholds, function(x) sum(p <= x), integer(1))
   intervals <- lapply(counts, function(k) if (n) stats::binom.test(k, n)$conf.int else c(NA_real_, NA_real_))
@@ -28,15 +8,46 @@ CheckNoveltyCalibration <- function(object, thresholds = c(0.001, 0.01, 0.05, 0.
     conf_high = vapply(intervals, `[`, numeric(1), 2L))
 }
 
-#' Plot empirical novelty calibration
+#' Check novelty scores in a held-out sample
 #'
-#' The diagonal shows a uniform reference, not a guaranteed calibration law.
-#' Discreteness and conservative ties can place the ECDF below the diagonal.
-#' @inheritParams CheckNoveltyCalibration
-#' @return A ggplot of the empirical CDF of finite NoveltyP values and the diagonal.
-#' @seealso [CheckNoveltyCalibration()]
+#' Use participants from the same population who were left out of model fitting.
+#' At 0.05 on the x-axis, the curve shows the proportion of participants with
+#' `NoveltyP <= 0.05`. The dashed line shows the expected proportion for
+#' uniformly distributed p-values. Ties can put the curve below the line.
+#'
+#' The reference scores come from cross-fitted maps. New participants are
+#' scored on the final map, so the observed proportion can differ from the
+#' threshold even in the same population.
+#'
+#' @param ReturnData Deprecated. Use `return_data`.
+#' @param object A [Cluster_Project()] result with `DataWithClusters$NoveltyP`.
+#' @param thresholds Cutoffs between 0 and 1 for the table. The plot uses all
+#'   nonmissing scores regardless of the cutoffs.
+#' @param return_data Set to TRUE to return the calibration table with the plot.
+#' @return A ggplot. With `return_data = TRUE`, a list with `Plot` and
+#'   `CalibrationTable`. For each `threshold`, the table gives the proportion
+#'   at or below the cutoff (`observed_share`), the number of nonmissing scores
+#'   (`n`) and exact binomial 95% confidence limits (`conf_low`, `conf_high`).
+#'   If all scores are missing, `n` is zero and the estimates are NA.
 #' @export
-PlotNoveltyCalibration <- function(object) {
+#' @seealso [Cluster_ExportProbabilities()],
+#'   [Cluster_PlotMembershipNovelty()]
+Cluster_PlotNoveltyCalibration <- function(object, thresholds = c(0.001, 0.01, 0.05, 0.10),
+                                   return_data = FALSE,
+    ReturnData = lifecycle::deprecated()) {
+  if (lifecycle::is_present(ReturnData)) {
+    if (!missing(return_data)) stop("Supply only one of ReturnData and return_data.")
+    lifecycle::deprecate_warn("23.0.0", "Cluster_PlotNoveltyCalibration(ReturnData)", "Cluster_PlotNoveltyCalibration(return_data)")
+    return_data <- ReturnData
+  }
+  ReturnData <- return_data
+  if (!is.logical(ReturnData) || length(ReturnData) != 1L || is.na(ReturnData)) {
+    stop("ReturnData must be TRUE or FALSE.", call. = FALSE)
+  }
+  if (!is.numeric(thresholds) || any(!is.finite(thresholds)) ||
+      any(thresholds < 0 | thresholds > 1)) {
+    stop("thresholds must be finite numbers between zero and one.", call. = FALSE)
+  }
   p <- .NoveltyCalibrationScores(object)
   df_Calibration <- tibble::tibble(NoveltyP = p)
   plot <- ggplot2::ggplot(df_Calibration, ggplot2::aes(x = .data$NoveltyP)) +
@@ -45,6 +56,9 @@ PlotNoveltyCalibration <- function(object) {
     ggplot2::labs(x = "Novelty p-value", y = "Empirical cumulative share") +
     ggplot2::theme_bw()
   if (length(p)) plot <- plot + ggplot2::stat_ecdf(geom = "step")
+  if (ReturnData) {
+    return(list(Plot = plot, CalibrationTable = .CheckNoveltyCalibration(p, thresholds)))
+  }
   plot
 }
 
@@ -67,8 +81,11 @@ PlotNoveltyCalibration <- function(object) {
 #' @param PResolution Smallest reportable value, recycled when scalar; `NA`
 #'   for analytic tests or tests without an applicable sampling resolution.
 #' @return A character vector. Input p-values are not changed.
-#' @export
-FormatProjectionP <- function(P, PResolution = NA_real_) {
+#' @noRd
+
+
+
+.FormatResampledP <- function(P, PResolution = NA_real_) {
   if (!is.numeric(P) || any(!is.finite(P) & !is.na(P)) || any(P < 0 | P > 1, na.rm = TRUE) ||
       !is.numeric(PResolution) || !length(PResolution) ||
       !length(PResolution) %in% c(1L, length(P)) ||

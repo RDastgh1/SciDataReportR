@@ -75,6 +75,7 @@ test_that("adjusted continuous and binary tests use directed group coefficients"
     group_var = "group",
     variables = c("outcome", "binary"),
     covariates = "age",
+    ancova_method = "classical",
     alternative = "greater"
   )
   fit_continuous <- stats::lm(outcome ~ group + age, data = df_Test)
@@ -105,7 +106,7 @@ test_that("one-sided requests retain global inference for multi-group comparison
   )
   expect_equal(
     GetOneSidedMainRow(tbl, "outcome")$p.value,
-    summary(stats::aov(outcome ~ group, data = df_Test))[[1]]["group", "Pr(>F)"],
+    stats::oneway.test(quote(outcome ~ group), data = df_Test)$p.value,
     tolerance = 1e-12
   )
 })

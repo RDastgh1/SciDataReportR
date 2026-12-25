@@ -267,7 +267,7 @@ test_that("SOM Mclust finalize with stability records the user-specified model",
   expect_true(any(grepl("^Z_", names(model$ModelFit$node))))
   expect_true(all(as.character(individual$FitClass) %in% .SOMFitClassLevels))
 
-  projected <- ProjectCluster(model, df_Labelled)
+  projected <- Cluster_Project(model, df_Labelled)
   expect_false(any(grepl("^Z_", names(projected$DataWithClusters))))
 })
 
@@ -325,7 +325,7 @@ test_that("SOM Mclust reports Euclidean distances with per-variable residuals", 
   expect_equal(sum(contribution$share_of_distance), 1)
 
   # Projecting the training data onto its own map reproduces training fit.
-  projected <- suppressWarnings(ProjectCluster(model, df_Labelled))
+  projected <- suppressWarnings(Cluster_Project(model, df_Labelled))
   drift <- projected$ProjectionFit$variable_drift
   expect_equal(drift$SqResidualRatio, drift$ProjMeanSqResidual / drift$TrainMeanSqResidual)
   summary <- projected$ProjectionFit$summary
@@ -448,7 +448,7 @@ test_that("hard SOM Mclust assignment equals the best-matching node class", {
   expect_identical(model$DataWithClusters$Cluster, individual$Cluster)
 
   # Projecting the training data preserves the node-inherited assignment.
-  projected <- suppressWarnings(ProjectCluster(model, df_Labelled))
+  projected <- suppressWarnings(Cluster_Project(model, df_Labelled))
   expect_identical(projected$DataWithClusters$Cluster[mapped], model$DataWithClusters$Cluster[mapped])
   expect_true("Flag_NodeDisagreement" %in% names(projected$DataWithClusters))
 })
@@ -552,7 +552,7 @@ test_that("SOM hard and soft projection retain participant confidence outputs", 
   expect_true(all(individual$BoundaryReason[!is.na(individual$BoundaryReason)] %in%
     c("low_margin", "high_entropy", "both")))
 
-  projected <- suppressWarnings(ProjectCluster(model, df_Training[1:20, ]))
+  projected <- suppressWarnings(Cluster_Project(model, df_Training[1:20, ]))
   expect_true(all(expected_columns %in% names(projected$DataWithClusters)))
   expect_true(all(expected_columns %in% names(projected$DataWithClusters)))
   expect_identical(projected$DataWithClusters$Cluster,
@@ -563,7 +563,7 @@ test_that("SOM hard and soft projection retain participant confidence outputs", 
   legacy_model <- model
   legacy_model$ModelInfo_SOM$consensus <- list(strategy = "median_only")
   legacy_model$Specification$projection$consensus_strategy <- "median_only"
-  legacy_projection <- suppressWarnings(ProjectCluster(legacy_model, df_Training[1:20, ]))
+  legacy_projection <- suppressWarnings(Cluster_Project(legacy_model, df_Training[1:20, ]))
   expect_identical(legacy_projection$DataWithClusters$Cluster,
     projected$DataWithClusters$Cluster)
 
@@ -721,7 +721,7 @@ test_that("fit review plots expose SOM mixture support status", {
   fit_table <- data.frame(Classes = c(2L, 3L, 4L), Model = 1L,
     BIC = c(-10, -12, -14),
     SupportStatus = c("supported", "under-supported", "over-parameterized"))
-  plot <- PlotClusterFitReview(fit_table, metrics = "BIC")
+  plot <- Cluster_PlotFitReview(fit_table, metrics = "BIC")
   expect_identical(ggplot2::ggplot_build(plot)$plot$scales$
     get_scales("shape")$name, "SOM mixture support")
 })
@@ -744,7 +744,7 @@ test_that("reported ICL and BIC are both lower-is-better", {
   som_table <- .SetClusterMetricDirection(
     data.frame(Classes = 2:3, Model = 1L, BIC = c(880, 876), ICL = c(890, 884)),
     lower = c("BIC", "ICL"))
-  plot <- PlotClusterFitReview(som_table, metrics = c("BIC", "ICL"))
+  plot <- Cluster_PlotFitReview(som_table, metrics = c("BIC", "ICL"))
   labels <- plot$facet$params$labeller(data.frame(Metric = c("BIC", "ICL")))[[1]]
   expect_identical(labels, c("BIC (lower is better)", "ICL (lower is better)"))
 

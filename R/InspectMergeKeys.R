@@ -1,11 +1,11 @@
 #' Harmonize merge key columns before a safe merge
 #'
-#' Internal helper used by safe_merge().
+#' Internal helper used by Merge_SafeMerge().
 #'
 #' @return A list with elements `left` and `right` (the input data frames with
 #'   harmonized key columns) and `report` (a data frame describing the
 #'   harmonization applied to each key).
-#' @keywords internal
+#' @noRd
 HarmonizeMergeKeys <- function(
   df_before,
   df_add,
@@ -45,10 +45,10 @@ HarmonizeMergeKeys <- function(
     )
   }
 
-  if (!is.null(key_parser) && is.null(names(key_parser))) {
-    stop("key_parser must be a named list of functions.", call. = FALSE)
+  if (length(key_parser) && (!is.list(key_parser) || is.null(names(key_parser)) ||
+      anyDuplicated(names(key_parser)) || !all(names(key_parser) %in% by))) {
+    stop("Supply key_parser as a named list with one function per requested key.")
   }
-
   can_be_numeric <- function(x) {
     x_chr <- trimws(as.character(x))
     x_chr <- x_chr[!is.na(x_chr) & x_chr != ""]
@@ -83,7 +83,18 @@ HarmonizeMergeKeys <- function(
         )
       }
 
-      return(parser_fun(x))
+      parsed <- parser_fun(x)
+      if (!is.atomic(parsed) || !is.null(dim(parsed)) || length(parsed) != length(x)) {
+        stop("key_parser must return one value per row for ", key, call. = FALSE)
+      }
+      missing <- is.na(x) | !nzchar(trimws(as.character(x)))
+      parsed[missing] <- NA
+      if (any(!missing & (is.na(parsed) | !nzchar(trimws(as.character(parsed)))))) {
+        stop("key_parser lost values for ", key, call. = FALSE)
+      }
+      pairs <- unique(data.frame(original = as.character(x[!missing]), parsed = parsed[!missing]))
+      if (anyDuplicated(pairs$parsed)) stop("Key collision after parsing ", key, ". Distinct IDs would be combined.", call. = FALSE)
+      return(parsed)
     }
 
     x
@@ -124,19 +135,15 @@ HarmonizeMergeKeys <- function(
     left_failed <- failed_numeric_values(left_parsed, n_examples)
     right_failed <- failed_numeric_values(right_parsed, n_examples)
 
-    if (left_numeric && right_numeric) {
-      left_harmonized <- suppressWarnings(as.numeric(trimws(as.character(left_parsed))))
-      right_harmonized <- suppressWarnings(as.numeric(trimws(as.character(right_parsed))))
-
+    IsNumericKey <- function(x) is.numeric(x) && !is.object(x)
+    if (IsNumericKey(left_parsed) && IsNumericKey(right_parsed)) {
+      left_harmonized <- left_parsed
+      right_harmonized <- right_parsed
       harmonized_to <- "numeric"
-      action <- dplyr::case_when(
-        parser_used ~ "Applied key parser and converted both key columns to numeric.",
-        left_type_before != right_type_before ~ "Converted both key columns to numeric.",
-        TRUE ~ "Confirmed both key columns are numeric-compatible."
-      )
+      action <- if (parser_used) "Applied the requested numeric parser." else "Kept numeric keys."
       status <- "PASS"
     } else {
-      if (isTRUE(stop_on_failed_numeric) &&
+      if (!(left_numeric && right_numeric) && isTRUE(stop_on_failed_numeric) &&
           (grepl("numeric|integer|double", left_type_before) ||
              grepl("numeric|integer|double", right_type_before))) {
         stop(
@@ -156,24 +163,27 @@ HarmonizeMergeKeys <- function(
           "Examples from df_add that cannot be numeric: ",
           ifelse(length(right_failed) == 0, "None", paste(right_failed, collapse = ", ")),
           "\n\n",
-          "Clean the key column before merging, or pass a key_parser to safe_merge().\n",
+          "Clean the key column before merging, or pass a key_parser to Merge_SafeMerge().\n",
           "Example:\n",
-          "safe_merge(..., key_parser = list(",
+          "Merge_SafeMerge(..., key_parser = list(",
           key,
           " = function(x) stringr::str_remove(as.character(x), '^BRAIN_')))",
           call. = FALSE
         )
       }
 
-      left_harmonized <- as.character(left_parsed)
-      right_harmonized <- as.character(right_parsed)
-
+      AsKey <- function(x) {
+        key_text <- as.character(x)
+        if (IsNumericKey(x) && any(x != suppressWarnings(as.numeric(key_text)), na.rm = TRUE)) {
+          stop("Numeric precision would be lost for ", key, ". Import both keys as text.", call. = FALSE)
+        }
+        key_text
+      }
+      left_harmonized <- AsKey(left_parsed)
+      right_harmonized <- AsKey(right_parsed)
       harmonized_to <- "character"
-      action <- dplyr::case_when(
-        parser_used ~ "Applied key parser and converted both key columns to character.",
-        TRUE ~ "Converted both key columns to character."
-      )
-      status <- "WARNING"
+      action <- if (parser_used) "Applied the requested parser and retained text." else "Matched literal key text."
+      status <- "PASS"
     }
 
     harmonized_left[[key]] <- left_harmonized

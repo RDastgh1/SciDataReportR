@@ -6,25 +6,48 @@
 #'
 #' @param data A data frame.
 #' @param variables Character vector of numeric variables to transform. If
-#'   `NULL`, numeric variables are detected with [getNumVars()].
+#'   `NULL`, numeric variables are detected with [GetNumVars()].
+#'   Ordered factors selected here use level ranks (1, 2, 3, ...).
+#' @param ReturnCombinedData Set to `FALSE` to omit the original data and
+#'   return only the scores and their settings. The default is `TRUE`.
 #' @param names_prefix Prefix for generated M-score columns.
 #' @param RetainLabels Logical; keep variable labels when possible.
 #' @param RenameLabels Logical; rename generated labels when labels are retained.
 #' @param center Logical; subtract the median before scaling.
 #' @param scale Logical; divide by the median absolute deviation.
-#' @param constant Scaling constant passed to [stats::mad()].
+#' @param constant Scaling constant passed to \ifelse{latex}{\code{stats::mad()}}{\code{\link[stats:mad]{stats::mad()}}}.
 #'
 #' @return An object of class `"MScoreObj"`, a list with:
-#'   - `MScores`: data frame of M-score variables only
-#'   - `DataWithM`: original `df` plus M-score variables
+#'   - `Scores` and `MScores` contain the calculated scores.
+#'   - `ScoreNames` gives the column names in variable order. If a name is
+#'     already in use, a suffix such as `_2` or `_3` is added.
+#'   - `CombinedData` and `DataWithM` contain the original data with the scores
+#'     appended. Both are `NULL` when `ReturnCombinedData = FALSE`.
+#'   - `NamesPrefix` records the prefix used for the scores.
 #'   - `Parameters`: data frame with `Variable`, `N`, `Median`, and `MAD`
 #'   - `Center`: logical flag used
 #'   - `Scale`: logical flag used
 #'   - `Constant`: MAD scaling constant used
 #'
 #' @param df \strong{Deprecated} (since 19.15.0). Use \code{data} instead.
+#' @examples
+#' df_Visit <- data.frame(CRP = c(2, 4, 6, NA), M_CRP = 1:4)
+#' scores <- MScore_CreateObject(df_Visit, "CRP")
+#' scores$ScoreNames
+#' scores$CombinedData
+#'
+#' data(SampleData)
+#' data(SampleVariableTypes)
+#' df_All <- RevalueData(SampleData, SampleVariableTypes)$RevaluedData
+#' vars_Biomarkers <- c("AXL", "Adiponectin", "Apolipoprotein_A1")
+#'
+#' scores <- MScore_CreateObject(df_All, variables = vars_Biomarkers)
+#' head(scores$MScores)
+
 #' @export
-CreateMScoreObject <- function(data,
+#' @seealso [MScore_Project()], [ZScore_CreateObject()],
+#'   [PlotZScore()]
+MScore_CreateObject <- function(data,
     variables = NULL,
     names_prefix = "M_",
     RetainLabels = TRUE,
@@ -32,13 +55,17 @@ CreateMScoreObject <- function(data,
     center = TRUE,
     scale = TRUE,
     constant = 1.4826,
-    df = lifecycle::deprecated()) {
+    df = lifecycle::deprecated(),
+    ReturnCombinedData = TRUE) {
   # Deprecated argument shims (SciDataReportR 19.15.0)
   if (lifecycle::is_present(df)) {
-    lifecycle::deprecate_warn("19.15.0", "CreateMScoreObject(df)", "CreateMScoreObject(data)")
+    lifecycle::deprecate_warn("19.15.0", "MScore_CreateObject(df)", "MScore_CreateObject(data)")
     data <- df
   }
   if (!missing(data)) df <- data
+  .ValidateCombinedData(ReturnCombinedData)
+  if (anyDuplicated(names(data))) stop("Each input column must have a unique name.")
+  if (anyDuplicated(variables)) stop("Select each variable only once.")
 
 
   # Validate inputs
@@ -49,10 +76,10 @@ CreateMScoreObject <- function(data,
 
   if (is.null(variables)) {
     if (!requireNamespace("SciDataReportR", quietly = TRUE)) {
-      stop("SciDataReportR is required to auto-detect numeric variables via getNumVars().")
+      stop("SciDataReportR is required to auto-detect numeric variables via GetNumVars().")
     }
 
-    variables <- SciDataReportR::getNumVars(df, Ordinal = FALSE)
+    variables <- SciDataReportR::GetNumVars(df, Ordinal = FALSE)
   }
 
   if (!is.character(variables)) {
@@ -68,6 +95,8 @@ CreateMScoreObject <- function(data,
     )
   }
 
+  ordinal_maps <- .OrdinalMaps(df, variables)
+  df <- .ApplyOrdinalMaps(df, ordinal_maps)
   is_num <- vapply(df[variables], is.numeric, logical(1))
 
   if (!all(is_num)) {
@@ -103,7 +132,7 @@ CreateMScoreObject <- function(data,
     stop("scale must be TRUE or FALSE.")
   }
 
-  if (!is.numeric(constant) || length(constant) != 1 || is.na(constant) || constant <= 0) {
+  if (!is.numeric(constant) || length(constant) != 1 || !is.finite(constant) || constant <= 0) {
     stop("constant must be a single positive numeric value.")
   }
 
@@ -144,6 +173,16 @@ CreateMScoreObject <- function(data,
     stringsAsFactors = FALSE
   )
 
+  .ApplyMScores(data, df, params, names_prefix, center, scale, constant,
+                RetainLabels, RenameLabels, ReturnCombinedData, ordinal_maps)
+}
+
+.ApplyMScores <- function(data, df, params, names_prefix, center, scale, constant,
+                          RetainLabels, RenameLabels, ReturnCombinedData, ordinal_maps,
+                          preferred = NULL) {
+  variables <- as.character(params$Variable)
+  medians <- params$Median
+  mads <- params$MAD
   # Compute M-scores
 
   transform_fun <- function(x, med, mad_value) {
@@ -199,28 +238,27 @@ CreateMScoreObject <- function(data,
 
   # Return result
 
-  combined <- cbind(df, mscore_df)
+  output <- .ScoreOutput(data, mscore_df, ReturnCombinedData, preferred)
 
   out <- list(
-    MScores = mscore_df,
-    DataWithM = combined,
+    MScores = output$Scores,
+    DataWithM = output$CombinedData,
     Parameters = params,
     Center = center,
     Scale = scale,
     Constant = constant
   )
 
+  out <- c(out, output, list(NamesPrefix = names_prefix, OrdinalScores = ordinal_maps,
+                              RetainLabels = RetainLabels, RenameLabels = RenameLabels))
   class(out) <- c("MScoreObj", class(out))
 
   out
 }
 
-#' @description `CalcMScore()` has been superseded by `CreateMScoreObject()`.
-#'   It remains available as a backwards-compatible alias and returns the same
-#'   reusable M-score object.
-#' @rdname CreateMScoreObject
-#' @param ... Arguments passed to [CreateMScoreObject()].
+#' @noRd
 #' @export
 CalcMScore <- function(...) {
-  CreateMScoreObject(...)
+  lifecycle::deprecate_soft("22.0.0", "CalcMScore()", "MScore_CreateObject()")
+  MScore_CreateObject(...)
 }

@@ -1,7 +1,7 @@
 test_that("scores reproduce scale and prcomp and survive serialization", {
   df_x <- data.frame(id = 1:150, iris, clinical = NA_real_, empty = NA_real_, constant = 1)
   v <- names(iris)[1:4]
-  fit <- CreateFeatureSetScoreObj(df_x, list(A = c(v, v[1], "empty", "constant", "unknown"), B = v[1:2]), "id", c("mean_z", "pca"),
+  fit <- FeatureSet_CreateScoreObject(df_x, list(A = c(v, v[1], "empty", "constant", "unknown"), B = v[1:2]), "id", c("mean_z", "pca"),
     reference = c(A = 8, B = 2), codebook = data.frame(Variable = "A", Label = "Flower")
   )
   expect_equal(fit$Scores$A_mean_z, unname(rowMeans(scale(iris[v]))))
@@ -13,25 +13,31 @@ test_that("scores reproduce scale and prcomp and survive serialization", {
   fn_fit <- tempfile()
   saveRDS(fit, fn_fit)
   idx <- c(23, 2, 1)
-  projected <- ProjectFeatureSetScores(readRDS(fn_fit), df_x[idx, rev(names(df_x))])
+  projected <- FeatureSet_ProjectScores(readRDS(fn_fit), df_x[idx, rev(names(df_x))])
   expect_equal(projected$Scores, fit$Scores[idx, ])
-  expect_error(ProjectFeatureSetScores(fit, df_x[c(1, 1), ]), "unique")
+  expect_error(FeatureSet_ProjectScores(fit, df_x[c(1, 1), ]), "unique")
   expect_equal(nrow(fit$MethodAgreement), 2)
   invisible(lapply(fit$Plots, ggplot2::ggplot_build))
+})
+
+test_that("A pathway pair table explains how to obtain a plot-ready network", {
+  df_Members <- data.frame(Pathway = c("A", "A", "B"), Protein = c("CRP", "IL6", "IL6"))
+  df_Pairs <- Pathway_CalculateOverlap(df_Members, "Pathway", "Protein")
+  expect_error(Pathway_PlotOverlapNetwork(df_Pairs), "cluster_cutoff")
 })
 
 test_that("missingness thresholds are pre-imputation", {
   df_x <- data.frame(a = c(1:3, NA), b = c(2, 1, NA, NA), c = 1:4)
   df_sets <- data.frame(FeatureSet = c("A", "A", "B"), Variable = c("a", "b", "c"))
-  fit <- CreateFeatureSetScoreObj(df_x, df_sets, min_observed = .5, MissingDataStrategy = "impute")
+  fit <- FeatureSet_CreateScoreObject(df_x, df_sets, min_observed = .5, MissingDataStrategy = "impute")
   expect_equal(fit$ParticipantCoverage$Imputed, c(0, 0, 1, 2))
   expect_true(is.na(fit$Scores$A_mean_z[4]))
   expect_equal(fit$ExcludedSets$FeatureSet, "B")
-  expect_equal(ProjectFeatureSetScores(fit, df_x[3, ])$Scores$A_mean_z, fit$Scores$A_mean_z[3])
-  expect_equal(CreateFeatureSetScoreObj(df_x, df_sets, min_observed = .5)$Scores$A_mean_z[3], 1)
-  expect_true(is.na(CreateFeatureSetScoreObj(df_x, df_sets, MissingDataStrategy = "complete")$Scores$A_mean_z[3]))
+  expect_equal(FeatureSet_ProjectScores(fit, df_x[3, ])$Scores$A_mean_z, fit$Scores$A_mean_z[3])
+  expect_equal(FeatureSet_CreateScoreObject(df_x, df_sets, min_observed = .5)$Scores$A_mean_z[3], 1)
+  expect_true(is.na(FeatureSet_CreateScoreObject(df_x, df_sets, MissingDataStrategy = "complete")$Scores$A_mean_z[3]))
   data("SampleData", package = "SciDataReportR")
-  expect_equal(nrow(CreateFeatureSetScoreObj(SampleData, list(Panel = c("AXL", "Adiponectin")))$Scores), nrow(SampleData))
+  expect_equal(nrow(FeatureSet_CreateScoreObject(SampleData, list(Panel = c("AXL", "Adiponectin")))$Scores), nrow(SampleData))
 })
 
 test_that("ssGSEA matches GSVA with tied ranks and independent projection", {
@@ -39,12 +45,12 @@ test_that("ssGSEA matches GSVA with tied ranks and independent projection", {
   set.seed(8)
   df_x <- as.data.frame(matrix(sample(1:10, 200, TRUE), 20))
   sets <- list(A = names(df_x)[1:4], B = names(df_x)[4:7])
-  fit <- CreateFeatureSetScoreObj(df_x, sets, methods = "ssgsea", variables = names(df_x))
+  fit <- FeatureSet_CreateScoreObject(df_x, sets, methods = "ssgsea", variables = names(df_x))
   direct <- GSVA::gsva(GSVA::ssgseaParam(t(as.matrix(df_x)), sets, normalize = FALSE), verbose = FALSE)
   expect_equal(fit$Scores$A_ssgsea, unname(direct["A", ]))
-  expect_equal(ProjectFeatureSetScores(fit, df_x[1, ])$Scores$A_ssgsea, fit$Scores$A_ssgsea[1])
-  normalized <- CreateFeatureSetScoreObj(df_x, sets, methods = "ssgsea", normalize = TRUE)
-  expect_error(ProjectFeatureSetScores(normalized, df_x), "normalized")
+  expect_equal(FeatureSet_ProjectScores(fit, df_x[1, ])$Scores$A_ssgsea, fit$Scores$A_ssgsea[1])
+  normalized <- FeatureSet_CreateScoreObject(df_x, sets, methods = "ssgsea", normalize = TRUE)
+  expect_error(FeatureSet_ProjectScores(normalized, df_x), "normalized")
 })
 
 test_that("effect units agree with direct regressions and forest data", {
@@ -79,32 +85,20 @@ test_that("effect units agree with direct regressions and forest data", {
 test_that("pathway networks retain isolates and audit selection", {
   skip_if_not_installed("ggraph")
   df_members <- data.frame(set = c("A", "A", "B", "C"), id = c(1, 2, 2, 3))
-  net <- CalculatePathwayOverlap(df_members, "set", "id", cluster_cutoff = .4)
+  net <- Pathway_CalculateOverlap(df_members, "set", "id", cluster_cutoff = .4)
   expect_equal(net$Similarity["A", "B"], .5)
   net$nodes$Size <- c(2, 1, 1)
   net$nodes$Effect <- c(-2, 1, 3)
-  p <- PlotPathwayOverlapNetwork(net, layout = "circle", color_var = "Effect", size_var = "Size", edge_width = c(.2, 1), return_data = TRUE)
+  p <- Pathway_PlotOverlapNetwork(net, layout = "circle", color_var = "Effect", size_var = "Size", edge_width = c(.2, 1), return_data = TRUE)
   expect_equal(nrow(p$nodes), 3)
   expect_equal(nrow(p$edges), 1)
   invisible(ggplot2::ggplot_build(p$Plot))
-  expect_equal(PlotPathwayOverlapNetwork(net, keep_isolates = FALSE, return_data = TRUE)$Excluded, "C")
-  expect_equal(PlotPathwayOverlapNetwork(net, seed = 12)$data$x, PlotPathwayOverlapNetwork(net, seed = 12)$data$x)
+  expect_equal(Pathway_PlotOverlapNetwork(net, keep_isolates = FALSE, return_data = TRUE)$Excluded, "C")
+  expect_equal(Pathway_PlotOverlapNetwork(net, seed = 12)$data$x, Pathway_PlotOverlapNetwork(net, seed = 12)$data$x)
   df_path <- data.frame(set = letters[1:4], effect = -1:2, FDR = c(.01, .1, .2, .03), source = c("a", "a", "b", "b"))
-  plots <- PlotPathwayEnrichment(df_path, "set", "effect", collection_var = "source", max_pathways = 1, wrap_width = 12, limits = CalculatePathwayLimits(df_path, "effect", color_var = "FDR"))
+  plots <- Pathway_PlotEnrichment(df_path, "set", "effect", collection_var = "source", max_pathways = 1, wrap_width = 12, limits = list(x_limits = c(-1, 2), color_limits = c(.01, .2)))
   expect_named(plots, c("a", "b"))
   invisible(lapply(plots, ggplot2::ggplot_build))
-})
-
-test_that("comparison excludes ambiguous keys and protects units", {
-  df_x <- data.frame(Variable = c("a", "b", "c", "c", NA), Estimate = 1:5, EffectScale = "beta")
-  df_y <- data.frame(Variable = c("b", "a", "d"), Estimate = c(-1, 1, 3), EffectScale = "beta")
-  obj <- CompareAnalysisResults(list(A = df_x, B = df_y))
-  expect_equal(nrow(obj$Duplicates), 2)
-  expect_equal(nrow(obj$Missing), 1)
-  expect_equal(obj$Correlations$Pairs, 2)
-  expect_equal(obj$Changes$Concordant[1:2], c(TRUE, FALSE))
-  df_y$EffectScale <- "OR"
-  expect_error(CompareAnalysisResults(list(A = df_x, B = df_y)), "Incompatible")
 })
 
 test_that("feature-observed scaling keeps all measurements and reports the displayed units", {
@@ -121,7 +115,7 @@ test_that("feature-observed scaling keeps all measurements and reports the displ
 
 test_that("weakly represented sets and cancelling loadings are visible", {
   df_x <- data.frame(a = 1:10, b = 10:1, c = c(1:3, rep(NA_real_, 7)))
-  obj <- CreateFeatureSetScoreObj(df_x, list(A = c("a", "b"), B = c("a", "c")),
+  obj <- FeatureSet_CreateScoreObject(df_x, list(A = c("a", "b"), B = c("a", "c")),
     methods = "pca", max_missing = .5, reference = list(A = c("a","b","d"), B = c("a","c")))
   expect_true(obj$ExplainedVariance$Ambiguous)
   expect_true(obj$ExplainedVariance$Mixed)

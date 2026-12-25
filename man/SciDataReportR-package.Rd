@@ -8,7 +8,7 @@
 \description{
 \if{html}{\figure{logo.png}{options: style='float: right' alt='logo' width='120'}}
 
-Workflow infrastructure for turning labelled, researcher-native life science data frames into reproducible exploratory analyses, metadata-aware reports, statistical comparisons, dimensionality reduction workflows, clustering/projection pipelines, scientific visualizations, and report-ready outputs.
+Use a codebook to recode missing values, order categories and label variables in tables and plots. Compare participant groups, fit regression models and examine associations among clinical measurements and biomarkers. Fit dimension reduction and clustering models in one cohort and apply them to new participants.
 }
 \seealso{
 Useful links:

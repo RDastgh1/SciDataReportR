@@ -11,7 +11,7 @@ PlotCorrelationsHeatmap(
   covariates = NULL,
   method = "pearson",
   Relabel = TRUE,
-  Ordinal = lifecycle::deprecated(),
+  Ordinal = NULL,
   TreatOrdinalAs = "Categorical",
   min_n = 3,
   eps = 1e-12,
@@ -39,26 +39,26 @@ PlotCorrelationsHeatmap(
 correlations use pair-specific complete cases and residual degrees of
 freedom \code{n - rank(design) - 1} (design includes the intercept).}
 
-\item{method}{pearson/spearman/kendall}
+\item{method}{Pearson, Spearman or Kendall. Adjusted Spearman uses average
+ranks for both variables and numeric covariates before residualization,
+with approximate t inference using residual degrees of freedom. Adjusted
+Kendall is unavailable. Pearson intervals use the Fisher transformation.
+Failed adjustments are excluded from testing and correction.}
 
 \item{Relabel}{use labels}
 
-\item{Ordinal}{Deprecated logical compatibility option; use
-\code{TreatOrdinalAs} instead.}
+\item{Ordinal}{TRUE uses \code{TreatOrdinalAs = "Continuous"}. FALSE excludes ordered factors.}
 
 \item{TreatOrdinalAs}{How ordinal variables are handled. \code{"Continuous"}
 includes ordinal scores and \code{"Exclude"} omits them.}
 
 \item{min_n}{minimum complete rows}
 
-\item{eps}{variance tolerance}
+\item{eps}{Minimum residual variance after standardizing both variables.}
 
-\item{fdr_scope}{Either \code{"matrix"} (default) or \code{"per_outcome"}, passed to
-\code{\link[=ApplyFDRCorrection]{ApplyFDRCorrection()}}. With \code{"matrix"}, FDR correction is applied across
-the whole p-value matrix at once (historical behavior). With
-\code{"per_outcome"}, correction is applied separately within each outcome:
-in this function outcomes are the columns of the p-value matrix, i.e.
-\code{outcome_vars} (\code{outcome_margin = 2}).}
+\item{fdr_scope}{BH across distinct testable pairs (\code{"matrix"}), within
+each column (\code{"per_outcome"}) or within each row (\code{"per_predictor"}).
+Variables are never tested against themselves.}
 
 \item{cluster_rows, cluster_columns}{Logical; cluster predictor rows and/or
 outcome columns from their displayed correlation profiles. Defaults retain
@@ -82,21 +82,15 @@ variables occur on both axes.}
 \item{Pthresh}{Significance threshold, default \code{0.05}. An explicitly supplied
 value takes precedence over a legacy significance threshold argument.}
 
-\item{PVar}{P-value column used for significance decisions. Defaults to raw
-\code{"PValue"}; select \code{"PValueFDR"} to use Benjamini-Hochberg adjusted values.
-Explicit legacy p-column names remain accepted. Existing, explicitly named
-FDR plots and adjusted-value columns are retained.
-
-Explicit \code{Pthresh} takes precedence over \code{Alpha}, \code{FDRAlpha}, \code{label_q}, or
-\code{adjusted_significance_threshold}. Pairwise \code{star_p = "adjusted"} retains
-its legacy adjustment method unless \code{PVar} is supplied; \code{PVar = "PValueFDR"}
-always selects BH. \code{star_p = "none"} suppresses legacy pairwise stars.
-Stars retain conventional p-value tiers within the requested cutoff.}
+\item{PVar}{P-values used to determine significance. Use \code{"PValue"} for
+raw p-values or \code{"PValueFDR"} for Benjamini-Hochberg (BH) adjusted p-values.}
 }
 \value{
-A list. \code{Unadjusted} and \code{FDRCorrected} each contain \code{r}, \code{p},
-\code{npairs}, and \code{plot}. The standardized aliases \code{p} (same as \code{Unadjusted})
-and \code{p_fdr} (same as \code{FDRCorrected}) are also included.
+Use \verb{$Unadjusted$plot} and \verb{$FDRCorrected$plot} to view the heatmaps.
+Each branch contains \code{r}, \code{p} and \code{npairs} matrices. Check \code{npairs} for the
+number of observations contributing to each cell and \verb{$Diagnostics} for
+unavailable comparisons. \verb{$Results} and \verb{$Metadata} contain the long-form
+results and settings. \verb{$p} and \verb{$p_fdr} alias the two branches.
 }
 \description{
 Computes correlations or partial correlations and plots a heatmap.
@@ -112,7 +106,20 @@ Handles:
 }
 \section{Statistical results and provenance}{
 
-See \link{inference-results} for the shared \code{Results} and \code{Metadata} contract.
+See \link{inference-results} for the columns in \code{Results} and the model settings in \code{Metadata}.
+}
+
+\section{Reading the plot}{
+
+\itemize{
+\item \strong{Rows} show predictors.
+\item \strong{Columns} show outcomes.
+\item \strong{Color} shows the signed correlation.
+\item \strong{Shape and size} are fixed for the tiles. Stars indicate significance.
+\item \strong{Missing cells}. A correlation cannot be estimated if a variable is constant
+or too few paired observations remain. Check whether the display hides one
+triangle of a symmetric matrix.
+}
 }
 
 \examples{
@@ -120,36 +127,44 @@ data(SampleData)
 data(SampleVariableTypes)
 
 # Attach labels for readable axes
-Labelled <- RevalueData(SampleData, SampleVariableTypes)$RevaluedData
+df_All <- RevalueData(SampleData, SampleVariableTypes)$RevaluedData
 
 # Square heatmap: the same 10 variables on both axes
-vars <- c("age", "AXL", "Adiponectin", "Alpha_1_Antitrypsin",
+vars_Biomarkers <- c("age", "AXL", "Adiponectin", "Alpha_1_Antitrypsin",
           "Alpha_2_Macroglobulin", "Apolipoprotein_A1", "Apolipoprotein_B",
           "C_Reactive_Protein", "Cortisol", "Insulin")
 
 square <- PlotCorrelationsHeatmap(
-  Labelled,
-  predictor_vars = vars,
-  outcome_vars = vars
+  df_All,
+  predictor_vars = vars_Biomarkers,
+  outcome_vars = vars_Biomarkers
 )
 square$Unadjusted$plot
 square$FDRCorrected$plot
 
 # Show each symmetric pair once; estimates and p-value matrices stay full.
 upper <- PlotCorrelationsHeatmap(
-  Labelled,
-  predictor_vars = vars,
-  outcome_vars = vars,
+  df_All,
+  predictor_vars = vars_Biomarkers,
+  outcome_vars = vars_Biomarkers,
   triangle = "upper"
 )
 upper$FDRCorrected$plot
 
 # Rectangular heatmap: different variables on x and y
 rectangular <- PlotCorrelationsHeatmap(
-  Labelled,
+  df_All,
   predictor_vars = c("age", "AXL", "Adiponectin", "Cortisol", "Insulin"),
   outcome_vars = c("Apolipoprotein_A1", "Apolipoprotein_B",
                    "C_Reactive_Protein", "Ferritin", "Leptin")
 )
 rectangular$Unadjusted$plot
+}
+\seealso{
+\href{https://rdastgh1.github.io/SciDataReportR/articles/PlotCorrelationsHeatmap.html}{See full example}
+
+\code{\link[=PlotBlandAltman]{PlotBlandAltman()}},
+\code{\link[=PlotAssociations]{PlotAssociations()}},
+\code{\link[=PlotCorrelationComparisons]{PlotCorrelationComparisons()}},
+\code{\link[=PlotSplitCorrelationHeatmap]{PlotSplitCorrelationHeatmap()}}
 }

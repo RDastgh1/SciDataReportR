@@ -9,18 +9,18 @@ PlotVolcanoEffects(
   predictor_vars,
   outcome_var,
   covariates = NULL,
-  OutcomeType = c("auto", "continuous", "categorical"),
+  outcome_type = c("auto", "continuous", "categorical"),
   EffectMetric = c("auto", "cohens_d", "log2fc"),
-  AdjustMethod = "fdr",
+  adjust_method = "fdr",
   Alpha = 0.05,
   Format = c("tiered", "classic", "fdr_only", "directional", "effect_gradient",
     "minimal", "neon"),
   LabelMode = c("none", "top_n", "raw", "significant", "fdr", "extreme"),
-  TopN = 10,
+  top_n = 10,
   Relabel = TRUE,
   codebook = NULL,
   InteractiveLabels = TRUE,
-  ColorBy = NULL,
+  color_by = NULL,
   TooltipData = NULL,
   TooltipFields = NULL,
   Data = lifecycle::deprecated(),
@@ -38,7 +38,12 @@ PlotVolcanoEffects(
   max_labels = NULL,
   label_strip = NULL,
   Standardization = c("both", "predictor", "none"),
-  standardization_sample = c("model_complete", "feature_observed", "existing")
+  standardization_sample = c("model_complete", "feature_observed", "existing"),
+  AdjustMethod = lifecycle::deprecated(),
+  TopN = lifecycle::deprecated(),
+  TreatOrdinalAs = "Categorical",
+  OutcomeType = lifecycle::deprecated(),
+  ColorBy = lifecycle::deprecated()
 )
 }
 \arguments{
@@ -50,16 +55,21 @@ PlotVolcanoEffects(
 
 \item{covariates}{Optional character vector of covariate variable names.}
 
-\item{OutcomeType}{Outcome type. One of \code{"auto"}, \code{"continuous"}, or
+\item{outcome_type}{Outcome type. One of \code{"auto"}, \code{"continuous"}, or
 \code{"categorical"}. If \code{"auto"}, numeric outcomes are treated as continuous
 and nonnumeric two-level outcomes are treated as categorical.}
 
 \item{EffectMetric}{Effect metric. One of \code{"auto"}, \code{"cohens_d"}, or
 \code{"log2fc"}. Used for two-group categorical outcomes. For continuous
-outcomes the default scales both variables.}
+outcomes the default scales both variables. For two groups, \code{"cohens_d"}
+scales the biomarker by the overall SD of the complete model observations.
+With no covariates, the effect is the second group mean minus the first,
+divided by that SD. Factors follow their observed levels in factor order.
+Other values follow their natural sort order. Check \code{Group2Level} and \code{Group1Level}
+in \code{ResultsTable} to see which group is subtracted from which.}
 
-\item{AdjustMethod}{Multiple-comparison correction method passed to
-\code{stats::p.adjust()}. Default is \code{"fdr"}.}
+\item{adjust_method}{Multiple-comparison correction method passed to
+\code{stats::p.adjust()} for \code{AdjustedPValue}. \code{FDR} and \code{PValueFDR} always use BH.}
 
 \item{Alpha}{Significance threshold for raw and adjusted p-values. Default is
 \code{0.05}.}
@@ -73,7 +83,7 @@ variables with \code{PValue < Alpha}; \code{"significant"} is retained as an ali
 for \code{"raw"}. \code{"fdr"} labels variables with \code{FDR < Alpha}. The default is
 \code{"none"}.}
 
-\item{TopN}{Number of variables to label when \code{LabelMode} is \code{"top_n"} or
+\item{top_n}{Number of variables to label when \code{LabelMode} is \code{"top_n"} or
 \code{"extreme"}. Default is \code{10}.}
 
 \item{Relabel}{Logical. If \code{TRUE}, variable labels are used when available.
@@ -86,7 +96,7 @@ label attributes. Default is \code{TRUE}.}
 \item{InteractiveLabels}{Logical. If \code{TRUE}, a \code{text} aesthetic is added for
 compatibility with \code{plotly::ggplotly(tooltip = "text")}. Default is \code{TRUE}.}
 
-\item{ColorBy}{Optional category mapping used to color points in both
+\item{color_by}{Optional category mapping used to color points in both
 \code{RawPPlot} and \code{FDRPlot}. Supply either a data frame with \code{Variable} and
 \code{Category} columns or a named atomic vector whose names are predictor
 variable names and whose values are categories. Tested predictors without
@@ -112,22 +122,16 @@ point tooltips. Defaults to every supplied annotation column.}
 \item{Pthresh}{Significance threshold, default \code{0.05}. An explicitly supplied
 value takes precedence over a legacy significance threshold argument.}
 
-\item{PVar}{P-value column used for significance decisions. Defaults to raw
-\code{"PValue"}; select \code{"PValueFDR"} to use Benjamini-Hochberg adjusted values.
-Explicit legacy p-column names remain accepted. Existing, explicitly named
-FDR plots and adjusted-value columns are retained.
-
-Explicit \code{Pthresh} takes precedence over \code{Alpha}, \code{FDRAlpha}, \code{label_q}, or
-\code{adjusted_significance_threshold}. Pairwise \code{star_p = "adjusted"} retains
-its legacy adjustment method unless \code{PVar} is supplied; \code{PVar = "PValueFDR"}
-always selects BH. \code{star_p = "none"} suppresses legacy pairwise stars.
-Stars retain conventional p-value tiers within the requested cutoff.}
+\item{PVar}{Select \code{"PValue"} for raw p-values, \code{"PValueFDR"} for BH or
+\code{"AdjustedPValue"} for the method specified by \code{adjust_method}. With
+\code{adjust_method = "none"}, \code{AdjustedPValue} equals \code{PValue}. The BH column is
+still calculated.}
 
 \item{label_top_n}{Optional non-negative integer. Label every FDR-significant
 feature, then add features in ascending nominal p-value order until at least
 this many are labeled. FDR-significant labels are never capped by this value,
 including when it is zero. Uses codebook labels and requires \code{ggrepel}.
-NULL preserves the existing \code{LabelMode}/\code{TopN} behavior.}
+NULL preserves the existing \code{LabelMode}/\code{top_n} behavior.}
 
 \item{outline_fdr}{Add black rings around points with FDR below \code{Alpha}.}
 
@@ -152,18 +156,24 @@ tooltips, and statistics are unchanged by this argument.}
 \item{Standardization}{Scale both, predictor only, or neither for continuous outcomes.}
 
 \item{standardization_sample}{Complete model rows (existing) or each observed column.}
+
+\item{AdjustMethod}{Deprecated. Use \code{adjust_method}.}
+
+\item{TopN}{Deprecated. Use \code{top_n}.}
+
+\item{TreatOrdinalAs}{Use ordered levels as groups for the outcome by default.
+Use \code{"Continuous"} to analyze their ranks (1, 2, 3, ...). Numeric predictors use ranks.}
+
+\item{OutcomeType}{Deprecated. Use \code{outcome_type}.}
+
+\item{ColorBy}{Deprecated. Use \code{color_by}.}
 }
 \value{
-A named list with \code{RawPPlot}, \code{FDRPlot}, and \code{ResultsTable}.
-\code{RawPPlot} uses \code{-log10(PValue)} on the y-axis. \code{FDRPlot} uses
-\code{-log10(FDR)} on the y-axis. \code{ResultsTable} is a tibble with one row per
-analyzed predictor. For continuous outcomes it includes \code{R} (the zero-order
-Pearson correlation between the predictor and outcome) and \code{AdjustedR} (the
-covariate-adjusted partial correlation, \code{NA} when no covariates are given).
-For two-group categorical outcomes it includes \code{Group1Level}, \code{Group2Level},
-\code{Group1Mean}, and \code{Group2Mean} (the raw predictor means within each outcome
-group). These values are also surfaced in the \code{Tooltip} column used by
-\code{plotly::ggplotly(tooltip = "text")}.
+\verb{$RawPPlot} uses raw p-values on the vertical axis. \verb{$FDRPlot} uses BH
+values. \verb{$ResultsTable} contains the plotted effects, \code{RawSignificant},
+\code{FDRSignificant} and the selected \code{Significant} flag. Use \verb{$Results} for
+standardized result columns and \verb{$Metadata} to review the model and effect
+scaling.
 }
 \description{
 Screen a set of predictor variables against one outcome and visualize the
@@ -181,7 +191,7 @@ Continuous models use the original standardized fit. A positive linear conversio
 }
 \section{Statistical results and provenance}{
 
-See \link{inference-results} for the shared \code{Results} and \code{Metadata} contract.
+See \link{inference-results} for the columns in \code{Results} and the model settings in \code{Metadata}.
 }
 
 \examples{
@@ -189,7 +199,7 @@ data(SampleData)
 data(SampleVariableTypes)
 
 # Attach labels and factor levels for readable point labels
-Labelled <- RevalueData(SampleData, SampleVariableTypes)$RevaluedData
+df_All <- RevalueData(SampleData, SampleVariableTypes)$RevaluedData
 
 predictors <- c(
   "ACE_CD143_Angiotensin_Converti", "ACTH_Adrenocorticotropic_Hormon",
@@ -203,13 +213,13 @@ predictors <- c(
 
 # Continuous outcome, adjusted for age
 cont <- PlotVolcanoEffects(
-  data = Labelled,
+  data = df_All,
   predictor_vars = predictors,
   outcome_var = "AXL",
   covariates = "age",
-  OutcomeType = "continuous",
+  outcome_type = "continuous",
   LabelMode = "top_n",
-  TopN = 3
+  top_n = 3
 )
 # Raw and FDR-adjusted continuous-outcome volcano plots
 cont$RawPPlot
@@ -217,13 +227,13 @@ cont$FDRPlot
 
 # Categorical outcome (Diagnosis), Cohen's d effect metric
 cat_res <- PlotVolcanoEffects(
-  data = Labelled,
+  data = df_All,
   predictor_vars = predictors,
   outcome_var = "Diagnosis",
-  OutcomeType = "categorical",
+  outcome_type = "categorical",
   EffectMetric = "cohens_d",
   LabelMode = "top_n",
-  TopN = 3
+  top_n = 3
 )
 # Raw and FDR-adjusted categorical-outcome volcano plots
 cat_res$RawPPlot
@@ -235,18 +245,24 @@ category_df <- data.frame(
   Category = rep(c("Inflammatory", "Metabolic"), length.out = length(predictors))
 )
 PlotVolcanoEffects(
-  Labelled, predictors, "AXL",
-  ColorBy = category_df,
+  df_All, predictors, "AXL",
+  color_by = category_df,
   LabelMode = "raw"
 )$RawPPlot
 
 # A named vector is also accepted; use FDR-adjusted labels
 category_vector <- stats::setNames(category_df$Category, category_df$Variable)
 PlotVolcanoEffects(
-  Labelled, predictors, "AXL",
-  ColorBy = category_vector,
+  df_All, predictors, "AXL",
+  color_by = category_vector,
   LabelMode = "fdr"
 )$FDRPlot
 screen <- PlotVolcanoEffects(mtcars, c("wt", "hp"), "mpg", Standardization = "predictor")
-PlotForestFromTable(screen, TopN = 1)
+PlotForestFromTable(screen, top_n = 1)
+}
+\seealso{
+For a continuous outcome, \code{\link[=PlotForestFromTable]{PlotForestFromTable()}} displays
+confidence intervals from the fitted models. \code{\link[=PlotBetaProfile]{PlotBetaProfile()}} fits
+separate standardized models and groups predictors by category.
+See also \code{\link[=DifferentialAbundance_Analyze]{DifferentialAbundance_Analyze()}}.
 }

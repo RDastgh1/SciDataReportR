@@ -11,7 +11,7 @@ format:
     smooth-scroll: true
     theme: zephyr
 execute:
-  echo: false
+  echo: true
   message: false
   warning: false
   cache: false
@@ -21,227 +21,183 @@ vignette: >
   %\VignetteEncoding{UTF-8}
 ---
 
-## Overview
-
-This vignette uses the bundled `SampleData` to illustrate a realistic
-candidate-biomarker workflow: separating participants with `Impaired` versus
-`Control` diagnosis. It is a teaching dataset, not a validated diagnostic study.
-The examples show apparent performance in this dataset and should not be used as
-clinical cutoffs or estimates expected to transport unchanged to another cohort.
-
-Performance is multidimensional. AUC describes discrimination, Brier score
-describes probability accuracy, calibration asks whether predicted and observed
-risk agree, and delta AUC asks whether a biomarker adds information beyond the
-baseline covariate model.
-
-## Load packages
+How much does each biomarker add to a model that already includes age?
+Compare five biomarkers using the same participants throughout.
 
 ```{r}
 #| label: LoadPackages
 library(SciDataReportR)
 library(dplyr)
-library(plotly)
 ```
-
-## Load and revalue the bundled data
 
 ```{r}
 #| label: LoadData
-data("SampleData")
-data("SampleVariableTypes")
-
-df_Raw <- SampleData
-VariableTypes <- SampleVariableTypes
-
-df_Revalued <- RevalueData(df_Raw, VariableTypes)$RevaluedData
+data(SampleData)
+data(SampleVariableTypes)
 ```
 
 ::: callout-note
-The data file being used is `SampleData` from SciDataReportR.
-
-The codebook being used is `SampleVariableTypes` from SciDataReportR.
+The data and codebook are `SampleData` and `SampleVariableTypes` from SciDataReportR.
 :::
 
-`Diagnosis` has two observed levels here: `Control` and `Impaired`. Every
-binary example below explicitly treats `Impaired` as the positive outcome, so
-the scientific interpretation cannot silently flip with factor order.
-
-## Amyloid beta 42 as a candidate biomarker
-
-Amyloid beta 42 is a useful first candidate in this teaching dataset. We adjust
-for age because age can itself discriminate diagnostic groups and may account
-for part of the biomarker-outcome association.
-
 ```{r}
-#| label: AmyloidBeta42
-Amyloid42Result <- EvaluateBiomarkerPerformance(
-  data = df_Revalued,
-  outcome_var = "Diagnosis",
-  biomarker_var = "Ab_42",
-  covariates = "age",
-  PositiveLevel = "Impaired",
-  codebook = VariableTypes
-)
-
-Amyloid42Result$PerformanceTable
+#| label: PrepareBiomarkers
+df_All <- RevalueData(SampleData, SampleVariableTypes)$RevaluedData
+vars_Biomarkers <- c("Ab_42", "tau", "p_tau", "Serum_Amyloid_P", "AXL")
 ```
-
-Read the three rows together: `Biomarker` is amyloid beta 42 alone,
-`Covariates` is the age-only baseline, and `Adjusted` combines both. The AUC
-and Brier score describe different aspects of performance. A coefficient or AUC
-that looks promising does not alone establish clinical value.
-
-```{r}
-#| label: AmyloidBeta42Plots
-Amyloid42Result$ThresholdTable
-Amyloid42Result$Plots$ROC
-Amyloid42Result$Plots$Calibration
-Amyloid42Result$Plots$CalibrationGrouped
-Amyloid42Result$Plots$Probability
-```
-
-The raw threshold is expressed in amyloid beta 42 units; model-probability
-thresholds are on a different scale. Sensitivity and specificity depend on the
-selected threshold. PPV and NPV also depend on the prevalence in this dataset,
-so they should not be assumed to apply to another setting. The probability curve
-uses marginal standardization: each participant retains their observed age while
-amyloid beta 42 is varied, then predicted probabilities are averaged.
 
 ## Compare several candidate proteins
 
-In practice, the question is often comparative: does amyloid beta 42 outperform
-tau, phosphorylated tau, serum amyloid P, or a weak comparator such as AXL?
+Use `AnalysisSample = "common"` to include participants with age, diagnosis
+and measurements for all five biomarkers. This leaves 156 participants.
+The age model now uses the same people in every comparison.
 
 ```{r}
 #| label: BiomarkerScreen
-vars_Biomarkers <- c("Ab_42", "tau", "p_tau", "Serum_Amyloid_P", "AXL")
-
-BiomarkerScreen <- ScreenBiomarkerPerformance(
-  data = df_Revalued,
-  outcome_vars = "Diagnosis",
-  biomarker_vars = vars_Biomarkers,
-  covariates = "age",
-  PositiveLevel = "Impaired",
-  codebook = VariableTypes
+BiomarkerScreen <- Biomarker_ScreenPerformance(
+  data = df_All, outcome_vars = "Diagnosis", biomarker_vars = vars_Biomarkers,
+  covariates = "age", positive_level = "Impaired",
+  AnalysisSample = "common", codebook = SampleVariableTypes
 )
-
-BiomarkerScreen$PerformanceTable
 ```
 
 ```{r}
-#| label: ComparativePerformancePlots
-BiomarkerScreen$Plots$AUC
+#| label: ReviewScreen
+BiomarkerScreen$PerformanceTable %>%
+  select(BiomarkerLabel, N, CovariateAUC, AdjustedAUC, DeltaAUC)
+```
+
+`CovariateAUC` is the area under the ROC curve for age alone.
+`AdjustedAUC` is the AUC for age plus one biomarker. Subtract the first
+from the second to get `DeltaAUC`. A change of 0.05, for example, means
+the AUC increased from 0.70 to 0.75 if the age model started at 0.70.
+
+```{r}
+#| label: IncrementalAUC
+#| fig-alt: "Change in AUC after adding each of five biomarkers to age in the same participants."
 BiomarkerScreen$Plots$IncrementalAUC
-BiomarkerScreen$Plots$Heatmap
 ```
 
-These screen-level plots provide a compact ranking. Each row has its own `N`
-because analyses use the complete observations available for that biomarker,
-outcome, and age. Compare AUC confidence intervals and missingness before
-over-interpreting small differences.
+### Adjusted AUC estimates {#auc-estimates}
 
 ```{r}
-#| label: BiomarkerPanels
-BiomarkerScreen$Plots$BiomarkerPanels
-BiomarkerScreen$Plots$ROCFacets
+#| label: AnnotateAUC
+#| fig-alt: "Age-adjusted AUC for each biomarker, with the estimates printed in the cells."
+add_biomarker_values(BiomarkerScreen$Plots$Heatmap)
 ```
 
-The distribution panels are visual QC: they show the raw biomarker values in
-each diagnostic group and annotate the adjusted AUC, confidence interval, and
-pair-specific N. The ROC facets show adjusted discrimination for the same
-candidate set. Neither plot turns a screen into external validation.
+## Amyloid beta 42 as a candidate biomarker
+
+Use the original row numbers from the screen to keep the same participants.
+Compare age alone, amyloid beta 42 alone and both together.
+Lower amyloid beta 42 values are more common in the impaired group in
+these data, so use `raw_direction = "lower"` for the measurement cutoff.
 
 ```{r}
-#| label: InteractiveHeatmap
-ggplotly(BiomarkerScreen$Plots$Heatmap, tooltip = "text")
-
-BiomarkerScreen$Plots$Heatmap %>%
-  add_biomarker_values()
+#| label: AmyloidBeta42
+rows <- BiomarkerScreen$Evaluations[["Diagnosis :: Ab_42"]]$Predictions$Row
+df_Common <- df_All[rows, ]
 ```
 
-## Multicategory categorical predictor: genotype
-
-`Genotype` is a multicategory categorical predictor. It is evaluated through
-the fitted model and predicted probabilities at each genotype level. A single raw
-diagnostic cutoff would not make scientific sense, so it is intentionally absent.
-
 ```{r}
-#| label: GenotypePredictor
-GenotypeResult <- EvaluateBiomarkerPerformance(
-  data = df_Revalued,
-  outcome_var = "Diagnosis",
-  biomarker_var = "Genotype",
-  covariates = "age",
-  PositiveLevel = "Impaired",
-  codebook = VariableTypes
+#| label: FitAmyloid
+Amyloid42Result <- Biomarker_EvaluatePerformance(
+  data = df_Common, outcome_var = "Diagnosis", biomarker_var = "Ab_42",
+  covariates = "age", positive_level = "Impaired", raw_direction = "lower",
+  codebook = SampleVariableTypes
 )
-
-GenotypeResult$RawBiomarkerThreshold
-GenotypeResult$PerformanceTable
-GenotypeResult$Plots$Probability
 ```
-
-## Continuous-outcome appendix
-
-`SampleData` does not contain a credible continuous clinical endpoint. This
-small simulated appendix exists only to demonstrate the continuous-outcome API;
-the main workflow above remains entirely based on bundled sample data.
 
 ```{r}
-#| label: ContinuousOutcomeData
-set.seed(2026)
-df_ContinuousExample <- tibble(
-  Age = rnorm(150, 60, 10),
-  Biomarker = rnorm(150)
-) %>%
-  dplyr::mutate(
-    SymptomScore = 0.35 * .data$Biomarker + 0.03 * .data$Age + rnorm(150)
-  )
-
-ContinuousResult <- EvaluateBiomarkerPerformance(
-  data = df_ContinuousExample,
-  outcome_var = "SymptomScore",
-  biomarker_var = "Biomarker",
-  covariates = "Age",
-  OutcomeType = "continuous"
-)
-
-ContinuousResult$PerformanceTable
-ContinuousResult$Plots$PredictedObserved
+#| label: AmyloidROC
+#| fig-alt: "ROC curves for age, amyloid beta 42 and the model containing both."
+Amyloid42Result$Plots$ROC
 ```
 
-Continuous outcomes use R-squared, adjusted R-squared, incremental R-squared,
-RMSE, and MAE. ROC and classification metrics are intentionally not calculated.
+### Raw measurements and predicted probabilities
 
-## Internal validation
+The first cutoff applies directly to the assay result. A value at or below
+that cutoff is classified as positive. The second cutoff applies to the
+probability from the model with age and amyloid beta 42. Two participants
+with the same assay result can have different predicted probabilities.
+
+```{r}
+#| label: ReviewThresholds
+Amyloid42Result$RawBiomarkerThreshold %>%
+  select(ThresholdScale, Direction, Threshold, Sensitivity, Specificity)
+
+Amyloid42Result$ThresholdTable %>%
+  filter(Model == "Adjusted") %>%
+  select(ThresholdScale, Direction, Threshold, Sensitivity, Specificity)
+```
+
+These cutoffs were selected and evaluated in the same data. They describe
+this sample. They would need independent validation before clinical use.
+
+### Calibration and internal validation
+
+AUC measures separation between groups. Calibration compares predicted
+probabilities with the proportion observed in each group. Points near the
+diagonal indicate close agreement.
+
+```{r}
+#| label: Calibration
+#| fig-alt: "Observed proportions in groups of participants with similar predicted probabilities."
+Amyloid42Result$Plots$CalibrationGrouped
+```
+
+To estimate performance on held-out observations, fit the models again
+using cross-validation. Review `Validation` for the estimates across folds.
 
 ```{r}
 #| label: CrossValidation
-#| eval: false
-ValidatedResult <- EvaluateBiomarkerPerformance(
-  data = df_Revalued,
-  outcome_var = "Diagnosis",
-  biomarker_var = "Ab_42",
-  covariates = "age",
-  PositiveLevel = "Impaired",
-  Validation = "cross_validation",
-  CVFolds = 5,
-  codebook = VariableTypes
+validated <- Biomarker_EvaluatePerformance(
+  df_Common, outcome_var = "Diagnosis", biomarker_var = "Ab_42",
+  covariates = "age", positive_level = "Impaired", raw_direction = "lower",
+  Validation = "cross_validation", CVFolds = 5, codebook = SampleVariableTypes
 )
-
-ValidatedResult$Validation
-ValidatedResult$ValidationPredictions
+validated$Validation %>%
+  filter(Metric == "AUC") %>%
+  select(Model, Apparent, Validated, Successful)
 ```
 
-Apparent performance is evaluated in the same data used to fit the model and can
-be optimistic. Cross-validation uses out-of-fold predictions; bootstrap output
-is labelled optimism-corrected. Internal validation is still not external
-validation in a new population.
+For the model with age and amyloid beta 42 the AUC is 0.82 in the
+original data and about 0.81 using predictions from the five held-out
+folds. Compare those values with amyloid beta 42 alone. Does adding
+age improve discrimination here? The small difference can change with
+the split. These folds all come from the same sample.
+
+## Diagnostic likelihood ratios {#likelihood-ratios}
+
+For a categorical measurement, compare the proportion with each result in
+the impaired group with the proportion in controls. A ratio of 2 means
+that result was twice as common in the impaired group. Sex and genotype
+illustrate the calculation here. Check the confidence intervals for the
+less common genotypes.
+
+```{r}
+#| label: DiagnosticRatios
+lr <- DiagnosticLR_CreateTable(df_Common, "Diagnosis",
+  c("sex", "Genotype"), positive_level = "Impaired")
+```
+
+```{r}
+#| label: RatioForest
+#| fig-alt: "Likelihood ratios and confidence intervals by sex and genotype relative to one."
+DiagnosticLR_PlotForest(lr)
+```
+
+```{r}
+#| label: RatioMatrix
+#| fig-alt: "Likelihood ratios by category. One means that the proportions in the two groups are equal."
+DiagnosticLR_PlotHeatmap(lr)$DiagnosticLR
+```
 
 ## Reproducibility
 
 ```{r}
 #| label: Reproducibility
-print(sessionInfo())
+#| code-fold: true
 # save.image()
+print(sessionInfo())
 ```

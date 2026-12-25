@@ -13,7 +13,7 @@ CreateProjectFolders(base_path = ".")
 A message indicating that the project structure has been created successfully.
 }
 \description{
-This function creates a project folder structure with the following directories:
+Create a project folder structure with the following directories:
 \itemize{
 \item Data/
 \itemize{
@@ -23,4 +23,16 @@ This function creates a project folder structure with the following directories:
 \item Scripts/
 \item Reports/
 }
+}
+\examples{
+# Create the folders in a temporary project
+path_Project <- tempfile()
+dir.create(path_Project)
+CreateProjectFolders(path_Project)
+list.dirs(path_Project, recursive = FALSE)
+}
+\seealso{
+\code{\link[=use_GetStartedScript]{use_GetStartedScript()}},
+\code{\link[=use_EDATemplate]{use_EDATemplate()}},
+\code{\link[=KeepEnv]{KeepEnv()}}
 }

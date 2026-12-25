@@ -1,12 +1,13 @@
 #' Native non-SOM clustering output
 #'
+#' @description Find cluster assignments, membership scores and fit diagnostics in models
+#' fitted without a self-organizing map.
+#'
 #' @section Native output scheme:
-#' The nine non-SOM pipelines retain their existing clustering, preprocessing,
-#' probability and distance calculations; novelty now determines fit labels. Person-level results live in DataWithClusters, with integer Cluster
-#' (HDBSCAN noise is 0), input order preserved, and incomplete people retained.
-#' Native MCA training retains its existing treatment of missing categories:
-#' such a training row can remain assigned. Incomplete projected rows remain
-#' unmapped. This cleanup does not change that training/projection distinction.
+#' `DataWithClusters` retains the input rows in order. The `Cluster`
+#' column contains integer assignments. HDBSCAN uses 0 for noise.
+#' MCA can retain missing categories during training. [Cluster_Project()]
+#' uses available measurements when the minimum coverage requirement is met.
 #' Probabilistic workflows (Mclust, PCA + Mclust, MCA + Mclust and latent class)
 #' provide MembershipProbability (largest assigned-class posterior), Prob_1,
 #' Prob_2, etc. (person-level class posteriors), Entropy (normalized to 0-1),
@@ -146,5 +147,7 @@
 #' some observed shares are below the nominal cutoff. These historical rates
 #' describe NoveltyP_InSample, not the cross-fitted decision-making NoveltyP.
 #' @name cluster-native-output
+#' @seealso [Cluster_Project()],
+#'   [Cluster_ExportProbabilities()]
 #' @keywords internal
 NULL

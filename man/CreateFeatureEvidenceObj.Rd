@@ -2,7 +2,7 @@
 % Please edit documentation in R/FeatureInterpretation.R
 \name{CreateFeatureEvidenceObj}
 \alias{CreateFeatureEvidenceObj}
-\title{Integrate complementary feature evidence}
+\title{Compare results for the same features across analyses}
 \usage{
 CreateFeatureEvidenceObj(
   primary = NULL,
@@ -22,13 +22,15 @@ CreateFeatureEvidenceObj(
 )
 }
 \arguments{
-\item{primary}{Optional regression results with Variable or Predictor.}
+\item{primary}{A regression result or its \code{Results} table. Select one outcome
+and contrast, with one row per feature. Supply \code{Variable} or \code{Predictor},
+\code{Estimate} for comparisons, and \code{FDR} or \code{PValueFDR} to flag associations.}
 
-\item{sensitivity}{Named list of comparable regression results.}
+\item{sensitivity}{Named list of results in the same format as \code{primary}.}
 
-\item{gsea, ora}{Optional shared enrichment results.}
+\item{gsea, ora}{Results from \code{\link[=FeatureSet_AnalyzeGSEA]{FeatureSet_AnalyzeGSEA()}} or \code{\link[=FeatureSet_AnalyzeORA]{FeatureSet_AnalyzeORA()}}.}
 
-\item{signatures}{Named list of AnnotateFeatureSignatures results.}
+\item{signatures}{Named list of FeatureSet_AnnotateSignatures results.}
 
 \item{modules}{Optional module enrichment result or assignment table.}
 
@@ -37,7 +39,11 @@ for pathway score associations, one row per supporting membership.}
 
 \item{importance}{Optional uniquely named numeric feature importance.}
 
-\item{membership}{Custom Variable, Term, Type evidence links.}
+\item{membership}{A data frame with one row per feature and term.
+Include \code{Variable} (the feature ID), \code{Term} (for example, a pathway name)
+and \code{Type} (for example, "Pathway"). Use \code{Source} to identify the collection.
+A feature belonging to two pathways should have two rows here and one
+row in each regression table.}
 
 \item{variables}{Optional measured universe. Extra IDs are audited.}
 
@@ -50,10 +56,52 @@ for pathway score associations, one row per supporting membership.}
 \item{plot_n}{Maximum features to display, ordered by number of linked terms.}
 }
 \value{
-EvidenceTable, Membership, Summary, Agreement, Network, Plots, Diagnostics and Metadata.
+A list with one row per feature in \code{EvidenceTable}. Use \code{Membership}
+for individual links and \code{Summary} for counts. In \code{Agreement}, TRUE means
+the estimates are on the same side of the reference value or both equal
+it. Check \code{Comparable} before interpreting agreement. \code{Diagnostics} lists
+unmatched features, missing primary results, duplicate links and conflicts.
+The list also includes \code{Network}, \code{Plots} and \code{Metadata}.
 }
 \description{
-Counts describe overlapping evidence, not independent replication. Use a
-single outcome and contrast per model. Incompatible effect scales are not
-assessed for agreement. Supply custom links for other evidence sources.
+Combine regression results with pathway, module and signature membership
+in one table. Use this to see which features appear in several analyses
+and whether the direction of association changes in a sensitivity analysis.
+}
+\section{Reading the results}{
+
+\code{Terms} counts distinct combinations of evidence type, term and source.
+\code{Collections} counts distinct nonmissing sources. \code{LeadingEdges} and
+\code{EnrichedSets} count significant GSEA and ORA sets, respectively, in
+which the feature contributed. These counts are NA if the corresponding
+analysis was not supplied.
+
+In the example, IL6 belongs to two pathways in the same panel. Its
+coefficient decreases from 0.32 to 0.26 after adjustment and stays positive.
+The two pathway memberships describe the same protein. They do not
+establish that the association was replicated in two independent samples.
+}
+
+\examples{
+# Example regression results for one outcome
+df_Primary <- data.frame(Variable = c("IL6", "CRP", "TNF"),
+  Estimate = c(0.32, 0.18, -0.04), FDR = c(0.01, 0.04, 0.65))
+df_Adjusted <- data.frame(Variable = c("IL6", "CRP", "TNF"),
+  Estimate = c(0.26, 0.12, 0.02), FDR = c(0.03, 0.09, 0.87))
+df_Links <- data.frame(Variable = c("IL6", "CRP", "IL6", "TNF"),
+  Term = c("Inflammatory response", "Inflammatory response",
+           "Cytokine signaling", "Cytokine signaling"),
+  Type = "Pathway", Source = "Example panel")
+
+evidence <- CreateFeatureEvidenceObj(primary = df_Primary,
+  sensitivity = list(Adjusted = df_Adjusted), membership = df_Links)
+evidence$EvidenceTable
+evidence$Membership
+# TNF changes direction after adjustment. Both estimates are close to zero.
+evidence$Agreement
+evidence$Diagnostics
+}
+\seealso{
+\code{\link[=PlotFeatureEvidence]{PlotFeatureEvidence()}}, \code{\link[=FeatureSet_AnnotateSignatures]{FeatureSet_AnnotateSignatures()}},
+\code{\link[=MakeUnivariateRegressionTable]{MakeUnivariateRegressionTable()}}
 }

@@ -80,9 +80,41 @@ the training and projection maps; it is diagnostic only and does not
 affect clustering.
 }
 \description{
-Best for approximately spherical, similarly sized groups in a
-numeric feature space; use scaling unless all variables are commensurate.
+Use K-means to group participants with similar measurements around a cluster mean.
 }
+\section{Data requirements}{
+
+Name ordered factors explicitly in \code{variables} to include them. The model uses
+their level ranks and applies the same ranks to new participants.
+
+Use one row per participant and one numeric column per measurement. Standardize
+measurements recorded in different units.
+}
+
+\section{Choosing the number of clusters}{
+
+Use \code{method = "exploratory"} to compare cluster counts in \code{k_range}. Use \code{method = "finalize"} with \code{final_k} to fit the selected solution.
+}
+
+\section{Evaluating cluster quality}{
+
+Compare silhouette widths and cluster sizes. Check whether the group means differ
+on several measurements or just one. Use \code{stability_resamples} to assess how often
+the groups recur in subsamples.
+}
+
+\section{Assigning new participants}{
+
+Pass the fitted model and the new data to \code{\link[=Cluster_Project]{Cluster_Project()}}. Assign each
+participant to the closest fitted cluster mean.
+}
+
+\section{Limitations}{
+
+Outliers can shift the means. Long, narrow clusters may split across several
+groups.
+}
+
 \section{Stability output}{
 
 Stability assesses internal reproducibility by full-pipeline 90\% participant
@@ -223,12 +255,10 @@ consensus co-assignment.
 
 \section{Native output scheme}{
 
-The nine non-SOM pipelines retain their existing clustering, preprocessing,
-probability and distance calculations; novelty now determines fit labels. Person-level results live in DataWithClusters, with integer Cluster
-(HDBSCAN noise is 0), input order preserved, and incomplete people retained.
-Native MCA training retains its existing treatment of missing categories:
-such a training row can remain assigned. Incomplete projected rows remain
-unmapped. This cleanup does not change that training/projection distinction.
+\code{DataWithClusters} retains the input rows in order. The \code{Cluster}
+column contains integer assignments. HDBSCAN uses 0 for noise.
+MCA can retain missing categories during training. \code{\link[=Cluster_Project]{Cluster_Project()}}
+uses available measurements when the minimum coverage requirement is met.
 Probabilistic workflows (Mclust, PCA + Mclust, MCA + Mclust and latent class)
 provide MembershipProbability (largest assigned-class posterior), Prob_1,
 Prob_2, etc. (person-level class posteriors), Entropy (normalized to 0-1),
@@ -282,32 +312,22 @@ seed + 2 modulo the largest R integer and stored under Specification$seeds.
 The added calibration phase restores the caller's random stream.
 }
 
-\examples{
-\donttest{
-data("SimulatedPhenotypeData")
-df_Training <- dplyr::filter(SimulatedPhenotypeData, .data$Cohort == "Training")
-df_Projection <- dplyr::filter(SimulatedPhenotypeData, .data$Cohort == "Projection")
-vars_Numeric <- paste0("Var", 1:12)
-review <- CreateClusterModel_KMeans(
-  df_Training, vars_Numeric, k_range = 2:5, nstart = 10,
-  stability_resamples = 2
-)
-review$ModelInfo_KMeans$fit_table
-review$ModelInfo_KMeans$AHP$recommendation
-review$plots$fit_plot
-review$plots$elbow
-review$plots$silhouette_by_k
-model <- CreateClusterModel_KMeans(
-  df_Training, vars_Numeric, method = "finalize", final_k = 4,
-  nstart = 10, stability_resamples = 2
-)
-model$plots$silhouette
-model$plots$centre_heatmap
-projected <- ProjectCluster(model, df_Projection)
-projected$ProjectionFit$plots$projection_fit_class_bar
-}
-}
 \references{
+\code{stats::kmeans()} assigns observations to clusters. Silhouette widths use
+\code{cluster::silhouette()}.
+
+R Core Team (2026). R: A Language and Environment for Statistical
+Computing. R Foundation for Statistical Computing, Vienna, Austria.
+
+Maechler M, Rousseeuw P, Struyf A, Hubert M, Hornik K (2026). cluster:
+Cluster Analysis Basics and Extensions. R package version 2.1.8.2.
+\doi{10.32614/CRAN.package.cluster}
+
 MacQueen JB. Some methods for classification and analysis of
 multivariate observations. In: \emph{Proceedings of the Fifth Berkeley Symposium}; 1967.
+}
+\seealso{
+\code{\link[=Cluster_Project]{Cluster_Project()}},
+\code{\link[=Cluster_CompareModels]{Cluster_CompareModels()}},
+\code{\link[=Cluster_CompareMethodStability]{Cluster_CompareMethodStability()}}
 }

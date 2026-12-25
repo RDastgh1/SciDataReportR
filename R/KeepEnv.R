@@ -3,11 +3,12 @@
 #' Keeps only the objects specified in `Keep` within `Env` and removes all other
 #' objects in that environment. Optionally returns a summary of what was removed.
 #'
+#' @param Quiet Deprecated. Use `quiet`.
 #' @param Keep Character vector of object names to keep.
 #' @param Env Environment to clean. Defaults to the calling environment.
 #' @param DryRun If TRUE, does not remove anything and only reports what would be removed.
 #' @param Invert If TRUE, removes only `Keep` and keeps everything else.
-#' @param Quiet If TRUE, suppresses messages.
+#' @param quiet If TRUE, suppresses messages.
 #'
 #' @details
 #' A long analysis session accumulates intermediates - raw imports, temporary
@@ -66,6 +67,8 @@
 #' ls(env_Other)
 #'
 #' @export
+#' @seealso [use_GetStartedScript()],
+#'   [CreateProjectFolders()]
 KeepEnv <- function(Keep,
                     #' @param Env Environment to clean. Defaults to the calling environment.
                     #' @param DryRun If TRUE, does not remove anything and only reports what would be removed.
@@ -74,8 +77,15 @@ KeepEnv <- function(Keep,
                     Env = parent.frame(),
                     DryRun = FALSE,
                     Invert = FALSE,
-                    Quiet = FALSE
-) {
+                    quiet = FALSE
+,
+    Quiet = lifecycle::deprecated()) {
+  if (lifecycle::is_present(Quiet)) {
+    if (!missing(quiet)) stop("Supply only one of Quiet and quiet.")
+    lifecycle::deprecate_warn("23.0.0", "KeepEnv(Quiet)", "KeepEnv(quiet)")
+    quiet <- Quiet
+  }
+  Quiet <- quiet
   if (!is.environment(Env)) stop("`Env` must be an environment.")
   if (missing(Keep) || is.null(Keep)) Keep <- character(0)
   if (!is.character(Keep)) stop("`Keep` must be a character vector of object names.")

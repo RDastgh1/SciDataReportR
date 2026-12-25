@@ -7,7 +7,7 @@
 #' clear member, typical; top right = clear member but far from the map (an
 #' extreme version of the cluster); bottom left = between clusters, typical;
 #' top left = between clusters and far from the map.
-#' @param object A fitted clustering pipeline or a ProjectCluster result whose
+#' @param object A fitted clustering pipeline or a Cluster_Project result whose
 #'   `DataWithClusters` has `MembershipProbability` and `NoveltyP`.
 #' @param unusual_alpha,outlier_alpha NoveltyP cut-offs drawn as dashed lines
 #'   (defaults 0.01 and 0.001, as in the pipelines). With n reference people
@@ -17,9 +17,11 @@
 #' @return A ggplot. Points are coloured by Cluster; triangles are boundary
 #'   people (`Flag_BoundaryParticipant`), circles are not. Unmapped people are
 #'   dropped. Hover text (`aes(text)`) gives ID, cluster and `FitSummary` for
-#'   [plotly::ggplotly()] with `tooltip = "text"`.
+#'   \ifelse{latex}{\code{plotly::ggplotly()}}{\code{\link[plotly:ggplotly]{plotly::ggplotly()}}} with `tooltip = "text"`.
 #' @export
-PlotMembershipNovelty <- function(object, unusual_alpha = .01, outlier_alpha = .001) {
+#' @seealso [Cluster_ExportProbabilities()],
+#'   [Cluster_PlotNoveltyCalibration()]
+Cluster_PlotMembershipNovelty <- function(object, unusual_alpha = .01, outlier_alpha = .001) {
   people <- object$DataWithClusters
   if (is.null(people) || !all(c("MembershipProbability", "NoveltyP", "Cluster") %in% names(people)))
     stop("object$DataWithClusters needs MembershipProbability, NoveltyP and Cluster.", call. = FALSE)

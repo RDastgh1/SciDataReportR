@@ -153,28 +153,30 @@ test_that("PlotInteractionEffectsMatrix fdr_scope works (outcomes = Outcome)", {
   expect_identical(rm_$p_fdr, rm_$FDRCorrected)
 })
 
-test_that("PlotCatInteractionEffectsMatrix fdr_scope works (outcomes = Y)", {
+test_that("PlotInteractionEffectsMatrix fdr_scope works (categorical predictors)", {
   d <- make_fdr_data()
-  rm_ <- PlotCatInteractionEffectsMatrix(d, predictor_vars = c("g2", "g3"),
-                                         outcome_vars = c("g3", "g2"),
+  rm_ <- PlotInteractionEffectsMatrix(d, mode = "coefficients", predictor_vars = c("g2", "g3"),
+                                         outcome_vars = c("b1", "b2"),
                                          interVar = "g1")
   tab <- rm_$p$data
+  expect_true(all(is.finite(tab$P)))
   expect_equal(tab$P_FDR, manual_matrix_adjust(tab$P))
 
-  rp <- PlotCatInteractionEffectsMatrix(d, predictor_vars = c("g2", "g3"),
-                                        outcome_vars = c("g3", "g2"),
+  rp <- PlotInteractionEffectsMatrix(d, mode = "coefficients", predictor_vars = c("g2", "g3"),
+                                        outcome_vars = c("b1", "b2"),
                                         interVar = "g1", fdr_scope = "per_outcome")
   tabp <- rp$p$data
+  expect_equal(tabp$P, tab$P)
   expect_equal(tabp$P_FDR, manual_grouped_adjust(tabp$P, tabp$Y))
   expect_identical(rm_$p_fdr, rm_$p_FDR)
   expect_identical(rm_$pvals_fdr, rm_$pvals_FDR)
 })
 
-test_that("PlotNumInteractionEffectsMatrix fdr_scope works (outcomes = Y)", {
+test_that("PlotInteractionEffectsMatrix fdr_scope works (numeric predictors)", {
   d <- make_fdr_data()
   # Covariates are optional: without them the plain interaction model is
   # fit (silent all-NA behavior was fixed in 19.15.0).
-  rm_ <- PlotNumInteractionEffectsMatrix(d, predictor_vars = c("a1", "a2"),
+  rm_ <- PlotInteractionEffectsMatrix(d, mode = "coefficients", predictor_vars = c("a1", "a2"),
                                          outcome_vars = c("b1", "b2"),
                                          interVar = "g1")
   tab <- rm_$p$data
@@ -186,18 +188,18 @@ test_that("PlotNumInteractionEffectsMatrix fdr_scope works (outcomes = Y)", {
   expect_equal(tab$P[tab$X == "a1" & tab$Y == "b1"], p_direct)
 
   # single and multiple covariates also fit real models
-  rc <- PlotNumInteractionEffectsMatrix(d, predictor_vars = c("a1", "a2"),
+  rc <- PlotInteractionEffectsMatrix(d, mode = "coefficients", predictor_vars = c("a1", "a2"),
                                         outcome_vars = c("b1", "b2"),
                                         interVar = "g1", covariates = c("a3", "b2"))
   expect_false(anyNA(rc$p$data$P))
 
   # missing interVar errors clearly instead of returning all-NA
   expect_error(
-    PlotNumInteractionEffectsMatrix(d, predictor_vars = "a1", outcome_vars = "b1"),
+    PlotInteractionEffectsMatrix(mode = "coefficients", d, predictor_vars = "a1", outcome_vars = "b1"),
     "interVar must be provided"
   )
 
-  rp <- PlotNumInteractionEffectsMatrix(d, predictor_vars = c("a1", "a2"),
+  rp <- PlotInteractionEffectsMatrix(d, mode = "coefficients", predictor_vars = c("a1", "a2"),
                                         outcome_vars = c("b1", "b2"),
                                         interVar = "g1", fdr_scope = "per_outcome")
   tabp <- rp$p$data

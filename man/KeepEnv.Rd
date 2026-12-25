@@ -9,7 +9,8 @@ KeepEnv(
   Env = parent.frame(),
   DryRun = FALSE,
   Invert = FALSE,
-  Quiet = FALSE
+  quiet = FALSE,
+  Quiet = lifecycle::deprecated()
 )
 }
 \arguments{
@@ -20,6 +21,8 @@ KeepEnv(
 \item{DryRun}{If TRUE, does not remove anything and only reports what would be removed.}
 
 \item{Invert}{If TRUE, removes only \code{Keep} and keeps everything else.}
+
+\item{quiet}{If TRUE, suppresses messages.}
 
 \item{Quiet}{If TRUE, suppresses messages.}
 }
@@ -84,4 +87,8 @@ assign("df_Small", data.frame(x = 1:2), envir = env_Other)
 KeepEnv("df_Huge", Env = env_Other, Invert = TRUE)
 ls(env_Other)
 
+}
+\seealso{
+\code{\link[=use_GetStartedScript]{use_GetStartedScript()}},
+\code{\link[=CreateProjectFolders]{CreateProjectFolders()}}
 }

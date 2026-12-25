@@ -1,5 +1,5 @@
 test_that("default method benchmark candidates match the planned comparison", {
-  candidates <- DefaultClusterBenchmarkCandidates()
+  candidates <- Cluster_DefaultBenchmarkCandidates()
   expect_true(all(c("som_mclust", "mclust", "kmeans", "hdbscan", "ward_rf") %in%
     candidates$Method))
   expect_setequal(sort(unique(candidates$Classes[candidates$Method == "kmeans"])), 3:5)
@@ -19,7 +19,7 @@ test_that("common benchmark projects every complete participant from shared draw
     Method = c("mclust", "kmeans"), Classes = c(2L, 2L),
     Model = c(1L, NA_integer_)
   )
-  benchmark <- suppressWarnings(CompareClusterMethodStability(
+  benchmark <- suppressWarnings(Cluster_CompareMethodStability(
     SampleData, variables = vars_Clustering, candidates = candidates,
     stability_resamples = 2L, seed_stability = 6001L, stability_cores = 1L
   ))
@@ -30,7 +30,7 @@ test_that("common benchmark projects every complete participant from shared draw
   expect_identical(benchmark$settings$scoring_cohort, "all_reference_participants")
   expect_identical(benchmark$settings$perturbation, "90% subsample without replacement")
 
-  repeated <- suppressWarnings(CompareClusterMethodStability(
+  repeated <- suppressWarnings(Cluster_CompareMethodStability(
     SampleData, variables = vars_Clustering, candidates = candidates,
     stability_resamples = 2L, seed_stability = 6001L, stability_cores = 1L
   ))
@@ -51,7 +51,7 @@ test_that("all-noise HDBSCAN candidates are not phenotype candidates", {
   data("SampleData", package = "SciDataReportR")
   candidates <- dplyr::tibble(CandidateID = "all_noise", Method = "hdbscan",
     MinPts = 300L, Epsilon = 0)
-  benchmark <- suppressWarnings(CompareClusterMethodStability(
+  benchmark <- suppressWarnings(Cluster_CompareMethodStability(
     SampleData, variables = c("age", "AXL", "Adiponectin"), candidates = candidates,
     stability_resamples = 1L, seed_stability = 6002L, stability_cores = 1L
   ))
@@ -67,7 +67,7 @@ test_that("Ward plus RF records its surrogate projection provenance", {
   data("SampleData", package = "SciDataReportR")
   candidates <- dplyr::tibble(CandidateID = "ward_2", Method = "ward_rf",
     Classes = 2L, WardN = 50L, RF_Trees = 20L)
-  benchmark <- suppressWarnings(CompareClusterMethodStability(
+  benchmark <- suppressWarnings(Cluster_CompareMethodStability(
     SampleData, variables = c("age", "AXL", "Adiponectin"), candidates = candidates,
     stability_resamples = 1L, seed_stability = 6004L, stability_cores = 1L
   ))
@@ -83,11 +83,11 @@ test_that("benchmark confirmation retains exactly selected settings", {
   data("SampleData", package = "SciDataReportR")
   candidates <- dplyr::tibble(CandidateID = "mclust_2", Method = "mclust",
     Classes = 2L, Model = 1L)
-  benchmark <- suppressWarnings(CompareClusterMethodStability(
+  benchmark <- suppressWarnings(Cluster_CompareMethodStability(
     SampleData, variables = c("age", "AXL", "Adiponectin"), candidates = candidates,
     stability_resamples = 1L, seed_stability = 6003L, stability_cores = 1L
   ))
-  confirmed <- suppressWarnings(ConfirmClusterMethodStability(benchmark,
+  confirmed <- suppressWarnings(Cluster_ConfirmMethodStability(benchmark,
     candidates = "mclust_2", confirm_resamples = 2L))
   expect_identical(confirmed$decision_table$CandidateID, "mclust_2")
   expect_identical(confirmed$decision_table$Classes, 2L)
@@ -106,7 +106,7 @@ test_that("benchmark defaults SOM candidates to standard soft-3 projection", {
   candidates <- dplyr::tibble(CandidateID = "som_standard", Method = "som_mclust",
     Classes = 2L, Model = 1L, NodeWeighting = "uniform", SOM_XDim = 3L,
     SOM_YDim = 3L, SOM_Topology = "hexagonal")
-  benchmark <- suppressWarnings(CompareClusterMethodStability(
+  benchmark <- suppressWarnings(Cluster_CompareMethodStability(
     SampleData, variables = c("age", "AXL", "Adiponectin"), candidates = candidates,
     stability_resamples = 1L, seed_stability = 6006L, stability_cores = 1L,
     keep_models = TRUE
@@ -120,7 +120,7 @@ test_that("benchmark defaults SOM candidates to standard soft-3 projection", {
 test_that("benchmark screen drops full models but retains worker audit", {
   data("SampleData", package = "SciDataReportR")
   candidates <- dplyr::tibble(CandidateID = "km", Method = "kmeans", Classes = 2L)
-  benchmark <- CompareClusterMethodStability(SampleData,
+  benchmark <- Cluster_CompareMethodStability(SampleData,
     variables = c("age", "AXL", "Adiponectin"), candidates = candidates,
     stability_resamples = 1L, seed_stability = 6010L, stability_cores = 1L)
   expect_length(benchmark$models, 0L)
@@ -139,11 +139,11 @@ test_that("benchmark stability is deterministic in serial and parallel", {
   data("SampleData", package = "SciDataReportR")
   candidates <- dplyr::tibble(CandidateID = "mclust_2", Method = "mclust",
     Classes = 2L, Model = 1L)
-  serial <- suppressWarnings(CompareClusterMethodStability(
+  serial <- suppressWarnings(Cluster_CompareMethodStability(
     SampleData, variables = c("age", "AXL", "Adiponectin"), candidates = candidates,
     stability_resamples = 2L, seed_stability = 6005L, stability_cores = 1L
   ))
-  parallel <- suppressWarnings(CompareClusterMethodStability(
+  parallel <- suppressWarnings(Cluster_CompareMethodStability(
     SampleData, variables = c("age", "AXL", "Adiponectin"), candidates = candidates,
     stability_resamples = 2L, seed_stability = 6005L, stability_cores = 2L
   ))

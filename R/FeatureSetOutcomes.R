@@ -13,8 +13,28 @@
 #' @param codebook Optional Variable and Label data.
 #' @param ... Additional settings passed to the selected shared analysis.
 #' @return Results, Models, Matrices and Plots. Adjustment is internal to each model.
+#'
+#' @references
+#' The ranked enrichment analysis uses `fgsea`.
+#'
+#' Korotkevich G, Sukhov V, Sergushichev A (2019). Fast gene set enrichment
+#' analysis. bioRxiv. \doi{10.1101/060012}
+#'
 #' @export
-AnalyzeFeatureSetOutcomes <- function(
+#' @seealso [FeatureSet_CreateScoreObject()],
+#'   [FeatureSet_ProjectScores()]
+#' @examples
+#' set.seed(1)
+#' df_Study <- data.frame(Group = rep(0:1, 60))
+#' df_Study$IL6 <- df_Study$Group + rnorm(120)
+#' df_Study$CRP <- 0.5 * df_Study$Group + rnorm(120)
+#' df_Study$Fatigue <- df_Study$IL6 + df_Study$CRP + rnorm(120)
+#' sets <- list(Inflammation = c("IL6", "CRP"))
+#' fit <- FeatureSet_CreateScoreObject(df_Study, sets, methods = "mean_z")
+#' analysis <- FeatureSet_AnalyzeOutcomes(fit$CombinedData, outcome_vars = "Fatigue",
+#'   predictor_vars = fit$ScoreNames, models = list(Unadjusted = NULL, Adjusted = "Group"))
+#' analysis$Results
+FeatureSet_AnalyzeOutcomes <- function(
   data, outcome_vars = NULL, predictor_vars = NULL, models = list(Unadjusted = NULL),
   analysis = c("scores", "GSEA", "ORA"), collections = NULL, score_var = "Estimate", selection_var = "FDR",
   threshold = .05, codebook = NULL, ...
@@ -30,11 +50,11 @@ AnalyzeFeatureSetOutcomes <- function(
     }
     df <- EvidenceResults(x)
     if (analysis == "GSEA") {
-      return(AnalyzeFeatureSetGSEA(collections, df, score_var = score_var, codebook = codebook, ...))
+      return(FeatureSet_AnalyzeGSEA(collections, df, score_var = score_var, codebook = codebook, ...))
     }
     if (!is.numeric(df[[selection_var]])) stop("Supply selection probabilities.")
     df <- df[is.finite(df[[selection_var]]), ]
-    AnalyzeFeatureSetORA(collections, df$Variable[df[[selection_var]] < threshold], df$Variable, codebook = codebook, ...)
+    FeatureSet_AnalyzeORA(collections, df$Variable[df[[selection_var]] < threshold], df$Variable, codebook = codebook, ...)
   })
   df_all <- dplyr::bind_rows(lapply(fits, "[[", "Results"), .id = if (scores) "Model" else "Outcome")
   if (!nrow(df_all)) {

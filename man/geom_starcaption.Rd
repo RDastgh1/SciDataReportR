@@ -14,7 +14,7 @@ A \code{labs()} object that can be added to a ggplot, especially
 SciDataReportR heatmaps that use star annotations.
 }
 \description{
-This function adds a caption to a ggplot explaining the meaning of star
+Add a caption to a ggplot explaining the meaning of star
 annotations (*, **, ***). It is most commonly added to correlation heatmaps
 produced by \code{\link[=PlotCorrelationsHeatmap]{PlotCorrelationsHeatmap()}} or to downstream plots derived from
 that function with \code{\link[=add_r_and_stars]{add_r_and_stars()}}.
@@ -39,4 +39,9 @@ heatmap <- PlotCorrelationsHeatmap(
   outcome_vars = c("MMP7", "TRAIL_R3", "Ferritin", "Fibrinogen", "MIF")
 )
 heatmap$Unadjusted$plot + geom_starcaption()
+}
+\seealso{
+\link{ColorScales},
+\code{\link[=SciDataPalette]{SciDataPalette()}},
+\link{PValueScales}
 }

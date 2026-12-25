@@ -20,7 +20,7 @@
 #' @param variables Numeric clustering variables.
 #' @param candidates A candidate specification data frame. `NULL` constructs the
 #'   planned SOM/Mclust, Mclust, K-means, HDBSCAN, and Ward-plus-random-forest
-#'   candidate set. See `DefaultClusterBenchmarkCandidates()`.
+#'   candidate set. See `Cluster_DefaultBenchmarkCandidates()`.
 #' @param stability_resamples Number of common 90% subsample refits. Defaults to
 #'   10 for screening. `0` skips refits: each candidate is fitted once and its
 #'   native metrics are reported, with stability columns and ranks `NA`.
@@ -37,14 +37,33 @@
 #'   `models`. With `keep_models = FALSE`, `models` is an empty list.
 #' @param stability_seed Deprecated alias for `seed_stability`.
 #' @param seed Root random seed, default 23492L.
+#'
+#' @references
+#' `mclust::adjustedRandIndex()` compares cluster assignments. The Ward
+#' approximation uses `ranger` and, when available, `fastcluster`.
+#'
+#' Scrucca L, Fraley C, Murphy TB, Raftery AE (2023). Model-Based
+#' Clustering, Classification, and Density Estimation Using mclust in R.
+#' Chapman and Hall/CRC. ISBN 978-1032234953. \doi{10.1201/9781003277965}
+#'
+#' Wright MN, Ziegler A (2017). ranger: A Fast Implementation of Random
+#' Forests for High Dimensional Data in C++ and R. Journal of Statistical
+#' Software, 77(1), 1-17. \doi{10.18637/jss.v077.i01}
+#'
+#' Müllner D (2013). fastcluster: Fast Hierarchical, Agglomerative
+#' Clustering Routines for R and Python. Journal of Statistical Software,
+#' 53(9), 1-18. \doi{10.18637/jss.v053.i09}
+#'
 #' @export
-CompareClusterMethodStability <- function(data, variables,
+#' @seealso [Cluster_ConfirmMethodStability()],
+#'   [Cluster_DefaultBenchmarkCandidates()]
+Cluster_CompareMethodStability <- function(data, variables,
     candidates = NULL, stability_resamples = 10L, seed = 23492L,
     seed_stability = seed,
     stability_cores = NULL, subsample_fraction = .90, keep_models = FALSE,
     stability_seed = lifecycle::deprecated()) {
   if (lifecycle::is_present(stability_seed)) {
-    lifecycle::deprecate_warn("21.18.0", "CompareClusterMethodStability(stability_seed)", "CompareClusterMethodStability(seed_stability)")
+    lifecycle::deprecate_warn("21.18.0", "Cluster_CompareMethodStability(stability_seed)", "Cluster_CompareMethodStability(seed_stability)")
     seed_stability <- stability_seed
   }
 
@@ -237,6 +256,9 @@ CompareClusterMethodStability <- function(data, variables,
 
 #' Confirm method-specific stability leaders
 #'
+#' @description Repeat the stability analysis with more subsamples for the candidates
+#' selected from [Cluster_CompareMethodStability()].
+#'
 #' @param benchmark A `ClusterMethodStabilityBenchmark` object.
 #' @param candidates Optional candidate IDs or decision-table rows. If omitted,
 #'   confirms the ARI-leading eligible candidate within each method variant.
@@ -245,10 +267,12 @@ CompareClusterMethodStability <- function(data, variables,
 #' @return A `ClusterMethodStabilityConfirmation` object.
 #' @param seed Root random seed for the refits, default 23492L.
 #' @export
-ConfirmClusterMethodStability <- function(benchmark, candidates = NULL,
+#' @seealso [Cluster_CompareMethodStability()],
+#'   [Cluster_DefaultBenchmarkCandidates()]
+Cluster_ConfirmMethodStability <- function(benchmark, candidates = NULL,
     confirm_resamples = 30L, seed = 23492L) {
   if (!inherits(benchmark, "ClusterMethodStabilityBenchmark")) {
-    stop("benchmark must be returned by CompareClusterMethodStability().")
+    stop("benchmark must be returned by Cluster_CompareMethodStability().")
   }
   if (!is.numeric(confirm_resamples) || length(confirm_resamples) != 1L ||
       confirm_resamples < 1L || confirm_resamples != as.integer(confirm_resamples)) {
@@ -265,7 +289,7 @@ ConfirmClusterMethodStability <- function(benchmark, candidates = NULL,
     table <- dplyr::filter(table, .data$CandidateID %in% candidates)
   }
   if (!nrow(table)) stop("No eligible candidates were selected for confirmation.")
-  confirmed <- CompareClusterMethodStability(benchmark$data, benchmark$variables,
+  confirmed <- Cluster_CompareMethodStability(benchmark$data, benchmark$variables,
     candidates = dplyr::select(table, dplyr::all_of(names(benchmark$candidates))),
     stability_resamples = confirm_resamples,
     seed = seed,
@@ -281,10 +305,17 @@ ConfirmClusterMethodStability <- function(benchmark, candidates = NULL,
 
 #' Construct default common-method benchmark candidates
 #'
+#' @description List the clustering methods and settings used by
+#' [Cluster_CompareMethodStability()]. Subset the table to compare only the
+#' models of interest.
+#'
 #' @return A candidate specification tibble for
-#'   `CompareClusterMethodStability()`.
+#'   `Cluster_CompareMethodStability()`.
+
 #' @export
-DefaultClusterBenchmarkCandidates <- function() {
+#' @seealso [Cluster_CompareMethodStability()],
+#'   [Cluster_ConfirmMethodStability()]
+Cluster_DefaultBenchmarkCandidates <- function() {
   ks <- 3:5
   som <- tidyr::expand_grid(Method = "som_mclust", NodeWeighting = c("uniform", "occupancy"),
     Classes = ks) %>% dplyr::mutate(Model = 2L, SOM_XDim = 10L, SOM_YDim = 10L,
@@ -314,7 +345,7 @@ DefaultClusterBenchmarkCandidates <- function() {
 }
 
 .ValidateClusterBenchmarkCandidates <- function(candidates) {
-  if (is.null(candidates)) candidates <- DefaultClusterBenchmarkCandidates()
+  if (is.null(candidates)) candidates <- Cluster_DefaultBenchmarkCandidates()
   if (!is.data.frame(candidates) || !all(c("CandidateID", "Method") %in% names(candidates))) {
     stop("candidates must be a data frame with CandidateID and Method columns.")
   }
@@ -432,7 +463,7 @@ DefaultClusterBenchmarkCandidates <- function() {
   if (candidate$Method[[1]] == "kmeans" && inherits(model, "BenchmarkKMeans")) {
     return(.ProjectBenchmarkKMeans(model, data))
   }
-  projected <- .WithoutNativeCalibration(ProjectCluster(model, data))$DataWithClusters
+  projected <- .WithoutNativeCalibration(Cluster_Project(model, data))$DataWithClusters
   df_scidr <- .AddClusterRowID(projected)
   dplyr::select(df_scidr, .data$.row_id, .data$Cluster)
 }

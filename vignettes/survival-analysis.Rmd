@@ -1,0 +1,159 @@
+---
+title: "Survival analysis"
+output: rmarkdown::html_vignette
+vignette: >
+  %\VignetteIndexEntry{Survival analysis}
+  %\VignetteEngine{knitr::rmarkdown}
+  %\VignetteEncoding{UTF-8}
+---
+
+How many participants were alive at one year? Counting the number of deaths
+in each group sounds reasonable until you look at follow-up. Some participants
+were last seen well before a year. Their status at one year is unknown.
+
+```{r}
+#| label: LoadPackages
+#| message: false
+library(SciDataReportR)
+library(dplyr)
+knitr::opts_chunk$set(eval = requireNamespace("survival", quietly = TRUE))
+```
+
+```{r}
+#| label: LoadData
+df_Lung <- survival::lung
+table(df_Lung$status, useNA = "always")
+```
+
+The North Central Cancer Treatment Group lung cancer data come with Terry
+Therneau's [survival package](https://cran.r-project.org/package=survival).
+Each row represents one participant. Follow-up is in days. In this dataset
+a status of 1 means censored and 2 means death. Check those codes before
+creating the event indicator. A censored participant contributes follow-up
+through the last day their status was known.
+
+```{r}
+#| label: DefineEvent
+df_Lung <- df_Lung %>%
+  mutate(
+    event = status == 2,
+    sex = factor(sex, levels = c(1, 2), labels = c("Male", "Female"))
+  )
+attr(df_Lung$time, "label") <- "Follow-up (days)"
+attr(df_Lung$sex, "label") <- "Sex"
+attr(df_Lung$event, "label") <- "Death"
+df_Lung %>% count(sex, event)
+```
+
+## Survival by group
+
+Use Kaplan-Meier to estimate survival over time. Leave out `group_var`
+for a single curve. Here the question is whether survival differs by sex,
+so include both groups and request the log-rank test.
+
+```{r}
+#| label: CompareSurvival
+km <- Survival_Analyze(
+  data = df_Lung,
+  time_var = "time",
+  event_vars = "event",
+  method = "kaplan_meier",
+  group_var = "sex",
+  log_rank = TRUE
+)
+km$FormattedTable
+```
+
+```{r}
+#| label: SurvivalCurves
+#| fig.width: 8
+#| fig.height: 5
+p_Survival <- Survival_Plot(km, show_log_rank = TRUE)
+p_Survival
+```
+
+Follow the 50% line across the plot. Estimated median survival was 270 days
+for men and 426 days for women. A plus sign marks censoring. The shaded
+areas are pointwise 95% confidence intervals. The log-rank test compares
+the curves over follow-up. Its p-value does not tell you how far apart
+the groups were at one year.
+
+For a collaborator who wants to explore the curves, use the same fit
+and pass the plot to Plotly. Hide the confidence bands to make it easier
+to follow an individual curve.
+
+```{r}
+#| label: InteractiveSurvival
+#| eval: false
+p_Curves <- Survival_Plot(km, conf_int = FALSE)
+plotly::ggplotly(p_Curves)
+```
+
+## Survival at one year
+
+Each row of `km$Results` gives the estimate just after an observed time
+and the number at risk just before it. The curve stays flat until the next
+event. Both groups have follow-up beyond day 365, so the last estimate
+on or before that day gives the one-year estimate.
+
+```{r}
+#| label: OneYearSurvival
+km$Results %>%
+  group_by(Group) %>%
+  filter(Time <= 365) %>%
+  slice_tail(n = 1) %>%
+  select(Group, Time, Estimate, ConfLow, ConfHigh)
+```
+
+Estimated one-year survival was about 34% for men and 53% for women.
+Look at the number still at risk before interpreting a large drop near the
+end of either curve. A single event can make a big difference late in follow-up.
+
+```{r}
+#| label: LateFollowUp
+km$Results %>%
+  group_by(Group) %>%
+  slice_tail(n = 3) %>%
+  select(Group, Time, AtRisk, Events, Censored, Estimate)
+```
+
+## How does the comparison change after adjusting for age?
+
+`Survival_Analyze()` fits one Cox model per predictor and event.
+Put age in `covariates` to adjust the comparison by sex.
+Putting both age and sex in `predictor_vars` would fit two separate models.
+
+```{r}
+#| label: AgeAdjustedCox
+cox <- Survival_Analyze(
+  data = df_Lung,
+  time_var = "time",
+  event_vars = "event",
+  method = "cox",
+  predictor_vars = "sex",
+  covariates = "age"
+)
+cox$FormattedTable
+Survival_Plot(cox)
+cox$Results %>% select(N, Events, Estimate, ConfLow, ConfHigh, PH_PValue)
+```
+
+Among participants of the same age still alive at a given time, the
+estimated hazard of death for women was about 40% lower than for men
+(HR 0.60, 95% CI 0.43 to 0.83). This is a relative hazard over follow-up.
+The one-year survival probabilities answer a different question.
+
+The Cox model assumes that the hazard ratio is constant over time.
+`PH_PValue` gives the global proportional hazards test for the model.
+If the curves cross or the estimated effect appears to change over time,
+inspect the fitted model before summarizing that association with a single
+hazard ratio. Use `return_models = TRUE` to keep the fits.
+
+## Reproducibility
+
+```{r}
+#| label: Reproducibility
+#| echo: false
+# save.image()
+print(sessionInfo())
+```

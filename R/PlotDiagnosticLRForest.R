@@ -1,12 +1,12 @@
 #' Plot diagnostic likelihood ratios as a forest plot
 #'
-#' Visualizes likelihood ratios calculated by [DiagnosticLikelihoodRatioTable()]
+#' Visualizes likelihood ratios calculated by [DiagnosticLR_CreateTable()]
 #' without recalculating diagnostic statistics. Each point is a diagnostic test
 #' result and its horizontal interval is the likelihood-ratio confidence
 #' interval. The logarithmic scale makes reciprocal likelihood ratios equally
 #' distant from the neutral value of one.
 #'
-#' @param x An object returned by [DiagnosticLikelihoodRatioTable()], or a tidy
+#' @param x An object returned by [DiagnosticLR_CreateTable()], or a tidy
 #'   data frame compatible with its `Results` element.
 #' @param result Diagnostic result levels to display: `"all"`, `"positive"`, or
 #'   `"negative"`. Positive and negative selections require the result object.
@@ -32,21 +32,19 @@
 #' Uncorrected zero and infinite likelihood ratios are shown as boundary arrows
 #' labelled `0` and `Inf`, because a finite confidence interval is unavailable.
 #'
-#' @seealso [DiagnosticLikelihoodRatioTable()] to calculate diagnostic LRs, and
-#'   [PlotDiagnosticLRHeatmap()] for matrix and count-matrix views.
+#' @seealso [DiagnosticLR_CreateTable()] to calculate diagnostic LRs, and
+#'   [DiagnosticLR_PlotHeatmap()] for matrix and count-matrix views.
 #'
 #' @examples
 #' data(SampleData)
 #' data(SampleVariableTypes)
 #' df_Labelled <- RevalueData(SampleData, SampleVariableTypes)$RevaluedData
-#' df_Labelled$DiagnosisBinary <- factor(df_Labelled$Diagnosis,
-#'   levels = c("Control", "Impaired"))
-#' lr <- DiagnosticLikelihoodRatioTable(df_Labelled, "DiagnosisBinary",
-#'   c("sex", "Genotype"))
-#' PlotDiagnosticLRForest(lr)
-#' PlotDiagnosticLRForest(lr, result = "positive")
+#' lr <- DiagnosticLR_CreateTable(df_Labelled, "Diagnosis",
+#'   c("sex", "Genotype"), positive_level = "Impaired")
+#' DiagnosticLR_PlotForest(lr)
+#' DiagnosticLR_PlotForest(lr, result = "positive")
 #' @export
-PlotDiagnosticLRForest <- function(x, result = c("all", "positive", "negative"),
+DiagnosticLR_PlotForest <- function(x, result = c("all", "positive", "negative"),
     predictor_order = c("original", "alphabetical", "strength"),
     outcome_order = c("original", "alphabetical", "strength"),
     facet_by = c("outcome", "predictor"), facet_strata = TRUE,
@@ -66,12 +64,12 @@ PlotDiagnosticLRForest <- function(x, result = c("all", "positive", "negative"),
   Results <- if (is_lr_object) x$Results else x
   BinarySummary <- if (is_lr_object) x$BinarySummary else NULL
   required_columns <- c("Outcome", "OutcomeLabel", "Predictor", "PredictorLabel", "ResultLevel", "Stratum", "LikelihoodRatio", "LRLowerCI", "LRUpperCI", "Log2LR")
-  if (!is.data.frame(Results) || length(setdiff(required_columns, names(Results)))) stop("x must be a DiagnosticLikelihoodRatioTable() result or a compatible Results data frame.", call. = FALSE)
+  if (!is.data.frame(Results) || length(setdiff(required_columns, names(Results)))) stop("x must be a DiagnosticLR_CreateTable() result or a compatible Results data frame.", call. = FALSE)
 
   if (result == "all") {
     df_Plot <- Results
   } else {
-    if (is.null(BinarySummary) || !nrow(BinarySummary)) stop("result = '", result, "' requires binary diagnostic predictors in a DiagnosticLikelihoodRatioTable() result.", call. = FALSE)
+    if (is.null(BinarySummary) || !nrow(BinarySummary)) stop("result = '", result, "' requires binary diagnostic predictors in a DiagnosticLR_CreateTable() result.", call. = FALSE)
     df_SelectedLevels <- BinarySummary %>%
       dplyr::transmute(
         Outcome, Predictor, Stratum,

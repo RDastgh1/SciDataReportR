@@ -11,7 +11,11 @@ Merge_ByClosestTime(
   TimeVar2,
   keys = NULL,
   is_date = FALSE,
-  MergeBy = lifecycle::deprecated()
+  MergeBy = lifecycle::deprecated(),
+  max_time_difference = Inf,
+  time_units = NULL,
+  direction = c("closest", "earlier", "later"),
+  ties = c("earlier", "later", "first", "error")
 )
 }
 \arguments{
@@ -29,22 +33,36 @@ Must exist in BOTH data frames and be in the same order.}
 \item{is_date}{Logical. Indicates whether the time variables are dates (TRUE) or POSIXct (FALSE).}
 
 \item{MergeBy}{\strong{Deprecated} (since 19.15.0). Use \code{keys} instead.}
+
+\item{max_time_difference}{Largest allowed absolute gap in \code{time_units}.
+The default is unlimited. A gap equal to the limit is included.}
+
+\item{time_units}{Use "days", "hours", "minutes" or "seconds". Defaults to
+days for dates and seconds for timestamps. Numeric times must already use
+the requested units (default seconds).}
+
+\item{direction}{Match the closest record, or require a record on or
+before ("earlier") or on or after ("later") the first time.}
+
+\item{ties}{For equal gaps choose "earlier", "later", "first" in input
+order, or "error". Identical timestamps use input order and are flagged.}
 }
 \value{
-A list with:
-\item{merged_dataframe}{Data frame with closest time matches}
-\item{time_differences}{Vector of time differences}
+A list containing \code{merged_dataframe} in the original row order,
+signed numeric \code{time_differences}, \code{time_units} and \code{Diagnostics}.
+Inspect \code{Diagnostics$Matches} for source row numbers, ties and exclusions.
 }
 \description{
-This function merges two data frames based on the closest time in the specified time columns.
+Merge two data frames based on the closest time in the specified time columns.
 It optionally merges using one or more matching variables (e.g., IDs).
 The resulting merged data frame contains the closest time matches and time differences.
 }
 \section{Checking the match}{
 
-A merge like this always produces a match, however far away it had to reach,
-so the time gaps are what decide whether a match is usable. The sign gives
-the direction: positive means the second record came after the first.
+A positive gap means the second record came later. Missing times or keys
+never match. Unmatched rows keep their original data and receive missing
+values for the added columns. A lab can be used for more than one visit.
+Omitting keys allows matches across participants.
 
 In the example, three participants are matched within two weeks, while the
 fourth has only a lab predating the visit by more than seven months - that
@@ -71,13 +89,11 @@ labs <- data.frame(
 )
 
 ShowTable <- function(x, caption = NULL) {
-  htmltools::browsable(htmltools::HTML(as.character(
-    kableExtra::kable_styling(
-      knitr::kable(x, format = "html", caption = caption),
-      bootstrap_options = c("striped", "hover", "condensed"),
-      full_width = FALSE
-    )
-  )))
+  kableExtra::kable_styling(
+    knitr::kable(x, format = "html", caption = caption),
+    bootstrap_options = c("striped", "hover", "condensed"),
+    full_width = FALSE
+  )
 }
 
 # The two tables do not line up
@@ -93,6 +109,8 @@ res <- Merge_ByClosestTime(
   is_date = TRUE
 )
 
+res$Diagnostics$Matches
+# To exclude distant labs during matching, set max_time_difference = 14.
 # One row per visit, with the nearest lab attached
 ShowTable(res$merged_dataframe, "Visits with nearest lab")
 
@@ -106,4 +124,8 @@ ShowTable(
   "Time gap between each visit and its matched lab"
 )
 
+}
+\seealso{
+\code{\link[=Merge_FragmentedRecords]{Merge_FragmentedRecords()}},
+\code{\link[=Merge_Validate]{Merge_Validate()}}
 }

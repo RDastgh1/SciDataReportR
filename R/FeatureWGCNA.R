@@ -1,8 +1,13 @@
 #' Build a weighted feature correlation network
 #'
+#' @description Group correlated features into modules using weighted gene co-expression
+#' network analysis (WGCNA). Each module eigengene summarizes the
+#' measurements for that module across samples.
+#'
 #' @param data A data frame with samples in rows and features in columns.
-#' @param sample_id Optional unique sample-ID column retained for trait joins.
+#' @param sample_id Optional unique sample ID column. Supply it to join eigengenes to clinical data.
 #' @param variables Explicit feature columns to include.
+#'   Ordered factors selected here use level ranks (1, 2, 3, ...).
 #' @param network_type One of `"signed"`, `"unsigned"`, or `"signed_hybrid"`.
 #' @param soft_power Optional soft-thresholding power.
 #' @param sft_rsq Target scale-free topology fit for automatic power selection.
@@ -22,7 +27,15 @@
 #'   second blue), with ties ordered by their alphabetically first original
 #'   module color. `merge_cut_height` is ignored for this merging procedure.
 #'
-#' @return A `feature_wgcna_obj` with module assignments, eigengenes, diagnostics,
+#' @return A `feature_wgcna_obj`. Use `fit$EigengeneData` for regression and plots.
+#'   It contains one row per input sample and one column per non-grey module.
+#'   `Scores` contains just those module values. `CombinedData` appends them
+#'   to the input once. Submodule scores are available separately.
+#'   If supplied, the sample ID is the first column with its original name and type.
+#'   Otherwise rows follow input order and no ID is added. The original
+#'   `fit$eigengenes` includes MEgrey when grey features are present.
+#'   `fit$Submodules$EigengeneData` has the same layout for supported splits
+#'   and is NULL when there are none. The object also contains module assignments, diagnostics,
 #'   hub statistics, and the matrix used for fitting. `params$n_modules` stores
 #'   the requested count (or `NULL`), and `n_modules` stores the final non-grey
 #'   module count. Eigengenes and memberships reflect the final assignments.
@@ -30,7 +43,23 @@
 #'   The heatmap shows up to 200 features ranked by absolute membership in tree order.
 #'   The network shows up to 40 top features and their strongest positive TOM edges.
 #'   Plotting limits do not change fitting. The full TOM is retained only on request.
-#'   BuildFeatureWGCNA is a compatibility alias.
+#'
+#' @references
+#' `WGCNA` calculates the network and module eigengenes.
+#' `dynamicTreeCut::cutreeDynamic()` identifies modules in the dendrogram.
+#'
+#' Langfelder P, Horvath S (2008). WGCNA: an R package for weighted
+#' correlation network analysis. BMC Bioinformatics, 9, 559.
+#' \doi{10.1186/1471-2105-9-559}
+#'
+#' Langfelder P, Zhang B, Horvath S (2016). dynamicTreeCut: Methods for
+#' Detection of Clusters in Hierarchical Clustering Dendrograms. R package
+#' version 1.63-1. \doi{10.32614/CRAN.package.dynamicTreeCut}
+#'
+#' @param ReturnCombinedData If TRUE, append scores to the original data in input order.
+#'   Excluded rows retain NA scores. Existing columns are preserved. New names
+#'   receive suffixes such as `_2` on conflict. See `ScoreNames` for the final names.
+#'   FALSE leaves `CombinedData` NULL and keeps the scores and fitted model.
 #' @export
 #' @param AssessResolution,ResolutionSettings Compare dynamic cuts on the same participants. Supply rows of soft_power, min_module_size, deep_split and merge_cut_height. Omitted columns inherit primary values. ARI includes grey. No fixed module count is imposed on alternatives.
 #' @param AnalyzeSubmodules,SubmoduleSelection Recompute topology within largest or named non-grey modules at the original power. Keep splits only with two or more assigned children.
@@ -38,12 +67,21 @@
 #' @details Resolution contains Summary, Sizes and Correspondence. Fit is signed scale-free R squared. Each power shares its topology across cuts. Child networks recompute overlap using only parent neighbors. Submodules contains Status, Assignments, Eigengenes, Relationships and Hubs ranked by within-child adjacency sums. This is exploratory sensitivity analysis on the original sample.
 #' @examples
 #' \dontrun{
-#' df_panel <- as.data.frame(matrix(rnorm(3000), nrow = 60))
-#' network <- CreateWGCNAObj(df_panel, names(df_panel), soft_power = 6,
-#'   min_module_size = 5, AssessResolution = TRUE, AnalyzeSubmodules = TRUE)
-#' network$Resolution$Summary
+#' set.seed(104)
+#' df_Panel <- as.data.frame(matrix(rnorm(3000), nrow = 60))
+#' vars_Features <- names(df_Panel)
+#' df_Panel$SampleID <- paste0("S", seq_len(nrow(df_Panel)))
+#' fit <- WGCNA_CreateObject(df_Panel, vars_Features, sample_id = "SampleID",
+#'   soft_power = 6, min_module_size = 5)
+#' df_All <- fit$CombinedData
+#' df_Eigengenes <- fit$EigengeneData
+#' head(df_Eigengenes)
 #' }
-CreateWGCNAObj <- function(
+#' @seealso [WGCNA_PlotSoftThreshold()],
+#'   [WGCNA_PlotDendrogram()],
+#'   [WGCNA_PlotModuleTraitHeatmap()],
+#'   [WGCNA_ComputeModuleFeatureSetEnrichment()]
+WGCNA_CreateObject <- function(
     data,
     variables,
     sample_id = NULL,
@@ -57,11 +95,11 @@ CreateWGCNAObj <- function(
     seed = 23492L,
     n_modules = NULL, AssessResolution = FALSE, ResolutionSettings = NULL,
     AnalyzeSubmodules = FALSE, SubmoduleSelection = "largest",
-    SubmoduleMinSize = NULL, SubmoduleMinProportion = NULL
+    SubmoduleMinSize = NULL, SubmoduleMinProportion = NULL, ReturnCombinedData = TRUE
 ) {
   network_type <- match.arg(network_type)
   if (!requireNamespace("WGCNA", quietly = TRUE) || !requireNamespace("dynamicTreeCut", quietly = TRUE)) {
-    stop("`BuildFeatureWGCNA()` requires optional packages `WGCNA` and `dynamicTreeCut`.", call. = FALSE)
+    stop("`WGCNA_CreateObject()` requires optional packages `WGCNA` and `dynamicTreeCut`.", call. = FALSE)
   }
   if (!is.data.frame(data) || missing(variables) || is.null(variables)) {
     stop("`data` must be a data frame and `variables` must explicitly name feature columns.", call. = FALSE)
@@ -87,9 +125,11 @@ CreateWGCNAObj <- function(
       !is.finite(n_modules) || n_modules < 1 || n_modules != floor(n_modules))) {
     stop("`n_modules` must be NULL or a single finite positive whole number.", call. = FALSE)
   }
-  dat_expr <- as.matrix(data[, variables, drop = FALSE])
+  dat_expr <- as.matrix(.ScoreOrdinals(data[variables], variables))
   if (!is.null(sample_id)) {
-    if (!is.character(sample_id) || length(sample_id) != 1 || !sample_id %in% names(data) || anyNA(data[[sample_id]]) || anyDuplicated(data[[sample_id]])) {
+    if (!is.character(sample_id) || length(sample_id) != 1 || is.na(sample_id) || !nzchar(trimws(sample_id)) || sum(names(data) == sample_id) != 1L ||
+        !is.atomic(data[[sample_id]]) || !is.null(dim(data[[sample_id]])) ||
+        any(!nzchar(trimws(as.character(data[[sample_id]])))) || anyDuplicated(as.character(data[[sample_id]])) || anyNA(data[[sample_id]]) || anyDuplicated(data[[sample_id]])) {
       stop("`sample_id` must name a unique, non-missing column in `data`.", call. = FALSE)
     }
     if (sample_id %in% variables) stop("`sample_id` cannot also be a WGCNA feature.", call. = FALSE)
@@ -168,74 +208,66 @@ CreateWGCNAObj <- function(
   obj$Plots <- WGCNAPlots(obj, tom)
   if (AssessResolution) obj <- NetworkResolution(obj, ResolutionSettings, tom, wgcna_type, tom_type)
   if (AnalyzeSubmodules) obj <- NetworkChildren(obj, SubmoduleSelection, SubmoduleMinSize, SubmoduleMinProportion, wgcna_type, tom_type)
+  # Keep native network names intact for module membership and dendrograms.
+  df_Scores <- as.data.frame(obj$eigengenes[, colnames(obj$eigengenes) != "MEgrey", drop = FALSE])
+  output <- .ScoreOutput(data, df_Scores, ReturnCombinedData)
+  obj$ScoreNames <- output$ScoreNames
+  obj$Diagnostics <- output$Diagnostics
+  obj$Scores <- output$Scores
+  obj["CombinedData"] <- list(output$CombinedData)
+  obj$EigengeneData <- .WGCNAEigengeneData(obj$Scores, data, sample_id)
+  if (!is.null(obj$Submodules$Eigengenes)) {
+    children <- .ScoreOutput(data, obj$Submodules$Eigengenes, FALSE)
+    obj$Submodules$ScoreNames <- children$ScoreNames
+    obj$Submodules$EigengeneData <- .WGCNAEigengeneData(children$Scores, data, sample_id)
+  }
   obj
 }
 
-#' @rdname CreateWGCNAObj
+#' @noRd
 #' @export
-BuildFeatureWGCNA <- CreateWGCNAObj
-
-#' Analyze feature module relationships with sample traits
-#'
-#' @param wgcna_obj A `feature_wgcna_obj`.
-#' @param trait_data Trait data with a unique sample identifier.
-#' @param sample_id Sample-ID column shared with the input data.
-#' @param trait_sample_id Sample-ID column in `trait_data`.
-#' @param outcome Trait columns to analyze.
-#' @param covariates Optional covariate columns.
-#'
-#' @return A `feature_module_trait_obj` with association results and join audit.
-#' @export
-#' @inheritParams inference-results
-#' @section Statistical results and provenance:
-#' See [inference-results] for the shared `Results` and `Metadata` contract.
-#' @param UseSubmodules Test supported child eigengenes instead of primary modules.
-AnalyzeFeatureModuleTraits <- function(wgcna_obj, trait_data, sample_id, trait_sample_id = sample_id, outcome = NULL, covariates = NULL,
-    Pthresh = 0.05,
-    PVar = "PValue", UseSubmodules = FALSE) {
-  .scidr_inference <- ScidrStartInference("AnalyzeFeatureModuleTraits", match.call(), environment())
-  on.exit({
-    if (!is.null(returnValue())) {
-      return(ScidrFinishInference(returnValue(), .scidr_inference, environment()))
-    }
-  }, add = TRUE)
-
-  if (!inherits(wgcna_obj, "feature_wgcna_obj") || !is.data.frame(trait_data)) stop("Supply a `feature_wgcna_obj` and data-frame `trait_data`.", call. = FALSE)
-  sample_ids <- attr(wgcna_obj$datExpr, "sample_ids")
-  if (is.null(sample_ids)) stop("This WGCNA object has no sample IDs. Rebuild it with `sample_id` support.", call. = FALSE)
-  if (!trait_sample_id %in% names(trait_data) || anyNA(trait_data[[trait_sample_id]]) || anyDuplicated(trait_data[[trait_sample_id]])) stop("`trait_data` must contain unique, non-missing trait sample IDs.", call. = FALSE)
-  audit <- tibble::tibble(SampleID = sample_ids, Matched = sample_ids %in% trait_data[[trait_sample_id]])
-  if (any(!audit$Matched) || any(!trait_data[[trait_sample_id]] %in% sample_ids)) stop("Sample-ID join is incomplete. Matrix-only: ", sum(!audit$Matched), "; trait-only: ", sum(!trait_data[[trait_sample_id]] %in% sample_ids), ".", call. = FALSE)
-  traits <- trait_data[match(sample_ids, trait_data[[trait_sample_id]]), , drop = FALSE]
-  if (is.null(outcome)) outcome <- setdiff(names(traits), c(trait_sample_id, covariates))
-  if (length(setdiff(c(outcome, covariates), names(traits))) > 0) stop("Requested outcome or covariate columns are absent from `trait_data`.", call. = FALSE)
-  mes <- wgcna_obj$eigengenes[, colnames(wgcna_obj$eigengenes) != "MEgrey", drop = FALSE]
-  if (UseSubmodules) {
-    mes <- wgcna_obj$Submodules$Eigengenes
-    if (!length(mes)) stop("No supported submodules.")
-  }
-  rows <- list(); index <- 1L
-  for (trait_name in outcome) for (module_name in colnames(mes)) {
-    df_model <- data.frame(Eigengene = mes[, module_name], Trait = traits[[trait_name]], traits[, covariates, drop = FALSE], check.names = FALSE)
-    df_model <- df_model[stats::complete.cases(df_model), , drop = FALSE]
-    observed <- unique(df_model$Trait)
-    family <- if (length(observed) == 2) "binary" else if (is.numeric(df_model$Trait)) "continuous" else if (length(observed) > 2) "multicategory" else "unsupported"
-    result <- tibble::tibble(Module = module_name, Trait = trait_name, OutcomeFamily = family, Effect = NA_real_, EffectType = NA_character_, PValue = NA_real_, N = nrow(df_model), Note = NA_character_)
-    if (family == "continuous" && nrow(df_model) > 2) { fit <- ScidrObserveInference(stats::lm(ScidrRegressionFormula(c("Trait", covariates), outcome = "Eigengene"), data = df_model)); result$Effect <- stats::coef(fit)["Trait"]; result$EffectType <- "linear beta"; result$PValue <- summary(fit)$coefficients["Trait", "Pr(>|t|)"] }
-    if (family == "binary" && nrow(df_model) > 3) { df_model$Trait <- factor(df_model$Trait); fit <- ScidrObserveInference(stats::glm(ScidrRegressionFormula(c("Eigengene", covariates), outcome = "Trait"), data = df_model, family = stats::binomial())); term <- grep("Eigengene", rownames(summary(fit)$coefficients), value = TRUE)[1]; result$Effect <- stats::coef(fit)[term]; result$EffectType <- "log odds ratio"; result$PValue <- summary(fit)$coefficients[term, "Pr(>|z|)"] }
-    if (family == "multicategory" && nrow(df_model) > 3) { fit <- ScidrObserveInference(stats::lm(ScidrRegressionFormula(c("Trait", covariates), outcome = "Eigengene"), data = df_model)); result$EffectType <- "omnibus F"; result$PValue <- stats::anova(fit)["Trait", "Pr(>F)"]; result$Effect <- stats::anova(fit)["Trait", "F value"] }
-    if (family == "unsupported") result$Note <- "Trait has fewer than two observed values."
-    rows[[index]] <- result; index <- index + 1L
-  }
-  results <- dplyr::bind_rows(rows) %>% dplyr::group_by(.data$Trait) %>% dplyr::mutate(FDR = stats::p.adjust(.data$PValue, method = "BH")) %>% dplyr::ungroup()
-  structure(list(results = results, eigengenes = mes, trait_data = traits, join_audit = audit), class = "feature_module_trait_obj")
+BuildFeatureWGCNA <- function(
+    data,
+    variables,
+    sample_id = NULL,
+    network_type = c("signed", "unsigned", "signed_hybrid"),
+    soft_power = NULL,
+    sft_rsq = 0.85,
+    min_module_size = 30,
+    deep_split = 2,
+    merge_cut_height = 0.25,
+    keep_tom = FALSE,
+    seed = 23492L,
+    n_modules = NULL, AssessResolution = FALSE, ResolutionSettings = NULL,
+    AnalyzeSubmodules = FALSE, SubmoduleSelection = "largest",
+    SubmoduleMinSize = NULL, SubmoduleMinProportion = NULL, ReturnCombinedData = TRUE
+) {
+  lifecycle::deprecate_soft("22.0.0", "BuildFeatureWGCNA()", "WGCNA_CreateObject()")
+  call <- match.call()
+  call[[1L]] <- WGCNA_CreateObject
+  eval.parent(call)
 }
 
 #' Plot feature WGCNA soft-threshold diagnostics
+#'
+#' @description Compare network fit and connectivity across candidate powers to help
+#' choose the soft threshold for WGCNA.
 #' @param wgcna_obj A fitted WGCNA object.
 #' @return A ggplot object.
 #' @export
-PlotFeatureWGCNASoftThreshold <- function(wgcna_obj) {
+#' @seealso [WGCNA_CreateObject()],
+#'   [WGCNA_PlotDendrogram()]
+#' @examples
+#' \donttest{
+#' set.seed(12)
+#' df_Panel <- as.data.frame(matrix(rnorm(1200), nrow = 60))
+#' vars_Panel <- names(df_Panel)
+#' df_Panel[1:6] <- df_Panel[1:6] + rnorm(60, sd = 3)
+#' fit <- WGCNA_CreateObject(df_Panel, vars_Panel, soft_power = 6,
+#'   min_module_size = 4)
+#' WGCNA_PlotSoftThreshold(fit)
+#' }
+WGCNA_PlotSoftThreshold <- function(wgcna_obj) {
   if (!inherits(wgcna_obj, "feature_wgcna_obj")) stop("`wgcna_obj` must be a `feature_wgcna_obj`.", call. = FALSE)
   fit <- wgcna_obj$soft_threshold$fit_indices
   df_plot <- dplyr::bind_rows(tibble::tibble(Power = fit$Power, Value = -sign(fit$slope) * fit$SFT.R.sq, Metric = "Scale-free topology fit"), tibble::tibble(Power = fit$Power, Value = fit$mean.k., Metric = "Mean connectivity"))
@@ -244,12 +276,42 @@ PlotFeatureWGCNASoftThreshold <- function(wgcna_obj) {
 
 
 #' Plot feature module-trait associations
-#' @param module_trait_obj A `feature_module_trait_obj`.
-#' @return A ggplot heatmap.
+#'
+#' @description Compare module associations across traits using an existing table of
+#' effect estimates and adjusted p-values. Fit the models before calling
+#' this function.
+#' @param module_trait_obj A data frame with one row per module and trait. Supply
+#'   Module, Trait, Effect and FDR. Use comparable effect estimates across cells.
+#'   Previously saved `feature_module_trait_obj` objects are also accepted.
+#' @return A ggplot. Tile colour shows Effect and text shows the supplied FDR.
+#' @examples
+#' df_Results <- data.frame(Module = c("Blue", "Brown"), Trait = "Age",
+#'   Effect = c(0.25, -0.12), FDR = c(0.02, 0.24))
+#' WGCNA_PlotModuleTraitHeatmap(df_Results)
 #' @export
-PlotFeatureModuleTraitHeatmap <- function(module_trait_obj) {
-  if (!inherits(module_trait_obj, "feature_module_trait_obj")) stop("`module_trait_obj` must be a `feature_module_trait_obj`.", call. = FALSE)
-  ggplot2::ggplot(module_trait_obj$results, ggplot2::aes(.data$Trait, .data$Module, fill = .data$Effect)) + ggplot2::geom_tile() + ggplot2::geom_text(ggplot2::aes(label = ifelse(is.na(.data$FDR), "", formatC(.data$FDR, digits = 2, format = "f"))), size = 3) + ggplot2::scale_fill_gradient2(na.value = "grey90") + ggplot2::theme_minimal()
+#'
+#' @section Reading the plot:
+#' * **Rows** show modules.
+#' * **Columns** show traits.
+#' * **Color** shows the supplied effect estimate.
+#' * **Shape and size** are fixed for the tiles. Numbers show FDR-adjusted p-values.
+#' * **Missing cells**. A missing effect is grey. A missing FDR leaves the tile
+#'   unlabelled.
+#' @seealso [WGCNA_CreateObject()],
+#'   [WGCNA_ComputeModuleFeatureSetEnrichment()]
+WGCNA_PlotModuleTraitHeatmap <- function(module_trait_obj) {
+  df_Results <- if (inherits(module_trait_obj, "feature_module_trait_obj")) module_trait_obj$results else module_trait_obj
+  if (!is.data.frame(df_Results) || !all(c("Module", "Trait", "Effect", "FDR") %in% names(df_Results))) {
+    stop("Supply Module, Trait, Effect and FDR columns.", call. = FALSE)
+  }
+  if (!is.numeric(df_Results$Effect) || !is.numeric(df_Results$FDR) ||
+      any(df_Results$FDR < 0 | df_Results$FDR > 1, na.rm = TRUE)) {
+    stop("Supply numeric effects and FDR values between 0 and 1.", call. = FALSE)
+  }
+  if (is.data.frame(module_trait_obj) && anyDuplicated(df_Results[c("Module", "Trait")])) {
+    stop("Supply one row per module and trait.", call. = FALSE)
+  }
+  ggplot2::ggplot(df_Results, ggplot2::aes(.data$Trait, .data$Module, fill = .data$Effect)) + ggplot2::geom_tile() + ggplot2::geom_text(ggplot2::aes(label = ifelse(is.na(.data$FDR), "", formatC(.data$FDR, digits = 2, format = "f"))), size = 3) + ggplot2::scale_fill_gradient2(na.value = "grey90") + ggplot2::theme_minimal()
 }
 
 WGCNAPlots <- function(obj, tom) {
@@ -301,17 +363,53 @@ WGCNAPlots <- function(obj, tom) {
     ggplot2::geom_segment(data = df_edges, ggplot2::aes(xend = .data$EndX, yend = .data$EndY, alpha = .data$TOM)) +
     ggplot2::geom_point(ggplot2::aes(colour = .data$Module), size = 3) +
     ggplot2::scale_colour_identity() + ggplot2::coord_equal() + ggplot2::theme_void()
-  list(SoftThreshold = PlotFeatureWGCNASoftThreshold(obj) +
+  list(SoftThreshold = WGCNA_PlotSoftThreshold(obj) +
          ggplot2::geom_vline(xintercept = obj$soft_threshold$power, linetype = 2),
        Dendrogram = dendro, ModuleSummary = sizes, TOMHeatmap = heat, Network = network)
 }
 
 #' Plot a feature WGCNA dendrogram
+#'
+#' @description Inspect how features cluster together in the network. The color below
+#' each feature identifies its assigned module. Grey indicates unassigned
+#' features.
 #' @param wgcna_obj A `feature_wgcna_obj`.
 #' @return Invisibly returns `wgcna_obj` after drawing base graphics.
+#'
+#' @references
+#' `WGCNA::plotDendroAndColors()` draws the dendrogram and module
+#' assignments.
+#'
+#' Langfelder P, Horvath S (2008). WGCNA: an R package for weighted
+#' correlation network analysis. BMC Bioinformatics, 9, 559.
+#' \doi{10.1186/1471-2105-9-559}
+#'
 #' @export
-PlotFeatureWGCNADendrogram <- function(wgcna_obj) {
+#' @seealso [WGCNA_CreateObject()],
+#'   [WGCNA_PlotSoftThreshold()]
+#' @examples
+#' \donttest{
+#' set.seed(12)
+#' df_Panel <- as.data.frame(matrix(rnorm(1200), nrow = 60))
+#' vars_Panel <- names(df_Panel)
+#' df_Panel[1:6] <- df_Panel[1:6] + rnorm(60, sd = 3)
+#' fit <- WGCNA_CreateObject(df_Panel, vars_Panel, soft_power = 6,
+#'   min_module_size = 4)
+#' WGCNA_PlotDendrogram(fit)
+#' }
+WGCNA_PlotDendrogram <- function(wgcna_obj) {
   if (!inherits(wgcna_obj, "feature_wgcna_obj") || !requireNamespace("WGCNA", quietly = TRUE)) stop("A `feature_wgcna_obj` and `WGCNA` are required.", call. = FALSE)
-  WGCNA::plotDendroAndColors(wgcna_obj$gene_tree, wgcna_obj$module_colors, groupLabels = "Module", dendroLabels = FALSE, addGuide = TRUE, hang = 0.03)
+  WGCNA::plotDendroAndColors(wgcna_obj$gene_tree, wgcna_obj$module_colors,
+    groupLabels = "Module", dendroLabels = FALSE, addGuide = TRUE,
+    guideCount = min(50L, length(wgcna_obj$gene_tree$order)), hang = 0.03)
   invisible(wgcna_obj)
+}
+
+.WGCNAEigengeneData <- function(eigengenes, data, sample_id) {
+
+  df_Scores <- as.data.frame(eigengenes)
+  if (is.null(sample_id)) return(df_Scores)
+
+  df_Scores[[sample_id]] <- data[[sample_id]]
+  df_Scores[c(sample_id, setdiff(names(df_Scores), sample_id))]
 }

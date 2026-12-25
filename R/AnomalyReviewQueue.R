@@ -92,7 +92,7 @@ ScidrReviewSummarize <- function(sources) {
 #'   to display. Recorded time and stratification columns are included automatically.
 #' @param include_ranked Include high-scoring unflagged records in addition to
 #'   native and cutoff-based flags? Default TRUE.
-#' @param codebook Optional presentation codebook as in [DetectDataAnomalies()].
+#' @param codebook Optional presentation codebook as in [Anomaly_Detect()].
 #'   Overrides matching saved labels/categories across analyses. Source detection
 #'   objects, issue identities and evidence remain unchanged. The resolved catalog
 #'   is retained in queue metadata for exploration and Excel.
@@ -122,13 +122,13 @@ ScidrReviewSummarize <- function(sources) {
 #' @examples
 #' df_Example <- data.frame(Visit = as.Date("2020-01-01") + seq_len(40))
 #' df_Example$Visit[1] <- as.Date("2099-01-01")
-#' result <- DetectDataAnomalies(df_Example, "Visit", methods = "dates")
-#' queue <- CreateAnomalyReviewQueue(result)
+#' result <- Anomaly_Detect(df_Example, "Visit", methods = "dates")
+#' queue <- Anomaly_CreateReviewQueue(result)
 #' queue$Issues
 #' @family data anomalies
-#' @seealso [ExportAnomalyReviewQueue()], [SummarizeAnomalyDecisions()]
+#' @seealso [Anomaly_ExportReviewQueue()], [Anomaly_SummarizeDecisions()]
 #' @export
-CreateAnomalyReviewQueue <- function(AnomalyObj, id_var = NULL, context_vars = NULL,
+Anomaly_CreateReviewQueue <- function(AnomalyObj, id_var = NULL, context_vars = NULL,
     include_ranked = TRUE, top_n = 10, codebook = NULL, variables = NULL) {
   codebook <- ScidrAnomalyCodebook(codebook)
   if (!is.logical(include_ranked) || length(include_ranked) != 1L || is.na(include_ranked)) stop("include_ranked must be TRUE or FALSE.")

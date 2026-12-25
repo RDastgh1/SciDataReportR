@@ -87,7 +87,7 @@ test_that("SOM HDBSCAN carries node clusters and noise to people in both modes",
     expect_equal(row$ParticipantClasses, length(unique(people$Cluster[mapped & people$Cluster > 0])))
     expect_equal(row$ParticipantClasses, row$Classes)
     expect_equal(row$ParticipantNoiseProportion, mean(people$Cluster[mapped] == 0))
-    projection <- suppressWarnings(suppressMessages(ProjectCluster(model, df_Input[c(1, 101, 201), ],
+    projection <- suppressWarnings(suppressMessages(Cluster_Project(model, df_Input[c(1, 101, 201), ],
       benchmark_resamples = 5L)))
     expect_identical(projection$DataWithClusters$Cluster,
       as.integer(node_cluster[projection$DataWithClusters$SOM_Node]))
@@ -107,7 +107,7 @@ test_that("SOM HDBSCAN carries node clusters and noise to people in both modes",
     names(df_Input), method = "finalize", final_minPts = 24L, final_cluster_selection_epsilon = 0,
     som_xdim = 5L, som_ydim = 5L, som_epochs = 5L, Relabel = FALSE)))
   expect_true(all(noise$DataWithClusters$Cluster[1:200] == 0L))
-  projected <- suppressWarnings(suppressMessages(ProjectCluster(noise, df_Input[1:2, ], benchmark_resamples = 5L)))
+  projected <- suppressWarnings(suppressMessages(Cluster_Project(noise, df_Input[1:2, ], benchmark_resamples = 5L)))
   expect_identical(projected$DataWithClusters$Cluster, c(0L, 0L))
   expect_true(all(projected$ProjectionFit$by_cluster$Cluster == 0L))
 })

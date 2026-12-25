@@ -6,20 +6,20 @@ test_that("masked SOM folds stay aligned when training rows were incomplete", {
     som_xdim = 5L, som_ydim = 5L, som_epochs = 5L, Relabel = FALSE,
     model_min_nodes_per_variable = 1, ClusterVariableName = "Phenotype")))
   df_New <- EmbeddedTestData("Projection")[-1L]
-  prepared <- suppressMessages(PrepareMaskedProjection(model, "Var1"))
+  prepared <- suppressMessages(Cluster_PrepareMask(model, "Var1"))
   expect_identical(prepared$MaskedProjectionCache[[1L]]$reference$n, 318L)
   expect_identical(prepared$MaskedProjectionCache[[1L]]$mask_check$overall$N, 318L)
-  projected <- suppressMessages(ProjectCluster(prepared, df_New,
+  projected <- suppressMessages(Cluster_Project(prepared, df_New,
     missing_variables = "mask", structure_test = FALSE, benchmark_resamples = 5L))
   expect_false(anyNA(projected$DataWithClusters$Cluster))
   expect_identical(projected$DataWithClusters$Phenotype, projected$DataWithClusters$Cluster)
   expect_identical(projected$ClusterVariableName, "Phenotype")
   # Older objects can retain only the complete training matrix on the SOM.
   model$ZScoreObject$ZScores <- NULL
-  legacy <- suppressMessages(PrepareMaskedProjection(model, "Var1"))
+  legacy <- suppressMessages(Cluster_PrepareMask(model, "Var1"))
   expect_equal(legacy$MaskedProjectionCache[[1L]]$reference,
     prepared$MaskedProjectionCache[[1L]]$reference)
-  structure <- suppressMessages(ProjectCluster(legacy, df_New, missing_variables = "mask",
+  structure <- suppressMessages(Cluster_Project(legacy, df_New, missing_variables = "mask",
     structure_n_perm = 99L, benchmark_resamples = 5L))$ProjectionFit$structure
   expect_identical(structure$variables, c("Var2", "Var3"))
   expect_s3_class(structure, "ClusterStructureComparison")
@@ -28,11 +28,23 @@ test_that("masked SOM folds stay aligned when training rows were incomplete", {
   expect_identical(plot(structure), structure$plots$Heatmap)
 })
 
+test_that("missing-column warnings distinguish recovery from unassessed clusters", {
+  vars_Panel <- paste0("Var", 1:6)
+  df_Training <- EmbeddedTestData(variables = vars_Panel)
+  model <- suppressMessages(CreateClusterModel_KMeans(df_Training, vars_Panel,
+    method = "finalize", final_k = 3))
+  df_New <- EmbeddedTestData("Projection", vars_Panel[-6])
+  expect_warning(suppressMessages(Cluster_Project(model, df_New, mask_recovery_threshold = 0.1)),
+    "clusters below mask_recovery_threshold: none", fixed = TRUE)
+  expect_warning(suppressMessages(Cluster_Project(model, df_New, min_observed = 1)),
+    "clusters below mask_recovery_threshold: not assessed", fixed = TRUE)
+})
+
 test_that("empty and all-incomplete masked cohorts retain unmapped rows", {
   for (pipeline in MaskedTestPipelines) {
-    model <- suppressMessages(PrepareMaskedProjection(MaskedTestModel(pipeline),
+    model <- suppressMessages(Cluster_PrepareMask(MaskedTestModel(pipeline),
       MaskedTestModel(pipeline)$vars_used[1L]))
-    shareable <- suppressWarnings(ShareableClusterModel(model))
+    shareable <- suppressWarnings(Cluster_CreateShareableModel(model))
     df_New <- MaskedTestInputs(pipeline, "Projection")[1:2, -1L, drop = FALSE]
     df_New[,] <- NA
     for (source in list(model, shareable)) for (n in c(0L, 2L)) {

@@ -1,6 +1,6 @@
 ---
-title: "Exploratory discovery with PlotMiningMatrix()"
-description: "Rapidly identify patterns, anomalies, covariates, and candidate hypotheses across an entire dataset."
+title: "Comparing continuous and categorical variables with PlotMiningMatrix()"
+description: "Compare twelve biomarkers with age, sex, diagnosis and genotype."
 format:
   html:
     toc: true
@@ -13,33 +13,13 @@ execute:
   warning: false
   message: false
 vignette: >
-  %\VignetteIndexEntry{Exploratory discovery with PlotMiningMatrix()}
+  %\VignetteIndexEntry{Comparing continuous and categorical variables with PlotMiningMatrix()}
   %\VignetteEngine{quarto::html}
   %\VignetteEncoding{UTF-8}
 ---
 
-## Overview
-
-`PlotMiningMatrix()` is designed for exploratory data mining and hypothesis generation.
-
-Rather than requiring separate correlation analyses, ANOVA models, and chi-square tests, the function automatically identifies appropriate statistical relationships based on variable type and summarizes the results in a single visualization.
-
-This function is particularly useful for:
-
-* Identifying unexpected relationships
-* Detecting potential confounders and covariates
-* Discovering clusters of related variables
-* Generating hypotheses for future analyses
-* Performing exploratory quality control
-* Prioritizing variables for downstream modeling
-
-Unlike a traditional correlation matrix, `PlotMiningMatrix()` can simultaneously evaluate:
-
-* Continuous vs continuous relationships
-* Categorical vs continuous relationships
-* Categorical vs categorical relationships
-
-using appropriate statistical methods for each comparison.
+Which biomarkers vary with age? Do any of the same biomarkers differ by
+diagnosis? Use `PlotMiningMatrix()` to review both questions in one figure.
 
 ## Load packages
 
@@ -57,168 +37,140 @@ library(plotly)
 data("SampleData")
 data("SampleVariableTypes")
 
-RevaluedObj <- RevalueData(
-  SampleData,
-  SampleVariableTypes
-)
-
-df_Revalued <- RevaluedObj$RevaluedData
 ```
 
-## Create a mining matrix
+::: callout-note
+The examples use `SampleData` and its codebook `SampleVariableTypes`.
+Apply the missing codes and attach the variable labels before testing.
+:::
 
-For exploratory mining it is often useful to evaluate a clinically meaningful subset of variables. Full-dataset matrices are better explored interactively because labels become unreadable in a static report.
+```{r}
+#| label: RevalueSampleData
+df_Revalued <- RevalueData(SampleData, SampleVariableTypes)$RevaluedData
+```
+
+## Which biomarkers vary with age, sex, diagnosis or genotype?
+
+Use one row per biomarker and one column per clinical variable. This gives
+48 comparisons. Read across a row to see how the same biomarker
+relates to each of the four variables.
 
 ```{r}
 #| label: DefineMiningVariables
-vars_mining <- c(
-  "Diagnosis",
-  "age",
-  "sex",
-  "AXL",
-  "Calbindin",
-  "Ferritin",
-  "MMP7"
+vars_Biomarkers <- c(
+  "Ab_42", "Calbindin", "Cortisol", "Insulin",
+  "Adiponectin", "Leptin", "Fibrinogen", "MMP7",
+  "MCP_1", "Resistin", "IL_6", "IL_8"
 )
-
-length(vars_mining)
+vars_Clinical <- c("age", "sex", "Diagnosis", "Genotype")
 ```
 
 ```{r}
 #| label: PlotTargetedMiningMatrix
-#| column: screen
-#| fig-height: 5
-#| fig-width: 7
+#| fig-height: 6
+#| fig-width: 8
 MiningObj <- PlotMiningMatrix(
   data = df_Revalued,
-  outcome_vars = vars_mining
+  predictor_vars = vars_Biomarkers,
+  outcome_vars = vars_Clinical,
+  fdr_scope = "matrix",
+  PVar = "PValueFDR"
 )
-
 MiningObj$Unadjusted$plot
 ```
 
-The resulting visualization summarizes associations among the selected clinical and biomarker variables.
+## Reading the amyloid beta 42 row {#reading-the-amyloid-row}
 
-Color intensity represents effect size magnitude, while symbol size and shape represent statistical significance.
-
-## Understanding the statistical tests
-
-`PlotMiningMatrix()` automatically selects appropriate analyses based on variable type.
-
-| Variable Types | Statistical Test |
-|---------------|------------------|
-| Continuous vs Continuous | Correlation |
-| Categorical vs Continuous | ANOVA |
-| Categorical vs Categorical | Chi-square |
-
-This allows mixed datasets to be explored without manually specifying separate analyses.
-
-## Interpreting the mining matrix
-
-The mining matrix is best viewed as a discovery tool rather than a confirmatory analysis.
-
-Questions it can help answer include:
-
-* Which biomarkers appear related to diagnosis?
-* Which demographic variables may act as covariates?
-* Which variables tend to cluster together?
-* Are there unexpected associations worth investigating?
-* Are there patterns suggesting data quality issues?
-
-Large effect sizes combined with strong significance often represent promising targets for follow-up analyses.
-
-## Parametric analyses
-
-By default, parametric analyses are used.
+Color shows the magnitude of the association. Shape and size show the
+range of the adjusted p-value. To check the test and sample size for each
+comparison, select amyloid beta 42 from the results.
 
 ```{r}
-#| column: screen
-#| fig-height: 5
-#| fig-width: 7
-#| 
-MiningParametric <- PlotMiningMatrix(
+#| label: InspectMiningResults
+df_Amyloid <- MiningObj$Results %>%
+  filter(Predictor == "Ab_42") %>%
+  select(Outcome, OutcomeLabel, Test, N, Estimate, PValue, PValueFDR)
+df_Amyloid %>% select(-Outcome)
+```
+
+```{r}
+#| label: AmyloidEstimates
+#| include: false
+df_Age <- filter(df_Amyloid, Outcome == "age")
+df_Diagnosis <- filter(df_Amyloid, Outcome == "Diagnosis")
+```
+
+Age and amyloid beta 42 were both available for `r df_Age$N` participants.
+The absolute Pearson correlation was `r round(df_Age$Estimate, 2)`.
+For the direction of the association, use [PlotCorrelationsHeatmap()](PlotCorrelationsHeatmap.html).
+
+The comparison by diagnosis included `r df_Diagnosis$N` participants.
+The ANOVA p-value was `r formatC(df_Diagnosis$PValue, format = "e", digits = 2)` before correction
+and `r formatC(df_Diagnosis$PValueFDR, format = "e", digits = 2)` after Benjamini-Hochberg correction
+across the matrix. The ANOVA effect size and the absolute correlation
+measure different things. Compare colors within the same type of test.
+
+Why does the raw p-value differ from [the comparison table](MakeComparisonTable.html)?
+Both use the same 233 participants. The one-way ANOVA here assumes equal
+group variances. The default Welch test in `MakeComparisonTable()` allows
+the variances to differ. Check the test before comparing the FDR corrections.
+
+If a cell is blank, check `MiningObj$Unadjusted$Missing` for pairs that
+could not be tested.
+
+## Optional comparisons
+
+### What changes with fewer biomarkers?
+
+Repeat the example from the help file with eight biomarkers and three
+clinical variables. This changes which tests are included in the correction.
+
+```{r}
+#| label: CompareAdjustmentFamilies
+MiningSubset <- PlotMiningMatrix(
   data = df_Revalued,
-  outcome_vars = vars_mining,
-  Parametric = TRUE
+  predictor_vars = vars_Biomarkers[1:8],
+  outcome_vars = vars_Clinical[1:3],
+  fdr_scope = "matrix",
+  PVar = "PValueFDR"
 )
-
-MiningParametric$Unadjusted$plot
+bind_rows(
+  Smaller = MiningSubset$Results,
+  Expanded = MiningObj$Results,
+  .id = "Panel"
+) %>%
+  filter(Predictor == "Ab_42", Outcome == "Diagnosis") %>%
+  select(Panel, N, PValue, PValueFDR)
 ```
 
-For continuous variables this uses Pearson correlations and parametric group comparisons.
+The participants and the raw p-value for this comparison stay the same.
+The adjusted p-value depends on the other tests included in the panel.
+Choose the set of comparisons before reviewing the results.
 
-## Nonparametric analyses
+To display the raw p-values, set `PVar = "PValue"`. Both versions of the
+plot are returned in `$Unadjusted$plot`. Here, unadjusted refers to covariates.
+Listing a variable in `covariates` excludes it from the axes. To compare
+amyloid beta 42 by diagnosis while adjusting for age, use
+[MakeComparisonTable()](MakeComparisonTable.html).
 
-For skewed variables or datasets containing substantial outliers, nonparametric methods may be preferable.
+### Which test is used for each pair?
 
-```{r}
-#| column: screen
-#| fig-height: 5
-#| fig-width: 7
+| Pair | Default test | With `Parametric = FALSE` |
+|---|---|---|
+| Age and amyloid beta 42 | Pearson correlation | Spearman correlation |
+| Diagnosis and amyloid beta 42 | One-way ANOVA | Kruskal-Wallis test |
+| Diagnosis and sex | Chi-squared test | Chi-squared test |
 
+To include pairs such as diagnosis and sex, pass all the variables to
+`outcome_vars` and omit `predictor_vars`. Each pair is counted once for
+matrix-wide correction.
 
-MiningNonParametric <- PlotMiningMatrix(
-  data = df_Revalued,
-  outcome_vars = vars_mining,
-  Parametric = FALSE
-)
+### Interactive exploration
 
-MiningNonParametric$Unadjusted$plot
-```
-
-This switches continuous-variable analyses to Spearman correlations and uses nonparametric group comparisons where applicable.
-
-## Unadjusted significance
-
-The default plot displays significance based on unadjusted p-values.
-
-```{r}
-#| column: screen
-#| fig-height: 5
-#| fig-width: 7
-MiningObj$Unadjusted$plot
-```
-
-This view is useful for exploratory analyses and hypothesis generation.
-
-## FDR-corrected significance
-
-Because large mining matrices may involve hundreds or thousands of statistical tests, multiple-testing correction is often recommended.
+Use `plotly` to zoom in on a larger matrix.
 
 ```{r}
-#| column: screen
-#| fig-height: 5
-#| fig-width: 7
-MiningObj$FDRCorrected$plot
-```
-
-The FDR-corrected visualization highlights relationships that remain significant after accounting for multiple comparisons.
-
-In exploratory studies, investigators often review both unadjusted and FDR-corrected results.
-
-## Examining the underlying results
-
-The statistical results are stored in the returned object.
-
-```{r}
-head(
-  MiningObj$Unadjusted$PvalTable
-)
-```
-
-The table includes:
-
-* Variables involved in the association
-* Effect size estimates
-* Raw p-values
-* FDR-adjusted p-values
-* Statistical test type
-
-## Interactive exploration
-
-Large mining matrices can be easier to interpret interactively.
-
-```{r}
+#| label: ExploreMatrix
 #| eval: false
 #| column: screen
 #| fig-height: 8
@@ -230,90 +182,10 @@ ggplotly(
 )
 ```
 
-Interactive plots allow users to:
-
-* Hover over relationships
-* Zoom into regions of interest
-* Explore large datasets more efficiently
-
-Interactive exploration is particularly useful for large omics and clinical datasets.
-
-## Identifying potential covariates
-
-One common use of `PlotMiningMatrix()` is identifying variables that may need to be included as covariates in downstream analyses.
-
-For example:
-
-* Age may be associated with multiple biomarkers.
-* Education may be associated with cognitive outcomes.
-* Site may be associated with assay measurements.
-
-Variables showing broad associations throughout the mining matrix often deserve consideration as potential confounders.
-
-
-## Targeted mining
-
-Although `PlotMiningMatrix()` can evaluate nearly an entire dataset, it can also be restricted to a subset of variables.
+## Reproducibility
 
 ```{r}
-selected_vars <- c(
-  "Diagnosis",
-  "age",
-  "sex",
-  "AXL",
-  "Calbindin",
-  "Ferritin",
-  "MMP7"
-)
-
-MiningSubset <- PlotMiningMatrix(
-  Data = df_Revalued,
-  OutcomeVars = selected_vars
-)
-
-MiningSubset$Unadjusted$plot
-```
-
-This approach is useful when focusing on a particular biological pathway or clinical domain.
-
-## Recommended workflow
-
-A common SciDataReportR workflow is:
-
-1. Use `PlotMiningMatrix()` to identify potentially interesting relationships.
-2. Review FDR-corrected results.
-3. Identify potential covariates.
-4. Visualize significant findings using `plotSigAssociations()`.
-5. Perform targeted follow-up analyses using:
-   * `MakeComparisonTable()`
-   * `PlotCorrelationsHeatmap()`
-   * Regression models
-   * Longitudinal analyses
-
-## Summary
-
-`PlotMiningMatrix()` provides a rapid overview of relationships within a dataset and is particularly useful for exploratory analyses and hypothesis generation.
-
-Key features include:
-
-* Automatic test selection
-* Mixed continuous and categorical variables
-* Effect size visualization
-* FDR correction
-* Identification of candidate covariates
-* Interactive exploration
-* Follow-up visualization workflows
-
-## Related functions
-
-* `PlotCorrelationsHeatmap()`
-* `PlotAnovaRelationshipsMatrix()`
-* `PlotChiSqCovar()`
-* `plotSigAssociations()`
-* `MakeComparisonTable()`
-
-## Session information
-
-```{r}
-sessionInfo()
+#| label: Reproducibility
+# save.image()
+print(sessionInfo())
 ```

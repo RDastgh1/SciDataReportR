@@ -1,9 +1,7 @@
-#' Plot cluster boxplots by variable
+#' Plot distributions by group
 #'
-#' Create grouped cluster boxplots where clusters are shown on the x-axis and
-#' selected variables are shown as filled boxplots within each cluster. This is
-#' useful for visualizing cognitive, clinical, biomarker, or domain profiles
-#' across discovered clusters or subgroup solutions.
+#' Compare distributions of numeric variables across groups. Each group
+#' appears on the x-axis with a separate box for each measurement.
 #'
 #' Variables can optionally be z-scored across all participants before plotting.
 #' Reference lines can be automatically added for z-score or T-score style
@@ -13,9 +11,14 @@
 #' Variable labels are used by default when available from a codebook or from
 #' variable label attributes.
 #'
+#' @param GroupLabel Deprecated. Use `group_label`.
+#' @param Palette Deprecated. Use `palette`.
+#' @param YLabel Deprecated. Use `y_label`.
+#' @param BaseSize Deprecated. Use `base_size`.
 #' @param data A data frame.
-#' @param ClusterVar Character string naming the cluster/grouping variable.
+#' @param group_var Character string naming the group variable.
 #' @param variables Character vector of variable names to plot.
+#'   Ordered measurements use level ranks (1, 2, 3, ...).
 #' @param codebook Optional codebook data frame with columns `Variable` and
 #'   `Label`.
 #' @param Scale Logical. If `TRUE`, variables are z-scored across all
@@ -33,52 +36,46 @@
 #'
 #'   If `"none"`, no reference lines are added so users can customize
 #'   overlays manually using additional ggplot layers.
-#' @param ClusterLabel Character. One of `"n_percent"`, `"n"`, or `"none"`.
+#' @param group_label Character. One of `"n_percent"`, `"n"`, or `"none"`.
 #'
-#'   `"n_percent"` adds cluster sample size and percent to the x-axis label.
+#'   `"n_percent"` adds group size and percent to the x-axis label.
 #'
 #'   `"n"` adds only sample size.
 #'
-#'   `"none"` uses only the cluster name/value.
+#'   `"none"` uses only the group/value.
 #' @param Relabel Logical. If `TRUE`, variable labels are used when available.
 #'   Labels are pulled first from `Codebook`, then from variable label
 #'   attributes. Default is `TRUE`.
 #' @param FillTitle Character string used as the fill legend title. Default is
 #'   `"Test"`.
-#' @param Palette Optional character vector of colors used for the fill scale.
+#' @param palette Optional character vector of colors used for the fill scale.
 #'   If `NULL`, a stable 20-color default palette is used. If more than 20
 #'   variables are plotted, colors are interpolated from the default palette so
 #'   the function does not fail.
-#' @param YLabel Optional y-axis label. If `NULL`, an appropriate label is
+#' @param y_label Optional y-axis label. If `NULL`, an appropriate label is
 #'   chosen automatically from `Scale` and `ScoreType`.
 #' @param BoxplotWidth Numeric width passed to
 #'   `ggplot2::geom_boxplot()`. Default is `0.75`.
 #' @param OutlierSize Numeric size of outlier points. Default is `0.8`.
-#' @param BaseSize Base font size for the plot theme. Default is `14`.
+#' @param base_size Base font size for the plot theme. Default is `14`.
 #'
 #' @return A `ggplot` object.
 #'
 #' @examples
-#' PlotClusterBoxplot(
-#'   data = mtcars,
-#'   ClusterVar = "cyl",
-#'   variables = c("mpg", "disp", "hp"),
-#'   Scale = TRUE,
-#'   ReferenceLines = "z"
-#' )
-#'
-#' PlotClusterBoxplot(
-#'   data = mtcars,
-#'   ClusterVar = "cyl",
-#'   variables = c("mpg", "disp", "hp"),
-#'   ClusterLabel = "n"
+#' data(SampleData)
+#' data(SampleVariableTypes)
+#' df_All <- RevalueData(SampleData, SampleVariableTypes)$RevaluedData
+#' PlotGroupBoxplot(
+#'   df_All, group_var = "Diagnosis",
+#'   variables = c("tau", "p_tau", "IL_16", "Vitronectin", "Ab_42", "Creatine_Kinase_MB"),
+#'   Scale = TRUE, FillTitle = "Biomarker", group_label = "none"
 #' )
 #'
 #' @param Data \strong{Deprecated} (since 19.15.0). Use \code{data} instead.
 #' @param Variables \strong{Deprecated} (since 19.15.0). Use \code{variables} instead.
 #' @param Codebook \strong{Deprecated} (since 19.15.0). Use \code{codebook} instead.
 #' @details
-#' Categorical input safeguards apply to `ClusterVar`.
+#' Categorical input safeguards apply to `group_var`.
 #' Numeric columns are converted locally to factors, with a warning, only when
 #' all observed values are finite whole-number codes and there are at most 10
 #' distinct non-missing values. Other numeric inputs error: explicitly convert
@@ -89,37 +86,69 @@
 #' Entirely missing or unsupported columns error. Caller data are unchanged,
 #' and existing restrictions on the required number of groups still apply.
 #' @export
-PlotClusterBoxplot <- function(data,
-    ClusterVar,
+#' @seealso [AssemblePlots()],
+#'   [PlotGroupHeatmap()],
+#'   [PlotFeatureGroupComparisons()],
+#'   [PlotFeatureHeatmap()]
+PlotGroupBoxplot <- function(data,
+    group_var,
     variables,
     codebook = NULL,
     Scale = FALSE,
     ScoreType = c("auto", "z", "t", "raw"),
     ReferenceLines = c("auto", "z", "t", "none"),
-    ClusterLabel = c("n_percent", "n", "none"),
+    group_label = c("n_percent", "n", "none"),
     Relabel = TRUE,
     FillTitle = "Test",
-    Palette = NULL,
-    YLabel = NULL,
+    palette = NULL,
+    y_label = NULL,
     BoxplotWidth = 0.75,
     OutlierSize = 0.8,
-    BaseSize = 14,
+    base_size = 14,
     Data = lifecycle::deprecated(),
     Variables = lifecycle::deprecated(),
-    Codebook = lifecycle::deprecated()) {
+    Codebook = lifecycle::deprecated(),
+    GroupLabel = lifecycle::deprecated(),
+    Palette = lifecycle::deprecated(),
+    YLabel = lifecycle::deprecated(),
+    BaseSize = lifecycle::deprecated()) {
+  if (lifecycle::is_present(GroupLabel)) {
+    if (!missing(group_label)) stop("Supply only one of GroupLabel and group_label.")
+    lifecycle::deprecate_warn("23.0.0", "PlotGroupBoxplot(GroupLabel)", "PlotGroupBoxplot(group_label)")
+    group_label <- GroupLabel
+  }
+  GroupLabel <- group_label
+  if (lifecycle::is_present(Palette)) {
+    if (!missing(palette)) stop("Supply only one of Palette and palette.")
+    lifecycle::deprecate_warn("23.0.0", "PlotGroupBoxplot(Palette)", "PlotGroupBoxplot(palette)")
+    palette <- Palette
+  }
+  Palette <- palette
+  if (lifecycle::is_present(YLabel)) {
+    if (!missing(y_label)) stop("Supply only one of YLabel and y_label.")
+    lifecycle::deprecate_warn("23.0.0", "PlotGroupBoxplot(YLabel)", "PlotGroupBoxplot(y_label)")
+    y_label <- YLabel
+  }
+  YLabel <- y_label
+  if (lifecycle::is_present(BaseSize)) {
+    if (!missing(base_size)) stop("Supply only one of BaseSize and base_size.")
+    lifecycle::deprecate_warn("23.0.0", "PlotGroupBoxplot(BaseSize)", "PlotGroupBoxplot(base_size)")
+    base_size <- BaseSize
+  }
+  BaseSize <- base_size
   # Deprecated argument shims (SciDataReportR 19.15.0)
   if (lifecycle::is_present(Data)) {
-    lifecycle::deprecate_warn("19.15.0", "PlotClusterBoxplot(Data)", "PlotClusterBoxplot(data)")
+    lifecycle::deprecate_warn("19.15.0", "PlotGroupBoxplot(Data)", "PlotGroupBoxplot(data)")
     data <- Data
   }
   if (!missing(data)) Data <- data
   if (lifecycle::is_present(Variables)) {
-    lifecycle::deprecate_warn("19.15.0", "PlotClusterBoxplot(Variables)", "PlotClusterBoxplot(variables)")
+    lifecycle::deprecate_warn("19.15.0", "PlotGroupBoxplot(Variables)", "PlotGroupBoxplot(variables)")
     variables <- Variables
   }
   if (!missing(variables)) Variables <- variables
   if (lifecycle::is_present(Codebook)) {
-    lifecycle::deprecate_warn("19.15.0", "PlotClusterBoxplot(Codebook)", "PlotClusterBoxplot(codebook)")
+    lifecycle::deprecate_warn("19.15.0", "PlotGroupBoxplot(Codebook)", "PlotGroupBoxplot(codebook)")
     codebook <- Codebook
   }
   Codebook <- codebook
@@ -127,7 +156,7 @@ PlotClusterBoxplot <- function(data,
 
   ScoreType <- match.arg(ScoreType)
   ReferenceLines <- match.arg(ReferenceLines)
-  ClusterLabel <- match.arg(ClusterLabel)
+  GroupLabel <- match.arg(group_label)
 
   # Validate inputs
 
@@ -135,14 +164,14 @@ PlotClusterBoxplot <- function(data,
     stop("Data must be a data frame.")
   }
 
-  if (!is.character(ClusterVar) || length(ClusterVar) != 1) {
-    stop("ClusterVar must be a single character string.")
+  if (!is.character(group_var) || length(group_var) != 1) {
+    stop("group_var must be a single character string.")
   }
 
-  if (!ClusterVar %in% names(Data)) {
+  if (!group_var %in% names(Data)) {
     stop(
-      "ClusterVar was not found in Data. Expected column: ",
-      ClusterVar
+      "group_var was not found in Data. Expected column: ",
+      group_var
     )
   }
 
@@ -166,6 +195,7 @@ PlotClusterBoxplot <- function(data,
     stop("No valid Variables remain after checking against Data.")
   }
 
+  Data <- .ScoreOrdinals(Data, Variables)
   numeric_vars <- Variables[vapply(Data[Variables], is.numeric, logical(1))]
   invalid_vars <- setdiff(Variables, numeric_vars)
 
@@ -241,14 +271,19 @@ PlotClusterBoxplot <- function(data,
     stop("BaseSize must be a single positive number.")
   }
 
-  Data <- ScidrPrepareCategorical(Data, ClusterVar, "ClusterVar")
+  group_title <- unname(ScidrDisplayLabels(Data, group_var, Relabel))
+  if (Relabel && !is.null(Codebook)) {
+    label <- as.character(Codebook$Label[match(group_var, Codebook$Variable)])
+    if (length(label) && !is.na(label) && nzchar(label)) group_title <- label
+  }
+  Data <- ScidrPrepareCategorical(Data, group_var, "group_var")
 
   # Prepare data
 
   plot_data <- Data %>%
-    dplyr::select(dplyr::all_of(c(ClusterVar, Variables))) %>%
+    dplyr::select(dplyr::all_of(c(group_var, Variables))) %>%
     dplyr::mutate(
-      .ClusterPlot = .data[[ClusterVar]]
+      .ClusterPlot = .data[[group_var]]
     ) %>%
     dplyr::mutate(
       dplyr::across(
@@ -291,7 +326,7 @@ PlotClusterBoxplot <- function(data,
       ClusterBase = as.character(.data$.ClusterPlot)
     )
 
-  if (ClusterLabel == "n_percent") {
+  if (GroupLabel == "n_percent") {
 
     cluster_counts <- cluster_counts %>%
       dplyr::mutate(
@@ -305,7 +340,7 @@ PlotClusterBoxplot <- function(data,
         )
       )
 
-  } else if (ClusterLabel == "n") {
+  } else if (GroupLabel == "n") {
 
     cluster_counts <- cluster_counts %>%
       dplyr::mutate(
@@ -488,7 +523,7 @@ PlotClusterBoxplot <- function(data,
       name = FillTitle
     ) +
     ggplot2::labs(
-      x = "Cluster",
+      x = group_title,
       y = YLabel
     ) +
     ggplot2::theme_bw(base_size = BaseSize) +

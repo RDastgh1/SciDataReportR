@@ -1,12 +1,16 @@
 #' Revalue Data
 #'
-#' Revalues variables in a dataset using a VarTypes codebook.
+#' Apply the codebook’s missing-value codes, recodes, variable types and labels
+#' before summarizing or modeling the data. Use `recoded$RevaluedData` for the
+#' analysis.
 #'
 #' @param data A data.frame or tibble to be revalued.
 #' @param codebook A data.frame with columns:
 #'   Variable, Recode, Code, Type, Label, MissingCode, TimeUnit, TimeFormat. Only Variable is required.
 #'   (Backward compatible: if MissingCode is absent/NA, will fall back to Missing.)
-#' @param missingVal Default value to treat as missing when VarTypes$MissingCode is absent or NA.
+#' @param missingVal Fallback missing-value code, initially `-999`. The function
+#'   checks `codebook$MissingCode` first, then the older `Missing` field, then
+#'   `missingVal`.
 #' @param splitchar Separator used in VarTypes$Code between pairs (default ";").
 #' @param time_types Optional named character overrides: clock or duration.
 #'   Resolve before codebook Type declarations, then attached scidr_type metadata.
@@ -27,14 +31,19 @@
 #'   is appended to the result with declarations, units, formats, status and errors.
 #'   Optional hms is needed only when constructing clock objects. Existing other
 #'   Type behaviors are unchanged. No time semantics are inferred from names.
-#' @param on_error Whether to stop at the first variable-level error (the default)
-#'   or continue and record errors in the returned object.
+#' Numeric conversions use the displayed values of a factor. For example,
+#' a factor with levels 0 and 1 uses the codes 0 and 1. Check for values
+#' missing from the mapping and specify missing codes before recoding.
+#' @param on_error Stop at the first conversion error (the default). With
+#'   `"warn"`, keep the original column and record the error in `errors`
+#'   and `warninglist`. A conversion that creates missing values beyond the
+#'   declared missing codes counts as an error.
 #'
-#' @return A list with:
-#'   RevaluedData (data), warninglist (character), recodedvars (character),
-#'   not_in_data (character), and errors (data frame with `Variable` and
-#'   `Error` columns). In the default `on_error = "stop"` mode, an error names
-#'   the offending variable and preserves the underlying message.
+#' @return `RevaluedData` contains the recoded data. Check `warninglist`, `errors`
+#' and `recodedvars` to review the conversion. `not_in_data` lists codebook entries
+#' absent from the data. Use `setdiff(names(df_All), SampleVariableTypes$Variable)`
+#' to check the other direction. `TimeMetadata` records clock and duration
+#' conversions.
 #'
 #' @examples
 #' data(SampleData)
@@ -46,11 +55,11 @@
 #'
 #' # Revalue using the codebook
 #' revalued <- RevalueData(SampleData, SampleVariableTypes)
-#' Labelled <- revalued$RevaluedData
+#' df_All <- revalued$RevaluedData
 #'
 #' # After: labels attached, sex is a labelled factor
-#' sjlabelled::get_label(Labelled$age)     # "Age"
-#' levels(Labelled$sex)                     # "Female" "Male"
+#' sjlabelled::get_label(df_All$age)     # "Age"
+#' levels(df_All$sex)                     # "Female" "Male"
 #'
 #' # Recoded variables, and codebook entries not found in the data
 #' revalued$recodedvars
@@ -61,16 +70,14 @@
 #' vars_Show <- c("Diagnosis", "age", "sex", "Genotype", "AXL")
 #'
 #' df_Before <- utils::head(SampleData[, vars_Show], 6)
-#' df_After <- utils::head(Labelled[, vars_Show], 6)
+#' df_After <- utils::head(df_All[, vars_Show], 6)
 #'
 #' ShowTable <- function(x, caption) {
-#'   htmltools::browsable(htmltools::HTML(as.character(
-#'     kableExtra::kable_styling(
-#'       knitr::kable(x, format = "html", caption = caption, row.names = FALSE),
-#'       bootstrap_options = c("striped", "hover", "condensed"),
-#'       full_width = FALSE
-#'     )
-#'   )))
+#'   kableExtra::kable_styling(
+#'     knitr::kable(x, format = "html", caption = caption, row.names = FALSE),
+#'     bootstrap_options = c("striped", "hover", "condensed"),
+#'     full_width = FALSE
+#'   )
 #' }
 #'
 #' ShowTable(df_Before, "Before: raw codes as imported")
@@ -82,16 +89,16 @@
 #'   Label = vapply(
 #'     vars_Show,
 #'     function(v) {
-#'       lab <- sjlabelled::get_label(Labelled[[v]])
+#'       lab <- sjlabelled::get_label(df_All[[v]])
 #'       if (is.null(lab) || is.na(lab)) v else lab
 #'     },
 #'     character(1)
 #'   ),
-#'   Class = vapply(vars_Show, function(v) class(Labelled[[v]])[1], character(1)),
+#'   Class = vapply(vars_Show, function(v) class(df_All[[v]])[1], character(1)),
 #'   Levels = vapply(
 #'     vars_Show,
 #'     function(v) {
-#'       lv <- levels(Labelled[[v]])
+#'       lv <- levels(df_All[[v]])
 #'       if (is.null(lv)) "" else paste(lv, collapse = ", ")
 #'     },
 #'     character(1)
@@ -99,27 +106,24 @@
 #'   row.names = NULL
 #' )
 #'
-#' htmltools::browsable(htmltools::HTML(as.character(
-#'   FreezeTableHeader(df_Labels, full_width = TRUE)
-#' )))
+#' FreezeTableHeader(df_Labels, full_width = TRUE)
 #'
 #' # Anything the codebook could not act on
 #' revalued$warninglist
 #' }
 #'
-#' @section What changes:
-#' In the raw extract `sex` is a bare 0/1 column and nothing carries a label.
-#' Afterwards it is a factor with real levels, and the labels are attached for
-#' every downstream table and plot to pick up automatically - which is what
-#' makes output readable without renaming anything by hand.
-#'
-#' Anything the codebook could not act on is reported in `warninglist` rather
-#' than silently skipped, so a mistyped variable name or an unparseable `Code`
-#' string is visible instead of quietly leaving a variable unrecoded.
+#' @section Checking the recodes:
+#' In [SampleData], `sex` is coded 0/1. After recoding, check the factor
+#' levels and counts, including missing values. Review `warninglist` for
+#' variables with missing or invalid instructions.
 #'
 #' @param DatatoRevalue \strong{Deprecated} (since 19.15.0). Use \code{data} instead.
 #' @param VarTypes \strong{Deprecated} (since 19.15.0). Use \code{codebook} instead.
 #' @export
+#' @seealso [ConvertOrdinalToNumeric()],
+#'   [CreateBinaryMapping()],
+#'   [PrepSPSS()],
+#'   [ReadSciData()]
 RevalueData <- function(data,
     codebook,
     missingVal = -999,
@@ -280,6 +284,7 @@ RevalueData <- function(data,
       )
     }
     do_reco <- isTRUE(rc_flag %in% c("yes","y","1","true","t"))
+    mapped <- FALSE
     vartype <- tolower(trimws(vt_in$Type[idx]))
 
     if (do_reco) {
@@ -311,13 +316,17 @@ RevalueData <- function(data,
         } else {
           numeric_code <- all(grepl("^[-+]?[0-9]+(\\.[0-9]+)?$", from))
           if (numeric_code) {
-            RevaluedData[[var]] <- suppressWarnings(as.numeric(RevaluedData[[var]]))
-            labs_vec <- suppressWarnings(as.numeric(from))
-            names(labs_vec) <- to  # names = labels, values = codes
+            RevaluedData[[var]] <- NumericCodebookValues(x)
+            labs_vec <- as.numeric(from)
           } else {
             labs_vec <- from
-            names(labs_vec) <- to
           }
+          # A code repeated in two codebook rows must have the same meaning.
+          if (any(to != to[match(labs_vec, labs_vec)])) {
+            stop("The same code has more than one label.")
+          }
+          names(labs_vec) <- to
+          labs_vec <- labs_vec[!duplicated(labs_vec)]
 
           tmp <- sjlabelled::set_labels(
             RevaluedData[[var]],
@@ -340,7 +349,9 @@ RevalueData <- function(data,
             RevaluedData[[var]] <- tmp
           }
 
-          recodedvars <- c(recodedvars, var)
+          lost <- sum(!is.na(x) & is.na(RevaluedData[[var]]))
+          if (lost) stop(lost, " observation(s) became missing. Check Code and MissingCode.")
+          mapped <- TRUE
         }
       }
     } else {
@@ -349,7 +360,7 @@ RevalueData <- function(data,
         if (vartype %in% c("categorical","factor")) {
           RevaluedData[[var]] <- sjlabelled::to_factor(RevaluedData[[var]])
         } else if (vartype %in% num_types) {
-          RevaluedData[[var]] <- suppressWarnings(as.numeric(RevaluedData[[var]]))
+          RevaluedData[[var]] <- NumericCodebookValues(x)
         } else if (vartype %in% c("ordinal","ordered factor","ordered")) {
           RevaluedData[[var]] <- as.ordered(RevaluedData[[var]])
         }
@@ -371,38 +382,16 @@ RevalueData <- function(data,
       if (!is.ordered(x_ordinal)) x_ordinal <- as.ordered(x_ordinal)
       attr(x_ordinal, "scidr_type") <- "ordinal"
 
-      codestr <- vt_in$Code[idx]
-      score_map <- numeric(0)
-      if (!is.na(codestr) && nzchar(codestr)) {
-        parts <- strsplit(codestr, splitchar, fixed = TRUE)[[1]]
-        for (part in parts) {
-          sep <- if (grepl("=>", part, fixed = TRUE)) "=>" else if (grepl("=", part, fixed = TRUE)) "=" else if (grepl(":", part, fixed = TRUE)) ":" else NA_character_
-          if (is.na(sep)) next
-          pair <- trimws(strsplit(part, sep, fixed = TRUE)[[1]])
-          if (length(pair) < 2) next
-          score <- suppressWarnings(as.numeric(pair[1]))
-          if (!is.na(score) && nzchar(pair[2])) score_map[pair[2]] <- score
-        }
-      }
-
       ordinal_levels <- levels(x_ordinal)
-      if (length(score_map) && all(ordinal_levels %in% names(score_map))) {
-        attr(x_ordinal, "scidr_ordinal_scores") <- score_map[ordinal_levels]
-        attr(x_ordinal, "scidr_ordinal_score_source") <- "codebook"
-      } else {
-        attr(x_ordinal, "scidr_ordinal_scores") <- stats::setNames(seq_along(ordinal_levels), ordinal_levels)
-        attr(x_ordinal, "scidr_ordinal_score_source") <- "rank"
-        warninglist <- c(
-          warninglist,
-          paste0(var, ": Ordinal continuous scores will use ordered-level ranks because Code does not provide a complete numeric mapping.")
-        )
-      }
+      attr(x_ordinal, "scidr_ordinal_scores") <- stats::setNames(seq_along(ordinal_levels), ordinal_levels)
+      attr(x_ordinal, "scidr_ordinal_score_source") <- "rank"
       RevaluedData[[var]] <- x_ordinal
     }
+    if (mapped) recodedvars <- c(recodedvars, var)
     }, error = function(e) {
+      RevaluedData[[var]] <<- DatatoRevalue[[var]]
       temporal_index <- match(var, time_declarations$Variable)
       if (!is.na(temporal_index)) {
-        RevaluedData[[var]] <<- DatatoRevalue[[var]]
         time_metadata$Status[temporal_index] <<- "Failed"
         time_metadata$Reason[temporal_index] <<- conditionMessage(e)
       }
@@ -432,4 +421,13 @@ RevalueData <- function(data,
     errors       = errorlist,
     TimeMetadata = time_metadata
   )
+}
+
+NumericCodebookValues <- function(x) {
+  # as.numeric(factor(c("0", "1"))) would give the level positions 1 and 2.
+  if (is.factor(x)) x <- as.character(x)
+  values <- suppressWarnings(as.numeric(x))
+  lost <- sum(!is.na(x) & is.na(values))
+  if (lost) stop(lost, " observation(s) could not be converted to numbers. Check Type, Code and MissingCode.")
+  values
 }

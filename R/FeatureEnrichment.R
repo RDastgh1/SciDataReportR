@@ -58,13 +58,15 @@ SetAdjust <- function(df_results, by, method) {
   if (!nrow(df_results)) {
     df_results$Tests <- integer()
     df_results$FDR <- numeric()
+    df_results$AdjustedPValue <- numeric()
     return(df_results)
   }
   if (length(by)) df_results <- dplyr::group_by(df_results, dplyr::across(dplyr::all_of(by)))
   df_results %>%
     dplyr::mutate(
       Tests = sum(is.finite(.data$PValue)),
-      FDR = stats::p.adjust(.data$PValue, method, n = sum(is.finite(.data$PValue)))
+      FDR = ComparisonAdjust(.data$PValue, "BH"),
+      AdjustedPValue = ComparisonAdjust(.data$PValue, method)
     ) %>%
     dplyr::ungroup()
 }
@@ -81,17 +83,20 @@ SetDisplays <- function(out, sets, effect, overlap, top_n, combined) {
     source <- if (!combined) "Source"
     grouped <- "Group" %in% names(df_show)
     df_show$Comparison <- if (grouped && length(unique(df_show$Group)) > 1) paste(df_show$Group, df_show$Display, sep = " / ") else df_show$Display
-    out$Plots$Enrichment <- PlotPathwayEnrichment(df_show, "Comparison", effect,
+    out$Plots$Enrichment <- Pathway_PlotEnrichment(df_show, "Comparison", effect,
+      metric_var = "AdjustedPValue", cutoff = out$Metadata$Cutoff,
       collection_var = source,
       size_var = "Size", max_pathways = top_n, signed = TRUE
     )
     if (grouped) {
-      out$Plots$Heatmap <- PlotPathwayEnrichment(df_show, "Display", effect,
+      out$Plots$Heatmap <- Pathway_PlotEnrichment(df_show, "Display", effect,
+        metric_var = "AdjustedPValue", cutoff = out$Metadata$Cutoff,
         plot_type = "matrix",
         outcome_var = "Group", collection_var = source, max_pathways = top_n
       )
     } else {
-      out$Plots$Bars <- PlotPathwayEnrichment(df_show, "Display", effect,
+      out$Plots$Bars <- Pathway_PlotEnrichment(df_show, "Display", effect,
+        metric_var = "AdjustedPValue", cutoff = out$Metadata$Cutoff,
         plot_type = "barplot",
         signed = TRUE, collection_var = source, max_pathways = top_n
       )
@@ -105,10 +110,10 @@ SetDisplays <- function(out, sets, effect, overlap, top_n, combined) {
   df_nodes <- out$Coverage[match(unique(keys), out$Coverage$Key), ]
   df_nodes$Pathway <- df_nodes$Key
   df_nodes$PathwayName <- df_nodes$Term
-  df_edges <- CalculatePathwayOverlap(SetLinks(sets[unique(keys)]), "Key", "Variable")
+  df_edges <- Pathway_CalculateOverlap(SetLinks(sets[unique(keys)]), "Key", "Variable")
   out$Overlap <- list(nodes = df_nodes, edges = df_edges, Nodes = nrow(df_nodes), Edges = nrow(df_edges))
   if (nrow(df_nodes) > 1 && nrow(df_edges) > 0 && requireNamespace("igraph", quietly = TRUE) && requireNamespace("ggraph", quietly = TRUE)) {
-    out$Plots$Overlap <- PlotPathwayOverlapNetwork(out$Overlap)
+    out$Plots$Overlap <- Pathway_PlotOverlapNetwork(out$Overlap)
   }
   if (!is.null(out$Groups)) out$ContributorSets <- stats::setNames(df_all$Drivers,paste(df_all$Group,df_all$Key,sep="__"))
   out$Metadata$Version <- as.character(utils::packageVersion("SciDataReportR"))
@@ -124,6 +129,11 @@ print.feature_enrichment <- function(x, ...) {
 
 #' Test overrepresentation of selected feature groups
 #'
+#' Test whether a selected list contains more members of a feature set than
+#' expected given the features available for selection. Use the full list of
+#' tested features as the background. For a ranked list, use [FeatureSet_AnalyzeGSEA()].
+#'
+#' @details
 #' All eligible sets including zero hits enter adjustment. The minimum hit count
 #' filters discoveries only. OddsRatio is the sample cross-product ratio unless
 #' exact is requested, which gives Fisher conditional estimates and one-sided intervals.
@@ -134,7 +144,7 @@ print.feature_enrichment <- function(x, ...) {
 #' @param min_size,max_size Inclusive set size limits after restriction.
 #' @param min_hits Minimum hits to report a discovery.
 #' @param adjustment Adjustment by group and source, group, source, or all tests.
-#' @param method Adjustment method for stats::p.adjust.
+#' @param method Method for AdjustedPValue and significance filtering. FDR columns always use BH.
 #' @param cutoff Discovery threshold.
 #' @param outside Error on or audit and discard selected IDs outside the universe.
 #' @param exact Use slower one-sided Fisher tests with confidence intervals.
@@ -147,12 +157,25 @@ print.feature_enrichment <- function(x, ...) {
 #' Duplicates retain first occurrence. NULL disables flags. Metadata$SizeThresholds
 #' records the cutoffs. Flags never change the testing family.
 #' @param codebook Optional Variable and Label data.
-#' @return A feature_enrichment with Results, Significant, Coverage, Contributors,
-#' Membership, Groups, Background, Overlap, Plots, Diagnostics and Metadata.
+#' @return `$Results` includes eligible sets, including those with zero hits. `FDR`
+#' uses BH within the selected family and `GlobalFDR` uses BH across all tests.
+#' `AdjustedPValue` and `GlobalAdjustedPValue` use `method`. `$Significant`
+#' requires `AdjustedPValue < cutoff` and at least `min_hits`. Check `$Coverage`,
+#' `$ExcludedSets` and `$Contributors` to see which features contributed.
+#'
 #' @examples
-#' AnalyzeFeatureSetORA(list(A = letters[1:4]), letters[1:2], letters)
+#' sets <- list(Inflammation = c("IL6", "TNF", "CRP", "IL1B"),
+#'              Complement = c("C3", "C4", "C5", "C9"))
+#' vars_Tested <- c(unlist(sets, use.names = FALSE), "ALB", "TF", "APOA1", "IGF1")
+#' vars_Selected <- c("IL6", "TNF", "CRP", "ALB")
+#' fit <- FeatureSet_AnalyzeORA(sets, vars_Selected, vars_Tested, min_size = 3)
+#' fit$Results
 #' @export
-AnalyzeFeatureSetORA <- function(
+#' @seealso [FeatureSet_AnalyzeGSEA()],
+#'   [FeatureSet_FormatLeadingEdgeMembers()],
+#'   [FeatureSet_AnnotateSignatures()],
+#'   [PCA_CreateObject()]
+FeatureSet_AnalyzeORA <- function(
   collections, selected, background, min_size = 1, max_size = Inf, min_hits = 1,
   adjustment = c("group_source", "group", "source", "pooled"), method = "BH", cutoff = .05,
   outside = c("error", "drop"), exact = FALSE, overlap = "significant",
@@ -216,16 +239,17 @@ AnalyzeFeatureSetORA <- function(
     source = "Source",
     pooled = character()
   )
-  df_tests <- SetAdjust(df_tests, by, method) %>% dplyr::arrange(.data$FDR, .data$PValue)
-  df_tests$GlobalFDR <- stats::p.adjust(df_tests$PValue, method, n = sum(is.finite(df_tests$PValue)))
-  df_sig <- dplyr::filter(df_tests, .data$FDR < cutoff, .data$Hits >= min_hits)
+  df_tests <- SetAdjust(df_tests, by, method) %>% dplyr::arrange(.data$AdjustedPValue, .data$PValue)
+  df_tests$GlobalFDR <- ComparisonAdjust(df_tests$PValue, "BH")
+  df_tests$GlobalAdjustedPValue <- ComparisonAdjust(df_tests$PValue, method)
+  df_sig <- dplyr::filter(df_tests, .data$AdjustedPValue < cutoff, .data$Hits >= min_hits)
   if (anyDuplicated(paste(df_tests$Group,df_tests$Key,sep="__"))) stop("Group and set contributor keys collide.")
   df_links <- SetLinks(stats::setNames(df_tests$Drivers, df_tests$Key), codebook)
   df_links$Group <- rep(df_tests$Group, df_tests$Hits)
   out <- list(
     Results = df_tests, Significant = df_sig, Groups = groups, Background = universe,
     Membership = SetLinks(tested, codebook), Contributors = df_links, Coverage = df_cov,
-    SuggestedLabels = df_sig[!duplicated(df_sig$Group), c("Group", "Source", "Term", "FDR", grep("^Meets", names(df_sig), value = TRUE))],
+    SuggestedLabels = df_sig[!duplicated(df_sig$Group), c("Group", "Source", "Term", "FDR", "AdjustedPValue", grep("^Meets", names(df_sig), value = TRUE))],
     Failures = df_tests[!is.finite(df_tests$PValue), ], ExcludedSets = df_cov[!df_cov$Eligible, ],
     Diagnostics = list(DuplicateSelected = duplicate_counts, Outside = excluded, EmptyGroups = names(groups)[!lengths(groups)], DuplicateBackground = sum(duplicated(background))),
     Metadata = list(Adjustment = adjustment, Method = method, Cutoff = cutoff, SizeThresholds = size_thresholds, Exact = exact, OverlapMembers = overlap_members, Call = match.call())
@@ -237,19 +261,35 @@ AnalyzeFeatureSetORA <- function(
   )
   SetDisplays(out, members, "FoldEnrichment", overlap, top_n, combined)
 }
-#' Ranked enrichment across feature collections
+#' Gene set enrichment analysis (GSEA) of ranked features
 #'
-#' Pass ranks and sets in the same identifier space. For identifier-level tests
-#' supply mapped identifiers and collapse repeated ranks explicitly. Ranking
-#' never implicitly restricts the background to members of eligible sets.
-#' @inheritParams AnalyzeFeatureSetORA
+#' Perform gene set enrichment analysis (GSEA) using a ranked list of genes,
+#' proteins, metabolites or other measurements and a collection of feature sets.
+#'
+#' @details
+#' Use one statistic per feature from the same comparison. Keep the full
+#' ranking, including features that were not statistically significant.
+#' The background includes all features with finite scores unless you restrict
+#' it with `universe`. Names in the ranking must match those in the sets.
+#' Check `Coverage` for the number of matched features in each set.
+#'
+#' With signed regression coefficients, a positive normalized enrichment
+#' score (NES) indicates that members of the set tend to occur toward the
+#' positive end of the ranking. A negative NES indicates enrichment toward
+#' the negative end. Reversing the comparison reverses the ranking.
+#'
+#' Use GSEA to ask whether members of a set tend to rank together at one
+#' end of the list. Use [FeatureSet_AnalyzeORA()] to ask whether a set is
+#' overrepresented in a list you have already selected.
+#' @inheritParams FeatureSet_AnalyzeORA
 #' @param ranks Named numeric statistics, data frame or list with Results.
 #' @param feature_var,score_var Columns in tabular rankings.
 #' @param unit Analysis unit recorded for provenance.
 #' @param universe Optional explicit measured, tested or mapped IDs. Defaults to all finite scores.
 #' @param duplicate_method Handling repeated ranking keys.
 #' @param algorithm fgsea backend.
-#' @param nperm Simple permutation count.
+#' @param nperm Deprecated. Use `n_perm`.
+#' @param n_perm Simple permutation count.
 #' @param score_type Automatic uses positive for nonnegative scores, standard otherwise.
 #' @param gsea_param,eps Rank weight and multilevel precision.
 #' @param seed Local seed, or NULL for caller-controlled random state.
@@ -262,25 +302,63 @@ AnalyzeFeatureSetORA <- function(
 #' @param curves Keys to display with fgsea enrichment curves.
 #' @param overlap_members Tested, original input or leading-edge memberships.
 #' @param adjustment Adjust within source or across all tests.
-#' @return A feature_enrichment with ranked statistics, long LeadingEdge,
-#' LeadingEdgeSets, Results, Raw, Sensitivity, diagnostics and plots.
+#' @return `Results` contains one row per tested set. `FDR` uses the
+#' Benjamini-Hochberg adjustment. `AdjustedPValue` uses `method` and determines
+#' which sets appear in `Significant`. `LeadingEdge` lists the features that
+#' contribute to the enrichment score. `Coverage` includes sets that did not
+#' meet the size criteria.
+#'
+#' @references
+#' Ranked enrichment uses `fgsea`.
+#'
+#' Korotkevich G, Sukhov V, Sergushichev A (2019). Fast gene set enrichment
+#' analysis. bioRxiv. \doi{10.1101/060012}
+#'
 #' @examples
 #' if (requireNamespace("fgsea", quietly = TRUE)) {
-#'   AnalyzeFeatureSetGSEA(list(A = letters[1:10]), stats::setNames(seq(-13, 12), letters),
-#'     algorithm = "simple", nperm = 500
-#'   )
+#'   # Simulate a protein panel with higher inflammatory markers in cases
+#'   sets <- list(Inflammation = c("IL6", "TNF", "CRP", "IL1B"),
+#'                Complement = c("C3", "C4", "C5", "C9"))
+#'   vars_Proteins <- c(unlist(sets, use.names = FALSE), "ALB", "TF", "APOA1", "IGF1")
+#'   set.seed(12)
+#'   df_Panel <- data.frame(Case = rep(0:1, each = 30))
+#'   for (v in vars_Proteins) {
+#'     df_Panel[[v]] <- rnorm(60) + df_Panel$Case * (v %in% sets$Inflammation)
+#'   }
+#'
+#'   # Rank all proteins by the estimated difference between cases and controls
+#'   df_Results <- data.frame(Variable = vars_Proteins)
+#'   df_Results$Estimate <- vapply(vars_Proteins, function(v) {
+#'     coef(lm(df_Panel[[v]] ~ Case, data = df_Panel))[2]
+#'   }, numeric(1))
+#'
+#'   # The example sets are small. The default minimum is 10 matched features.
+#'   fit <- FeatureSet_AnalyzeGSEA(sets, df_Results, min_size = 3,
+#'     algorithm = "simple", n_perm = 1000)
+#'   fit$Results[c("Term", "Size", "NES", "FDR")]
+#'   fit$LeadingEdge
 #' }
 #' @export
-AnalyzeFeatureSetGSEA <- function(
+#' @seealso [See full example](https://rdastgh1.github.io/SciDataReportR/articles/FeatureSetInterpretation.html)
+#' @seealso [FeatureSet_AnalyzeORA()],
+#'   [FeatureSet_FormatLeadingEdgeMembers()]
+FeatureSet_AnalyzeGSEA <- function(
   collections, ranks, feature_var = "Variable", score_var = "Estimate",
   unit = c("assay", "identifier"), universe = NULL, duplicate_method = c("error", "max_abs", "mean", "median", "first"),
-  min_size = 10, max_size = 500, algorithm = c("auto", "simple", "multilevel"), nperm = 10000,
+  min_size = 10, max_size = 500, algorithm = c("auto", "simple", "multilevel"), n_perm = 10000,
   score_type = c("auto", "std", "pos", "neg"), gsea_param = 1, eps = 1e-10, seed = 23492, BPPARAM = NULL,
   by_source = FALSE, adjustment = c("source", "pooled"), method = "BH", cutoff = .05,
   sensitivity_size = NULL, collapse = FALSE, overlap = "significant", overlap_members = c("tested", "input", "leading"),
   top_n = 15, combined = FALSE, curves = NULL, codebook = NULL,
   size_thresholds = c(5, 10, 15)
-) {
+,
+    nperm = lifecycle::deprecated()) {
+  if (lifecycle::is_present(nperm)) {
+    if (!missing(n_perm)) stop("Supply only one of nperm and n_perm.")
+    lifecycle::deprecate_warn("23.0.0", "FeatureSet_AnalyzeGSEA(nperm)", "FeatureSet_AnalyzeGSEA(n_perm)")
+    n_perm <- nperm
+  }
+  nperm <- n_perm
   if (!requireNamespace("fgsea", quietly = TRUE) || !requireNamespace("BiocParallel", quietly = TRUE)) stop("Install fgsea and BiocParallel.")
   if (!is.null(seed)) withr::local_seed(seed)
   if (is.null(BPPARAM)) BPPARAM <- BiocParallel::SerialParam()
@@ -352,13 +430,14 @@ AnalyzeFeatureSetGSEA <- function(
   df_tests$LeadingN <- lengths(df_tests$LeadingEdge)
   df_tests$LeadingFraction <- df_tests$LeadingN / df_tests$Size
   by <- if (adjustment == "source") "Source"
-  df_tests <- SetAdjust(df_tests, by, method) %>% dplyr::arrange(.data$FDR, .data$PValue)
+  df_tests <- SetAdjust(df_tests, by, method) %>% dplyr::arrange(.data$AdjustedPValue, .data$PValue)
   df_sensitivity <- df_tests[0, ]
   if (!is.null(sensitivity_size)) {
     df_sensitivity <- SetAdjust(df_tests[df_tests$Size >= sensitivity_size, ], by, method)
+    df_tests$SensitivityAdjustedPValue <- df_sensitivity$AdjustedPValue[match(df_tests$Key, df_sensitivity$Key)]
     df_tests$SensitivityFDR <- df_sensitivity$FDR[match(df_tests$Key, df_sensitivity$Key)]
   }
-  df_sig <- dplyr::filter(df_tests, .data$FDR < cutoff)
+  df_sig <- dplyr::filter(df_tests, .data$AdjustedPValue < cutoff)
   edge <- stats::setNames(df_tests$LeadingEdge, df_tests$Key)
   df_edge <- SetLinks(edge, codebook)
   if (unit=="identifier") df_edge$Identifier <- df_edge$Variable
@@ -378,7 +457,8 @@ AnalyzeFeatureSetGSEA <- function(
   if (!all(curves %in% keys)) stop("Curves require tested keys.")
   plots <- list(Curves = stats::setNames(lapply(curves, function(k) fgsea::plotEnrichment(sets[[k]], ranks, gseaParam = gsea_param)), curves))
   if (nrow(df_tests)) {
-    plots$LeadingEdge <- PlotPathwayEnrichment(df_tests, "Term", "LeadingFraction",
+    plots$LeadingEdge <- Pathway_PlotEnrichment(df_tests, "Term", "LeadingFraction",
+      metric_var = "AdjustedPValue", cutoff = cutoff,
       collection_var = if (!combined) "Source", max_pathways = top_n
     )
   }

@@ -1,4 +1,4 @@
-test_that("AddToCodebook populates existing user-defined columns", {
+test_that("Codebook_AddVariable populates existing user-defined columns", {
   df_codebook <- data.frame(
     Variable = "sex",
     Label = "Sex assigned at birth",
@@ -7,7 +7,7 @@ test_that("AddToCodebook populates existing user-defined columns", {
     stringsAsFactors = FALSE
   )
 
-  actual <- AddToCodebook(
+  actual <- Codebook_AddVariable(
     df_codebook,
     "age",
     "Age at enrollment",
@@ -19,11 +19,11 @@ test_that("AddToCodebook populates existing user-defined columns", {
   expect_identical(actual$Domain[[2]], "Clinical")
 })
 
-test_that("AddToCodebook warns and creates new user-defined columns", {
+test_that("Codebook_AddVariable warns and creates new user-defined columns", {
   df_codebook <- data.frame(Variable = "sex", stringsAsFactors = FALSE)
 
   expect_warning(
-    actual <- AddToCodebook(df_codebook, "age", Domain = "Clinical"),
+    actual <- Codebook_AddVariable(df_codebook, "age", Domain = "Clinical"),
     "not an existing codebook column"
   )
 
@@ -32,25 +32,25 @@ test_that("AddToCodebook warns and creates new user-defined columns", {
   expect_identical(actual$Domain[[2]], "Clinical")
 })
 
-test_that("AddToCodebook validates the codebook and VariableName", {
-  expect_error(AddToCodebook(list(), "age"), "data frame")
-  expect_error(AddToCodebook(data.frame(x = 1), "age"), "Variable")
+test_that("Codebook_AddVariable validates the codebook and VariableName", {
+  expect_error(Codebook_AddVariable(list(), "age"), "data frame")
+  expect_error(Codebook_AddVariable(data.frame(x = 1), "age"), "Variable")
 
   df_codebook <- data.frame(Variable = "age", stringsAsFactors = FALSE)
-  expect_error(AddToCodebook(df_codebook, NA_character_), "non-missing")
-  expect_error(AddToCodebook(df_codebook, " "), "non-empty")
-  expect_error(AddToCodebook(df_codebook, "age"), "already exists")
+  expect_error(Codebook_AddVariable(df_codebook, NA_character_), "non-missing")
+  expect_error(Codebook_AddVariable(df_codebook, " "), "non-empty")
+  expect_error(Codebook_AddVariable(df_codebook, "age"), "already exists")
 })
 
-test_that("AddToCodebook validates custom field inputs and standard-field collisions", {
+test_that("Codebook_AddVariable validates custom field inputs and standard-field collisions", {
   df_codebook <- data.frame(Variable = "age", stringsAsFactors = FALSE)
 
-  expect_error(AddToCodebook(df_codebook, "sex", "a", Domain = c("A", "B")), "single atomic")
-  expect_error(AddToCodebook(df_codebook, "sex", "a", Domain = list("A")), "single atomic")
-  expect_error(AddToCodebook(df_codebook, "sex", "a", "Double", Type = "Double"), "formal")
+  expect_error(Codebook_AddVariable(df_codebook, "sex", "a", Domain = c("A", "B")), "single atomic")
+  expect_error(Codebook_AddVariable(df_codebook, "sex", "a", Domain = list("A")), "single atomic")
+  expect_error(Codebook_AddVariable(df_codebook, "sex", "a", "Double", Type = "Double"), "formal")
 })
 
-test_that("AddToCodebook warns for unseen values and storage type mismatches", {
+test_that("Codebook_AddVariable warns for unseen values and storage type mismatches", {
   df_codebook <- data.frame(
     Variable = c("sex", "site"),
     Type = c("Categorical", "Categorical"),
@@ -60,7 +60,7 @@ test_that("AddToCodebook warns for unseen values and storage type mismatches", {
   )
 
   expect_warning(
-    AddToCodebook(
+    Codebook_AddVariable(
       df_codebook,
       "age",
       VariableType = "Double"
@@ -68,15 +68,15 @@ test_that("AddToCodebook warns for unseen values and storage type mismatches", {
     "`Type` has not previously appeared"
   )
   expect_warning(
-    AddToCodebook(df_codebook, "age_recode", VariableRecode = 4),
+    Codebook_AddVariable(df_codebook, "age_recode", VariableRecode = 4),
     "`Recode` has not previously appeared"
   )
   expect_warning(
-    actual <- AddToCodebook(df_codebook, "age_exclude", VariableExclude = 3),
+    actual <- Codebook_AddVariable(df_codebook, "age_exclude", VariableExclude = 3),
     "`Exclude` has not previously appeared"
   )
   expect_warning(
-    AddToCodebook(
+    Codebook_AddVariable(
       df_codebook,
       "age_2",
       VariableRecode = "1"
@@ -87,33 +87,33 @@ test_that("AddToCodebook warns for unseen values and storage type mismatches", {
   expect_type(actual$Exclude, "double")
 })
 
-test_that("AddToCodebook accepts values when the old reference column is all missing", {
+test_that("Codebook_AddVariable accepts values when the old reference column is all missing", {
   df_codebook <- data.frame(
     Variable = "age",
     Recode = NA_real_,
     stringsAsFactors = FALSE
   )
 
-  expect_no_warning(AddToCodebook(df_codebook, "sex", VariableRecode = 4))
+  expect_no_warning(Codebook_AddVariable(df_codebook, "sex", VariableRecode = 4))
 })
 
-test_that("AddToCodebook creates supplied legacy fields and supports CB", {
+test_that("Codebook_AddVariable creates supplied legacy fields and supports CB", {
   df_codebook <- data.frame(Variable = "age", stringsAsFactors = FALSE)
 
-  actual <- AddToCodebook(df_codebook, "sex", VariableRecode = 1)
+  actual <- Codebook_AddVariable(df_codebook, "sex", VariableRecode = 1)
   expect_true("Recode" %in% names(actual))
   expect_identical(actual$Recode[[2]], 1)
 
   expect_warning(
-    actual_deprecated <- AddToCodebook(CB = df_codebook, VariableName = "sex"),
+    actual_deprecated <- Codebook_AddVariable(CB = df_codebook, VariableName = "sex"),
     "deprecated"
   )
   expect_identical(actual_deprecated$Variable[[2]], "sex")
 })
 
-test_that("AddToCodebook recycles metadata and appends rows in order", {
+test_that("Codebook_AddVariable recycles metadata and appends rows in order", {
   df_codebook <- data.frame(Variable = "old", Label = "Old", Type = "Double", Category = "Sleep", Source = "file.xlsx")
-  actual <- suppressWarnings(AddToCodebook(
+  actual <- suppressWarnings(Codebook_AddVariable(
     df_codebook, c("a", "b", "c"), c("Alpha", NA, "Gamma"),
     c("Double", "Double", "Double"), "Sleep", Source = "file.xlsx",
     Units = c("hours", "minutes", "points"), Definition = "Definition"
@@ -127,22 +127,22 @@ test_that("AddToCodebook recycles metadata and appends rows in order", {
   expect_identical(names(actual), c(names(df_codebook), "Units", "Definition"))
 })
 
-test_that("AddToCodebook validates vector lengths and variable names", {
+test_that("Codebook_AddVariable validates vector lengths and variable names", {
   df_codebook <- data.frame(Variable = c("old", "other"))
-  expect_error(AddToCodebook(df_codebook, c("a", "b", "c"), VariableType = c("A", "B")), "VariableType")
-  expect_error(AddToCodebook(df_codebook, c("a", "b", "c"), Units = c("A", "B")), "Units")
-  expect_error(AddToCodebook(df_codebook, c("a", "a")), "duplicated.*a")
-  expect_error(AddToCodebook(df_codebook, c("old", "new", "other")), "old, other")
-  expect_error(AddToCodebook(df_codebook, character()), "non-empty")
-  expect_error(AddToCodebook(df_codebook, c("a", NA_character_)), "non-missing")
+  expect_error(Codebook_AddVariable(df_codebook, c("a", "b", "c"), VariableType = c("A", "B")), "VariableType")
+  expect_error(Codebook_AddVariable(df_codebook, c("a", "b", "c"), Units = c("A", "B")), "Units")
+  expect_error(Codebook_AddVariable(df_codebook, c("a", "a")), "duplicated.*a")
+  expect_error(Codebook_AddVariable(df_codebook, c("old", "new", "other")), "old, other")
+  expect_error(Codebook_AddVariable(df_codebook, character()), "non-empty")
+  expect_error(Codebook_AddVariable(df_codebook, c("a", NA_character_)), "non-missing")
 })
 
-test_that("AddToCodebook aggregates warnings and retains type warnings", {
+test_that("Codebook_AddVariable aggregates warnings and retains type warnings", {
   df_codebook <- data.frame(Variable = "old", Type = "Double", Category = "Sleep", stringsAsFactors = FALSE)
   warning_log <- new.env(parent = emptyenv())
   warning_log$messages <- character()
   withCallingHandlers(
-    AddToCodebook(df_codebook, c("a", "b", "c"), VariableType = c("New", "Other", "New"), Units = c("x", "y", "z"), Source = "file"),
+    Codebook_AddVariable(df_codebook, c("a", "b", "c"), VariableType = c("New", "Other", "New"), Units = c("x", "y", "z"), Source = "file"),
     warning = function(w) {
       warning_log$messages <- c(warning_log$messages, conditionMessage(w))
       invokeRestart("muffleWarning")
@@ -153,6 +153,6 @@ test_that("AddToCodebook aggregates warnings and retains type warnings", {
   expect_equal(sum(grepl("not an existing codebook column", warnings, fixed = TRUE)), 2)
   expect_equal(sum(grepl("has not previously appeared", warnings, fixed = TRUE)), 1)
   expect_match(warnings[grepl("has not previously appeared", warnings, fixed = TRUE)], "New, Other", fixed = TRUE)
-  expect_no_warning(AddToCodebook(df_codebook, c("a", "b"), VariableType = c("New", "Other"), WarnNewValues = FALSE))
-  expect_warning(AddToCodebook(df_codebook, c("a", "b"), VariableType = c(1, 2), WarnNewValues = FALSE), "different storage type")
+  expect_no_warning(Codebook_AddVariable(df_codebook, c("a", "b"), VariableType = c("New", "Other"), WarnNewValues = FALSE))
+  expect_warning(Codebook_AddVariable(df_codebook, c("a", "b"), VariableType = c(1, 2), WarnNewValues = FALSE), "different storage type")
 })

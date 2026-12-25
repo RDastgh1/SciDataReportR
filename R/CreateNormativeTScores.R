@@ -42,6 +42,15 @@
 #'   If supplied, plot labels use variable labels when available.
 #' @param return_plots Logical. If `TRUE`, returns a list of diagnostic plots.
 #'
+#' @section Checking the reference sample:
+#' Numeric predictors outside the fitted range are flagged in `Diagnostics`.
+#' New categories have no reference estimate and receive missing scores.
+#' Use `fit$Diagnostics$ExcludedRows` to find rows with no T-score,
+#' including missing measurements and values that could not be log-transformed.
+#' `ScoreNames` lists the new columns. Existing columns are preserved and
+#' repeated names receive a numeric suffix. Use [NormativeTScore_Apply()]
+#' to score another cohort with the same reference.
+#'
 #' @return A list with the following elements:
 #' \describe{
 #'   \item{data}{A tibble containing the original data plus `NormRaw`,
@@ -53,6 +62,12 @@
 #'   \item{plots}{A named list of ggplot objects when `return_plots = TRUE`.}
 #'   \item{settings}{A list of preprocessing and modeling settings used.}
 #' }
+#'
+#' @references
+#' `stats::lm()` fits the reference model.
+#'
+#' R Core Team (2026). R: A Language and Environment for Statistical
+#' Computing. R Foundation for Statistical Computing, Vienna, Austria.
 #'
 #' @examples
 #' # A reference sample large enough to estimate the covariate effects
@@ -80,7 +95,7 @@
 #'     stats::rnorm(n_Total, sd = 0.16)
 #' )
 #'
-#' out <- CreateNormativeTScoreModel(
+#' out <- NormativeTScore_CreateModel(
 #'   data = df,
 #'   test_var = "TrailsA",
 #'   count_var = "Visit",
@@ -121,7 +136,9 @@
 #' Entirely missing or unsupported columns error. Caller data are unchanged,
 #' and existing restrictions on the required number of groups still apply.
 #' @export
-CreateNormativeTScoreModel <- function(data,
+#' @seealso [NormativeTScore_Apply()],
+#'   [ZScore_CreateObject()]
+NormativeTScore_CreateModel <- function(data,
     test_var,
     count_var,
     covariates,
@@ -138,7 +155,7 @@ CreateNormativeTScoreModel <- function(data,
     df = lifecycle::deprecated()) {
   # Deprecated argument shims (SciDataReportR 19.15.0)
   if (lifecycle::is_present(df)) {
-    lifecycle::deprecate_warn("19.15.0", "CreateNormativeTScoreModel(df)", "CreateNormativeTScoreModel(data)")
+    lifecycle::deprecate_warn("19.15.0", "NormativeTScore_CreateModel(df)", "NormativeTScore_CreateModel(data)")
     data <- df
   }
   if (!missing(data)) df <- data
@@ -201,7 +218,7 @@ CreateNormativeTScoreModel <- function(data,
     df_PlotReference <- ScidrPrepareCategorical(df, reference_var, "reference_var")
   }
 
-  if (!is.numeric(seconds_divisor) || length(seconds_divisor) != 1 || seconds_divisor <= 0) {
+  if (!is.numeric(seconds_divisor) || length(seconds_divisor) != 1 || !is.finite(seconds_divisor) || seconds_divisor <= 0) {
     stop("`seconds_divisor` must be a single positive number.")
   }
 
@@ -213,7 +230,14 @@ CreateNormativeTScoreModel <- function(data,
 
   # Prepare data
 
+  if (!is.numeric(df[[test_var]])) stop("The test variable must be numeric.")
+  vars_generated <- c("NormRaw", "NormCount", "NormScaled", "NormPredicted", "NormZ", "NormT")
+  if (any(required_cols %in% vars_generated)) {
+    stop("Rename model inputs that use reserved names: ", paste(intersect(required_cols, vars_generated), collapse = ", "))
+  }
+  vars_scores <- .ResolveScoreNames(vars_generated, names(df))
   df_prepped <- df %>%
+    dplyr::ungroup() %>%
     dplyr::as_tibble() %>%
     dplyr::mutate(
       NormRaw = .data[[test_var]],
@@ -222,7 +246,7 @@ CreateNormativeTScoreModel <- function(data,
 
   if (convert_seconds) {
     df_prepped <- df_prepped %>%
-      dplyr::mutate(NormScaled = NormRaw / seconds_divisor)
+      dplyr::mutate(NormScaled = NormRaw / .env$seconds_divisor)
   } else {
     df_prepped <- df_prepped %>%
       dplyr::mutate(NormScaled = NormRaw)
@@ -243,7 +267,7 @@ CreateNormativeTScoreModel <- function(data,
     }
 
     df_prepped <- df_prepped %>%
-      dplyr::mutate(NormScaled = log10(NormScaled))
+      dplyr::mutate(NormScaled = log10(replace(NormScaled, NormScaled <= 0, NA_real_)))
   }
 
   if (reverse_score) {
@@ -263,11 +287,11 @@ CreateNormativeTScoreModel <- function(data,
   )
 
   training_data <- df_prepped %>%
-    dplyr::filter(.data[[reference_var]] == reference_value)
+    dplyr::filter(.data[[reference_var]] == .env$reference_value)
 
   if (!include_practice_effect) {
     training_data <- training_data %>%
-      dplyr::filter(.data[[count_var]] == baseline_count_value)
+      dplyr::filter(.data[[count_var]] == .env$baseline_count_value)
   }
 
   training_data <- training_data %>%
@@ -276,7 +300,8 @@ CreateNormativeTScoreModel <- function(data,
         dplyr::select(., dplyr::all_of(c("NormScaled", model_terms)))
       )
     ) %>%
-    dplyr::filter(is.finite(.data$NormScaled))
+    dplyr::filter(is.finite(.data$NormScaled),
+      dplyr::if_all(dplyr::all_of(model_terms), ~ if (is.numeric(.x)) is.finite(.x) else !is.na(.x)))
 
   if (nrow(training_data) == 0) {
     stop("No complete cases were available for model fitting in the reference sample.")
@@ -320,24 +345,16 @@ CreateNormativeTScoreModel <- function(data,
     data = training_data
   )
 
-  sigma_resid <- summary(model)$sigma
-
-  predicted <- rep(NA_real_, nrow(df_prepped))
-  valid_prediction_rows <- stats::complete.cases(
-    df_prepped[, unique(model_terms), drop = FALSE]
-  )
-
-  predicted[valid_prediction_rows] <- stats::predict(
-    model,
-    newdata = df_prepped[valid_prediction_rows, , drop = FALSE]
-  )
+  prediction <- .NormativePrediction(model, df_prepped, model_terms)
+  predicted <- prediction$Values
+  sigma_resid <- prediction$Sigma
 
   df_scored <- df_prepped %>%
     dplyr::mutate(
-      NormPredicted = predicted,
+      NormPredicted = .env$predicted,
       NormZ = dplyr::if_else(
         is.finite(NormScaled) & is.finite(NormPredicted),
-        (NormScaled - NormPredicted) / sigma_resid,
+        (NormScaled - NormPredicted) / .env$sigma_resid,
         NA_real_
       ),
       NormT = dplyr::if_else(
@@ -366,7 +383,7 @@ CreateNormativeTScoreModel <- function(data,
     df_Plot <- df_scored
     df_Plot[[reference_var]] <- df_PlotReference[[reference_var]]
     plot_data_v1 <- df_Plot %>%
-      dplyr::filter(.data[[count_var]] == baseline_count_value)
+      dplyr::filter(.data[[count_var]] == .env$baseline_count_value)
 
     p_raw <- ggplot2::ggplot(
       plot_data_v1,
@@ -510,8 +527,13 @@ CreateNormativeTScoreModel <- function(data,
 
   # Return result
 
+  df_Output <- tibble::as_tibble(dplyr::ungroup(df))
+  df_Output[vars_scores] <- df_scored[vars_generated]
   list(
-    data = df_scored,
+    data = df_Output,
+    ScoreNames = stats::setNames(vars_scores, vars_generated),
+    Diagnostics = .NormativeScoreCoverage(prediction$Diagnostics, df_scored$NormRaw,
+      df_scored$NormScaled, df_scored$NormT),
     model = model,
     model_summary = model_summary,
     model_fit = model_fit,
@@ -534,12 +556,9 @@ CreateNormativeTScoreModel <- function(data,
   )
 }
 
-#' @description `CreateNormativeTScores()` has been superseded by
-#'   `CreateNormativeTScoreModel()`. It remains available as a
-#'   backwards-compatible alias and returns the same reusable normative model.
-#' @rdname CreateNormativeTScoreModel
-#' @param ... Arguments passed to [CreateNormativeTScoreModel()].
+#' @noRd
 #' @export
 CreateNormativeTScores <- function(...) {
-  CreateNormativeTScoreModel(...)
+  lifecycle::deprecate_soft("22.0.0", "CreateNormativeTScores()", "NormativeTScore_CreateModel()")
+  NormativeTScore_CreateModel(...)
 }

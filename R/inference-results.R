@@ -1,24 +1,35 @@
-#' Statistical results and model provenance
+#' Reading Results and Metadata
 #'
-#' Inferential functions expose a numerical `Results` tibble and a `Metadata`
-#' list without replacing their existing plots, matrices, or reporting tables.
-#' Bare plots and tables continue to print normally; use `x$Results` and
-#' `x$Metadata` to inspect their analysis. Positional lists of plots retain
-#' their length and numeric indexing. The compatibility class stores these
-#' two fields as attributes for data frames, HTML tables, and positional lists.
+#' This help topic describes the fields shared by several functions.
+#' Use `x$Results` for estimates and tests and `x$Metadata` for model settings,
+#' reference levels and adjustment methods. Plots and tables retain their
+#' usual print methods.
 #'
 #' @param Pthresh Significance threshold, default `0.05`. An explicitly supplied
 #'   value takes precedence over a legacy significance threshold argument.
-#' @param PVar P-value column used for significance decisions. Defaults to raw
-#'   `"PValue"`; select `"PValueFDR"` to use Benjamini-Hochberg adjusted values.
-#'   Explicit legacy p-column names remain accepted. Existing, explicitly named
-#'   FDR plots and adjusted-value columns are retained.
+#' @param PVar P-values used to determine significance. Use `"PValue"` for
+#'   raw p-values or `"PValueFDR"` for Benjamini-Hochberg (BH) adjusted p-values.
 #'
-#' Explicit `Pthresh` takes precedence over `Alpha`, `FDRAlpha`, `label_q`, or
-#' `adjusted_significance_threshold`. Pairwise `star_p = "adjusted"` retains
-#' its legacy adjustment method unless `PVar` is supplied; `PVar = "PValueFDR"`
-#' always selects BH. `star_p = "none"` suppresses legacy pairwise stars.
-#' Stars retain conventional p-value tiers within the requested cutoff.
+#' @section Diagnostics:
+#' Use `x$Diagnostics` to inspect one analysis. For a comparison the rows are
+#' groups and outcomes, for a regression they describe models, and for a
+#' score object they count the rows scored for each variable. The table
+#' keeps its original columns. Use `x$Diagnostics$Coverage` for a plain table.
+#' `x$Diagnostics$Overview` reports input rows, participants when known, and
+#' the number of rows excluded from all outcomes. A participant can contribute
+#' to one outcome and have another outcome missing. Do not sum exclusions
+#' across outcomes. `x$Diagnostics$ExcludedRows` gives the original positions.
+#'
+#' Use `$Tests`, `$Adjustment`, `$Failures` and `$ModelWarnings` on the
+#' diagnostics table for the available model details. These describe the
+#' original fit. A missing field means the analysis did not record it.
+#' For [NormativeTScore_Apply()] use `attr(x, "Diagnostics")` on the returned
+#' data frame. For [MakeComparisonTable()], `diagnostics = FALSE` skips the table.
+#'
+#' @section Significance thresholds:
+#' An explicit `Pthresh` overrides `Alpha`, `FDRAlpha`, `label_q` or
+#' `adjusted_significance_threshold`. For pairwise plots, see the individual
+#' function for the interaction between `star_p` and `PVar`.
 #'
 #' @section Results:
 #' Standard columns are `Outcome`, `Predictor`, `OutcomeLabel`, `PredictorLabel`,
@@ -54,6 +65,10 @@
 #' default raw-p significance decision.
 #'
 #' @examples
+#' comparison <- MakeComparisonTable(iris, "Species", "Sepal.Length")
+#' comparison$Diagnostics$Overview
+#' comparison$Diagnostics$Coverage
+#'
 #' set.seed(42)
 #' df_Example <- data.frame(outcome = rnorm(40), predictor = rnorm(40))
 #' analysis <- MakeUnivariateRegressionTable(df_Example, "outcome", "predictor")
@@ -61,4 +76,6 @@
 #' analysis$Metadata$Models
 #'
 #' @name inference-results
+#' @seealso [ApplyFDRCorrection()],
+#'   [MakeComparisonTable()]
 NULL

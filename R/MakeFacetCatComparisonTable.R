@@ -1,19 +1,21 @@
-#' MakeFacetCatComparisonTable
+#' Compare groups across categorical variables
 #'
-#' @title Create a merged gtsummary table by faceting comparisons across multiple categorical variables
+#' Create a separate [MakeComparisonTable()] for each categorical facet
+#' and combine the tables side by side with `gtsummary::tbl_merge()`.
 #'
-#' @description
-#' Generates a series of comparison tables using `MakeComparisonTable()` for each categorical
-#' variable (facet) in the provided list and merges them side-by-side using `gtsummary::tbl_merge()`.
-#' This function extends the functionality of `MakeComparisonTable()` by automatically detecting
-#' which facet variables are categorical (factor or character) and producing a faceted summary
-#' of how the main comparison variable (e.g., Cluster, TreatmentArm) differs across multiple
-#' categorical dimensions such as Race, Sex, or HIV status.
+#' Use `FacetVariables = c("Diagnosis", "sex")` to compare amyloid beta 42
+#' across diagnoses in one block and across sex in another. Each comparison
+#' uses the whole eligible sample. To test whether the association differs
+#' by sex, fit an interaction.
+#'
+#' Use [MakeUnivariateRegressionTable()] for a coefficient per predictor,
+#' [MultivariableRegressionTable()] to include predictors together, or
+#' [Survival_Analyze()] for time to an event with censoring.
 #'
 #' @param data A data frame containing all variables to be analyzed.
 #' @param FacetVariables A character vector of variable names to facet by.
 #'   The function automatically selects those that are categorical (`factor` or `character`).
-#' @param variables A character string naming the variable(s) being compared (e.g., "Cluster").
+#' @param variables Names of the measurements to compare (for example, `"Ab_42"`).
 #' @param covariates Optional character vector of covariate names to adjust for.
 #' @param value_digits Number of decimal digits to display for numeric values (default = 2).
 #' @param p_digits Number of decimal digits to display for p-values (default = 3).
@@ -41,53 +43,44 @@
 #'   tab spanner header for clarity.
 #'
 #' @details
-#' Use this when the same set of measures needs to be compared across several
-#' different groupings at once - by diagnosis, and by sex, and by APOE status -
-#' and those comparisons belong in one table rather than three.
-#'
-#' Running [MakeComparisonTable()] once per grouping produces tables that are
-#' each correct but cannot be read against each other: the variables are listed
-#' three times, and spotting that a biomarker separates diagnosis groups but not
-#' sexes means looking back and forth between pages. Merging them puts one row
-#' per variable and one column block per grouping, so that comparison is a
-#' left-to-right read.
-#'
-#' Facet variables that are not categorical are dropped automatically, so a
-#' vector of candidate groupings can be passed without pre-filtering it.
-#'
-#' Every argument that controls the individual tables - `AddPairwise`,
-#' `covariates`, `Parametric`, and the rest - is passed through to each facet,
-#' so the blocks stay consistent with one another.
+#' Each grouping variable gets a separate set of columns. For example, use
+#' `FacetVariables = c("Diagnosis", "sex")` to compare the same measures by
+#' diagnosis and by sex.
 #'
 #' @seealso [MakeComparisonTable()] for a single grouping, and [MakeTable1()]
 #'   for a plain descriptive table with no grouping at all.
+#'
+#' @references
+#' Sjoberg D, Whiting K, Curry M, Lavery J, Larmarange J (2021).
+#' Reproducible Summary Tables with the gtsummary Package. The R Journal,
+#' 13(1), 570-580. \doi{10.32614/RJ-2021-053}
 #'
 #' @examples
 #' \donttest{
 #' data(SampleData)
 #' data(SampleVariableTypes)
 #'
-#' Labelled <- RevalueData(SampleData, SampleVariableTypes)$RevaluedData
+#' df_All <- RevalueData(SampleData, SampleVariableTypes)$RevaluedData
 #'
 #' vars_Compare <- c("age", "AXL", "Adiponectin", "tau", "p_tau")
 #'
 #' # The same five measures compared across two groupings at once
 #' MakeFacetCatComparisonTable(
-#'   data = Labelled,
+#'   data = df_All,
 #'   FacetVariables = c("Diagnosis", "sex"),
 #'   variables = vars_Compare
 #' )
 #'
 #' # Non-categorical facets are ignored, so a mixed vector is safe
 #' MakeFacetCatComparisonTable(
-#'   data = Labelled,
+#'   data = df_All,
 #'   FacetVariables = c("Diagnosis", "age", "sex"),
 #'   variables = c("AXL", "tau")
 #' )
 #'
 #' # Options are forwarded to every facet
 #' MakeFacetCatComparisonTable(
-#'   data = Labelled,
+#'   data = df_All,
 #'   FacetVariables = c("Diagnosis", "sex"),
 #'   variables = vars_Compare,
 #'   AddEffectSize = TRUE
@@ -95,24 +88,24 @@
 #'
 #' # Covariate adjustment, applied within each grouping
 #' MakeFacetCatComparisonTable(
-#'   data = Labelled,
+#'   data = df_All,
 #'   FacetVariables = c("Diagnosis", "sex"),
 #'   variables = c("AXL", "Adiponectin", "tau", "p_tau"),
 #'   covariates = "age"
 #' )
 #'
 #' # A three-level grouping alongside a two-level one, with pairwise contrasts
-#' Labelled$ApoeGroup <- factor(
+#' df_All$ApoeGroup <- factor(
 #'   dplyr::case_when(
-#'     Labelled$Genotype %in% c("E2E2", "E2E3") ~ "E2 carrier",
-#'     Labelled$Genotype == "E3E3" ~ "E3/E3",
+#'     df_All$Genotype %in% c("E2E2", "E2E3") ~ "E2 carrier",
+#'     df_All$Genotype == "E3E3" ~ "E3/E3",
 #'     TRUE ~ "E4 carrier"
 #'   ),
 #'   levels = c("E2 carrier", "E3/E3", "E4 carrier")
 #' )
 #'
 #' MakeFacetCatComparisonTable(
-#'   data = Labelled,
+#'   data = df_All,
 #'   FacetVariables = c("Diagnosis", "ApoeGroup"),
 #'   variables = c("age", "tau", "p_tau"),
 #'   AddPairwise = TRUE
@@ -140,7 +133,7 @@
 #' @export
 #' @inheritParams inference-results
 #' @section Statistical results and provenance:
-#' See [inference-results] for the shared `Results` and `Metadata` contract.
+#' See [inference-results] for the columns in `Results` and the model settings in `Metadata`.
 MakeFacetCatComparisonTable <- function(data,
     FacetVariables,
     variables,
@@ -251,7 +244,7 @@ MakeFacetCatComparisonTable <- function(data,
   # Merge all subtables side-by-side with facet labels
   merged_tbl <- gtsummary::tbl_merge(
     tbls = subtables,
-    tab_spanner = FacetVariables
+    tab_spanner = if (Relabel) ScidrDisplayLabels(DataFrame, FacetVariables) else FacetVariables
   )
 
   return(merged_tbl)

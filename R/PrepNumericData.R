@@ -4,10 +4,6 @@
 #' preserving column names and replacing non-finite values (`Inf`, `-Inf`,
 #' `NaN`) with `NA`.
 #'
-#' This function is useful for preparing real-world biomedical, omics, and
-#' survey datasets for downstream statistical analyses such as correlations,
-#' PCA, clustering, regression, and factor analysis.
-#'
 #' Character and factor variables are converted using
 #' `as.numeric(as.character(x))` to avoid incorrect factor level coercion.
 #'
@@ -28,7 +24,7 @@
 #' PrepNumericData(df)
 #'
 #' @param df \strong{Deprecated} (since 19.15.0). Use \code{data} instead.
-#' @export
+#' @noRd
 PrepNumericData <- function(data,
     variables = names(data),
     df = lifecycle::deprecated()) {
@@ -40,44 +36,29 @@ PrepNumericData <- function(data,
   if (!missing(data)) df <- data
 
 
-  # ---------------------------
-  # Validate inputs
-  # ---------------------------
-  if (!is.data.frame(df)) {
-    stop("df must be a data.frame.")
+  if (!is.data.frame(df)) stop("data must be a data frame.")
+  if (!is.character(variables) || !length(variables) || anyNA(variables)) {
+    stop("variables must contain column names.")
+  }
+  vars_Missing <- setdiff(variables, names(df))
+  if (length(vars_Missing)) {
+    stop("Unknown columns: ", paste(vars_Missing, collapse = ", "), call. = FALSE)
   }
 
-  variables <- intersect(as.character(variables), names(df))
-
-  if (length(variables) == 0) {
-    stop("No valid variables found in df.")
-  }
-
-
-# Prepare data
-
-  out <- df[, variables, drop = FALSE]
-  names_out <- names(out)
-
-  out <- as.data.frame(
-    lapply(out, function(z) {
-
-      # Convert non-numeric variables safely
-      if (!is.numeric(z)) {
-        z <- suppressWarnings(
-          as.numeric(as.character(z))
-        )
+  df_Numeric <- as.data.frame(df[, unique(variables), drop = FALSE], check.names = FALSE)
+  for (variable in names(df_Numeric)) {
+    x <- df_Numeric[[variable]]
+    if (!is.numeric(x)) {
+      converted <- suppressWarnings(as.numeric(as.character(x)))
+      invalid <- !is.na(x) & is.na(converted) & !is.nan(converted)
+      if (any(invalid)) {
+        stop("Cannot convert ", sum(invalid), " value(s) in '", variable,
+             "' to numeric. Check the coding before analysis.", call. = FALSE)
       }
-
-      # Replace Inf, -Inf, NaN with NA
-      z[!is.finite(z)] <- NA_real_
-
-      z
-    }),
-    check.names = FALSE
-  )
-
-  names(out) <- names_out
-
-  out
+      x <- converted
+    }
+    x[!is.finite(x)] <- NA_real_
+    df_Numeric[[variable]] <- x
+  }
+  df_Numeric
 }

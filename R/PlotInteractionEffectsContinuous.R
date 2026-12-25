@@ -45,11 +45,11 @@
 #' data(SampleVariableTypes)
 #'
 #' # Attach labels and factor levels for readable axis titles and legend
-#' Labelled <- RevalueData(SampleData, SampleVariableTypes)$RevaluedData
+#' df_All <- RevalueData(SampleData, SampleVariableTypes)$RevaluedData
 #'
 #' # Categorical moderator: one regression line per Diagnosis group
 #' PlotInteractionEffectsContinuous(
-#'   Labelled,
+#'   df_All,
 #'   interVar = "Diagnosis",
 #'   outcome_var = "AXL",
 #'   predictor_var = "age"
@@ -57,7 +57,7 @@
 #'
 #' # Continuous moderator: lines at mean and +/- 1 SD of the moderator
 #' PlotInteractionEffectsContinuous(
-#'   Labelled,
+#'   df_All,
 #'   interVar = "Adiponectin",
 #'   outcome_var = "AXL",
 #'   predictor_var = "age"
@@ -71,7 +71,9 @@
 
 #' @inheritParams inference-results
 #' @section Statistical results and provenance:
-#' See [inference-results] for the shared `Results` and `Metadata` contract.
+#' See [inference-results] for the columns in `Results` and the model settings in `Metadata`.
+#' @seealso [PlotInteractionEffectsMatrix()],
+#'   [PlotSigInteractions()]
 PlotInteractionEffectsContinuous <- function(data,
     interVar = NULL,
     outcome_var = NULL,

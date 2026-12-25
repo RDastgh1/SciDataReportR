@@ -130,7 +130,7 @@ ScidrAnomalyMissingness <- function(setup, data, model_data, args) {
   if (cutoff < 0 || cutoff > 1) stop("The missingness cutoff must be between 0 and 1.")
   available <- requireNamespace("rpart", quietly = TRUE)
   if (!available) setup$Add("missingness", NA_integer_, "missingness_model_unavailable",
-    "rpart is not installed; missingness was compared against whole analysis groups only.")
+    "rpart is unavailable. Only groups of variables that go missing together can be assessed.")
   for (stratum in sort(unique(stats::na.omit(setup$groups)))) {
     rows <- which(setup$groups == stratum)
     missing <- vapply(data[rows, setup$variables, drop = FALSE], is.na, logical(length(rows)))

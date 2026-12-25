@@ -1,6 +1,10 @@
 #' Inspect person-level SOM soft membership
 #'
-#' @param object A fitted Pipeline_SOM_MClust model or its ProjectCluster result.
+#' @description Compare the membership probabilities for each participant across
+#' clusters. Similar probabilities in several clusters indicate an uncertain
+#' assignment.
+#'
+#' @param object A fitted Pipeline_SOM_MClust model or its Cluster_Project result.
 #' @param clusters Optional subset of at least two cluster numbers, in vertex
 #'   order. NULL shows every cluster in numerical order. Subsets condition on
 #'   their retained probability, shown by opacity; RemainingProbability records
@@ -74,7 +78,9 @@
 #' a 0-1 share in returned data. Returned grid columns are Margin and Entropy;
 #' settings uses Margin, Entropy and BoundaryShare.
 #' @export
-PlotSoftMembership <- function(object, clusters = NULL, color_by = "Cluster",
+#' @seealso [SOM_PlotMap()],
+#'   [SOM_PlotMap3D()]
+SOM_PlotSoftMembership <- function(object, clusters = NULL, color_by = "Cluster",
     margin_thresholds = NULL, entropy_thresholds = NULL, shading_n = 500L,
     seed = 23492L, shading = c("rule", "none"), shading_bins = 150L) {
   shading <- match.arg(shading)

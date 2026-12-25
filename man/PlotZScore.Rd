@@ -2,7 +2,6 @@
 % Please edit documentation in R/CreateZScorePlot.R
 \name{PlotZScore}
 \alias{PlotZScore}
-\alias{CreateZScorePlot}
 \title{Plot Z-score group differences with statistical significance}
 \usage{
 PlotZScore(
@@ -13,7 +12,7 @@ PlotZScore(
   Relabel = TRUE,
   sort = TRUE,
   RemoveXAxisLabels = TRUE,
-  Ordinal = lifecycle::deprecated(),
+  Ordinal = NULL,
   TreatOrdinalAs = "Continuous",
   Parametric = TRUE,
   alternative = c("two.sided", "greater", "less"),
@@ -22,33 +21,35 @@ PlotZScore(
   Data = lifecycle::deprecated(),
   Variables = lifecycle::deprecated(),
   Pthresh = 0.05,
-  PVar = "PValue"
+  PVar = "PValue",
+  CategoryColumn = "Category"
 )
-
-CreateZScorePlot(...)
 }
 \arguments{
-\item{data}{A dataframe containing the data to be analyzed.}
+\item{data}{A data frame containing the data to be analyzed.}
 
 \item{TargetVar}{A string specifying the column name of the grouping variable.}
 
 \item{variables}{A vector of strings specifying the column names of the variables to be analyzed.}
 
-\item{VariableCategories}{An optional vector categorizing the variables.}
+\item{VariableCategories}{A codebook with a \code{Variable} column, a vector named
+by variable, or a vector in the same order as the requested variables.}
 
-\item{Relabel}{Logical; if TRUE, variables will be relabeled using their labels from the dataframe.}
+\item{Relabel}{Logical; if TRUE, variables will be relabeled using their labels from the data frame.}
 
 \item{sort}{Logical; if TRUE, variables will be sorted by category and p-value.}
 
-\item{RemoveXAxisLabels}{Logical; if TRUE, X-axis labels will be removed.}
+\item{RemoveXAxisLabels}{Hide the individual variable labels on the x-axis.
+The axis has no title in either setting. For large panels, use
+\code{plotly::ggplotly(p_Zscore, tooltip = "text")} on the returned plot
+to see each label, group, sample size and mean on hover.}
 
-\item{Ordinal}{\strong{Deprecated} (since 20.20.0). Use
-\code{TreatOrdinalAs} instead.}
+\item{Ordinal}{TRUE uses \code{TreatOrdinalAs = "Continuous"}. FALSE excludes ordered factors.}
 
 \item{TreatOrdinalAs}{How ordinal variables are handled. This numeric plot
 accepts \code{"Continuous"} or \code{"Exclude"}.}
 
-\item{Parametric}{Logical; if TRUE, parametric tests (t-test/ANOVA) will be used; otherwise, non-parametric tests (Wilcoxon/Kruskal-Wallis) will be used.}
+\item{Parametric}{Logical; if TRUE, Welch tests (t-test/ANOVA) will be used; otherwise, non-parametric tests (Wilcoxon/Kruskal-Wallis) will be used.}
 
 \item{alternative}{Hypothesis alternative for two-group tests. \code{"greater"}
 tests whether the second group factor level is greater than the first.}
@@ -64,33 +65,31 @@ tests whether the second group factor level is greater than the first.}
 \item{Pthresh}{Significance threshold, default \code{0.05}. An explicitly supplied
 value takes precedence over a legacy significance threshold argument.}
 
-\item{PVar}{P-value column used for significance decisions. Defaults to raw
-\code{"PValue"}; select \code{"PValueFDR"} to use Benjamini-Hochberg adjusted values.
-Explicit legacy p-column names remain accepted. Existing, explicitly named
-FDR plots and adjusted-value columns are retained.
+\item{PVar}{With \code{"PValue"} (the default), blue stars mark raw p-values
+below \code{Pthresh}. Green stars mark p-values below the same threshold after
+Benjamini-Hochberg correction across testable outcomes. A biomarker can
+have both stars. Use \code{"PValueFDR"} to show only the green stars.}
 
-Explicit \code{Pthresh} takes precedence over \code{Alpha}, \code{FDRAlpha}, \code{label_q}, or
-\code{adjusted_significance_threshold}. Pairwise \code{star_p = "adjusted"} retains
-its legacy adjustment method unless \code{PVar} is supplied; \code{PVar = "PValueFDR"}
-always selects BH. \code{star_p = "none"} suppresses legacy pairwise stars.
-Stars retain conventional p-value tiers within the requested cutoff.}
-
-\item{...}{Arguments passed to \code{\link[=PlotZScore]{PlotZScore()}}.}
+\item{CategoryColumn}{Column in the codebook used to color the points.
+Defaults to \code{"Category"}. Use \code{"Subcategory"} for the biomarker examples.}
 }
 \value{
-A ggplot object representing the Z-score plot.
+A ggplot showing mean Z-scores by group. Use \code{p$Results} to check sample
+sizes, p-values and failed tests. \code{p$Metadata} records the analysis settings. A
+group with one observation has no estimated standard error.
 }
 \description{
-This function generates a Z-score plot to compare multiple variables across
-different groups. It offers options for parametric or non-parametric tests,
-ordinal treatment, and custom labeling. Significant p-values and
-FDR-adjusted p-values are highlighted on the plot.
-
-\code{CreateZScorePlot()} has been superseded by \code{PlotZScore()}.
-It remains available as a backwards-compatible alias and returns the same
-scientific visualization.
+Compare group means across outcomes measured in different units. Each outcome is
+standardized across all observed groups for display. Tests use the original
+values.
 }
 \details{
+Each outcome uses finite observations with known groups. Tests use
+original values and the plot uses pooled Z-scores. Two observed groups
+use the shared pairwise engine. Larger comparisons use Welch ANOVA or
+Kruskal-Wallis. Singleton groups have no standard error. Failed tests
+retain a reason.
+
 Categorical input safeguards apply to \code{TargetVar}.
 Numeric columns are converted locally to factors, with a warning, only when
 all observed values are finite whole-number codes and there are at most 10
@@ -104,33 +103,44 @@ and existing restrictions on the required number of groups still apply.
 }
 \section{Statistical results and provenance}{
 
-See \link{inference-results} for the shared \code{Results} and \code{Metadata} contract.
+See \link{inference-results} for the columns in \code{Results} and the model settings in \code{Metadata}.
 }
 
 \examples{
+library(dplyr)
+
 data(SampleData)
 data(SampleVariableTypes)
-
-# Attach labels and factor levels for readable axis labels
-Labelled <- RevalueData(SampleData, SampleVariableTypes)$RevaluedData
-
-# Many variables, grouped into categories
-vars <- c("AXL", "Adiponectin", "Alpha_1_Antitrypsin", "Alpha_2_Macroglobulin",
-          "Apolipoprotein_A1", "Apolipoprotein_B", "C_Reactive_Protein",
-          "Cortisol", "Cystatin_C", "Ferritin", "Insulin", "Leptin")
-cats <- c(rep("Metabolic", 4), rep("Lipids", 2),
-          rep("Inflammation", 3), rep("Endocrine", 3))
+df_All <- RevalueData(SampleData, SampleVariableTypes)$RevaluedData
 
 p <- PlotZScore(
-  Labelled,
-  TargetVar = "Diagnosis",
-  variables = vars,
-  VariableCategories = cats
+  data = df_All, TargetVar = "Diagnosis",
+  variables = c("Ferritin", "Calbindin", "Cortisol", "Insulin",
+                    "Adiponectin", "Leptin", "Fibrinogen", "MMP7"),
+  VariableCategories = SampleVariableTypes, CategoryColumn = "Subcategory",
+  RemoveXAxisLabels = FALSE
 )
 p
-
-# An interactive version via plotly
-if (requireNamespace("plotly", quietly = TRUE)) {
-  plotly::ggplotly(p)
+# In an interactive session, hover over each group mean to check its SE and N.
+if (interactive() && requireNamespace("plotly", quietly = TRUE)) {
+  plotly::ggplotly(p, tooltip = "text")
 }
+p$Results \%>\% dplyr::select(Outcome, N, PValue, PValueFDR)
+
+}
+\references{
+Two-group comparisons use \code{stats::t.test()} or \code{stats::wilcox.test()}.
+With more groups, the tests use \code{stats::oneway.test()} or
+\code{stats::kruskal.test()}.
+
+R Core Team (2026). R: A Language and Environment for Statistical
+Computing. R Foundation for Statistical Computing, Vienna, Austria.
+}
+\seealso{
+\href{https://rdastgh1.github.io/SciDataReportR/articles/getting-started.html}{See full example}
+
+\code{\link[=PlotBetaProfile]{PlotBetaProfile()}} to plot standardized regression coefficients for
+a continuous outcome, \code{\link[=MScore_CreateObject]{MScore_CreateObject()}},
+\code{\link[=ZScore_CreateObject]{ZScore_CreateObject()}},
+\code{\link[=ZScore_Project]{ZScore_Project()}}
 }

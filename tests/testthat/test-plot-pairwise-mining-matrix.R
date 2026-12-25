@@ -11,7 +11,7 @@ test_that("PlotPairwiseMiningMatrix returns non-directional separation magnitude
 
   res <- PlotPairwiseMiningMatrix(
     data = df_Test, group_var = "Group", variables = c("Marker", "Exposure"),
-    Referent = "Referent", adjust_scope = "none", p_adjust_method = "none",
+    Referent = "Referent", adjust_scope = "none", adjust_method = "none",
     variable_metadata = tibble::tibble(Variable = c("Marker", "Exposure"), AnchorN = c(60, 60), TimeExtended = c(FALSE, TRUE))
   )
 
@@ -48,7 +48,7 @@ test_that("PlotPairwiseMiningMatrix applies per-contrast FDR outlines", {
     variables = c("Strong", "Weak"),
     Referent = "Referent",
     adjust_scope = "per_group",
-    p_adjust_method = "fdr",
+    adjust_method = "fdr",
     adjusted_outline = TRUE
   )
   expected <- rep(NA_real_, nrow(res$Results))
@@ -70,7 +70,7 @@ test_that("PlotPairwiseMiningMatrix applies per-contrast FDR outlines", {
     variables = c("Strong", "Weak"),
     Referent = "Referent",
     adjust_scope = "per_group",
-    p_adjust_method = "fdr",
+    adjust_method = "fdr",
     adjusted_outline = FALSE
   )
   expect_equal(res_no_outline$Settings$adjusted_outline, FALSE)

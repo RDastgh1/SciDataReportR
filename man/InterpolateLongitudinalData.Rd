@@ -132,3 +132,14 @@ result$InterpolatedData
 result$Plots$EstimationStatus
 result$Plots$Trajectories[[1]]
 }
+\references{
+Interpolation uses \code{stats::approxfun()} or \code{stats::splinefun()}.
+
+R Core Team (2026). R: A Language and Environment for Statistical
+Computing. R Foundation for Statistical Computing, Vienna, Austria.
+}
+\seealso{
+\code{\link[=FitLongitudinalMixedModels]{FitLongitudinalMixedModels()}},
+\code{\link[=PlotFeatureTrajectories]{PlotFeatureTrajectories()}},
+\code{\link[=PlotSamplingSchedule]{PlotSamplingSchedule()}}
+}

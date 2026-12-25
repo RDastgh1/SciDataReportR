@@ -7,40 +7,40 @@ ComparisonFixture <- function(projection = FALSE, id = FALSE) {
 
 test_that("comparison matches fitted people by IDs or explicitly reported row alignment", {
   model <- ComparisonFixture()
-  result <- CompareClusterModels(First = model, Second = model)
+  result <- Cluster_CompareModels(First = model, Second = model)
   expect_identical(result$fitted$Model, c("First", "Second"))
   expect_false("ARI" %in% names(result$fitted))
   expect_equal(nrow(result$projected), 0L)
   expect_identical(result$fitted$N, c(5L, 5L))
   expect_identical(result$fitted$Clusters, rep("2 / 2", 2))
-  compared <- CompareClusterModels(First = model, Second = model, reference = model)
+  compared <- Cluster_CompareModels(First = model, Second = model, reference = model)
   expect_equal(compared$fitted$ARI, c(1, 1))
   expect_match(paste(attr(compared, "notes"), collapse = " "), "4 jointly assigned people compared, 1 excluded")
   reordered <- model
   reordered$DataWithClusters <- reordered$DataWithClusters[c(3, 4, 1, 2, 5), ]
-  expect_true(is.finite(CompareClusterModels(Changed = reordered, reference = model)$fitted$ARI))
+  expect_true(is.finite(Cluster_CompareModels(Changed = reordered, reference = model)$fitted$ARI))
   model$id_var <- reordered$id_var <- "ID"
-  expect_equal(CompareClusterModels(Reordered = reordered, reference = model)$fitted$ARI, 1)
+  expect_equal(Cluster_CompareModels(Reordered = reordered, reference = model)$fitted$ARI, 1)
   reordered$DataWithClusters$ID[2] <- reordered$DataWithClusters$ID[1]
-  expect_match(paste(attr(CompareClusterModels(Duplicated = reordered, reference = model), "notes"), collapse = " "), "duplicated")
+  expect_match(paste(attr(Cluster_CompareModels(Duplicated = reordered, reference = model), "notes"), collapse = " "), "duplicated")
   reordered$DataWithClusters$ID <- LETTERS[1:5]
-  expect_match(paste(attr(CompareClusterModels(Different = reordered, reference = model), "notes"), collapse = " "), "identifier sets differ")
+  expect_match(paste(attr(Cluster_CompareModels(Different = reordered, reference = model), "notes"), collapse = " "), "identifier sets differ")
   different <- ComparisonFixture()
   different$vars_used <- "Unshared"
-  expect_equal(CompareClusterModels(Different = different, reference = ComparisonFixture(), match = "row")$fitted$ARI, 1)
+  expect_equal(Cluster_CompareModels(Different = different, reference = ComparisonFixture(), match = "row")$fitted$ARI, 1)
   single <- ComparisonFixture()
   single$DataWithClusters$Cluster[-1] <- NA_integer_
-  expect_match(paste(attr(CompareClusterModels(Single = single, reference = ComparisonFixture()), "notes"), collapse = " "), "fewer than two")
+  expect_match(paste(attr(Cluster_CompareModels(Single = single, reference = ComparisonFixture()), "notes"), collapse = " "), "fewer than two")
   noise <- ComparisonFixture()
   noise$DataWithClusters$Cluster[1:4] <- 0L
-  result <- CompareClusterModels(Noise = noise, reference = noise)
+  result <- Cluster_CompareModels(Noise = noise, reference = noise)
   expect_equal(result$fitted$ARI, 1)
   expect_identical(result$fitted$Clusters, "4")
   expect_match(paste(attr(result, "notes"), collapse = " "), "noise 0 first")
-  expect_error(CompareClusterModels(model), "uniquely named")
-  expect_error(CompareClusterModels(A = model, A = model), "uniquely named")
-  expect_error(CompareClusterModels(A = list()), "fitted clustering")
-  expect_error(CompareClusterModels(A = model, reference = ComparisonFixture(TRUE)), "reference must be a fitted")
+  expect_error(Cluster_CompareModels(model), "uniquely named")
+  expect_error(Cluster_CompareModels(A = model, A = model), "uniquely named")
+  expect_error(Cluster_CompareModels(A = list()), "fitted clustering")
+  expect_error(Cluster_CompareModels(A = model, reference = ComparisonFixture(TRUE)), "reference must be a fitted")
 })
 
 test_that("projection comparison counts components and reports positive labelled drift only", {
@@ -50,7 +50,7 @@ test_that("projection comparison counts components and reports positive labelled
   model$ProjectionFit <- list(variable_drift = data.frame(Variable = c("A", "B"),
     Label = c("Measurement A", "Measurement B"), ShareOfExcess = c(.2, .8), ExcessSqResidual = c(1, 4)))
   before <- model
-  result <- CompareClusterModels(Projected = model, reference = ComparisonFixture())
+  result <- Cluster_CompareModels(Projected = model, reference = ComparisonFixture())
   expect_named(result, c("fitted", "projected"))
   expect_equal(nrow(result$fitted), 0L)
   expect_false("ARI" %in% names(result$projected))
@@ -60,12 +60,12 @@ test_that("projection comparison counts components and reports positive labelled
   expect_true(all(vapply(result$projected[c("N", "Typical", "Unusual", "Outlier", "Clear", "Uncertain", "NotAssessed")], is.integer, logical(1))))
   expect_identical(model, before)
   model$ProjectionFit$variable_drift$ExcessSqResidual <- c(0, 0)
-  expect_false("TopDriftVariable" %in% names(CompareClusterModels(Projected = model)$projected))
+  expect_false("TopDriftVariable" %in% names(Cluster_CompareModels(Projected = model)$projected))
   model$DataWithClusters$DistanceFit <- NULL
-  expect_false("Typical" %in% names(CompareClusterModels(Legacy = model)$projected))
+  expect_false("Typical" %in% names(Cluster_CompareModels(Legacy = model)$projected))
   model$DataWithClusters <- model$DataWithClusters[FALSE, ]
-  expect_identical(CompareClusterModels(Empty = model)$projected$N, 0L)
-  expect_false("Clusters" %in% names(CompareClusterModels(Empty = model)$projected))
+  expect_identical(Cluster_CompareModels(Empty = model)$projected$N, 0L)
+  expect_false("Clusters" %in% names(Cluster_CompareModels(Empty = model)$projected))
 })
 
 test_that("embedded SOM k-means, k-means and a projection compare without model lists", {
@@ -74,9 +74,9 @@ test_that("embedded SOM k-means, k-means and a projection compare without model 
     method = "finalize", final_k = 2L, som_xdim = 4L, som_ydim = 4L, som_epochs = 5L, Relabel = FALSE)))
   kmeans <- suppressWarnings(suppressMessages(CreateClusterModel_KMeans(df_Training, names(df_Training),
     method = "finalize", final_k = 2L)))
-  projected <- suppressWarnings(suppressMessages(ProjectCluster(som, EmbeddedTestData("Projection")[1:8, ], benchmark_resamples = 5L)))
+  projected <- suppressWarnings(suppressMessages(Cluster_Project(som, EmbeddedTestData("Projection")[1:8, ], benchmark_resamples = 5L)))
   before <- list(som, kmeans, projected)
-  compared <- CompareClusterModels(`SOM + k-means` = som, `k-means` = kmeans,
+  compared <- Cluster_CompareModels(`SOM + k-means` = som, `k-means` = kmeans,
     Projection = projected, reference = som)
   expect_s3_class(compared, "ClusterModelComparison")
   expect_equal(nrow(compared$fitted), 2L)
@@ -98,7 +98,7 @@ test_that("default matching is footnoted once for aligned different variable set
   categorical$vars_used <- "Item"
   categorical$DataWithClusters$Item <- factor(c("a", "b", "a", "b"))
   categorical$DataWithClusters$A <- NULL
-  comparison <- CompareClusterModels(Numeric = model, Categorical = categorical, reference = model)
+  comparison <- Cluster_CompareModels(Numeric = model, Categorical = categorical, reference = model)
   expect_identical(comparison$fitted$ARI, c(1, 1))
   expect_length(attr(comparison, "notes"), 1L)
   expect_match(attr(comparison, "notes"), "row order assumed")
@@ -106,7 +106,7 @@ test_that("default matching is footnoted once for aligned different variable set
 
 test_that("comparison printing leaves caveats in the notes attribute", {
   model <- ComparisonFixture()
-  comparison <- CompareClusterModels(Model = model, reference = model)
+  comparison <- Cluster_CompareModels(Model = model, reference = model)
   expect_true(length(attr(comparison, "notes")) > 0L)
   printed <- capture.output(print(comparison))
   expect_false(any(grepl("Notes:|ARI matching:", printed)))

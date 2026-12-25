@@ -7,7 +7,7 @@
 PlotTimeSwimmer(
   data,
   id_var,
-  Time,
+  time_var,
   State = NULL,
   Event = NULL,
   EventType = NULL,
@@ -15,17 +15,22 @@ PlotTimeSwimmer(
   EventReference = NULL,
   StateInterval = c("forward", "point"),
   Format = c("state_path", "visit_points", "event_rug", "minimal"),
-  SortBy = c("duration", "last_time", "first_time", "state", "id"),
-  TimeUnit = c("auto", "days", "weeks", "months", "years", "visits"),
+  sort_by = c("duration", "last_time", "first_time", "state", "id"),
+  time_unit = c("auto", "days", "weeks", "months", "years", "visits"),
   Relabel = TRUE,
   codebook = NULL,
   LineWidth = 5,
-  PointSize = 2.5,
+  point_size = 2.5,
   Alpha = 0.9,
-  BaseSize = 13,
+  base_size = 13,
   Data = lifecycle::deprecated(),
   ID = lifecycle::deprecated(),
-  Codebook = lifecycle::deprecated()
+  Codebook = lifecycle::deprecated(),
+  Time = lifecycle::deprecated(),
+  SortBy = lifecycle::deprecated(),
+  TimeUnit = lifecycle::deprecated(),
+  PointSize = lifecycle::deprecated(),
+  BaseSize = lifecycle::deprecated()
 )
 }
 \arguments{
@@ -33,7 +38,7 @@ PlotTimeSwimmer(
 
 \item{id_var}{Character string naming the participant ID column.}
 
-\item{Time}{Character string naming the time variable.}
+\item{time_var}{Character string naming the time variable.}
 
 \item{State}{Optional character string naming a state/group variable used for
 coloring timelines or visit points.}
@@ -55,8 +60,9 @@ timepoint.
 \code{"from_event"} normalizes each subject relative to the first occurrence of
 \code{EventReference}.}
 
-\item{EventReference}{Optional event value used when
-\code{TimeScale = "from_event"}.}
+\item{EventReference}{Value identifying an event. For a logical indicator,
+set this to \code{TRUE}. With \code{NULL}, every nonmissing value gets a marker,
+including \code{FALSE} and 0. Required for \code{TimeScale = "from_event"}.}
 
 \item{StateInterval}{Character. One of \code{"forward"} or \code{"point"}.
 
@@ -67,10 +73,10 @@ timepoint.
 \item{Format}{Character. One of \code{"state_path"}, \code{"visit_points"},
 \code{"event_rug"}, or \code{"minimal"}.}
 
-\item{SortBy}{Character. One of \code{"duration"}, \code{"last_time"},
+\item{sort_by}{Character. One of \code{"duration"}, \code{"last_time"},
 \code{"first_time"}, \code{"state"}, or \code{"id"}.}
 
-\item{TimeUnit}{Character. One of \code{"auto"}, \code{"days"}, \code{"weeks"},
+\item{time_unit}{Character. One of \code{"auto"}, \code{"days"}, \code{"weeks"},
 \code{"months"}, \code{"years"}, or \code{"visits"}.}
 
 \item{Relabel}{Logical. If \code{TRUE}, use labels from \code{Codebook} or variable
@@ -81,18 +87,28 @@ attributes when available.}
 
 \item{LineWidth}{Numeric line width for swimmer segments. Default is \code{5}.}
 
-\item{PointSize}{Numeric point size for visit/event points. Default is \code{2.5}.}
+\item{point_size}{Numeric point size for visit/event points. Default is \code{2.5}.}
 
 \item{Alpha}{Numeric alpha transparency for swimmer segments. Default is
 \code{0.9}.}
 
-\item{BaseSize}{Base font size for the plot theme. Default is \code{13}.}
+\item{base_size}{Base font size for the plot theme. Default is \code{13}.}
 
 \item{Data}{\strong{Deprecated} (since 19.15.0). Use \code{data} instead.}
 
 \item{ID}{\strong{Deprecated} (since 19.15.0). Use \code{id_var} instead.}
 
 \item{Codebook}{\strong{Deprecated} (since 19.15.0). Use \code{codebook} instead.}
+
+\item{Time}{Deprecated. Use \code{time_var}.}
+
+\item{SortBy}{Deprecated. Use \code{sort_by}.}
+
+\item{TimeUnit}{Deprecated. Use \code{time_unit}.}
+
+\item{PointSize}{Deprecated. Use \code{point_size}.}
+
+\item{BaseSize}{Deprecated. Use \code{base_size}.}
 }
 \value{
 A \code{ggplot} object.
@@ -112,7 +128,7 @@ States can either be displayed as continuous intervals extending forward
 until the next visit (\code{StateInterval = "forward"}) or shown only as visit
 points (\code{StateInterval = "point"}).
 }
-\section{What the examples vary}{
+\section{Visit order and event timing}{
 
 State paths extend each state to the next visit, and ordering by duration
 puts the longest observed timelines at the top. Visit points instead retain
@@ -138,39 +154,45 @@ df_swimmer <- tibble::tibble(
 PlotTimeSwimmer(
   data = df_swimmer,
   id_var = "ID",
-  Time = "Day",
+  time_var = "Day",
   State = "State",
   Event = "Event",
   EventType = "EventType",
+  EventReference = TRUE,
   Format = "state_path",
-  SortBy = "duration",
-  TimeUnit = "months"
+  sort_by = "duration",
+  time_unit = "months"
 )
 
 # Visit points, ordered by last observed follow-up
 PlotTimeSwimmer(
   data = df_swimmer,
   id_var = "ID",
-  Time = "Day",
+  time_var = "Day",
   State = "State",
   Format = "visit_points",
-  SortBy = "last_time",
-  TimeUnit = "months"
+  sort_by = "last_time",
+  time_unit = "months"
 )
 
 # Event rugs, centered on each participant's first flare
 PlotTimeSwimmer(
   data = subset(df_swimmer, ID \%in\% c("P01", "P03")),
   id_var = "ID",
-  Time = "Day",
+  time_var = "Day",
   State = "State",
   Event = "Event",
   EventType = "EventType",
   TimeScale = "from_event",
   EventReference = TRUE,
   Format = "event_rug",
-  SortBy = "state",
-  TimeUnit = "months"
+  sort_by = "state",
+  time_unit = "months"
 )
 
+}
+\seealso{
+\code{\link[=PlotSwimmerTransitions]{PlotSwimmerTransitions()}},
+\code{\link[=SummarizeTransitions]{SummarizeTransitions()}},
+\code{\link[=PlotTimeDistribution]{PlotTimeDistribution()}}
 }

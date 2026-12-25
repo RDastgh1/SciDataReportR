@@ -21,20 +21,19 @@ PlotPhiHeatmap(
 )
 }
 \arguments{
-\item{data}{A dataframe.}
+\item{data}{A data frame.}
 
 \item{CatVars}{Character vector of binary categorical variable names.}
 
 \item{Relabel}{Logical; if TRUE, uses sjlabelled variable labels for axes.}
 
-\item{binary_map}{Optional mapping as returned by \code{createBinaryMapping()}.
+\item{binary_map}{Optional mapping as returned by \code{CreateBinaryMapping()}.
 If NULL, a mapping is created internally for \code{CatVars}.}
 
-\item{fdr_scope}{Either \code{"matrix"} (default) or \code{"per_outcome"}, passed to
-\code{\link[=ApplyFDRCorrection]{ApplyFDRCorrection()}}. \code{"matrix"} corrects across all p-values at once
-(historical behavior). \code{"per_outcome"} corrects separately within
-each y-axis variable (\code{YVar}); the Phi matrix is symmetric, so this
-treats each variable's row of tiles as one family.}
+\item{fdr_scope}{Use \code{"matrix"} to adjust across the matrix, \code{"per_outcome"} for
+a separate family within each y-axis variable, or \code{"per_predictor"} for a
+separate family within each x-axis variable. \code{triangle} controls which cells
+are drawn.}
 
 \item{cluster_rows, cluster_columns}{Logical; cluster y-axis rows and/or
 x-axis columns using displayed Phi-coefficient profiles.}
@@ -50,16 +49,8 @@ remain complete.}
 \item{Pthresh}{Significance threshold, default \code{0.05}. An explicitly supplied
 value takes precedence over a legacy significance threshold argument.}
 
-\item{PVar}{P-value column used for significance decisions. Defaults to raw
-\code{"PValue"}; select \code{"PValueFDR"} to use Benjamini-Hochberg adjusted values.
-Explicit legacy p-column names remain accepted. Existing, explicitly named
-FDR plots and adjusted-value columns are retained.
-
-Explicit \code{Pthresh} takes precedence over \code{Alpha}, \code{FDRAlpha}, \code{label_q}, or
-\code{adjusted_significance_threshold}. Pairwise \code{star_p = "adjusted"} retains
-its legacy adjustment method unless \code{PVar} is supplied; \code{PVar = "PValueFDR"}
-always selects BH. \code{star_p = "none"} suppresses legacy pairwise stars.
-Stars retain conventional p-value tiers within the requested cutoff.}
+\item{PVar}{P-values used to determine significance. Use \code{"PValue"} for
+raw p-values or \code{"PValueFDR"} for Benjamini-Hochberg (BH) adjusted p-values.}
 
 \item{covariates}{Optional character vector naming numeric or categorical
 adjustment variables. Covariates are excluded from the heatmap axes;
@@ -86,53 +77,47 @@ A list with:
 }
 \description{
 Computes pairwise phi coefficients between binary categorical variables
-with explicit 0/1 coding (1 == PositiveLevel from \code{createBinaryMapping()}),
+with explicit 0/1 coding (1 == PositiveLevel from \code{CreateBinaryMapping()}),
 then renders heatmap-style plots with raw and FDR-adjusted significance.
 }
 \section{Statistical results and provenance}{
 
-See \link{inference-results} for the shared \code{Results} and \code{Metadata} contract.
+See \link{inference-results} for the columns in \code{Results} and the model settings in \code{Metadata}.
+}
+
+\section{Reading the plot}{
+
+\itemize{
+\item \strong{Rows} show binary outcomes.
+\item \strong{Columns} show binary predictors.
+\item \strong{Color} shows the phi coefficient. Reversing the coding of one variable
+changes the sign.
+\item \strong{Shape and size} are fixed for the tiles. Stars indicate significance.
+\item \strong{Missing cells}. A correlation cannot be estimated if a variable is constant
+or too few paired observations remain. Check whether the display hides one
+triangle of a symmetric matrix.
+}
 }
 
 \examples{
-data(SampleData)
-data(SampleVariableTypes)
-
-Labelled <- RevalueData(SampleData, SampleVariableTypes)$RevaluedData
-
-# CatVars must be binary (exactly two unique non-NA values). Derive a few
-# more binary indicators so the matrix has off-diagonal structure to read;
-# self-associations on the diagonal are masked out.
-Labelled$APOE4 <- ifelse(
-  grepl("E4", as.character(Labelled$Genotype)), "Carrier", "Non-carrier")
-Labelled$HighTau <- ifelse(
-  Labelled$tau > stats::median(Labelled$tau, na.rm = TRUE), "High", "Low")
-Labelled$LowAbeta <- ifelse(
-  Labelled$Ab_42 < stats::median(Labelled$Ab_42, na.rm = TRUE), "Low", "High")
-
-result <- PlotPhiHeatmap(
-  Labelled,
-  CatVars = c("Diagnosis", "sex", "APOE4", "HighTau", "LowAbeta")
+# Simulate symptoms recorded at a single visit
+set.seed(42)
+severity <- rnorm(180)
+df_Symptoms <- data.frame(
+  Fatigue = severity + rnorm(180) > 0,
+  Dizziness = severity + rnorm(180) > 0.4,
+  Headache = rnorm(180) > 0.5,
+  Palpitations = severity + rnorm(180) > 0.8,
+  Nausea = rnorm(180) > 1,
+  Breathlessness = severity + rnorm(180) > 0.7
 )
-
-# Raw p-value phi heatmap
-result$Unadjusted$plot
-
-# FDR-adjusted phi heatmap
-result$FDRCorrected$plot
-
-# Adjust for numeric and categorical covariates.
-adjusted <- PlotPhiHeatmap(
-  Labelled, CatVars = c("APOE4", "HighTau", "LowAbeta"),
-  covariates = c("age", "sex")
-)
-adjusted$FDRCorrected$plot
-
-# Show each binary-variable pair once.
-upper <- PlotPhiHeatmap(
-  Labelled,
-  CatVars = c("Diagnosis", "sex", "APOE4", "HighTau", "LowAbeta"),
-  triangle = "upper"
-)
-upper$FDRCorrected$plot
+df_Symptoms[] <- lapply(df_Symptoms, factor, levels = c(FALSE, TRUE),
+                        labels = c("Absent", "Present"))
+fit <- PlotPhiHeatmap(df_Symptoms, CatVars = names(df_Symptoms), triangle = "upper")
+fit$BinaryMapping
+fit$FDRCorrected$plot
+}
+\seealso{
+\code{\link[=PlotDirectionalHeatmaps]{PlotDirectionalHeatmaps()}},
+\code{\link[=PlotPointCorrelationsHeatmap]{PlotPointCorrelationsHeatmap()}}
 }

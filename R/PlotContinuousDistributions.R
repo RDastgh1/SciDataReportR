@@ -1,7 +1,9 @@
 #' Plot Continuous Distributions
 #'
-#' Creates rain-cloud plots (half-violin + box/median + scatter) for one or
-#' more continuous variables, with optional group-wise colouring.
+#' Inspect the distribution of each continuous variable before comparing groups.
+#' Each panel combines individual observations, a boxplot and a half violin. Use
+#' `Fill` to show groups and `FacetLabelStyle = "label_only"` to display the labels
+#' attached by `RevalueData()`.
 #'
 #' @param data A data frame containing the variables to be plotted.
 #' @param variables Character vector of column names to plot.
@@ -9,37 +11,35 @@
 #' @param Relabel Logical; use variable labels when available.
 #' @param FacetLabelStyle One of "auto" (default: the label when the variable
 #'   has one, otherwise the name), "both", "label_only", "variable_only".
+#'   Variables with the same label also show their names to keep panels separate.
 #' @param ncol Number of columns in the facet grid.
 #' @param TreatOrdinalAs How ordinal variables are handled. `"Continuous"`
 #' includes their numeric score; `"Exclude"` omits them. `"Both"` is not
 #' meaningful for this plot and errors.
-#' @param Ordinal Deprecated logical compatibility option; use
-#' `TreatOrdinalAs` instead.
+#' @param Ordinal TRUE uses `TreatOrdinalAs = "Continuous"`. FALSE excludes ordered factors.
 #'
 #' @return A ggplot object.
 #' @param DataFrame \strong{Deprecated} (since 19.15.0). Use \code{data} instead.
 #' @param Variables \strong{Deprecated} (since 19.15.0). Use \code{variables} instead.
+#'
+#' @references
+#' Raincloud plots use `ggrain::geom_rain()`.
+#'
+#' Allen M, Poggiali D, Whitaker K, Marshall TR, van Langen J, Kievit RA
+#' (2021). Raincloud plots: a multi-platform tool for robust data
+#' visualization. Wellcome Open Research, 4(63).
+#' \doi{10.12688/wellcomeopenres.15191.2}
+#'
 #' @examples
 #' data(SampleData)
 #' data(SampleVariableTypes)
+#' df_All <- RevalueData(SampleData, SampleVariableTypes)$RevaluedData
 #'
-#' Labelled <- RevalueData(SampleData, SampleVariableTypes)$RevaluedData
-#'
-#' # Eight variables across three columns show wrapped labels and multi-row facets.
 #' PlotContinuousDistributions(
-#'   data = Labelled,
-#'   variables = c("AXL", "Adiponectin", "Alpha_1_Antitrypsin", "Ferritin",
-#'                 "Gamma_Interferon_induced_Monokin", "MMP7", "tau", "p_tau"),
-#'   ncol = 3
+#'   data = df_All, variables = c("AXL", "Adiponectin"),
+#'   Fill = "Diagnosis", FacetLabelStyle = "label_only"
 #' )
 #'
-#' # Grouped rain-clouds use the Diagnosis fill to compare distributions.
-#' PlotContinuousDistributions(
-#'   data = Labelled,
-#'   variables = c("Ab_42", "p_tau", "tau", "GRO_alpha", "MMP10", "TRAIL_R3"),
-#'   Fill = "Diagnosis",
-#'   ncol = 3
-#' )
 #' @details
 #' Categorical input safeguards apply to `Fill`.
 #' Numeric columns are converted locally to factors, with a warning, only when
@@ -52,13 +52,17 @@
 #' Entirely missing or unsupported columns error. Caller data are unchanged,
 #' and existing restrictions on the required number of groups still apply.
 #' @export
+#' @seealso [IQROutliers()],
+#'   [Winsorize()],
+#'   [PlotSplitViolin()],
+#'   [PlotGroupBoxplot()]
 PlotContinuousDistributions <- function(data,
     variables = NULL,
     Fill = NULL,
     Relabel = TRUE,
     FacetLabelStyle = c("auto", "both", "label_only", "variable_only"),
     ncol = 3,
-    Ordinal = lifecycle::deprecated(),
+    Ordinal = NULL,
     TreatOrdinalAs = "Categorical",
     DataFrame = lifecycle::deprecated(),
     Variables = lifecycle::deprecated()) {
@@ -74,9 +78,9 @@ PlotContinuousDistributions <- function(data,
   }
   Variables <- variables
 
-  if (lifecycle::is_present(Ordinal)) {
-    lifecycle::deprecate_warn("20.20.0", "PlotContinuousDistributions(Ordinal)", "PlotContinuousDistributions(TreatOrdinalAs)")
-    TreatOrdinalAs <- if (isTRUE(Ordinal)) "Continuous" else "Exclude"
+  if (!is.null(Ordinal)) {
+    TreatOrdinalAs <- .OrdinalMode(Ordinal, if (!missing(TreatOrdinalAs)) TreatOrdinalAs,
+      c("Continuous", "Exclude"))
   }
   TreatOrdinalAs <- match.arg(TreatOrdinalAs, c("Categorical", "Continuous", "Both", "Exclude"))
   if (TreatOrdinalAs %in% c("Categorical", "Both")) {
@@ -97,8 +101,8 @@ PlotContinuousDistributions <- function(data,
 
   # Select Variables
   if (is.null(Variables)) {
-    Variables <- getNumVars(DataFrame, Ordinal = FALSE)
-    if (TreatOrdinalAs == "Continuous") Variables <- getNumVars(DataFrame, Ordinal = TRUE)
+    Variables <- GetNumVars(DataFrame, Ordinal = FALSE)
+    if (TreatOrdinalAs == "Continuous") Variables <- GetNumVars(DataFrame, Ordinal = TRUE)
   }
 
   Variables <- setdiff(Variables, Fill)
@@ -111,26 +115,7 @@ PlotContinuousDistributions <- function(data,
   Variables <- ordinal$variables
 
   # Build facet labels
-  var_labels <- sjlabelled::get_label(DataFrame[Variables], def.value = Variables)
-
-  build_label <- function(var, label) {
-
-    if (!Relabel) return(var)
-
-    if (is.null(label) || is.na(label) || label == "") {
-      return(var)
-    }
-
-    switch(
-      FacetLabelStyle,
-      both = paste0(var, "\n", label),
-      label_only = label,
-      variable_only = var,
-      auto = if (identical(var, label)) var else label
-    )
-  }
-
-  facetlabels <- mapply(build_label, Variables, var_labels, USE.NAMES = FALSE)
+  facetlabels <- .CreateFacetLabels(DataFrame, Variables, Relabel, FacetLabelStyle)
 
   # Pivot Longer
   long_vars <- c(Variables, Fill)

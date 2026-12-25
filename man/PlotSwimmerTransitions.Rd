@@ -100,8 +100,8 @@ multiple participant ordering strategies for exploratory quality control,
 longitudinal debugging, or figure creation.
 }
 \details{
-Visits are sorted within participant by \code{date_var} if provided, otherwise by
-\code{time_var}.
+Visits are sorted by numeric visit for the visit axis. Date-based axes use
+date and then visit to break ties. Resolve duplicate visit keys first.
 
 Transition rules are defined as:
 \itemize{
@@ -192,4 +192,16 @@ if (requireNamespace("survival", quietly = TRUE) &&
   )
 }
 }
+}
+\references{
+Interactive plots use \code{plotly::ggplotly()}.
+
+Sievert C (2020). Interactive Web-Based Data Visualization with R,
+plotly, and shiny. Chapman and Hall/CRC. ISBN 9781138331457.
+\doi{10.1201/9780429447273}
+}
+\seealso{
+\code{\link[=PlotTimeSwimmer]{PlotTimeSwimmer()}},
+\code{\link[=SummarizeTransitions]{SummarizeTransitions()}},
+\code{\link[=PlotTimeDistribution]{PlotTimeDistribution()}}
 }

@@ -166,7 +166,7 @@
 # Build after the fitted/projected object is complete. Plot failures must never
 # prevent a fit or projection from returning.
 .SOMMapStaticPlots <- function(object) {
-  Build <- function(...) tryCatch(PlotSOMMap(object, fill = "None", ...),
+  Build <- function(...) tryCatch(SOM_PlotMap(object, fill = "None", ...),
     error = function(error) {
       warning("Could not build static SOM plot: ", conditionMessage(error), call. = FALSE)
       NULL
@@ -183,7 +183,7 @@
 #' variable. Black lines mark cluster borders: the edges between neighbouring
 #' nodes that belong to different clusters.
 #' @param object A model from [CreateClusterModel_SOM_MClust()] or a
-#'   [ProjectCluster()] result using its frozen training map.
+#'   [Cluster_Project()] result using its frozen training map.
 #' @param fill What to colour nodes by: `"Cluster"` (each node's Mclust
 #'   cluster), `"People"` (training participants whose best-matching node it
 #'   is), `"Boundary"` (the share of those participants flagged as boundary
@@ -194,7 +194,7 @@
 #'   white outlines and no background-fill legend.
 #' @param borders Logical; draw cluster borders.
 #' @param highlight_nodes Optional node IDs to outline, for example
-#'   `ExplainSOMAssignment(model, row)$nodes$NodeID`.
+#'   `SOM_ExplainAssignment(model, row)$nodes$NodeID`.
 #' @param title Plot title. `NULL` names the point layer, radar layer, or `fill`,
 #'   in that priority order.
 #' @param glyph Optional node glyph: `"None"` (default) or `"Radar"`, a circular
@@ -239,33 +239,22 @@
 #'   clusters follow natural gaps in the data rather than cutting a continuum
 #'   (see `ModelInfo_SOM$diagnostics$border_alignment`).
 #' @return A `ggplot` object.
-#' @examples
-#' \donttest{
-#' data(SimulatedPhenotypeData)
-#' df_Training <- dplyr::filter(SimulatedPhenotypeData, .data$Cohort == "Training")
-#' model <- CreateClusterModel_SOM_MClust(
-#'   df_Training, paste0("Var", 1:4), method = "finalize",
-#'   final_model = 1, final_k = 3, som_xdim = 6, som_ydim = 6
-#' )
-#' PlotSOMMap(model)
-#' PlotSOMMap(model, fill = "Boundary")
-#' PlotSOMMap(model, fill = "Var1")
-#' PlotSOMMap(model, fill = "None", glyph = "Radar")
-#' PlotSOMMap(model, fill = "Cluster", glyph = "Radar")
-#' PlotSOMMap(model, fill = "None", points = TRUE, point_colour = "Cluster")
-#' }
 #' @details Grey boundary-map nodes have no mapped training people. Cluster 0
 #'   is density-method noise. The map is a grid display, not a distance-preserving
 #'   projection of people. There are no
 #'   subtitles or captions.
 #' @export
-PlotSOMMap <- function(object, fill = "Cluster", borders = TRUE,
+#' @seealso [SOM_CheckResiduals()],
+#'   [SOM_ExplainAssignment()],
+#'   [SOM_PlotMap3D()],
+#'   [SOM_PlotSoftMembership()]
+SOM_PlotMap <- function(object, fill = "Cluster", borders = TRUE,
     highlight_nodes = NULL, title = NULL, glyph = c("None", "Radar"),
     glyph_variables = NULL, glyph_colour = "white", glyph_alpha = 0.8,
     glyph_linewidth = 0.3, points = FALSE, data = NULL,
     point_colour = "Cluster", point_alpha = 0.6, point_size = 0.3,
     seed = 23492L) {
-  parts <- .SOMMapModelParts(object, "PlotSOMMap")
+  parts <- .SOMMapModelParts(object, "SOM_PlotMap")
   if (!is.character(fill) || length(fill) != 1L || is.na(fill)) {
     stop("fill must be a single string.", call. = FALSE)
   }
@@ -451,7 +440,7 @@ PlotSOMMap <- function(object, fill = "Cluster", borders = TRUE,
     ggplot2::labs(title = if (is.null(title)) default_title else title))
 }
 
-# Scale rows with the model's frozen training preprocessing, as ProjectCluster()
+# Scale rows with the model's frozen training preprocessing, as Cluster_Project()
 # does, and return them in the SOM's column order.
 .SOMScaledRows <- function(object, data) {
   z_vars <- object$ZScoreVars
@@ -469,9 +458,7 @@ PlotSOMMap <- function(object, fill = "Cluster", borders = TRUE,
       stop("data is missing clustering variable(s): ",
         paste(missing_vars, collapse = ", "), call. = FALSE)
     }
-    z <- ProjectZScore(data = data, variables = object$vars_used,
-      parameters = object$ZScoreObject, ParameterInputType = "ZScoreObj",
-      names_prefix = "Z_")$ZScores[, z_vars, drop = FALSE]
+    z <- .SOMProjectedZScores(object, data, z_vars)
   }
   z <- as.matrix(z)
   colnames(z) <- colnames(object$ModelInfo_SOM$som_codes)
@@ -490,7 +477,7 @@ PlotSOMMap <- function(object, fill = "Cluster", borders = TRUE,
 #' @param row Row number(s) to explain: rows of `data`, or of the training
 #'   data (`object$DataWithClusters`) when `data` is `NULL`.
 #' @param data Optional new data. Rows are scaled with the frozen training
-#'   preprocessing, as [ProjectCluster()] does. `NULL` explains training
+#'   preprocessing, as [Cluster_Project()] does. `NULL` explains training
 #'   participants.
 #' @details Soft probabilities are a weighted average of the nearest nodes'
 #'   Mclust probabilities, \eqn{p_c = \sum_i w_i q_{ic}}, where the weights
@@ -515,25 +502,23 @@ PlotSOMMap <- function(object, fill = "Cluster", borders = TRUE,
 #'     \item{settings}{The assignment settings used.}
 #'   }
 #'   Printing it writes the explanation out. Pass `nodes$NodeID` to
-#'   [PlotSOMMap()]'s `highlight_nodes` to show the nodes on the map.
-#' @examples
-#' \donttest{
-#' data(SimulatedPhenotypeData)
-#' df_Training <- dplyr::filter(SimulatedPhenotypeData, .data$Cohort == "Training")
-#' model <- CreateClusterModel_SOM_MClust(
-#'   df_Training, paste0("Var", 1:4), method = "finalize",
-#'   final_model = 1, final_k = 3, som_xdim = 6, som_ydim = 6
-#' )
-#' explanation <- ExplainSOMAssignment(model, row = 1)
-#' explanation
-#' PlotSOMMap(model, highlight_nodes = explanation$nodes$NodeID)
-#' }
+#'   [SOM_PlotMap()]'s `highlight_nodes` to show the nodes on the map.
+#'
+#' @references
+#' `kohonen::map()` maps observations to the fitted grid.
+#'
+#' Wehrens R, Kruisselbrink J (2018). Flexible Self-Organizing Maps in
+#' kohonen 3.0. Journal of Statistical Software, 87(7), 1-18.
+#' \doi{10.18637/jss.v087.i07}
+#'
 #' @export
-ExplainSOMAssignment <- function(object, row, data = NULL) {
+#' @seealso [SOM_CheckResiduals()],
+#'   [SOM_PlotMap()]
+SOM_ExplainAssignment <- function(object, row, data = NULL) {
   if (!is.null(object$ProjectionParameters)) {
     parameters <- object$ProjectionParameters
     parameters$settings <- object$Specification$projection %||% parameters$settings
-    if (!isTRUE(parameters$som)) stop("ExplainSOMAssignment() needs a SOM model.", call. = FALSE)
+    if (!isTRUE(parameters$som)) stop("SOM_ExplainAssignment() needs a SOM model.", call. = FALSE)
     df_Source <- data %||% object$DataWithClusters
     if (is.null(df_Source)) stop("Training rows were removed; supply data to explain new assignments.", call. = FALSE)
     if (missing(row) || !is.numeric(row) || anyNA(row) || !length(row) ||
@@ -575,10 +560,10 @@ ExplainSOMAssignment <- function(object, row, data = NULL) {
       SoftEntropy = soft$entropy, Flag_BoundaryParticipant = soft$boundary, BoundaryReason = soft$reason), nodes = df_Nodes,
       settings = settings), class = "SOMAssignmentExplanation"))
   }
-  parts <- .SOMMapModelParts(object, "ExplainSOMAssignment")
+  parts <- .SOMMapModelParts(object, "SOM_ExplainAssignment")
   prob_cols <- grep("^NodeProb_[0-9]+$", names(parts$node_df), value = TRUE)
   if (!length(prob_cols) || is.null(object$ModelInfo_SOM$som_model)) {
-    stop("ExplainSOMAssignment() needs a model from CreateClusterModel_SOM_MClust().",
+    stop("SOM_ExplainAssignment() needs a model from CreateClusterModel_SOM_MClust().",
       call. = FALSE)
   }
   source_data <- if (is.null(data)) object$DataWithClusters else data

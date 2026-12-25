@@ -38,7 +38,7 @@ test_that("node-clustering stability forwards only relevant SOM arguments in exp
     expect_equal(nrow(model$Stability$failures), 0L, info = pipeline)
     expect_identical(model$Specification$stability$som_grid$policy, "fixed_to_reference_fit")
     expect_equal(model$Specification$mixture_control$mixture_bootstrap_n, 7L)
-    projection <- suppressMessages(suppressWarnings(ProjectCluster(model, df_Input[1:2, ],
+    projection <- suppressMessages(suppressWarnings(Cluster_Project(model, df_Input[1:2, ],
       benchmark_resamples = 5L)))
     expect_false(anyNA(projection$DataWithClusters$Cluster), info = pipeline)
     constructor <- get(paste0("CreateClusterModel_SOM_", pipeline), asNamespace("SciDataReportR"))

@@ -62,11 +62,26 @@
 
 #' Export a parameter-based clustering model for sharing
 #'
-#' @description Returns a copy containing projection parameters and aggregate
-#'   references, without training tables, identifiers, residual rows, raw engine
-#'   fits, training assignments or plots. This is not an anonymization guarantee.
+#' @description Create a copy of a finalized cluster model that another
+#' researcher can use to assign participants to the same clusters with
+#' [Cluster_Project()]. The original model is unchanged.
+#'
+#' @section What is included in the shared model?:
+#' | Included | Removed |
+#' |:---|:---|
+#' | Variables, factor levels and scoring information | Participant identifiers and training data |
+#' | Parameters used to assign new participants | Individual assignments and residuals |
+#' | Aggregate reference distributions and prepared masks | Original model fits and training plots |
+#'
+#' Pooling measurements from several participants can change assignments,
+#' particularly near cluster boundaries. Review `Specification$sharing$sensitivity`
+#' before sharing. Check category labels and small cell counts for sensitive
+#' information. Removing training rows does not guarantee anonymity.
+#'
 #' @param model An original full finalized model with training rows. Existing
 #'   shareable models cannot be re-exported: use the full model.
+#'   Numeric models fitted to ordered factors retain level names and ranks for
+#'   projection. Check the level names before sharing the model.
 #' @param prepare_masks Optional list of character vectors naming variables to
 #'   omit. Masks are prepared on the full model before training rows are removed.
 #' @param reference_quantiles Number of empirical quantile knots per reference
@@ -96,7 +111,7 @@
 #' summaries are pooled to at least max(5, sparse_min) people, including sparse node groups;
 #' they enable unforeseen missing-variable patterns after serialization.
 #' Numeric generation is Gaussian on training scaling; categorical generation
-#' uses class-conditional item probabilities. See [ProjectCluster()] for the
+#' uses class-conditional item probabilities. See [cluster-projection-diagnostics] for the
 #' Gower independence and HDBSCAN noise approximations.
 #'
 #' `Specification$sharing$sensitivity` contains aggregate comparisons of full
@@ -105,8 +120,7 @@
 #' in the NoveltyP <= 0.01 share, and changes by shrunk node. Both scorers use
 #' their own recalibrated novelty references for actual-output shifts. Separate
 #' `CommonNovelty*` fields use the original reference to isolate prototype changes.
-#' Native HDBSCAN also reports noise and support changes. Use
-#' [ShareSensitivity()] before export to compare support thresholds.
+#' Native HDBSCAN also reports noise and support changes.
 #'
 #' Native HDBSCAN exports pooled non-noise exemplars and drops unused noise
 #' cores. Seeded groups are merged to `sparse_min` distinct people. Rare labels
@@ -134,11 +148,14 @@
 #' exported copy changes; input models and cluster numbers are unchanged.
 #' @return A model with class `c("ShareableClusterModel", class(model))`.
 #' @export
-ShareableClusterModel <- function(model, prepare_masks = NULL, reference_quantiles = 1000L,
+#' @seealso [Cluster_Project()],
+#'   [Cluster_PrepareMask()],
+#'   [Cluster_PlotMaskRecovery()]
+Cluster_CreateShareableModel <- function(model, prepare_masks = NULL, reference_quantiles = 1000L,
     min_cell = 10L, suppress_counts = FALSE, sparse_nodes = c("shrink", "warn"), sparse_min = 5L,
     medoids = c("pooled", "keep"), allow_individual_values = FALSE) {
   if (inherits(model, "ShareableClusterModel") || !is.null(model$ProjectionParameters) || is.null(model$DataWithClusters))
-    stop("ShareableClusterModel() requires the original full model with training rows; existing shareable models cannot be re-exported.", call. = FALSE)
+    stop("Cluster_CreateShareableModel() requires the original full model with training rows; existing shareable models cannot be re-exported.", call. = FALSE)
   sparse_nodes <- match.arg(sparse_nodes)
   medoids <- match.arg(medoids)
   for (name in c("reference_quantiles", "min_cell", "sparse_min")) {
@@ -152,11 +169,13 @@ ShareableClusterModel <- function(model, prepare_masks = NULL, reference_quantil
     if (!is.logical(value) || length(value) != 1L || is.na(value)) stop(name, " must be TRUE or FALSE.", call. = FALSE)
   }
   if (!is.null(prepare_masks) && !is.list(prepare_masks)) stop("prepare_masks must be a list of character vectors.", call. = FALSE)
-  for (mask in prepare_masks) model <- PrepareMaskedProjection(model, mask)
+  for (mask in prepare_masks) model <- Cluster_PrepareMask(model, mask)
   if (nrow(model$DataWithClusters) < sparse_min) stop("Fewer than sparse_min training people: safe export is impossible.", call. = FALSE)
   cluster_sizes <- table(model$DataWithClusters$Cluster[model$DataWithClusters$Cluster > 0L])
   if (any(cluster_sizes < min_cell)) warning("Small training clusters (< ", min_cell,
     "); aggregates can still disclose training information.", call. = FALSE)
+  ordinal_maps <- model$Specification$OrdinalScores
+  model$DataWithClusters <- .ApplyOrdinalMaps(model$DataWithClusters, ordinal_maps)
   parameters <- .ClusterProjectionParameters(model)
   seed_export <- as.integer((as.double(parameters$seed %||% 23492L) + 39019) %% .Machine$integer.max)
   synthetic <- .ClusterExportSynthetic(model, sparse_min, allow_individual_values)
@@ -174,6 +193,7 @@ ShareableClusterModel <- function(model, prepare_masks = NULL, reference_quantil
         exemplars = "Pooled summaries of distinct training people; aggregates are not a formal privacy guarantee.",
         noise_exemplars = "Dropped: the frozen nearest-core rule uses only non-noise exemplars.")),
     MaskedProjectionCache = list())
+  if (length(ordinal_maps)) out$Specification$OrdinalLevels <- lapply(ordinal_maps, names)
   native_pooled <- !parameters$som && (!is.null(parameters$cores) || (!is.null(parameters$medoids) && medoids == "pooled"))
   if (!is.null(parameters$medoids) && medoids == "keep")
     warning("medoids = 'keep' retains exact individual medoid coordinates; only medoid paths are exempt from the privacy guard.", call. = FALSE)
@@ -244,7 +264,11 @@ ShareableClusterModel <- function(model, prepare_masks = NULL, reference_quantil
 # against the training z-scores before those rows are dropped.
 .ClusterProtectSparseNodes <- function(out, model, parameters, sparse_min, action) {
   vars <- parameters$variables
-  z <- model$ZScoreObject$ZScores %||% model$Specification$preprocessing$ZScoreObject$ZScores
+  z <- if (identical(parameters$scaling_type, "PreZScored")) {
+    as.data.frame(.SOMTrainingMatrix(model))
+  } else {
+    model$ZScoreObject$ZScores %||% model$Specification$preprocessing$ZScoreObject$ZScores
+  }
   zvars <- model$ZScoreVars %||% paste0("Z_", vars)
   if (!is.null(z) && !all(vars %in% names(z)) && length(zvars) == length(vars) && all(zvars %in% names(z)))
     z <- stats::setNames(z[, zvars, drop = FALSE], vars)
@@ -335,7 +359,7 @@ ShareableClusterModel <- function(model, prepare_masks = NULL, reference_quantil
   if (inherits(model, "ShareableClusterModel") &&
       (!identical(policy$unusual_cutoff, reference$policy$unusual_cutoff) ||
        !identical(policy$outlier_cutoff, reference$policy$outlier_cutoff)))
-    stop("Exact cutoffs for these significance thresholds were not exported. Set the thresholds on the full model and re-export with ShareableClusterModel().", call. = FALSE)
+    stop("Exact cutoffs for these significance thresholds were not exported. Set the thresholds on the full model and re-export with Cluster_CreateShareableModel().", call. = FALSE)
   scored <- .ClusterParameterScore(parameters, data, observed)
   score <- .ClusterMaskedScores(scored, cached$moments)
   p <- .ClusterReferenceP(score, reference)
@@ -554,7 +578,7 @@ ShareableClusterModel <- function(model, prepare_masks = NULL, reference_quantil
 }
 
 .ClusterReferenceMap <- function(data, centers, title, xlab, ylab) {
-  PlotClusterMap(data, "ReviewDimension1", "ReviewDimension2", "Cluster", centroids = centers,
+  Cluster_PlotMap(data, "ReviewDimension1", "ReviewDimension2", "Cluster", centroids = centers,
     title = title, xlab = xlab, ylab = ylab)
 }
 
@@ -563,7 +587,7 @@ ShareableClusterModel <- function(model, prepare_masks = NULL, reference_quantil
   if (!any(mapped)) return(NULL)
   df_Plot <- data.frame(SOM_X = points[people$SOM_Node[mapped], 1L],
     SOM_Y = points[people$SOM_Node[mapped], 2L], Cluster = people$Cluster[mapped])
-  PlotClusterMap(df_Plot, "SOM_X", "SOM_Y", "Cluster", title = "Projected cases on the frozen SOM grid",
+  Cluster_PlotMap(df_Plot, "SOM_X", "SOM_Y", "Cluster", title = "Projected cases on the frozen SOM grid",
     xlab = "SOM x", ylab = "SOM y") + ggplot2::geom_jitter(width = .12, height = .12, alpha = .65)
 }
 
@@ -600,24 +624,13 @@ ShareableClusterModel <- function(model, prepare_masks = NULL, reference_quantil
 .ClusterParameterStructure <- function(model, parameters, data, observed, scored, n_perm, seed, cached) {
   unavailable <- function(reason) list(verdict = reason, variables = observed,
     global = tibble::tibble(Statistic = NA_real_, P = NA_real_), policy = list(inference = "unavailable"))
+  full <- is.null(model$ProjectionParameters) && !is.null(model$DataWithClusters)
+  if (!full) .StructureTrainingUnavailable()
   if (length(observed) < 2L) return(unavailable("Structure not assessable: fewer than two observed variables."))
   x <- .ClusterObservedMatrix(parameters, data, observed)[scored$valid, , drop = FALSE]
   if (nrow(x) < 2L * length(observed) + 2L) return(unavailable("Structure not assessable: too few projected people."))
-  if (is.null(model$ProjectionParameters) && !is.null(model$DataWithClusters)) {
-    eligible <- !is.na(model$DataWithClusters$Cluster)
-    z <- .SOMTrainingMatrix(model)
-    if (is.null(z)) return(unavailable("Structure not assessable: training z-scores are unavailable."))
-    z <- as.matrix(z)
-    if (nrow(z) == nrow(model$DataWithClusters)) z <- z[eligible, , drop = FALSE]
-    if (nrow(z) != sum(eligible)) stop("Structure training scores are not aligned to eligible people.", call. = FALSE)
-    z <- z[, match(observed, parameters$variables), drop = FALSE]
-    # The shared structure helper removes one Z_ prefix. Supply that schema
-    # explicitly, including when original variable names themselves start Z_.
-    colnames(z) <- colnames(x) <- paste0("Z_", observed)
-    training_model <- list(DataWithClusters = data.frame(Cluster = model$DataWithClusters$Cluster[eligible]),
-      ZScoreObject = list(ZScores = z), Specification = list(variable_labels = parameters$labels),
-      ModelInfo_SOM = list(ProjectionReference = list(structure = model$ModelInfo_SOM$ProjectionReference$structure)))
-    return(.SOMProjectStructure(training_model, x, scored$cluster[scored$valid], n_perm, seed))
+  if (full) {
+    return(.SOMProjectStructure(model, x, scored$cluster[scored$valid], n_perm, seed, observed))
   }
   reference <- cached$structure %||% model$StructureReference
   if (is.null(reference$overall$cor) || nrow(reference$overall$cor) != length(observed))

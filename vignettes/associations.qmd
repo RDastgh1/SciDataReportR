@@ -1,0 +1,291 @@
+---
+title: "Associations and interactions"
+author: "Raha Dastgheyb"
+title-block-banner: true
+date: "last-modified"
+format:
+  html:
+    embed-resources: true
+    toc: true
+    toc-location: left
+    smooth-scroll: true
+    theme: zephyr
+execute:
+  echo: true
+  message: false
+  warning: false
+  cache: false
+vignette: >
+  %\VignetteIndexEntry{Associations and interactions}
+  %\VignetteEngine{quarto::html}
+  %\VignetteEncoding{UTF-8}
+---
+
+Start with diagnosis and APOE genotype. Then consider how the choice of
+plot changes when one or both variables are continuous. The last example
+compares slopes between groups.
+
+```{r}
+#| label: LoadPackages
+library(SciDataReportR)
+```
+
+```{r}
+#| label: LoadData
+data(SampleData)
+data(SampleVariableTypes)
+```
+
+::: callout-note
+The data and codebook are `SampleData` and `SampleVariableTypes`.
+The symptom examples use simulated data. The age-by-sex interactions use `SampleData`.
+:::
+
+```{r}
+#| label: PrepareData
+df_All <- RevalueData(SampleData, SampleVariableTypes)$RevaluedData
+```
+
+## Diagnosis by genotype {#genotype}
+
+`PlotAssociations()` uses `ggstatsplot` to draw the plot. Each bar shows
+the percentages in the two diagnostic groups for one genotype. The
+subtitle tests whether those percentages differ across genotypes.
+
+```{r}
+#| label: AssociationBars
+#| fig-alt: "Percentages of control and impaired participants within each APOE genotype."
+bars <- PlotAssociations(df_All, "Diagnosis", "Genotype")
+bars
+bars$Results[c("Test", "MinExpected", "PValue", "N")]
+```
+
+Some expected counts are below five. The overall test uses Fisher’s
+test with 10,000 simulations because there are more than two genotypes.
+For comparisons with E3E3, see [Pairwise comparisons](MakeComparisonTable.html#genotype-matrix).
+
+### Combine related figures {#combine}
+
+Use separate legends when the panels show different variables. The
+scatter plot reports the Pearson correlation between age and AXL.
+
+```{r}
+#| label: CombineAssociations
+#| fig-width: 12
+#| fig-alt: "Diagnosis percentages by genotype next to a scatter plot of age and AXL."
+p_Categorical <- PlotAssociations(df_All, "Diagnosis", "Genotype")
+p_Continuous <- PlotAssociations(df_All, "age", "AXL")
+
+# Keep the subtitles short enough to fit side by side.
+p_Categorical <- p_Categorical + ggplot2::labs(
+  subtitle = sub(", Cramer's V", "\nCramer's V", p_Categorical$labels$subtitle, fixed = TRUE)
+)
+p_Continuous <- p_Continuous + ggplot2::labs(
+  subtitle = sprintf("Pearson r = %.2f, p = %.3f", p_Continuous$Results$Estimate,
+                     p_Continuous$Results$PValue)
+)
+AssemblePlots(
+  list(
+    "Diagnosis and genotype" = p_Categorical,
+    "Age and AXL" = p_Continuous
+  ),
+  ncol = 2,
+  CollectLegend = FALSE,
+  Labels = c("A", "B")
+)
+```
+
+## Binary and continuous variables {#binary}
+
+A point-biserial correlation compares a binary variable with a continuous
+measurement. Check `BinaryMapping` before interpreting the sign. A positive
+value means the group coded 1 has a higher mean.
+
+```{r}
+#| label: PointCorrelations
+#| fig-alt: "Point-biserial correlations of eight biomarkers with diagnosis and sex."
+fit <- PlotPointCorrelationsHeatmap(
+  data = df_All, CatVars = c("Diagnosis", "sex"),
+  ContVars = c("Ferritin", "Calbindin", "Cortisol", "Insulin",
+                    "Adiponectin", "Leptin", "Fibrinogen", "MMP7"), fdr_scope = "per_predictor"
+)
+fit$BinaryMapping
+fit$FDRCorrected$plot
+```
+
+To compare the same groups after accounting for age, use the adjusted
+models below. The effect size describes the magnitude of a difference.
+Look at group means for the direction.
+
+```{r}
+#| label: AdjustedDifferences
+#| fig-alt: "Biomarker differences by diagnosis or sex after adjustment for age."
+fit <- PlotAnovaRelationshipsMatrix(
+  data = df_All, CatVars = c("Diagnosis", "sex"),
+  ContVars = c("Ferritin", "Calbindin", "Cortisol", "Insulin",
+                    "Adiponectin", "Leptin", "Fibrinogen", "MMP7"), covariates = "age",
+  fdr_scope = "per_outcome"
+)
+fit$FDRCorrected$plot
+```
+
+## Direction of associations {#direction}
+
+Use the upper triangle to show each pair once. Check which measurements
+increase together and which tend to move in opposite directions.
+
+```{r}
+#| label: Directional
+#| fig-alt: "Positive and negative associations among clinical variables and biomarkers."
+upper <- PlotDirectionalHeatmaps(
+  df_All,
+  variables = c("Diagnosis", "sex", "age", "AXL", "Adiponectin",
+                "Alpha_1_Antitrypsin", "C_Reactive_Protein", "Cortisol",
+                "Insulin", "Leptin"),
+  triangle = "upper"
+)
+upper$FDRCorrected$plot
+```
+
+## Symptoms recorded as present or absent {#symptoms}
+
+Use phi coefficients to see which symptoms tend to occur together.
+In this simulation, several symptoms depend on the same severity score.
+
+```{r}
+#| label: SymptomPairs
+#| fig-alt: "Phi correlations between six simulated binary symptoms."
+set.seed(41)
+severity <- rnorm(180)
+df_Symptoms <- data.frame(
+  Fatigue = severity + rnorm(180) > 0,
+  Dizziness = severity + rnorm(180) > 0.4,
+  Headache = rnorm(180) > 0.5,
+  Palpitations = severity + rnorm(180) > 0.8,
+  Nausea = rnorm(180) > 1,
+  Breathlessness = severity + rnorm(180) > 0.7
+)
+df_Symptoms[] <- lapply(df_Symptoms, factor, levels = c(FALSE, TRUE),
+                        labels = c("Absent", "Present"))
+fit <- PlotPhiHeatmap(df_Symptoms, CatVars = names(df_Symptoms), triangle = "upper")
+fit$BinaryMapping
+fit$FDRCorrected$plot
+```
+
+Dizziness and palpitations tend to occur together (phi = 0.38).
+Fatigue and headache show little association (phi = −0.02). Check
+`BinaryMapping` first. Reversing the coding of one symptom reverses
+the sign of the coefficient.
+
+For a different question, compare the frequency of each symptom across
+sites and treatment groups. Here nausea is more common in the active group
+by design.
+
+```{r}
+#| label: SymptomGroups
+#| fig-alt: "Associations of headache, nausea and fatigue with site and treatment group."
+set.seed(41)
+df_Study <- data.frame(
+  Site = factor(rep(c("East", "West", "North"), each = 120)),
+  Treatment = factor(rep(c("Active", "Placebo"), 180))
+)
+df_Study$Fatigue <- factor(rbinom(360, 1, 0.4))
+df_Study$Headache <- factor(rbinom(360, 1, 0.25))
+df_Study$Nausea <- factor(rbinom(360, 1, ifelse(df_Study$Treatment == "Active", 0.5, 0.2)))
+fit <- PlotChiSqCovar(
+  data = df_Study, predictor_vars = c("Site", "Treatment"),
+  outcome_vars = c("Fatigue", "Headache", "Nausea")
+)
+fit$p_FDR
+with(df_Study, table(Treatment, Nausea))
+```
+
+The heatmap shows the strength of the association. The counts tell
+you which group reported more nausea. In this simulation 86 of 180
+participants in the active group and 34 of 180 in the placebo group
+reported nausea.
+
+## Age and biomarkers by sex {#interactions}
+
+Does the association between age and each biomarker differ by sex?
+Fit a separate model for each biomarker in `SampleData`. The interaction
+term estimates the difference in slopes (male minus female). Adjust the
+127 interaction p-values together.
+
+```{r}
+#| label: InteractionFit
+vars_Labs <- subset(SampleVariableTypes, Category == "Lab Measures")$Variable
+fit <- PlotInteractionEffectsMatrix(
+  df_All, interVar = "sex", fdr_scope = "matrix",
+  predictor_vars = "age", outcome_vars = vars_Labs
+)
+df_Interactions <- subset(fit$Results, Term == "Interaction")
+df_Interactions <- df_Interactions[order(df_Interactions$PValue), ]
+df_Review <- subset(df_Interactions, PValue < 0.05)
+df_Review[c("OutcomeLabel", "N", "PValue", "PValueFDR")]
+```
+
+Nine interactions have a raw p-value below 0.05. **None meet the 0.05
+threshold after FDR correction.** For readability, the plot shows just
+these nine biomarkers. Use `fit` above for the adjusted results.
+
+```{r}
+#| label: InteractionMatrix
+#| fig-alt: "Differences in age slopes by sex for the nine biomarkers with raw p below 0.05. None passed FDR correction."
+#| fig-width: 8
+panel <- PlotInteractionEffectsMatrix(
+  df_All, interVar = "sex", predictor_vars = "age", outcome_vars = df_Review$Outcome
+)
+panel$Unadjusted$plot +
+  ggplot2::theme(aspect.ratio = 3) +
+  ggplot2::labs(caption = "9 of 127 interactions had raw p < 0.05. None passed FDR correction.")
+```
+
+Color shows the difference in standardized slopes. Hatching means the two
+slopes have opposite signs.
+
+### C-reactive protein and age {#slope}
+
+C-reactive protein had the smallest interaction p-value (raw p = 0.013,
+adjusted p = 0.508). Among the 322 participants with both measurements,
+the fitted slope is slightly positive in females and negative in males.
+With females as the reference, the interaction estimates the male slope
+minus the female slope. The question is whether the slopes differ. A
+small p-value for one slope alone can’t answer that. This example was
+selected after reviewing all 127 results and is exploratory.
+
+```{r}
+#| label: InteractionSlope
+#| fig-alt: "C-reactive protein increases slightly with age in females and decreases in males in the sample data."
+#| fig-width: 9
+PlotInteractionEffectsContinuous(
+  df_All, interVar = "sex", outcome_var = "C_Reactive_Protein", predictor_var = "age",
+  adjust = FALSE,
+  interaction_results = subset(df_Interactions, Outcome == "C_Reactive_Protein")
+)
+```
+
+### Review individual plots from the matrix {#significant}
+
+`PlotSigInteractions()` returns an empty list with `PVar = "PValueFDR"`
+here. To explore the nine pairs above, select on raw p-values. Each plot
+still shows the adjusted p-value from the full analysis. The next plot shows
+interleukin 5.
+
+```{r}
+#| label: SelectedSlopes
+#| fig-alt: "Exploratory age slopes for interleukin 5 by sex. The interaction did not pass FDR correction."
+#| fig-width: 9
+plots <- PlotSigInteractions(df_All, fit, PVar = "PValue", adjust = FALSE, standardize = FALSE)
+names(plots)
+plots[["IL_5__age"]]
+```
+
+## Reproducibility
+
+```{r}
+#| label: Reproducibility
+#| code-fold: true
+# save.image()
+print(sessionInfo())
+```

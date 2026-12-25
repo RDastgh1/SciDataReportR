@@ -61,14 +61,14 @@
 #' @param sparse_min Positive integer thresholds to evaluate.
 #' @return A table with one row per threshold, training and synthetic agreement,
 #'   mean ARI, boundary-status changes, NoveltyP shifts and tail-rate changes.
-#' @export
-ShareSensitivity <- function(model, sparse_min = c(2, 3, 5, 10)) {
+#' @noRd
+.Cluster_ShareSensitivity <- function(model, sparse_min = c(2, 3, 5, 10)) {
   if (inherits(model, "ShareableClusterModel") || !is.null(model$ProjectionParameters) || is.null(model$DataWithClusters))
-    stop("ShareSensitivity() requires a full model with training rows; run it before ShareableClusterModel().", call. = FALSE)
+    stop(".Cluster_ShareSensitivity() requires a full model with training rows; run it before Cluster_CreateShareableModel().", call. = FALSE)
   if (!is.numeric(sparse_min) || !length(sparse_min) || anyNA(sparse_min) || any(!is.finite(sparse_min)) || any(sparse_min < 1 | sparse_min != floor(sparse_min)))
     stop("sparse_min must contain positive integers.", call. = FALSE)
   dplyr::bind_rows(lapply(sparse_min, function(value) {
-    shared <- suppressMessages(ShareableClusterModel(model, sparse_min = value))
+    shared <- suppressMessages(Cluster_CreateShareableModel(model, sparse_min = value))
     training <- shared$Specification$sharing$sensitivity$training$summary
     synthetic <- shared$Specification$sharing$sensitivity$synthetic$summary
     names(synthetic) <- paste0("Synthetic", names(synthetic))

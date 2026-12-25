@@ -10,7 +10,7 @@ test_that("numeric clustering models fit and project with frozen preprocessing",
     data = df_Test, variables = c("x", "y"), method = "finalize",
     final_k = 2, final_model = 1
   )
-  mclust_projection <- ProjectCluster(mclust_model, df_Test)
+  mclust_projection <- Cluster_Project(mclust_model, df_Test)
   expect_equal(nrow(mclust_projection$DataWithClusters), nrow(df_Test))
   expect_true(is.na(mclust_projection$DataWithClusters$Cluster[nrow(df_Test)]))
   expect_equal(mclust_model$DataWithClusters$Cluster[-nrow(df_Test)], mclust_projection$DataWithClusters$Cluster[-nrow(df_Test)])
@@ -22,10 +22,10 @@ test_that("numeric clustering models fit and project with frozen preprocessing",
   expect_equal(kmeans_model$Specification$preprocessing$Scaling, "None")
   expect_equal(
     kmeans_model$DataWithClusters$Cluster[-nrow(df_Test)],
-    ProjectCluster(kmeans_model, df_Test)$DataWithClusters$Cluster[-nrow(df_Test)]
+    Cluster_Project(kmeans_model, df_Test)$DataWithClusters$Cluster[-nrow(df_Test)]
   )
 
-  kmeans_projection <- ProjectCluster(kmeans_model, df_Test)
+  kmeans_projection <- Cluster_Project(kmeans_model, df_Test)
   # Figures live beside the object they describe, never in a flat list.
   expect_s3_class(kmeans_model$plots$fit_plot, "ggplot")
   expect_null(kmeans_projection$plots)
@@ -40,7 +40,7 @@ test_that("numeric clustering models fit and project with frozen preprocessing",
   expect_null(kmeans_projection$plots$plots$fit_plot)
 })
 
-test_that("ProjectCluster dispatches by fitted pipeline class", {
+test_that("Cluster_Project dispatches by fitted pipeline class", {
   skip_if_not_installed("mclust")
   set.seed(111)
   df_Test <- data.frame(x = c(rnorm(20), rnorm(20, 4)),
@@ -49,8 +49,8 @@ test_that("ProjectCluster dispatches by fitted pipeline class", {
     df_Test, c("x", "y"), method = "finalize", final_k = 2,
     final_model = 1)
   expect_s3_class(model, "Pipeline_MClust")
-  expect_equal(nrow(ProjectCluster(model, df_Test)$DataWithClusters), nrow(df_Test))
-  expect_error(ProjectCluster(list(), df_Test), "not a supported finalized")
+  expect_equal(nrow(Cluster_Project(model, df_Test)$DataWithClusters), nrow(df_Test))
+  expect_error(Cluster_Project(list(), df_Test), "not a supported finalized")
 })
 
 test_that("numeric Mclust model IDs and preprocessing aliases are standardized", {
@@ -117,7 +117,7 @@ test_that("tidyLPA mclust models fit and model 6 remains projectable", {
     c("EEI", "VVI", "EEE", "VVV")
   )
   expect_s3_class(ClusterTestInfo(fits[[4]])$mclust_model, "Mclust")
-  projection <- ProjectCluster(fits[[4]], df_Test[1:8, ])
+  projection <- Cluster_Project(fits[[4]], df_Test[1:8, ])
   expect_equal(nrow(projection$DataWithClusters), 8)
   expect_true(all(is.finite(projection$DataWithClusters$MembershipProbability)))
 
@@ -148,28 +148,28 @@ test_that("tidyLPA mclust models fit and model 6 remains projectable", {
   }
 })
 
-test_that("established SOM projection aliases delegate to ProjectCluster", {
-  assign("ProjectCluster.Pipeline_AliasTest",
+test_that("established SOM projection aliases delegate to Cluster_Project", {
+  assign("Cluster_Project.Pipeline_AliasTest",
     function(object, new_df, ...) "projected", envir = .GlobalEnv)
-  on.exit(rm(ProjectCluster.Pipeline_AliasTest, envir = .GlobalEnv), add = TRUE)
+  on.exit(rm(Cluster_Project.Pipeline_AliasTest, envir = .GlobalEnv), add = TRUE)
   object <- structure(list(), class = "Pipeline_AliasTest")
-  expect_identical(Project_SOMClust(object, data.frame(x = 1)), "projected")
+  expect_warning(expect_identical(Project_SOMClust(object, data.frame(x = 1)), "projected"), "deprecated")
   expect_warning(
     expect_identical(ProjectSOMCluster(object, data.frame(x = 1)), "projected"),
     "deprecated"
   )
 })
 
-test_that("PlotClusterComposition supports both clinically useful facet layouts", {
+test_that("Cluster_PlotComposition supports both clinically useful facet layouts", {
   data("SimulatedPhenotypeData")
   df_Test <- subset(SimulatedPhenotypeData, Cohort == "Training")
 
-  by_variable <- PlotClusterComposition(
+  by_variable <- Cluster_PlotComposition(
     df_Test, c("CatVar1", "CatVar2"), df_Test$TruthCluster)
-  by_cluster <- PlotClusterComposition(
+  by_cluster <- Cluster_PlotComposition(
     df_Test, c("CatVar1", "CatVar2"), df_Test$TruthCluster,
     facet_by = "cluster")
-  enrichment <- PlotClusterComposition(
+  enrichment <- Cluster_PlotComposition(
     df_Test, c("CatVar1", "CatVar2"), df_Test$TruthCluster,
     style = "enrichment")
 
@@ -185,7 +185,7 @@ test_that("PlotClusterComposition supports both clinically useful facet layouts"
     "Cluster"
   )
   expect_error(
-    PlotClusterComposition(df_Test, "CatVar1", df_Test$TruthCluster,
+    Cluster_PlotComposition(df_Test, "CatVar1", df_Test$TruthCluster,
       facet_by = "outcome"),
     "should be one of"
   )
@@ -216,7 +216,7 @@ test_that("categorical enrichment identifies a defining category", {
   df_Test <- data.frame(
     Sex = factor(c(rep("Male", 9), "Female", rep("Male", 2), rep("Female", 8))),
     Cluster = rep(c(1L, 2L), each = 10L))
-  plot <- PlotClusterComposition(df_Test, "Sex", df_Test$Cluster,
+  plot <- Cluster_PlotComposition(df_Test, "Sex", df_Test$Cluster,
     style = "enrichment")
   expect_true(any(plot$data$Enrichment > 0))
   expect_true(any(plot$data$Category == "Sex: Male" & plot$data$Enrichment > 0))
@@ -231,7 +231,7 @@ test_that("clustering figures are ggplots and are never aliased or NULL", {
   model <- CreateClusterModel_KMeans(
     df_Test, paste0("Var", 1:6), method = "finalize", final_k = 3,
     nstart = 5, stability_resamples = 1)
-  projection <- ProjectCluster(model, df_New)
+  projection <- Cluster_Project(model, df_New)
 
   blocks <- list(
     model$plots, model$plots,
@@ -256,15 +256,15 @@ test_that("PCA, HDBSCAN, and Gower PAM pipelines retain projectable rows", {
   set.seed(102)
   df_Numeric <- data.frame(a = c(rnorm(20), rnorm(20, 3), NA), b = c(rnorm(20), rnorm(20, 3), NA), c = c(rnorm(20), rnorm(20, 3), NA))
   pca_model <- CreateClusterModel_PCA_KMeans(df_Numeric, c("a", "b", "c"), method = "finalize", final_k = 2)
-  expect_equal(nrow(ProjectCluster(pca_model, df_Numeric)$DataWithClusters), nrow(df_Numeric))
+  expect_equal(nrow(Cluster_Project(pca_model, df_Numeric)$DataWithClusters), nrow(df_Numeric))
   hdbscan_model <- CreateClusterModel_HDBSCAN(df_Numeric, c("a", "b", "c"),
     method = "finalize", final_minPts = 5, final_cluster_selection_epsilon = 0)
-  expect_equal(nrow(ProjectCluster(hdbscan_model, df_Numeric)$DataWithClusters), nrow(df_Numeric))
+  expect_equal(nrow(Cluster_Project(hdbscan_model, df_Numeric)$DataWithClusters), nrow(df_Numeric))
 
   df_Mixed <- data.frame(age = c(20, 22, 65, 67, NA_real_), group = factor(c("a", "a", "b", "b", "a")))
   pam_model <- CreateClusterModel_Gower_PAM(df_Mixed, c("age", "group"),
     method = "finalize", final_k = 2, crossfit_folds = 4L)
-  expect_equal(nrow(ProjectCluster(pam_model, df_Mixed)$DataWithClusters), nrow(df_Mixed))
+  expect_equal(nrow(Cluster_Project(pam_model, df_Mixed)$DataWithClusters), nrow(df_Mixed))
 })
 
 test_that("categorical clustering models project into their frozen class spaces", {
@@ -278,9 +278,9 @@ test_that("categorical clustering models project into their frozen class spaces"
   )
   lca_model <- CreateClusterModel_LatentClass(df_Categorical, c("symptom", "diagnosis"),
     method = "finalize", final_k = 2, nrep = 2)
-  expect_equal(nrow(ProjectCluster(lca_model, df_Categorical)$DataWithClusters), nrow(df_Categorical))
+  expect_equal(nrow(Cluster_Project(lca_model, df_Categorical)$DataWithClusters), nrow(df_Categorical))
   mca_model <- CreateClusterModel_MCA_MClust(df_Categorical, c("symptom", "diagnosis"), method = "finalize", final_k = 2, final_model = 1)
-  expect_equal(nrow(ProjectCluster(mca_model, df_Categorical)$DataWithClusters), nrow(df_Categorical))
+  expect_equal(nrow(Cluster_Project(mca_model, df_Categorical)$DataWithClusters), nrow(df_Categorical))
 })
 
 test_that("categorical constructors do not infer the lifecycle from final settings", {
@@ -446,7 +446,7 @@ test_that("SOM HDBSCAN freezes node-level assignments for projection", {
     som_xdim = 3, som_ydim = 3,
     models = 1, model_min_nodes_per_cluster = NULL, mixture_control = list(mixture_timeout_seconds = 30),
     Relabel = FALSE)
-  projected <- ProjectCluster(model, df_Training[1:5, ])
+  projected <- Cluster_Project(model, df_Training[1:5, ])
   expect_s3_class(model, "Pipeline_SOM_HDBSCAN")
   expect_true(all(c("ModelInfo_SOM", "ModelInfo_HDBSCAN", "Specification") %in%
     names(model)))
@@ -469,7 +469,7 @@ test_that("SOM HDBSCAN exploratory models retain a projectable selected fit", {
     Relabel = FALSE)
   expect_s3_class(review, "Pipeline_SOM_HDBSCAN")
   expect_null(review$ModelFit$individual)
-  expect_s3_class(ProjectCluster(review, df_Training[1:5, ]), "Project_SOMHDBSCAN")
+  expect_s3_class(Cluster_Project(review, df_Training[1:5, ]), "Project_SOMHDBSCAN")
 })
 
 test_that("SOM HDBSCAN rejects density settings from the wrong lifecycle", {
@@ -488,7 +488,7 @@ test_that("projections triage cases against the frozen training reference", {
   model <- CreateClusterModel_MClust(
     df_Test, paste0("Var", 1:6), method = "finalize", final_k = 3,
     final_model = 1)
-  projection <- ProjectCluster(model, df_New)
+  projection <- Cluster_Project(model, df_New)
 
   expect_null(ClusterTestInfo(model)$FitDiagnostics$distance_reference$high_distance_cutoff)
   expect_s3_class(projection$DataWithClusters$FitClass, "factor")
@@ -546,7 +546,7 @@ test_that("SOM projection separates assignment certainty from frozen-map fit", {
     som_xdim = 5, som_ydim = 5, stability_resamples = 0, model_min_nodes_per_cluster = NULL, mixture_control = list(mixture_timeout_seconds = NULL))
   warning_messages <- character()
   projected <- withCallingHandlers(
-    ProjectCluster(model, df_Projection),
+    Cluster_Project(model, df_Projection),
     warning = function(warning) {
       warning_messages <<- c(warning_messages, conditionMessage(warning))
       invokeRestart("muffleWarning")
@@ -824,7 +824,7 @@ test_that("Gower PAM fits and assigns with one metric", {
   # training labels; a second, different metric used to move about 8% of them.
   model <- suppressWarnings(CreateClusterModel_Gower_PAM(
     df_Mixed, variables, method = "finalize", final_k = 3))
-  projected <- suppressWarnings(ProjectCluster(model, df_Mixed))
+  projected <- suppressWarnings(Cluster_Project(model, df_Mixed))
   expect_identical(
     projected$DataWithClusters$Cluster, model$DataWithClusters$Cluster)
 })
@@ -863,7 +863,7 @@ test_that("HDBSCAN triages projections against a matching training reference", {
   reference <- ClusterTestInfo(model)$FitDiagnostics$distance_reference
   expect_null(reference$high_distance_cutoff)
 
-  projected <- ProjectCluster(model, df_Training)
+  projected <- Cluster_Project(model, df_Training)
   expect_identical(projected$DataWithClusters$FitClass == "Good fit",
     projected$DataWithClusters$DistanceFit == "Typical")
   expect_true(all(is.finite(projected$DataWithClusters$NoveltyP)))

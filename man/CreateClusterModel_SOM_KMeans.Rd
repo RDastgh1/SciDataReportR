@@ -49,7 +49,7 @@ The derived stability seed defaults to 934522; all seeds are stored in Specifica
 
 \item{som_xdim, som_ydim}{Optional integers for SOM grid dimensions. If NULL
 (and no \code{map_from}), the grid is chosen from the map alone by
-\code{\link[=ScreenSOMGrid]{ScreenSOMGrid()}} before any mixture is fitted, so no value of k and no
+\code{\link[=SOM_ScreenGrid]{SOM_ScreenGrid()}} before any mixture is fitted, so no value of k and no
 covariance model influences it: a floor of 3 nodes per clustering
 variable and a ceiling from sparse nodes, measurement noise and the node
 cap. The nominal 30-nodes-per-variable cap is raised to include the target;
@@ -100,10 +100,8 @@ Calinski-Harabasz, minimum node and participant counts, and size balance.
 node and participant counts, including empty nodes.
 }
 \description{
-Trains the established SOM, then fits K-means to equally
-weighted, whitened node profiles. The frozen regularized node covariance
-defines a shared Mahalanobis metric for node clustering. SOM training and
-best-matching-node assignment retain their original geometry.
+Fit a self-organizing map (SOM), then group its nodes using K-means on the
+transformed node profiles.
 }
 \details{
 Participants inherit their frozen best-matching node's cluster.
@@ -121,6 +119,39 @@ It accompanies the initial recommendation without changing node labels
 after map assembly. External preprocessing supplied by the caller remains
 externally fixed during refits.
 }
+\section{Data requirements}{
+
+Name ordered factors explicitly in \code{variables} to include them. The model uses
+their level ranks and applies the same ranks to new participants.
+
+Use one row per participant and numeric columns on comparable scales. Check the
+number of complete rows available to train the map.
+}
+
+\section{Choosing the number of clusters}{
+
+Use \code{method = "exploratory"} to compare cluster counts in \code{k_range}. Use \code{method = "finalize"} with \code{final_k} to fit the selected solution.
+}
+
+\section{Evaluating cluster quality}{
+
+Compare the number of participants and nodes per group. Review the group profiles
+and stability. Use \code{stability_resamples} to assess how often the groups recur in
+subsamples.
+}
+
+\section{Assigning new participants}{
+
+Pass the fitted model and the new data to \code{\link[=Cluster_Project]{Cluster_Project()}}. Find each
+participant’s best-matching node on the training map and use its saved cluster
+assignment.
+}
+
+\section{Limitations}{
+
+Each node has equal weight in K-means, even when participant counts differ.
+}
+
 \section{Stability output}{
 
 Stability assesses internal reproducibility by full-pipeline 90\% participant
@@ -259,14 +290,23 @@ the overlap coefficient; and Monti et al. (2003) describe resampling-based
 consensus co-assignment.
 }
 
-\examples{
-\donttest{
-data("SimulatedPhenotypeData")
-model <- CreateClusterModel_SOM_KMeans(
-  SimulatedPhenotypeData, paste0("Var", 1:6), method = "finalize",
-  final_k = 4, som_xdim = 6, som_ydim = 6)
-projected <- ProjectCluster(model, SimulatedPhenotypeData)
-projected$ProjectionFit$summary
-projected$ProjectionFit$centroid_fit$summary
+\references{
+The model uses \code{kohonen::supersom()} for the map and \code{stats::kmeans()}
+for clustering. Silhouette widths use \code{cluster::silhouette()}.
+
+Wehrens R, Kruisselbrink J (2018). Flexible Self-Organizing Maps in
+kohonen 3.0. Journal of Statistical Software, 87(7), 1-18.
+\doi{10.18637/jss.v087.i07}
+
+R Core Team (2026). R: A Language and Environment for Statistical
+Computing. R Foundation for Statistical Computing, Vienna, Austria.
+
+Maechler M, Rousseeuw P, Struyf A, Hubert M, Hornik K (2026). cluster:
+Cluster Analysis Basics and Extensions. R package version 2.1.8.2.
+\doi{10.32614/CRAN.package.cluster}
 }
+\seealso{
+\code{\link[=Cluster_Project]{Cluster_Project()}},
+\code{\link[=Cluster_CompareModels]{Cluster_CompareModels()}},
+\code{\link[=Cluster_CompareMethodStability]{Cluster_CompareMethodStability()}}
 }

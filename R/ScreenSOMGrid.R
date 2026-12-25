@@ -33,7 +33,7 @@
 #'   whether sampled pairs share or neighbour a node; it is reported only and
 #'   typically falls as map size grows.
 #'
-#'   The grid is then chosen by [SelectSOMGrid()].
+#'   The grid is then chosen by [SOM_SelectGrid()].
 #'
 #' @param data A data frame.
 #' @param variables Numeric clustering variables. Defaults to all numeric
@@ -83,7 +83,7 @@
 #' @param som_topo,som_neigh,som_epochs SOM topology, neighbourhood function and
 #'   batch epochs, matching the pipeline defaults.
 #' @param min_nodes_per_variable,max_nodes_per_variable,max_nodes,max_one_person_prop,max_empty_prop,select
-#'   Selection settings passed to [SelectSOMGrid()].
+#'   Selection settings passed to [SOM_SelectGrid()].
 #' @param low_density_n Nodes holding fewer than this many people are counted
 #'   as low-density (reported, not used for selection). Default `3`.
 #' @param pair_sample Number of person pairs sampled for neighbour kappa.
@@ -100,9 +100,15 @@
 #'   panels with a shared x axis and in-panel labels; its `recommended_height`
 #'   attribute gives a suggested height in inches (9 inches for five panels).
 #'   `plot()` returns the same figure. Use
-#'   [SOMGridDecisionTable()] for a formatted table.
+#'   [SOM_GridDecisionTable()] for a formatted table.
 #'
 #' @references
+#' `kohonen::supersom()` fits each candidate map.
+#'
+#' Wehrens R, Kruisselbrink J (2018). Flexible Self-Organizing Maps in
+#' kohonen 3.0. Journal of Statistical Software, 87(7), 1-18.
+#' \doi{10.18637/jss.v087.i07}
+#'
 #' Vesanto J, Himberg J, Alhoniemi E, Parhankangas J (2000). SOM Toolbox for
 #' Matlab 5. Helsinki University of Technology, Report A57.
 #'
@@ -115,17 +121,6 @@
 #' Hennig C (2007). Cluster-wise assessment of cluster stability.
 #' Computational Statistics & Data Analysis 52, 258-271.
 #'
-#' @examples
-#' \donttest{
-#' set.seed(1)
-#' df <- as.data.frame(matrix(rnorm(300 * 4), ncol = 4))
-#' screen <- ScreenSOMGrid(df, names(df), refits = 2)
-#' screen
-#' screen$plots$screen
-#' SOMGridDecisionTable(screen)
-#' # Change a threshold without refitting any maps
-#' SelectSOMGrid(screen, max_one_person_prop = 0.05)
-#' }
 #' @section Output shares and plots:
 #' table$Nodes is integer. EmptyNodeShare, OnePersonNodeShare, LowDensityNodeShare
 #' and PeopleOnLowDensityShare are mean shares across refits, with corresponding
@@ -133,11 +128,13 @@
 #' SmoothedEmptyNodeShare and SmoothedOnePersonNodeShare are weighted
 #' quasibinomial predictions of node shares versus log(people per node), with
 #' node count as the weight. Small nonzero predictions are expected; selection
-#' uses their full precision. SOMGridDecisionTable displays percentages to one
+#' uses their full precision. SOM_GridDecisionTable displays percentages to one
 #' decimal. The plot is available as $plots$screen, also at
 #' model$ModelInfo_SOM$grid_screen$plots$screen. Reselecting refreshes it.
 #' @export
-ScreenSOMGrid <- function(data, variables = NULL,
+#' @seealso [SOM_SelectGrid()],
+#'   [SOM_GridDecisionTable()]
+SOM_ScreenGrid <- function(data, variables = NULL,
     ZScoreType = c("Center and Scale", "Center Only", "Scale Only", "ZScoreObj", "PreZScored"),
     ZScoreObject = NULL, ZScoreVars = NULL,
     sides = NULL, refits = NULL, jitter_sd = 0.25, seed = 23492L,
@@ -160,10 +157,10 @@ ScreenSOMGrid <- function(data, variables = NULL,
     if (is.null(ZScoreObject) || !"ZScoreObj" %in% class(ZScoreObject)) {
       stop("ZScoreType = 'ZScoreObj' requires a valid ZScoreObj.")
     }
-    as.matrix(ProjectZScore(data = data, variables = variables, parameters = ZScoreObject,
+    as.matrix(ZScore_Project(data = data, variables = variables, parameters = ZScoreObject,
       ParameterInputType = "ZScoreObj", names_prefix = "Z_")$ZScores)
   } else {
-    as.matrix(CreateZScoreObject(data = data, variables = variables, names_prefix = "Z_",
+    as.matrix(ZScore_CreateObject(data = data, variables = variables, names_prefix = "Z_",
       center = ZScoreType %in% c("Center and Scale", "Center Only"),
       scale = ZScoreType %in% c("Center and Scale", "Scale Only"))$ZScores)
   }
@@ -185,7 +182,7 @@ ScreenSOMGrid <- function(data, variables = NULL,
     pair_sample = 20000L, trust_sample = 1000L, trust_k = 10L,
     select = "target", progress = FALSE, cores = 1L, reliability = NULL, noise_sd = NULL) {
   if (!requireNamespace("kohonen", quietly = TRUE)) {
-    stop("Package 'kohonen' is required for ScreenSOMGrid().")
+    stop("Package 'kohonen' is required for SOM_ScreenGrid().")
   }
   select <- match.arg(select, "target")
   .ValidateClusterStabilityCores(cores)
@@ -307,7 +304,7 @@ ScreenSOMGrid <- function(data, variables = NULL,
       trust_k = trust_k, noise_sd = noise$noise_sd, reliability = reliability,
       noise_source = noise$source, noise_description = noise$description))
   class(out) <- "SOMGridScreen"
-  SelectSOMGrid(out, min_nodes_per_variable = min_nodes_per_variable,
+  SOM_SelectGrid(out, min_nodes_per_variable = min_nodes_per_variable,
     max_nodes_per_variable = max_nodes_per_variable, max_nodes = max_nodes,
     max_one_person_prop = max_one_person_prop, max_empty_prop = max_empty_prop,
     select = select)
@@ -315,7 +312,7 @@ ScreenSOMGrid <- function(data, variables = NULL,
 
 #' Choose a SOM grid size from a grid screen
 #'
-#' @description Applies the map-only selection rule to a [ScreenSOMGrid()]
+#' @description Applies the map-only selection rule to a [SOM_ScreenGrid()]
 #'   result. Thresholds can be changed and the choice redone without refitting
 #'   any maps.
 #'
@@ -369,10 +366,12 @@ ScreenSOMGrid <- function(data, variables = NULL,
 #' @param seed Default 23492L; accepted for a consistent screen interface.
 #'   Selection uses the already fitted screen and is deterministic.
 #' @export
-SelectSOMGrid <- function(x, min_nodes_per_variable = 3, max_nodes_per_variable = 30,
+#' @seealso [SOM_ScreenGrid()],
+#'   [SOM_GridDecisionTable()]
+SOM_SelectGrid <- function(x, min_nodes_per_variable = 3, max_nodes_per_variable = 30,
     max_nodes = NULL, max_one_person_prop = 0.10, max_empty_prop = 0.05,
     noise_sd = NULL, select = "target", seed = 23492L, reliability = NULL) {
-  if (!inherits(x, "SOMGridScreen")) stop("x must be a SOMGridScreen object from ScreenSOMGrid().")
+  if (!inherits(x, "SOMGridScreen")) stop("x must be a SOMGridScreen object from SOM_ScreenGrid().")
   select <- match.arg(select, "target")
   for (nm in c("min_nodes_per_variable", "max_nodes_per_variable", "max_one_person_prop", "max_empty_prop")) {
     v <- get(nm)
@@ -473,18 +472,23 @@ print.SOMGridScreen <- function(x, ...) {
     s$allowed[[1]], s$allowed[[1]], s$allowed[[2]], s$allowed[[2]], x$settings$min_nodes_per_variable,
     s$ceiling_label, s$side, s$side, s$reason))
   if (length(s$warnings)) cat(paste0("! ", s$warnings, collapse = "\n"), "\n")
-  cat("See $plots$screen, plot() and SOMGridDecisionTable(); change thresholds with SelectSOMGrid().\n")
+  cat("See $plots$screen, plot() and SOM_GridDecisionTable(); change thresholds with SOM_SelectGrid().\n")
   invisible(x)
 }
 
 #' Formatted decision table for a SOM grid screen
 #'
+#' @description Review the candidate map sizes from [SOM_ScreenGrid()]. Check how many
+#' nodes are empty or contain only one participant before selecting a grid.
+#'
 #' @param x A `SOMGridScreen` object.
 #' @return A data frame with one row per screened side: map measures and
 #'   pass/fail on selection criteria and a descriptive noise comparison.
 #' @export
-SOMGridDecisionTable <- function(x) {
-  if (!inherits(x, "SOMGridScreen")) stop("x must be a SOMGridScreen object from ScreenSOMGrid().")
+#' @seealso [SOM_ScreenGrid()],
+#'   [SOM_SelectGrid()]
+SOM_GridDecisionTable <- function(x) {
+  if (!inherits(x, "SOMGridScreen")) stop("x must be a SOMGridScreen object from SOM_ScreenGrid().")
   pct <- function(v) sprintf("%.1f%%", 100 * v)
   tick <- function(v) ifelse(v, "\u2713", "\u2717")
   t <- x$table
@@ -513,12 +517,14 @@ SOMGridDecisionTable <- function(x) {
 #' @description `r lifecycle::badge("superseded")`
 #'
 #'   `plot()` is superseded by `x$plots$screen`.
-#' @param x A `ScreenSOMGrid()` result.
+#' @param x A `SOM_ScreenGrid()` result.
 #' @param ncol Number of panel columns (default 1).
 #' @param base_size Base font size; labels scale with it (default 10).
 #' @param ... Unused.
 #' @return A ggplot.
 #' @export
+#' @seealso [SOM_ScreenGrid()],
+#'   [SOM_SelectGrid()]
 plot.SOMGridScreen <- function(x, ncol = 1, base_size = 10, ...) {
   if (!is.null(x$plots)) return(x$plots$screen)
   .SOMGridScreenPlot(x, ncol = ncol, base_size = base_size)

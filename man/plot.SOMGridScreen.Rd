@@ -7,7 +7,7 @@
 \method{plot}{SOMGridScreen}(x, ncol = 1, base_size = 10, ...)
 }
 \arguments{
-\item{x}{A \code{ScreenSOMGrid()} result.}
+\item{x}{A \code{SOM_ScreenGrid()} result.}
 
 \item{ncol}{Number of panel columns (default 1).}
 
@@ -22,4 +22,8 @@ A ggplot.
 \ifelse{html}{\href{https://lifecycle.r-lib.org/articles/stages.html#superseded}{\figure{lifecycle-superseded.svg}{options: alt='[Superseded]'}}}{\strong{[Superseded]}}
 
 \code{plot()} is superseded by \code{x$plots$screen}.
+}
+\seealso{
+\code{\link[=SOM_ScreenGrid]{SOM_ScreenGrid()}},
+\code{\link[=SOM_SelectGrid]{SOM_SelectGrid()}}
 }

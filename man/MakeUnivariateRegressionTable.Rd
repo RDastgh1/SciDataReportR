@@ -2,7 +2,6 @@
 % Please edit documentation in R/MakeUnivariateRegressionTable.R
 \name{MakeUnivariateRegressionTable}
 \alias{MakeUnivariateRegressionTable}
-\alias{UnivariateRegressionTable}
 \title{Univariate Regression Table}
 \usage{
 MakeUnivariateRegressionTable(
@@ -10,10 +9,10 @@ MakeUnivariateRegressionTable(
   outcome_vars,
   predictor_vars,
   covariates = NULL,
-  Standardize = FALSE,
+  standardize = FALSE,
   Method = c("auto", "lm", "logistic"),
   LogisticExponentiate = TRUE,
-  ReturnModels = FALSE,
+  return_models = FALSE,
   Relabel = TRUE,
   TreatOrdinalAs = "Categorical",
   IncludeTrendSymbol = FALSE,
@@ -28,26 +27,13 @@ MakeUnivariateRegressionTable(
   fdr_scope = c("none", "per_predictor", "per_outcome", "matrix"),
   standardization_sample = c("existing", "model_complete", "feature_observed"),
   Standardization = NULL,
-  codebook = NULL
-)
-
-UnivariateRegressionTable(
-  data,
-  outcome_vars,
-  predictor_vars,
-  covariates = NULL,
-  Standardize = FALSE,
-  Method = c("auto", "lm", "logistic"),
-  LogisticExponentiate = TRUE,
-  ReturnModels = FALSE,
-  Data = lifecycle::deprecated(),
-  OutcomeVars = lifecycle::deprecated(),
-  PredictorVars = lifecycle::deprecated(),
-  Covars = lifecycle::deprecated()
+  codebook = NULL,
+  Standardize = lifecycle::deprecated(),
+  ReturnModels = lifecycle::deprecated()
 )
 }
 \arguments{
-\item{data}{Dataframe containing the variables}
+\item{data}{Data frame containing the variables}
 
 \item{outcome_vars}{Character vector of outcome variable names}
 
@@ -55,16 +41,16 @@ UnivariateRegressionTable(
 
 \item{covariates}{Character vector of covariate variable names (default: NULL)}
 
-\item{Standardize}{Logical indicating whether to standardize numeric variables (default: FALSE)}
+\item{standardize}{Logical indicating whether to standardize numeric variables (default: FALSE)}
 
-\item{Method}{Character. Regression method to use. \code{"auto"} detects linear
-regression for numeric outcomes and logistic regression for two-level
-outcomes. \code{"lm"} and \code{"logistic"} force one model family for all outcomes.}
+\item{Method}{With \code{"auto"}, numeric outcomes use linear regression, including
+numeric 0/1 outcomes. Use a two-level factor or specify \code{Method = "logistic"}
+for a binary outcome. Check the event level before interpreting the estimate.}
 
 \item{LogisticExponentiate}{Logical. If \code{TRUE}, logistic regression estimates
 are exponentiated and reported as odds ratios.}
 
-\item{ReturnModels}{Logical. If \code{TRUE}, return fitted model objects in
+\item{return_models}{Logical. If \code{TRUE}, return fitted model objects in
 \code{ModelSummaries}. Default is \code{FALSE} to keep large screening runs lighter.}
 
 \item{Relabel}{Logical; if TRUE (default), display attached variable labels.}
@@ -84,16 +70,10 @@ are exponentiated and reported as odds ratios.}
 \item{Pthresh}{Significance threshold, default \code{0.05}. An explicitly supplied
 value takes precedence over a legacy significance threshold argument.}
 
-\item{PVar}{P-value column used for significance decisions. Defaults to raw
-\code{"PValue"}; select \code{"PValueFDR"} to use Benjamini-Hochberg adjusted values.
-Explicit legacy p-column names remain accepted. Existing, explicitly named
-FDR plots and adjusted-value columns are retained.
-
-Explicit \code{Pthresh} takes precedence over \code{Alpha}, \code{FDRAlpha}, \code{label_q}, or
-\code{adjusted_significance_threshold}. Pairwise \code{star_p = "adjusted"} retains
-its legacy adjustment method unless \code{PVar} is supplied; \code{PVar = "PValueFDR"}
-always selects BH. \code{star_p = "none"} suppresses legacy pairwise stars.
-Stars retain conventional p-value tiers within the requested cutoff.}
+\item{PVar}{The default \code{"PValue"} uses raw p-values. To highlight BH-adjusted
+results, set both \code{PVar = "PValueFDR"} and a correction scope such as
+\code{fdr_scope = "matrix"}. The default \code{fdr_scope = "none"} leaves BH values
+unavailable.}
 
 \item{group_var}{Optional categorical stratification variable. Fits each
 observed level separately, excluding missing group values. Group is NA
@@ -120,159 +100,104 @@ does not prove or rule out separation.}
 \item{Standardization}{Optional both, predictor or none. Overrides the default legacy flag. Binary outcomes remain unchanged. Odds ratio SE is on the log scale.}
 
 \item{codebook}{Optional Variable, Label and Units columns.}
+
+\item{Standardize}{Deprecated. Use \code{standardize}.}
+
+\item{ReturnModels}{Deprecated. Use \code{return_models}.}
 }
 \value{
 A list containing:
 \itemize{
 \item FormattedTable: A \code{gt} table with formatted regression results
 \item LargeTable: A \code{gt} table with unformatted regression results
-\item Results: A tidy dataframe with one row per estimated term. Columns:
+\item Results: A tidy data frame with one row per estimated term. Columns:
 \code{Outcome}, \code{OutcomeLabel}, \code{OutcomeFamily}, \code{EffectType}, \code{Predictor},
 \code{PredictorLabel}, \code{Term}, \code{Level}, \code{TermLabel}, \code{N}, \code{Estimate},
 \code{StdError}, \code{ConfLow}, \code{ConfHigh}, \code{PValue}, \code{Significant}, and
-\code{ReferenceValue}. This dataframe can be filtered and passed directly to
+\code{ReferenceValue}. Filter this data frame before passing it to
 \code{\link[=PlotForestFromTable]{PlotForestFromTable()}}.
-\item ModelSummaries: A list of fitted model objects when \code{ReturnModels = TRUE},
+\item ModelSummaries: A list of fitted model objects when \code{return_models = TRUE},
 otherwise \code{NULL}
 \item Metadata: Outcome families and analysis settings
 }
 }
 \description{
-Creates a list of univariate regression tables with variable labels and standardized coefficients (if specified).
-
-\code{UnivariateRegressionTable()} was renamed to
-\code{MakeUnivariateRegressionTable()} in SciDataReportR 20.5.0 to match the
-package's \verb{Make*} naming convention. It remains available as a
-backwards-compatible synonym.
+Fit one model per outcome–predictor pair, with the same optional covariates in
+each model. Use this for screening. Use \code{MultivariableRegressionTable()} to
+include the predictors together.
 }
 \details{
-Fits one model per outcome-predictor pair and collects every result into a
-single table. "Univariate" means each predictor is tested on its own: for
-three outcomes and eight predictors this is 24 separate models, not one
-model with eight terms. That is the screening step - finding which
-associations exist at all - and it is deliberately different from
-\code{\link[=MultivariableRegressionTable]{MultivariableRegressionTable()}}, which puts all the predictors in one model
-and reports each one adjusted for the others.
+For three outcomes and eight predictors, the function fits 24 models.
+Each model uses complete cases for its outcome, predictor and covariates.
+Check \code{N} before comparing estimates. Logistic models report odds ratios
+by default. Set \code{LogisticExponentiate = FALSE} for log odds.
 
-The model family is chosen per outcome. With \code{Method = "auto"} (the
-default), numeric outcomes get linear regression and two-level outcomes get
-logistic regression, so a mixed set of outcomes can be screened in one call
-and each is still modeled correctly. \code{"lm"} or \code{"logistic"} force one family
-for everything.
+Complete or quasi-complete separation, rank deficiency and
+non-convergence suppress inference. Numeric 0/1 outcomes remain linear
+under automatic selection. Use a factor or explicitly request logistic regression.
 }
-\section{Three views of the same results}{
-
-The return value carries the same estimates in three shapes, for three
-different jobs:
-\itemize{
-\item \code{FormattedTable} - a wide \code{gt} table with one spanner per outcome,
-confidence intervals, stars, and significant results emphasized.
-\item \code{LargeTable} - the same wide layout with the individual model statistics,
-when the raw numbers matter more than the presentation.
-\item \code{Results} - one tidy row per estimated term, with \code{Estimate}, \code{StdError},
-confidence bounds, \code{PValue}, and the labels. This is the one to work with
-programmatically: filter it, correct it with \code{\link[=ApplyFDRCorrection]{ApplyFDRCorrection()}}, or
-pass it straight to \code{\link[=PlotForestFromTable]{PlotForestFromTable()}}.
-}
-
-Categorical predictors contribute one row per non-reference level, with the
-level in \code{Level} and the level being compared against in \code{ReferenceValue}.
-}
-
-\section{Options that change the estimates}{
-
-\code{Standardize = TRUE} z-scores the numeric variables first, so coefficients
-come back in standard deviations per standard deviation. Use it when
-predictors are on scales that are not comparable to each other - it is what
-makes "which predictor matters more" a meaningful question.
-
-\code{covariates} adds the named variables to every model, turning a screen of
-raw associations into a screen of associations adjusted for them. This is
-usually the difference between "these biomarkers track with the outcome" and
-"these biomarkers track with the outcome beyond age and sex".
-
-\code{LogisticExponentiate = TRUE} (the default) reports logistic results as odds
-ratios rather than log-odds, so the null value in the table is 1 rather
-than 0. \code{ReturnModels = TRUE} keeps the fitted model objects for
-residual checks; it is off by default because a large screen would otherwise
-hold hundreds of models in memory.
-
-Running many models at once means many p-values. The default fdr_scope =
-"none" leaves PValueFDR unavailable. Select a correction scope to compute
-BH-adjusted p-values within each Group.
-}
-
 \section{Stratified scaling}{
 
-With group_var and Standardize = TRUE, numeric model variables use the same
+With group_var and standardize = TRUE, numeric model variables use the same
 pooled complete-case means and SDs in every group. Logistic outcomes are
 not scaled. Metadata records pooled scaling, model formulas, and group N.
 }
 
 \section{Statistical results and provenance}{
 
-See \link{inference-results} for the shared \code{Results} and \code{Metadata} contract.
+See \link{inference-results} for the columns in \code{Results} and the model settings in \code{Metadata}.
 }
 
 \examples{
+library(dplyr)
+
+data(SampleData)
+data(SampleVariableTypes)
+df_All <- RevalueData(SampleData, SampleVariableTypes)$RevaluedData
+
+vars_Biomarkers <- c("AXL", "Adiponectin")
+fit <- MakeUnivariateRegressionTable(
+  data = df_All, outcome_vars = "Diagnosis",
+  predictor_vars = vars_Biomarkers, covariates = "age",
+  fdr_scope = "matrix", PVar = "PValueFDR"
+)
+fit$FormattedTable
+fit$Results \%>\% dplyr::select(Predictor, Term, N, PValue, PValueFDR)
+
 \donttest{
 data(SampleData)
 data(SampleVariableTypes)
 
-Labelled <- RevalueData(SampleData, SampleVariableTypes)$RevaluedData
-# Make the reference example deterministic: age is visibly associated with
-# AXL, so the displayed table includes a clear significant result.
-ExampleData <- Labelled
-set.seed(20260810)
-ExampleData$AXL <- as.numeric(scale(ExampleData$age)) * 2 +
-  stats::rnorm(nrow(ExampleData), sd = 0.25)
-attr(ExampleData$AXL, "label") <- sjlabelled::get_label(Labelled$AXL)
-
+df_All <- RevalueData(SampleData, SampleVariableTypes)$RevaluedData
 vars_Outcomes <- c("AXL", "tau", "p_tau")
 vars_Predictors <- c("age", "sex", "Adiponectin", "Cortisol")
 
 # Three outcomes by four predictors: twelve separate models, one table
 urt <- MakeUnivariateRegressionTable(
-  data = ExampleData,
+  data = df_All,
   outcome_vars = vars_Outcomes,
-  predictor_vars = vars_Predictors
+  predictor_vars = vars_Predictors,
+  fdr_scope = "matrix"
 )
 
-# Format 1: the report-ready table
 urt$FormattedTable
-
-# Format 2: the same results unformatted
 urt$LargeTable
+urt$Results
 
-# Format 3: the tidy dataframe, one row per estimated term
-htmltools::browsable(htmltools::HTML(as.character(
-  FreezeTableHeader(
-    dplyr::mutate(
-      dplyr::select(
-        urt$Results, Outcome, Predictor, TermLabel, Level, N,
-        Estimate, StdError, ConfLow, ConfHigh, PValue, Significant
-      ),
-      dplyr::across(dplyr::where(is.numeric), \(x) signif(x, 3))
-    ),
-    height = "320px", full_width = TRUE
-  )
-)))
-
-# Filter, correct, and plot
-urt$Results$PValueFDR <- ApplyFDRCorrection(urt$Results$PValue)
-PlotForestFromTable(urt$Results[urt$Results$PValueFDR < 0.1, ])
+# Highlight associations using BH-adjusted p-values.
+PlotForestFromTable(urt, PVar = "PValueFDR")
 
 # Standardized coefficients, in SD units
 MakeUnivariateRegressionTable(
-  data = Labelled,
+  data = df_All,
   outcome_vars = vars_Outcomes,
   predictor_vars = vars_Predictors,
-  Standardize = TRUE
+  standardize = TRUE
 )$FormattedTable
 
 # Every model adjusted for age and sex
 MakeUnivariateRegressionTable(
-  data = Labelled,
+  data = df_All,
   outcome_vars = vars_Outcomes,
   predictor_vars = c("Adiponectin", "Cortisol", "Ferritin"),
   covariates = c("age", "sex")
@@ -280,7 +205,7 @@ MakeUnivariateRegressionTable(
 
 # A binary outcome: logistic regression, reported as odds ratios
 urt_Logistic <- MakeUnivariateRegressionTable(
-  data = Labelled,
+  data = df_All,
   outcome_vars = "Diagnosis",
   predictor_vars = c("age", "sex", "AXL", "tau", "p_tau")
 )
@@ -289,7 +214,7 @@ urt_Logistic$FormattedTable
 
 # Log-odds instead of odds ratios
 MakeUnivariateRegressionTable(
-  data = Labelled,
+  data = df_All,
   outcome_vars = "Diagnosis",
   predictor_vars = c("age", "AXL", "tau"),
   LogisticExponentiate = FALSE
@@ -297,16 +222,23 @@ MakeUnivariateRegressionTable(
 
 # Keep the fitted models for residual checks
 urt_Models <- MakeUnivariateRegressionTable(
-  data = Labelled,
+  data = df_All,
   outcome_vars = "AXL",
   predictor_vars = c("age", "Cortisol"),
-  ReturnModels = TRUE
+  return_models = TRUE
 )
 summary(urt_Models$ModelSummaries[[1]])
 }
+}
+\references{
+Linear models use \code{stats::lm()} and logistic models use \code{stats::glm()}.
 
+R Core Team (2026). R: A Language and Environment for Statistical
+Computing. R Foundation for Statistical Computing, Vienna, Austria.
 }
 \seealso{
+\href{https://rdastgh1.github.io/SciDataReportR/articles/MakeUnivariateRegressionTable.html}{See full example}
+
 \code{\link[=PlotForestFromTable]{PlotForestFromTable()}} to visualize \code{Results},
 \code{\link[=MultivariableRegressionTable]{MultivariableRegressionTable()}} for mutually adjusted models, and
 \code{\link[=ApplyFDRCorrection]{ApplyFDRCorrection()}} for multiple-comparison correction.

@@ -90,7 +90,7 @@ test_that("SOM K-means freezes the map, node transform, and standard outputs", {
   original <- model
   df_New <- df_Example[c(1, 4, 35, 60), ]
   df_New$x[[1]] <- 100
-  projected <- suppressMessages(suppressWarnings(ProjectCluster(model, df_New)))
+  projected <- suppressMessages(suppressWarnings(Cluster_Project(model, df_New)))
   expect_identical(model, original)
   expect_s3_class(projected, "Project_SOM_KMeans")
   expect_equal(projected$DataWithClusters$Cluster,
@@ -131,7 +131,7 @@ test_that("SOM K-means exploration and stability refit the full pipeline", {
   expect_s3_class(review$DataWithClusters, "data.frame")
   expect_null(review$ModelFit$individual)
   expect_equal(review$ModelInfo$fit_table$Classes, 2:3)
-  expect_s3_class(ProjectCluster(review, df_Example), "Project_SOM_KMeans")
+  expect_s3_class(Cluster_Project(review, df_Example), "Project_SOM_KMeans")
   expect_equal(length(fitted_covariances), 5L)
   expect_false(isTRUE(all.equal(fitted_covariances[[1]], fitted_covariances[[2]])))
   expect_equal(nrow(review$Stability$replicates), 4L)
@@ -151,7 +151,7 @@ test_that("shared review labels describe training PCs and observation units", {
   expect_match(.ClusterReviewAxisLabels(space)[[2]], "Training PC2.*variance")
   expect_equal(.ClusterReviewAxisLabels(list()), c("Training PC1", "Training PC2"))
   silhouette <- cluster::silhouette(rep(1:3, each = 24), stats::dist(SOMKMeansExampleData()))
-  expect_equal(PlotClusterSilhouette(silhouette)$labels$x, "Participant")
-  expect_equal(PlotClusterSilhouette(silhouette, observation_unit = "SOM node")$labels$x, "SOM node")
-  expect_equal(PlotClusterSilhouette(silhouette, observation_unit = "SOM node")$labels$y, "Silhouette width")
+  expect_equal(Cluster_PlotSilhouette(silhouette)$labels$x, "Participant")
+  expect_equal(Cluster_PlotSilhouette(silhouette, observation_unit = "SOM node")$labels$x, "SOM node")
+  expect_equal(Cluster_PlotSilhouette(silhouette, observation_unit = "SOM node")$labels$y, "Silhouette width")
 })

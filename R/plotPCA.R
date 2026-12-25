@@ -1,16 +1,16 @@
 #' Plot PCA scores
 #'
 #' Create an interactive 2D or 3D Plotly scatter plot from a PCA object created
-#' by `CreatePCAObject()`.
+#' by `PCA_CreateObject()`.
 #'
 #' By default, the function plots the first three score columns in
 #' `PCAObj$Scores` using a 3D plot. These are not assumed to be named `RC1`,
 #' `RC2`, and `RC3`; the function uses the current column order in
 #' `PCAObj$Scores`. Users may manually specify which components to plot using
-#' `Components`.
+#' `component_indices`.
 #'
 #' If `Mode = "auto"`, the function chooses 2D when two components are supplied
-#' and 3D when three components are supplied. If `Components = NULL`, it defaults
+#' and 3D when three components are supplied. If `component_indices = NULL`, it defaults
 #' to the first three score columns and creates a 3D plot.
 #'
 #' The function can optionally color points by a variable in
@@ -18,8 +18,9 @@
 #' When `Relabel = TRUE`, labels attached to hover variables are used in the
 #' hover display when available.
 #'
-#' @param PCAObj A PCA object returned by `CreatePCAObject()`. Must contain
-#'   `Scores` and `CombinedData`.
+#' @param Title Deprecated. Use `title`.
+#' @param PCAObj A PCA object returned by `PCA_CreateObject()`. Must contain
+#'   `Scores`. Grouping and hover labels require `CombinedData`.
 #' @param Var Optional character string naming a variable in
 #'   `PCAObj$CombinedData` used to color points. Default is `NULL`.
 #' @param t Deprecated compatibility argument for color type. Use `ColorType`
@@ -31,11 +32,11 @@
 #' @param HoverVars Optional character vector naming one or more variables in
 #'   `PCAObj$CombinedData` to display in hover text. If `NULL`, row number is
 #'   shown. Default is `NULL`.
-#' @param Components Optional character or numeric vector specifying which score
+#' @param component_indices Optional character or numeric vector specifying which score
 #'   columns to plot. Supply two components for 2D or three components for 3D.
 #'   If `NULL`, the first three score columns are used.
 #' @param Mode Character. Either `"auto"`, `"3D"`, or `"2D"`. If `"auto"`,
-#'   the plot dimension is inferred from `Components`. If `Components = NULL`,
+#'   the plot dimension is inferred from `component_indices`. If `component_indices = NULL`,
 #'   `"auto"` defaults to 3D. Default is `"auto"`.
 #' @param ColorType Character. Either `"auto"`, `"factor"`, or `"continuous"`.
 #'   `"auto"` treats character, factor, logical, and labelled variables as
@@ -43,38 +44,33 @@
 #' @param Relabel Logical. If `TRUE`, labels attached to hover variables are
 #'   used in hover text when available. If `FALSE`, raw variable names are used.
 #'   Default is `TRUE`.
-#' @param Title Optional plot title. Default is `NULL`, which produces no title.
+#' @param title Optional plot title. Default is `NULL`, which produces no title.
 #'
 #' @return A Plotly htmlwidget.
 #'
+#' @references
+#' The interactive PCA plot uses `plotly::plot_ly()`.
+#'
+#' Sievert C (2020). Interactive Web-Based Data Visualization with R,
+#' plotly, and shiny. Chapman and Hall/CRC. ISBN 9781138331457.
+#' \doi{10.1201/9780429447273}
+#'
 #' @examples
 #' \donttest{
-#' # Build a PCA object to plot
-#' PCAObj <- CreatePCAObject(
-#'   data = mtcars,
-#'   VarsToReduce = names(mtcars),
-#'   numComponents = 3
-#' )
+#' data(SampleData)
+#' data(SampleVariableTypes)
+#' df_All <- RevalueData(SampleData, SampleVariableTypes)$RevaluedData
+#' vars_Lipids <- subset(SampleVariableTypes, Subcategory == "Lipoprotein")$Variable
+#' PCA <- PCA_CreateObject(df_All, variables = vars_Lipids, rotate = "varimax")
 #'
-#' # Default 3D scatter of the first three components
-#' plotPCA(PCAObj)
+#' # Do participants with different diagnoses overlap?
+#' # Hover over a point to check age and genotype.
+#' PCA_Plot(PCA, Var = "Diagnosis", ColorType = "factor",
+#'          HoverVars = c("age", "Genotype"))
 #'
-#' # 2D scatter colored by a variable in the data
-#' plotPCA(
-#'   PCAObj,
-#'   Components = c("RC1", "RC2"),
-#'   Mode = "2D",
-#'   Var = "cyl",
-#'   ColorType = "factor"
-#' )
-#'
-#' # Add hover information
-#' plotPCA(
-#'   PCAObj,
-#'   Components = c("RC1", "RC2"),
-#'   Mode = "2D",
-#'   HoverVars = c("mpg", "hp")
-#' )
+#' # Look at the same scores by age. The fitted components stay fixed.
+#' PCA_Plot(PCA, Var = "age", ColorType = "continuous",
+#'          HoverVars = c("Diagnosis", "Genotype"))
 #' }
 #'
 #' @details
@@ -85,16 +81,34 @@
 #' mode, numeric codes must be finite whole numbers with at most 10 observed
 #' values, or must be explicitly prepared as factors.
 #' @export
-plotPCA <- function(PCAObj,
+#' @seealso [PCA_CreateObject()],
+#'   [PCA_Project()],
+#'   [PCA_ExtractComponentSummary()]
+#' @param Components Deprecated. Use `component_indices`.
+PCA_Plot <- function(PCAObj,
                     Var = NULL,
                     t = "NULL",
                     HoverVar = NULL,
                     HoverVars = NULL,
-                    Components = NULL,
+                    component_indices = NULL,
                     Mode = c("auto", "3D", "2D"),
                     ColorType = c("auto", "factor", "continuous"),
                     Relabel = TRUE,
-                    Title = NULL) {
+                    title = NULL,
+    Components = lifecycle::deprecated(),
+    Title = lifecycle::deprecated()) {
+  if (lifecycle::is_present(Title)) {
+    if (!missing(title)) stop("Supply only one of Title and title.")
+    lifecycle::deprecate_warn("23.0.0", "PCA_Plot(Title)", "PCA_Plot(title)")
+    title <- Title
+  }
+  Title <- title
+  if (!missing(Components)) {
+    if (!missing(component_indices)) stop("Supply only one of component_indices and Components.", call. = FALSE)
+    lifecycle::deprecate_warn("23.0.0", "PCA_Plot(Components)", "PCA_Plot(component_indices)")
+    component_indices <- Components
+  }
+
 
   Mode <- match.arg(Mode)
   ColorType <- match.arg(ColorType)
@@ -102,7 +116,7 @@ plotPCA <- function(PCAObj,
   # Validate inputs
 
   if (!is.list(PCAObj)) {
-    stop("PCAObj must be a list returned by CreatePCAObject().")
+    stop("PCAObj must be a list returned by PCA_CreateObject().")
   }
 
   if (!"Scores" %in% names(PCAObj)) {
@@ -118,7 +132,10 @@ plotPCA <- function(PCAObj,
   }
 
   Scores <- as.data.frame(PCAObj$Scores, check.names = FALSE)
-  CombinedData <- as.data.frame(PCAObj$CombinedData, check.names = FALSE)
+  if (is.null(PCAObj$CombinedData) && length(c(Var, HoverVar, HoverVars))) {
+    stop("For grouping or hover labels, rerun PCA with ReturnCombinedData = TRUE.")
+  }
+  CombinedData <- if (is.null(PCAObj$CombinedData)) Scores else as.data.frame(PCAObj$CombinedData, check.names = FALSE)
 
   if (is.null(colnames(Scores)) || any(colnames(Scores) == "")) {
     stop("PCAObj$Scores must have valid column names.")
@@ -181,50 +198,51 @@ plotPCA <- function(PCAObj,
 
   # Select components
 
-  if (is.null(Components)) {
+  if (is.null(component_indices)) {
     if (ncol(Scores) < 3) {
       stop(
-        "Components = NULL defaults to a 3D plot and requires at least 3 score columns. ",
+        "component_indices = NULL defaults to a 3D plot and requires at least 3 score columns. ",
         "PCAObj$Scores has ", ncol(Scores), ". Supply two components or use Mode = '2D'."
       )
     }
 
-    Components <- colnames(Scores)[seq_len(3)]
+    component_indices <- colnames(Scores)[seq_len(3)]
   }
 
-  if (is.numeric(Components)) {
-    if (any(Components < 1) || any(Components > ncol(Scores))) {
+  if (is.numeric(component_indices)) {
+    if (any(!is.finite(component_indices)) || any(component_indices != floor(component_indices)) || any(component_indices < 1) || any(component_indices > ncol(Scores))) {
       stop(
-        "Numeric Components must be valid column positions in PCAObj$Scores. ",
+        "Numeric component_indices must be valid column positions in PCAObj$Scores. ",
         "PCAObj$Scores has ", ncol(Scores), " columns."
       )
     }
 
-    Components <- colnames(Scores)[Components]
+    component_indices <- colnames(Scores)[component_indices]
   }
 
-  if (!is.character(Components)) {
-    stop("Components must be NULL, a numeric vector, or a character vector.")
+  if (!is.character(component_indices)) {
+    stop("component_indices must be NULL, a numeric vector, or a character vector.")
   }
 
-  if (!length(Components) %in% c(2, 3)) {
+  if (!length(component_indices) %in% c(2, 3)) {
     stop(
-      "Components must contain exactly 2 components for a 2D plot or 3 components for a 3D plot. ",
-      "Received ", length(Components), "."
+      "component_indices must contain exactly 2 components for a 2D plot or 3 components for a 3D plot. ",
+      "Received ", length(component_indices), "."
     )
   }
 
-  missing_components <- setdiff(Components, colnames(Scores))
+  if (anyDuplicated(component_indices)) stop("Select distinct components.")
+  missing_components <- setdiff(component_indices, colnames(Scores))
 
   if (length(missing_components) > 0) {
     stop(
-      "Some Components are not columns in PCAObj$Scores: ",
+      "Some component_indices are not columns in PCAObj$Scores: ",
       paste(missing_components, collapse = ", ")
     )
   }
 
   if (Mode == "auto") {
-    Mode <- if (length(Components) == 2) {
+    Mode <- if (length(component_indices) == 2) {
       "2D"
     } else {
       "3D"
@@ -237,22 +255,22 @@ plotPCA <- function(PCAObj,
     2
   }
 
-  if (length(Components) != required_components) {
+  if (length(component_indices) != required_components) {
     stop(
       "Mode = '", Mode, "' requires exactly ",
       required_components, " components. Received ",
-      length(Components), "."
+      length(component_indices), "."
     )
   }
 
-  selected_scores <- Scores[, Components, drop = FALSE]
+  selected_scores <- Scores[, component_indices, drop = FALSE]
 
   score_is_numeric <- vapply(selected_scores, is.numeric, logical(1))
 
   if (!all(score_is_numeric)) {
     stop(
       "Selected PCA score columns must be numeric. Non-numeric selected columns: ",
-      paste(Components[!score_is_numeric], collapse = ", ")
+      paste(component_indices[!score_is_numeric], collapse = ", ")
     )
   }
 
@@ -324,16 +342,16 @@ plotPCA <- function(PCAObj,
   hover_text <- paste0(
     hover_text,
     "<br>",
-    Components[1], ": ", round(selected_scores[[1]], 3),
+    component_indices[1], ": ", round(selected_scores[[1]], 3),
     "<br>",
-    Components[2], ": ", round(selected_scores[[2]], 3)
+    component_indices[2], ": ", round(selected_scores[[2]], 3)
   )
 
   if (Mode == "3D") {
     hover_text <- paste0(
       hover_text,
       "<br>",
-      Components[3], ": ", round(selected_scores[[3]], 3)
+      component_indices[3], ": ", round(selected_scores[[3]], 3)
     )
   }
 
@@ -413,9 +431,9 @@ plotPCA <- function(PCAObj,
       plotly::layout(
         title = Title,
         scene = list(
-          xaxis = list(title = Components[1]),
-          yaxis = list(title = Components[2]),
-          zaxis = list(title = Components[3])
+          xaxis = list(title = component_indices[1]),
+          yaxis = list(title = component_indices[2]),
+          zaxis = list(title = component_indices[3])
         )
       )
   }
@@ -434,8 +452,8 @@ plotPCA <- function(PCAObj,
     ) %>%
       plotly::layout(
         title = Title,
-        xaxis = list(title = Components[1]),
-        yaxis = list(title = Components[2])
+        xaxis = list(title = component_indices[1]),
+        yaxis = list(title = component_indices[2])
       )
   }
 

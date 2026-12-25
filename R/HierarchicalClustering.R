@@ -122,20 +122,43 @@
   best <- fitted$fits[[selected]]
   .DropNullPlots(list(
     dendrogram = .HierarchicalDendrogram(fitted$tree, best$cluster),
-    silhouette = PlotClusterSilhouette(best$silhouette, title = NULL),
+    silhouette = Cluster_PlotSilhouette(best$silhouette, title = NULL),
     silhouette_by_k = .ClusterCandidateCurve(rows, "Silhouette", "", "Average silhouette width"),
     calinski_harabasz = .ClusterCandidateCurve(rows, "CalinskiHarabasz", ""),
-    centre_heatmap = PlotClusterCentreHeatmap(best$centers, variable_labels, "", scale_label),
-    centre_profile = PlotClusterCentreProfile(best$centers, variable_labels, "", scale_label)))
+    centre_heatmap = PlotGroupHeatmap(best$centers, variable_labels, "", scale_label, group_label = "Cluster"),
+    centre_profile = PlotGroupProfiles(best$centers, variable_labels, "", scale_label, group_label = "Cluster")))
 }
 
-#' Fit a hierarchical clustering model with frozen medoid projection
+#' Perform hierarchical clustering
 #'
-#' @description Clusters numeric participant profiles with an agglomerative
-#'   dendrogram. Exploratory mode compares fixed-k cuts of one tree; finalized
-#'   models project new participants to the nearest frozen training medoid.
-#'   Projection is an approximation to the training partition, not a native
-#'   prediction from hierarchical clustering.
+#' @description Perform hierarchical clustering using continuous variables. Each merge joins two
+#'   groups in the dendrogram.
+#'
+#' @section Data requirements:
+#' Name ordered factors explicitly in `variables` to include them. The model uses
+#' their level ranks and applies the same ranks to new participants.
+#'
+#' Use one row per participant and one numeric column per measurement. Standardize
+#'   measurements recorded in different units.
+#'
+#' @section Choosing the number of clusters:
+#' Use `method = "exploratory"` to compare cluster counts in `k_range`. Use `method =
+#'   "finalize"` with `final_k` to fit the selected solution.
+#'
+#' @section Evaluating cluster quality:
+#' Compare the dendrogram cuts, cluster sizes and average silhouette widths. Use
+#'   `stability_resamples` to assess how often the groups recur in subsamples.
+#'
+#' @section Assigning new participants:
+#' Pass the fitted model and the new data to [Cluster_Project()]. Hierarchical
+#'   clustering has no built-in prediction rule. Each new participant is assigned to
+#'   the closest training medoid. The medoid is the participant with the smallest total
+#'   distance to the other members of that cluster.
+#'
+#' @section Limitations:
+#' The nearest medoid can give a different assignment from cutting the original tree.
+#'   The linkage and distance measure also affect the solution.
+#'
 #' @param data Data frame containing numeric clustering variables.
 #' @param variables Character vector of clustering variables.
 #' @param method Either `"exploratory"` or `"finalize"`.
@@ -167,12 +190,18 @@
 #'   reference. These are descriptive triage measures, not calibrated tests of
 #'   cluster membership or novelty. Pairwise training distances require
 #'   quadratic memory in the number of complete participants.
-#' @examples
-#' df_Example <- data.frame(x = c(1:6, 21:26), y = c(2:7, 22:27))
-#' model <- CreateClusterModel_Hierarchical(
-#'   df_Example, c("x", "y"), method = "finalize", final_k = 2)
-#' projected <- ProjectCluster(model, df_Example)
-#' projected$ProjectionFit$summary
+#'
+#' @references
+#' `stats::hclust()` performs hierarchical clustering. Silhouette widths use
+#' `cluster::silhouette()`.
+#'
+#' R Core Team (2026). R: A Language and Environment for Statistical
+#' Computing. R Foundation for Statistical Computing, Vienna, Austria.
+#'
+#' Maechler M, Rousseeuw P, Struyf A, Hubert M, Hornik K (2026). cluster:
+#' Cluster Analysis Basics and Extensions. R package version 2.1.8.2.
+#' \doi{10.32614/CRAN.package.cluster}
+#'
 #' @inheritSection cluster-native-output Native output scheme
 #' @param k Selected cluster count for finalize, accepted directly from Specification$selected; do not also supply final_k.
 #' @export
@@ -180,6 +209,9 @@
 #'   selected returned model is calibrated; each fold refits the finalized
 #'   specification and preprocessing without re-selection. Candidate, stability
 #'   and benchmark refits do not recursively calibrate.
+#' @seealso [Cluster_Project()],
+#'   [Cluster_CompareModels()],
+#'   [Cluster_CompareMethodStability()]
 CreateClusterModel_Hierarchical <- function (data, variables = NULL, method = c("exploratory", "finalize"), k_range = 2:10, final_k = NULL,
     linkage = "ward.D2", distance = "euclidean", ZScoreType = NULL, ClusterVariableName = "Cluster",
     stability_resamples = 0L, seed = 23492L, stability_progress = FALSE, stability_cores = NULL,
@@ -243,14 +275,14 @@ CreateClusterModel_Hierarchical <- function (data, variables = NULL, method = c(
   ModelInfo$FitDiagnostics$projection_agreement <- mean(!df_Fit$Flag_ProjectionDisagreement)
   ModelInfo$FitDiagnostics$training_distances <- df_Fit$DistanceToMedoid
   ModelInfo$plots <- .HierarchicalPlots(fitted, selected, rows, labels, .ClusterCentreScaleLabel(scaling))
-  ModelInfo$plots$profiles <- PlotClusterBoxplot(dplyr::mutate(base$DataWithClusters, dplyr::across(dplyr::all_of(ClusterVariableName), factor)), ClusterVariableName, prep$variables)
+  ModelInfo$plots$profiles <- PlotGroupBoxplot(dplyr::mutate(base$DataWithClusters, dplyr::across(dplyr::all_of(ClusterVariableName), factor)), ClusterVariableName, prep$variables)
   base$ModelInfo <- ModelInfo
   base$ModelFit <- .ClusterModelFit(base$DataWithClusters, "AssignmentMargin",
     "Distance margin to the closest other medoid", bounded = FALSE)
   out <- c(list(method = method, vars_used = prep$variables,
     ClusterVariableName = ClusterVariableName,
     Preprocessing = list(ZScoreType = scaling, Scaling = scaling, ZScoreObject = prep$ZScoreObject),
-    fit_plot = PlotClusterFitReview(rows)), base)
+    fit_plot = Cluster_PlotFitReview(rows)), base)
   out$ModelInfo_Hierarchical <- ModelInfo
   out$Specification <- .ClusterSpecification("Hierarchical", prep$variables,
     list(seed_stability = seed_stability), out$Preprocessing,
@@ -274,7 +306,7 @@ CreateClusterModel_Hierarchical <- function (data, variables = NULL, method = c(
 
 #' @noRd
 #' @export
-ProjectCluster.Pipeline_Hierarchical <- function (object, data, ClusterVariableName = object$ClusterVariableName, seed = 23492L, unusual_alpha = 0.01, outlier_alpha = 0.001, missing_variables = NULL, mask_recovery_threshold = 0.8, vars_cluster = NULL, min_observed = 0.5, ...) {
+Cluster_Project.Pipeline_Hierarchical <- function (object, data, ClusterVariableName = object$ClusterVariableName, seed = 23492L, unusual_alpha = 0.01, outlier_alpha = 0.001, missing_variables = NULL, mask_recovery_threshold = 0.8, vars_cluster = NULL, min_observed = 0.5, ...) {
   .ProjectClusterNoExtraArgs(...)
   .ClusterRunProjection(match.call(expand.dots = FALSE), .ProjectCluster.Pipeline_Hierarchical, environment())
 }
@@ -329,9 +361,34 @@ ProjectCluster.Pipeline_Hierarchical <- function (object, data, ClusterVariableN
 
 #' Fit hierarchical clusters on a frozen self-organizing map
 #'
-#' @description Trains the shared SOM workflow and clusters all node prototype
-#'   profiles with equal weight. Participants inherit their best-matching node's
-#'   dendrogram label. New participants map to the frozen SOM without refitting.
+#' @description Fit a self-organizing map (SOM), then group its nodes using hierarchical
+#'   clustering of the node profiles.
+#'
+#' @section Data requirements:
+#' Name ordered factors explicitly in `variables` to include them. The model uses
+#' their level ranks and applies the same ranks to new participants.
+#'
+#' Use one row per participant and numeric columns on comparable scales. Check the
+#'   number of complete rows available to train the map.
+#'
+#' @section Choosing the number of clusters:
+#' Use `method = "exploratory"` to compare cluster counts in `k_range`. Use `method =
+#'   "finalize"` with `final_k` to fit the selected solution.
+#'
+#' @section Evaluating cluster quality:
+#' Inspect the dendrogram and compare participant counts and node counts at different
+#'   cuts. Use `stability_resamples` to assess how often the groups recur in
+#'   subsamples.
+#'
+#' @section Assigning new participants:
+#' Pass the fitted model and the new data to [Cluster_Project()]. Find each
+#'   participant’s best-matching node on the training map and use its saved cluster
+#'   assignment.
+#'
+#' @section Limitations:
+#' The tree weights each node equally. A small branch may represent many
+#'   participants.
+#'
 #' @inheritParams CreateClusterModel_Hierarchical
 #' @param seed Root SOM seed (default 23492L); cross-fit and stability use seed + 2 and seed + 1. Derived seeds are stored in Specification.
 #' @param ... Additional SOM controls passed to [CreateClusterModel_SOM_MClust()],
@@ -355,17 +412,27 @@ ProjectCluster.Pipeline_Hierarchical <- function (object, data, ClusterVariableN
 #'   Projection retains frozen-map distance percentiles,
 #'   high-distance flags, range checks, residuals, and cohort summaries. Node
 #'   medoid margins describe node separation, not participant probabilities.
-#' @examples
-#' \donttest{
-#' data("SimulatedPhenotypeData")
-#' model <- CreateClusterModel_SOM_Hierarchical(
-#'   SimulatedPhenotypeData, paste0("Var", 1:6),
-#'   method = "finalize", final_k = 3, som_xdim = 4, som_ydim = 4)
-#' projected <- ProjectCluster(model, SimulatedPhenotypeData)
-#' projected$ProjectionFit$summary
-#' }
+#'
+#' @references
+#' The model uses `kohonen::supersom()` for the map and `stats::hclust()`
+#' for clustering. Silhouette widths use `cluster::silhouette()`.
+#'
+#' Wehrens R, Kruisselbrink J (2018). Flexible Self-Organizing Maps in
+#' kohonen 3.0. Journal of Statistical Software, 87(7), 1-18.
+#' \doi{10.18637/jss.v087.i07}
+#'
+#' R Core Team (2026). R: A Language and Environment for Statistical
+#' Computing. R Foundation for Statistical Computing, Vienna, Austria.
+#'
+#' Maechler M, Rousseeuw P, Struyf A, Hubert M, Hornik K (2026). cluster:
+#' Cluster Analysis Basics and Extensions. R package version 2.1.8.2.
+#' \doi{10.32614/CRAN.package.cluster}
+#'
 #' @inheritParams CreateClusterModel_SOM_MClust
 #' @export
+#' @seealso [Cluster_Project()],
+#'   [Cluster_CompareModels()],
+#'   [Cluster_CompareMethodStability()]
 CreateClusterModel_SOM_Hierarchical <- function (data, variables = NULL, method = c("exploratory", "finalize"), k_range = 2:10, final_k = NULL,
     linkage = "ward.D2", distance = "euclidean", ClusterVariableName = "Cluster", seed = 23492L,
     som_xdim = NULL, som_ydim = NULL, map_from = NULL, grid_screen_args = list(),
@@ -404,7 +471,7 @@ CreateClusterModel_SOM_Hierarchical <- function (data, variables = NULL, method 
       fit_table = review$fit_table, ahp_best_row = review$AHP$ahp_best_row,
       recommendation = review$AHP$recommendation,
       best_fit_name = paste0("hierarchical_k_", fitted$settings$ks[[selected]]),
-      fit_plot = PlotClusterFitReview(review$fit_table))
+      fit_plot = Cluster_PlotFitReview(review$fit_table))
   }
   som <- do.call(.CreateClusterModel_SOM_MClust, c(list(
     data = data, variables = variables, method = "exploratory",
@@ -464,14 +531,14 @@ CreateClusterModel_SOM_Hierarchical <- function (data, variables = NULL, method 
     node_fit = node_fit, node_weighting = "uniform",
     FitDiagnostics = som$ModelInfo_SOM$SOMFit,
     plots = .HierarchicalPlots(fitted, selected, rows, labels, "Node prototype mean"))
-  ModelInfo$plots$silhouette <- PlotClusterSilhouette(best$silhouette,
+  ModelInfo$plots$silhouette <- Cluster_PlotSilhouette(best$silhouette,
     title = NULL, observation_unit = "SOM node")
-  ModelInfo$plots$profiles <- PlotClusterBoxplot(dplyr::mutate(som$DataWithClusters, dplyr::across(dplyr::all_of(ClusterVariableName), factor)),
+  ModelInfo$plots$profiles <- PlotGroupBoxplot(dplyr::mutate(som$DataWithClusters, dplyr::across(dplyr::all_of(ClusterVariableName), factor)),
     ClusterVariableName, som$vars_used)
   som$ModelInfo <- ModelInfo
   som$ModelInfo_Hierarchical <- ModelInfo
   som$ModelInfo_MClust <- NULL
-  som$plots$fit_plot <- PlotClusterFitReview(rows)
+  som$plots$fit_plot <- Cluster_PlotFitReview(rows)
   som$Stability <- Stability
   som$method <- method
   som$Specification$method <- "SOM + Hierarchical"
@@ -521,14 +588,14 @@ CreateClusterModel_SOM_Hierarchical <- function (data, variables = NULL, method 
 
 #' @noRd
 #' @export
-ProjectCluster.Pipeline_SOM_Hierarchical <- function (object, data, ClusterVariableName = object$ClusterVariableName, unusual_alpha = 0.01, outlier_alpha = 0.001, group_screen_alpha = 0.05, novel_group_min_n = 10L, novel_group_min_screens = 2L, novel_group_min_overlap = 0.5, benchmark_resamples = 500L, seed = 23492L, missing_variables = NULL, mask_recovery_threshold = 0.8, vars_cluster = NULL, min_observed = 0.5, ...) {
+Cluster_Project.Pipeline_SOM_Hierarchical <- function (object, data, ClusterVariableName = object$ClusterVariableName, unusual_alpha = 0.01, outlier_alpha = 0.001, group_screen_alpha = 0.05, novel_group_min_n = 10L, novel_group_min_screens = 2L, novel_group_min_overlap = 0.5, benchmark_resamples = 500L, seed = 23492L, missing_variables = NULL, mask_recovery_threshold = 0.8, vars_cluster = NULL, min_observed = 0.5, ...) {
   .ProjectClusterNoExtraArgs(...)
   .ClusterRunProjection(match.call(expand.dots = FALSE), .ProjectCluster.Pipeline_SOM_Hierarchical, environment())
 }
 
 .ProjectCluster.Pipeline_SOM_Hierarchical <- function(object, data,
     ClusterVariableName = object$ClusterVariableName, ...) {
-  projected <- ProjectCluster.Pipeline_SOM_MClust(object, data,
+  projected <- Cluster_Project.Pipeline_SOM_MClust(object, data,
     ClusterVariableName = ClusterVariableName, ...)
   # Preserve all frozen-map fit flags, range checks, residuals, and summaries.
   # Missing mixture probabilities must not be interpreted as low certainty.

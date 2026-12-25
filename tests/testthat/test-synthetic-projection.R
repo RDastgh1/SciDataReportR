@@ -103,15 +103,15 @@ test_that("minimum coverage, renamed columns and marginal person scoring work", 
   mapped <- MaskedTestProject(model, df_Renamed, vars_cluster = c(Var1 = "Renamed"))
   expect_identical(mapped$DataWithClusters$Cluster, original$DataWithClusters$Cluster)
   expect_equal(mapped$DataWithClusters$NoveltyP, original$DataWithClusters$NoveltyP)
-  expect_error(ProjectCluster(model, df_Renamed, vars_cluster = c("a", "b")), "training variable")
-  expect_error(ProjectCluster(model, df_Renamed, min_observed = 2), "proportion")
+  expect_error(Cluster_Project(model, df_Renamed, vars_cluster = c("a", "b")), "training variable")
+  expect_error(Cluster_Project(model, df_Renamed, min_observed = 2), "proportion")
 })
 
 test_that("sharing sensitivity is aggregate and random streams are restored", {
   model <- MaskedTestModel("SOM_MClust")
   set.seed(743L)
   rng <- .Random.seed
-  shared <- suppressWarnings(suppressMessages(ShareableClusterModel(model)))
+  shared <- suppressWarnings(suppressMessages(Cluster_CreateShareableModel(model)))
   expect_identical(.Random.seed, rng)
   sensitivity <- shared$Specification$sharing$sensitivity
   for (cohort in c("training", "synthetic")) {
@@ -119,9 +119,9 @@ test_that("sharing sensitivity is aggregate and random streams are restored", {
     expect_true(sensitivity[[cohort]]$summary$NoveltyShiftMax >= 0)
   }
   CheckNoTrainingRows(shared, nrow(model$DataWithClusters))
-  sweep <- suppressWarnings(suppressMessages(ShareSensitivity(model)))
+  sweep <- suppressWarnings(suppressMessages(.Cluster_ShareSensitivity(model)))
   expect_identical(sweep$SparseMin, c(2L, 3L, 5L, 10L))
-  expect_error(ShareSensitivity(shared), "full model")
+  expect_error(.Cluster_ShareSensitivity(shared), "full model")
   for (source in list(model, shared)) {
     invisible(MaskedTestProject(source, MaskedTestInputs("SOM_MClust", "Projection")[-1L]))
     expect_identical(.Random.seed, rng)
@@ -131,7 +131,7 @@ test_that("sharing sensitivity is aggregate and random streams are restored", {
 
 test_that("unused SOM node-model copies and fold scorers are absent", {
   model <- MaskedTestModel("SOM_HDBSCAN")
-  shared <- suppressWarnings(suppressMessages(ShareableClusterModel(model)))
+  shared <- suppressWarnings(suppressMessages(Cluster_CreateShareableModel(model)))
   expect_null(shared$ProjectionParameters$node_model)
   expect_null(shared$ProjectionReference$parameters$node_model)
   expect_null(shared$FoldScorers)

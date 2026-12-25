@@ -69,6 +69,7 @@ test_that("adjusted continuous pairwise contrasts match emmeans Bonferroni resul
     group_var = "group",
     variables = "outcome",
     covariates = "age",
+    ancova_method = "classical",
     AddPairwise = TRUE,
     PairwiseMethod = "bonferroni"
   )
@@ -116,8 +117,8 @@ test_that("referent continuous contrasts correct only the displayed family", {
   )
   expected <- stats::p.adjust(expected_raw, method = "bonferroni")
 
-  expect_equal(GetComparisonTablePairwiseP(tbl, "outcome", "A - B"), expected[1], tolerance = 1e-10)
-  expect_equal(GetComparisonTablePairwiseP(tbl, "outcome", "A - C"), expected[2], tolerance = 1e-10)
+  expect_equal(GetComparisonTablePairwiseP(tbl, "outcome", "B - A"), expected[1], tolerance = 1e-10)
+  expect_equal(GetComparisonTablePairwiseP(tbl, "outcome", "C - A"), expected[2], tolerance = 1e-10)
   expect_false(any(grepl("B - C", tbl$table_styling$header$label, fixed = TRUE)))
 })
 
@@ -204,6 +205,7 @@ test_that("robust covariate-adjusted continuous tests use HC3 global and pairwis
     group_var = "group",
     variables = "outcome",
     covariates = "age",
+    ancova_method = "HC3_residual",
     Parametric = FALSE,
     AddPairwise = TRUE,
     PairwiseMethod = "holm"

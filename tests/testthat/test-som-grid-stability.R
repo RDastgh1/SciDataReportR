@@ -1,7 +1,7 @@
 test_that("SOM grid candidates include k-informed resolutions", {
-  expect_identical(eval(formals(ScreenSOMGridStability)$screen_scope),
+  expect_identical(eval(formals(SOM_ScreenGridStability)$screen_scope),
     c("map", "joint"))
-  expect_identical(formals(ScreenSOMGridStability)$screen_resamples, 3L)
+  expect_identical(formals(SOM_ScreenGridStability)$screen_resamples, 3L)
   grids <- SciDataReportR:::.SOMGridCandidates(10000, k_range = 3:6,
     policy = "k_informed")
   k_informed_sides <- ceiling(sqrt(max(3:6) * c(10, 20, 30)))
@@ -35,7 +35,7 @@ test_that("default SOM map screen is k-agnostic and projects the full cohort", {
   df_Labelled <- RevalueData(SampleData, SampleVariableTypes)$RevaluedData
   vars_SOM <- c("age", "AXL", "Adiponectin", "Alpha_1_Antitrypsin")
 
-  screen <- suppressWarnings(ScreenSOMGridStability(
+  screen <- suppressWarnings(SOM_ScreenGridStability(
     data = df_Labelled, variables = vars_SOM, k_range = 2, models = 1,
     grid_candidates = 3, screen_resamples = 1, stability_cores = 1,
     pair_sample = 50, neighborhood_sample = 20, mixture_timeout_seconds = NULL
@@ -65,6 +65,8 @@ test_that("default SOM map screen is k-agnostic and projects the full cohort", {
 })
 
 test_that("joint SOM grid screen remains available for explicit confirmation", {
+  expect_false("ConfirmSOMGridStability" %in% getNamespaceExports("SciDataReportR"))
+  expect_identical(formals(ConfirmSOMGridStability)$seed, 23492L)
   skip_if_not_installed("aweSOM")
   skip_if_not_installed("kohonen")
   skip_if_not_installed("mclust")
@@ -74,7 +76,7 @@ test_that("joint SOM grid screen remains available for explicit confirmation", {
   data("SampleVariableTypes", package = "SciDataReportR")
   df_Labelled <- RevalueData(SampleData, SampleVariableTypes)$RevaluedData
   vars_SOM <- c("age", "AXL", "Adiponectin", "Alpha_1_Antitrypsin")
-  screen <- suppressWarnings(ScreenSOMGridStability(
+  screen <- suppressWarnings(SOM_ScreenGridStability(
     data = df_Labelled, variables = vars_SOM, k_range = 2, models = 1,
     grid_candidates = 3, screen_scope = "joint", screen_resamples = 1,
     stability_cores = 1, mixture_timeout_seconds = NULL
@@ -139,7 +141,7 @@ test_that("occupancy weighting uses participant node counts without changing the
     sum(weighted$ModelInfo_SOM$SOMFit$node_occupancy$n))
   expect_true(all(c("WeightedLogLikelihood", "EffectiveSampleSize",
     "WeightedConverged") %in% names(weighted$ModelInfo_MClust$fit_table)))
-  projected <- ProjectCluster(weighted, SampleData[seq_len(10), , drop = FALSE])
+  projected <- Cluster_Project(weighted, SampleData[seq_len(10), , drop = FALSE])
   expect_true(all(!is.na(projected$DataWithClusters$Cluster)))
   expect_true(all(projected$DataWithClusters$Cluster ==
     projected$DataWithClusters$NodeCluster))
@@ -194,9 +196,9 @@ test_that("SOM sensitivity refits require explicit exclusions and preserve the s
   vars_SOM <- c("age", "sex", "AXL", "Adiponectin")
   model <- suppressWarnings(CreateClusterModel_SOM_MClust(SampleData, variables = vars_SOM, method = "finalize", final_k = 2, final_model = 1,
     som_xdim = 3, som_ydim = 3, stability_resamples = 1, mixture_control = list(mixture_timeout_seconds = NULL)))
-  expect_error(RefitSOMSensitivity(model, SampleData,
+  expect_error(SOM_RefitSensitivity(model, SampleData,
     exclusion_reason = "reviewed"), "exclude_row_ids")
-  sensitivity <- suppressWarnings(RefitSOMSensitivity(model, SampleData,
+  sensitivity <- suppressWarnings(SOM_RefitSensitivity(model, SampleData,
     exclude_row_ids = c(1, 2), exclusion_reason = "Reviewer-approved check",
     stability_resamples = 1, mixture_timeout_seconds = NULL
   ))

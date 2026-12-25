@@ -1,68 +1,27 @@
 #' Univariate Regression Table
 #'
-#' Creates a list of univariate regression tables with variable labels and standardized coefficients (if specified).
+#' Fit one model per outcome–predictor pair, with the same optional covariates in
+#' each model. Use this for screening. Use `MultivariableRegressionTable()` to
+#' include the predictors together.
 #'
 #' @details
-#' Fits one model per outcome-predictor pair and collects every result into a
-#' single table. "Univariate" means each predictor is tested on its own: for
-#' three outcomes and eight predictors this is 24 separate models, not one
-#' model with eight terms. That is the screening step - finding which
-#' associations exist at all - and it is deliberately different from
-#' [MultivariableRegressionTable()], which puts all the predictors in one model
-#' and reports each one adjusted for the others.
+#' For three outcomes and eight predictors, the function fits 24 models.
+#' Each model uses complete cases for its outcome, predictor and covariates.
+#' Check `N` before comparing estimates. Logistic models report odds ratios
+#' by default. Set `LogisticExponentiate = FALSE` for log odds.
 #'
-#' The model family is chosen per outcome. With `Method = "auto"` (the
-#' default), numeric outcomes get linear regression and two-level outcomes get
-#' logistic regression, so a mixed set of outcomes can be screened in one call
-#' and each is still modeled correctly. `"lm"` or `"logistic"` force one family
-#' for everything.
-#'
-#' @section Three views of the same results:
-#' The return value carries the same estimates in three shapes, for three
-#' different jobs:
-#'
-#' * `FormattedTable` - a wide `gt` table with one spanner per outcome,
-#'   confidence intervals, stars, and significant results emphasized.
-#' * `LargeTable` - the same wide layout with the individual model statistics,
-#'   when the raw numbers matter more than the presentation.
-#' * `Results` - one tidy row per estimated term, with `Estimate`, `StdError`,
-#'   confidence bounds, `PValue`, and the labels. This is the one to work with
-#'   programmatically: filter it, correct it with [ApplyFDRCorrection()], or
-#'   pass it straight to [PlotForestFromTable()].
-#'
-#' Categorical predictors contribute one row per non-reference level, with the
-#' level in `Level` and the level being compared against in `ReferenceValue`.
-#'
-#' @section Options that change the estimates:
-#' `Standardize = TRUE` z-scores the numeric variables first, so coefficients
-#' come back in standard deviations per standard deviation. Use it when
-#' predictors are on scales that are not comparable to each other - it is what
-#' makes "which predictor matters more" a meaningful question.
-#'
-#' `covariates` adds the named variables to every model, turning a screen of
-#' raw associations into a screen of associations adjusted for them. This is
-#' usually the difference between "these biomarkers track with the outcome" and
-#' "these biomarkers track with the outcome beyond age and sex".
-#'
-#' `LogisticExponentiate = TRUE` (the default) reports logistic results as odds
-#' ratios rather than log-odds, so the null value in the table is 1 rather
-#' than 0. `ReturnModels = TRUE` keeps the fitted model objects for
-#' residual checks; it is off by default because a large screen would otherwise
-#' hold hundreds of models in memory.
-#'
-#' Running many models at once means many p-values. The default fdr_scope =
-#' "none" leaves PValueFDR unavailable. Select a correction scope to compute
-#' BH-adjusted p-values within each Group.
-#'
+#' @seealso [See full example](https://rdastgh1.github.io/SciDataReportR/articles/MakeUnivariateRegressionTable.html)
 #' @seealso [PlotForestFromTable()] to visualize `Results`,
 #'   [MultivariableRegressionTable()] for mutually adjusted models, and
 #'   [ApplyFDRCorrection()] for multiple-comparison correction.
 #'
-#' @param data Dataframe containing the variables
+#' @param Standardize Deprecated. Use `standardize`.
+#' @param ReturnModels Deprecated. Use `return_models`.
+#' @param data Data frame containing the variables
 #' @param outcome_vars Character vector of outcome variable names
 #' @param predictor_vars Character vector of predictor variable names
 #' @param covariates Character vector of covariate variable names (default: NULL)
-#' @param Standardize Logical indicating whether to standardize numeric variables (default: FALSE)
+#' @param standardize Logical indicating whether to standardize numeric variables (default: FALSE)
 #' @param standardization_sample Which observations define scaling parameters:
 #'   `"existing"` preserves the current behavior, `"model_complete"` uses the
 #'   complete observations in each fitted model, and `"feature_observed"` uses
@@ -74,26 +33,34 @@
 #'   outcome category), and possible separation. The separation flag is a
 #'   heuristic based on extreme fitted probabilities or fitting warnings; it
 #'   does not prove or rule out separation.
-#' @param Method Character. Regression method to use. `"auto"` detects linear
-#'   regression for numeric outcomes and logistic regression for two-level
-#'   outcomes. `"lm"` and `"logistic"` force one model family for all outcomes.
+#' @details Complete or quasi-complete separation, rank deficiency and
+#'   non-convergence suppress inference. Numeric 0/1 outcomes remain linear
+#'   under automatic selection. Use a factor or explicitly request logistic regression.
+#' @param Method With `"auto"`, numeric outcomes use linear regression, including
+#'   numeric 0/1 outcomes. Use a two-level factor or specify `Method = "logistic"`
+#'   for a binary outcome. Check the event level before interpreting the estimate.
 #' @param LogisticExponentiate Logical. If `TRUE`, logistic regression estimates
 #'   are exponentiated and reported as odds ratios.
-#' @param ReturnModels Logical. If `TRUE`, return fitted model objects in
+#' @param return_models Logical. If `TRUE`, return fitted model objects in
 #'   `ModelSummaries`. Default is `FALSE` to keep large screening runs lighter.
 #' @param Relabel Logical; if TRUE (default), display attached variable labels.
 #' @param TreatOrdinalAs How ordinal outcomes and predictors are handled.
 #' @importFrom sjlabelled get_label set_label
+#' @param PVar The default `"PValue"` uses raw p-values. To highlight BH-adjusted
+#'   results, set both `PVar = "PValueFDR"` and a correction scope such as
+#'   `fdr_scope = "matrix"`. The default `fdr_scope = "none"` leaves BH values
+#'   unavailable.
+#'
 #' @return A list containing:
 #'   - FormattedTable: A `gt` table with formatted regression results
 #'   - LargeTable: A `gt` table with unformatted regression results
-#'   - Results: A tidy dataframe with one row per estimated term. Columns:
+#'   - Results: A tidy data frame with one row per estimated term. Columns:
 #'     `Outcome`, `OutcomeLabel`, `OutcomeFamily`, `EffectType`, `Predictor`,
 #'     `PredictorLabel`, `Term`, `Level`, `TermLabel`, `N`, `Estimate`,
 #'     `StdError`, `ConfLow`, `ConfHigh`, `PValue`, `Significant`, and
-#'     `ReferenceValue`. This dataframe can be filtered and passed directly to
+#'     `ReferenceValue`. Filter this data frame before passing it to
 #'     [PlotForestFromTable()].
-#'   - ModelSummaries: A list of fitted model objects when `ReturnModels = TRUE`,
+#'   - ModelSummaries: A list of fitted model objects when `return_models = TRUE`,
 #'     otherwise `NULL`
 #'   - Metadata: Outcome families and analysis settings
 #' @param Data \strong{Deprecated} (since 19.15.0). Use \code{data} instead.
@@ -101,65 +68,62 @@
 #' @param PredictorVars \strong{Deprecated} (since 19.15.0). Use \code{predictor_vars} instead.
 #' @param Covars \strong{Deprecated} (since 19.15.0). Use \code{covariates} instead.
 #'
+#' @references
+#' Linear models use `stats::lm()` and logistic models use `stats::glm()`.
+#'
+#' R Core Team (2026). R: A Language and Environment for Statistical
+#' Computing. R Foundation for Statistical Computing, Vienna, Austria.
+#'
 #' @examples
+#' library(dplyr)
+#'
+#' data(SampleData)
+#' data(SampleVariableTypes)
+#' df_All <- RevalueData(SampleData, SampleVariableTypes)$RevaluedData
+#'
+#' vars_Biomarkers <- c("AXL", "Adiponectin")
+#' fit <- MakeUnivariateRegressionTable(
+#'   data = df_All, outcome_vars = "Diagnosis",
+#'   predictor_vars = vars_Biomarkers, covariates = "age",
+#'   fdr_scope = "matrix", PVar = "PValueFDR"
+#' )
+#' fit$FormattedTable
+#' fit$Results %>% dplyr::select(Predictor, Term, N, PValue, PValueFDR)
+#'
 #' \donttest{
 #' data(SampleData)
 #' data(SampleVariableTypes)
 #'
-#' Labelled <- RevalueData(SampleData, SampleVariableTypes)$RevaluedData
-#' # Make the reference example deterministic: age is visibly associated with
-#' # AXL, so the displayed table includes a clear significant result.
-#' ExampleData <- Labelled
-#' set.seed(20260810)
-#' ExampleData$AXL <- as.numeric(scale(ExampleData$age)) * 2 +
-#'   stats::rnorm(nrow(ExampleData), sd = 0.25)
-#' attr(ExampleData$AXL, "label") <- sjlabelled::get_label(Labelled$AXL)
-#'
+#' df_All <- RevalueData(SampleData, SampleVariableTypes)$RevaluedData
 #' vars_Outcomes <- c("AXL", "tau", "p_tau")
 #' vars_Predictors <- c("age", "sex", "Adiponectin", "Cortisol")
 #'
 #' # Three outcomes by four predictors: twelve separate models, one table
 #' urt <- MakeUnivariateRegressionTable(
-#'   data = ExampleData,
+#'   data = df_All,
 #'   outcome_vars = vars_Outcomes,
-#'   predictor_vars = vars_Predictors
+#'   predictor_vars = vars_Predictors,
+#'   fdr_scope = "matrix"
 #' )
 #'
-#' # Format 1: the report-ready table
 #' urt$FormattedTable
-#'
-#' # Format 2: the same results unformatted
 #' urt$LargeTable
+#' urt$Results
 #'
-#' # Format 3: the tidy dataframe, one row per estimated term
-#' htmltools::browsable(htmltools::HTML(as.character(
-#'   FreezeTableHeader(
-#'     dplyr::mutate(
-#'       dplyr::select(
-#'         urt$Results, Outcome, Predictor, TermLabel, Level, N,
-#'         Estimate, StdError, ConfLow, ConfHigh, PValue, Significant
-#'       ),
-#'       dplyr::across(dplyr::where(is.numeric), \(x) signif(x, 3))
-#'     ),
-#'     height = "320px", full_width = TRUE
-#'   )
-#' )))
-#'
-#' # Filter, correct, and plot
-#' urt$Results$PValueFDR <- ApplyFDRCorrection(urt$Results$PValue)
-#' PlotForestFromTable(urt$Results[urt$Results$PValueFDR < 0.1, ])
+#' # Highlight associations using BH-adjusted p-values.
+#' PlotForestFromTable(urt, PVar = "PValueFDR")
 #'
 #' # Standardized coefficients, in SD units
 #' MakeUnivariateRegressionTable(
-#'   data = Labelled,
+#'   data = df_All,
 #'   outcome_vars = vars_Outcomes,
 #'   predictor_vars = vars_Predictors,
-#'   Standardize = TRUE
+#'   standardize = TRUE
 #' )$FormattedTable
 #'
 #' # Every model adjusted for age and sex
 #' MakeUnivariateRegressionTable(
-#'   data = Labelled,
+#'   data = df_All,
 #'   outcome_vars = vars_Outcomes,
 #'   predictor_vars = c("Adiponectin", "Cortisol", "Ferritin"),
 #'   covariates = c("age", "sex")
@@ -167,7 +131,7 @@
 #'
 #' # A binary outcome: logistic regression, reported as odds ratios
 #' urt_Logistic <- MakeUnivariateRegressionTable(
-#'   data = Labelled,
+#'   data = df_All,
 #'   outcome_vars = "Diagnosis",
 #'   predictor_vars = c("age", "sex", "AXL", "tau", "p_tau")
 #' )
@@ -176,7 +140,7 @@
 #'
 #' # Log-odds instead of odds ratios
 #' MakeUnivariateRegressionTable(
-#'   data = Labelled,
+#'   data = df_All,
 #'   outcome_vars = "Diagnosis",
 #'   predictor_vars = c("age", "AXL", "tau"),
 #'   LogisticExponentiate = FALSE
@@ -184,14 +148,13 @@
 #'
 #' # Keep the fitted models for residual checks
 #' urt_Models <- MakeUnivariateRegressionTable(
-#'   data = Labelled,
+#'   data = df_All,
 #'   outcome_vars = "AXL",
 #'   predictor_vars = c("age", "Cortisol"),
-#'   ReturnModels = TRUE
+#'   return_models = TRUE
 #' )
 #' summary(urt_Models$ModelSummaries[[1]])
 #' }
-#'
 #' @param group_var Optional categorical stratification variable. Fits each
 #'   observed level separately, excluding missing group values. Group is NA
 #'   without stratification. The name "Pooled" is reserved.
@@ -200,7 +163,7 @@
 #'   "per_predictor" (across outcomes), "per_outcome" (across predictors), or
 #'   "matrix" (all tests). Each Group is corrected separately.
 #' @section Stratified scaling:
-#' With group_var and Standardize = TRUE, numeric model variables use the same
+#' With group_var and standardize = TRUE, numeric model variables use the same
 #' pooled complete-case means and SDs in every group. Logistic outcomes are
 #' not scaled. Metadata records pooled scaling, model formulas, and group N.
 #' @param IncludeTrendSymbol Logical; add a plus sign for `0.05 < p <= 0.10`.
@@ -208,17 +171,17 @@
 #'
 #' @inheritParams inference-results
 #' @section Statistical results and provenance:
-#' See [inference-results] for the shared `Results` and `Metadata` contract.
+#' See [inference-results] for the columns in `Results` and the model settings in `Metadata`.
 #' @param Standardization Optional both, predictor or none. Overrides the default legacy flag. Binary outcomes remain unchanged. Odds ratio SE is on the log scale.
 #' @param codebook Optional Variable, Label and Units columns.
 MakeUnivariateRegressionTable <- function(data,
     outcome_vars,
     predictor_vars,
     covariates = NULL,
-    Standardize = FALSE,
+    standardize = FALSE,
     Method = c("auto", "lm", "logistic"),
     LogisticExponentiate = TRUE,
-    ReturnModels = FALSE,
+    return_models = FALSE,
     Relabel = TRUE,
     TreatOrdinalAs = "Categorical",
     IncludeTrendSymbol = FALSE,
@@ -232,9 +195,23 @@ MakeUnivariateRegressionTable <- function(data,
     include_pooled = TRUE,
     fdr_scope = c("none", "per_predictor", "per_outcome", "matrix"),
     standardization_sample = c("existing", "model_complete", "feature_observed"),
-    Standardization = NULL, codebook = NULL) {
+    Standardization = NULL, codebook = NULL,
+    Standardize = lifecycle::deprecated(),
+    ReturnModels = lifecycle::deprecated()) {
+  if (lifecycle::is_present(Standardize)) {
+    if (!missing(standardize)) stop("Supply only one of Standardize and standardize.")
+    lifecycle::deprecate_warn("23.0.0", "MakeUnivariateRegressionTable(Standardize)", "MakeUnivariateRegressionTable(standardize)")
+    standardize <- Standardize
+  }
+  Standardize <- standardize
+  if (lifecycle::is_present(ReturnModels)) {
+    if (!missing(return_models)) stop("Supply only one of ReturnModels and return_models.")
+    lifecycle::deprecate_warn("23.0.0", "MakeUnivariateRegressionTable(ReturnModels)", "MakeUnivariateRegressionTable(return_models)")
+    return_models <- ReturnModels
+  }
+  ReturnModels <- return_models
   if (!is.null(Standardization)) {
-    if (!missing(Standardize)) stop("Supply only one standardization option.")
+    if (!missing(standardize)) stop("Supply only one standardization option.")
     Standardization <- match.arg(Standardization, c("both","predictor","none"))
     Standardize <- Standardization != "none"
   }
@@ -269,6 +246,9 @@ MakeUnivariateRegressionTable <- function(data,
 
   Method <- match.arg(Method)
   fdr_scope <- match.arg(fdr_scope)
+  if (PVar == "PValueFDR" && fdr_scope == "none") {
+    stop("PValueFDR requires fdr_scope = 'matrix', 'per_outcome' or 'per_predictor'.", call. = FALSE)
+  }
   standardization_sample <- match.arg(standardization_sample)
   if (!is.logical(include_pooled) || length(include_pooled) != 1L || is.na(include_pooled)) stop("include_pooled must be TRUE or FALSE.")
   group_levels <- NA_character_
@@ -288,6 +268,7 @@ MakeUnivariateRegressionTable <- function(data,
   scaling_audit <- list()
   diagnostics <- new.env(parent = emptyenv())
   diagnostics$records <- list()
+  included <- rep(FALSE, nrow(Data))
 
   if (!is.data.frame(Data)) {
     stop("Data must be a data frame.")
@@ -349,6 +330,7 @@ MakeUnivariateRegressionTable <- function(data,
   for (yVarIndex in seq_along(OutcomeVars)) {
     YVar <- OutcomeVars[yVarIndex]
     outcome_family <- ScidrUnivariateOutcomeFamily(Data[[YVar]], YVar, Method)
+    if (Method == "auto" && outcome_family == "linear") RegressionWarnBinary(Data[[YVar]], YVar)
     outcome_info <- ScidrUnivariatePrepareOutcome(Data[[YVar]], YVar, outcome_family)
     model_data_full <- Data
     model_data_full[[YVar]] <- outcome_info$Value
@@ -361,6 +343,7 @@ MakeUnivariateRegressionTable <- function(data,
       Covars <- if (!is.null(group_var) && current_group == "Pooled") unique(c(base_covars, group_var)) else base_covars
       diagnostics$warnings <- character()
       tryCatch(expr = {
+        .CheckModelRoles(YVar, xVar, Covars)
         f <- ScidrRegressionFormula(c(xVar, Covars), outcome = YVar)
         ModelData <- model_data_full
         if (!is.null(group_var) && standardization_sample == "existing") {
@@ -414,6 +397,9 @@ MakeUnivariateRegressionTable <- function(data,
         } else {
           ScidrObserveInference(stats::lm(formula = f, data = ModelData))
         }, warning = function(w) { diagnostics$warnings <- c(diagnostics$warnings, conditionMessage(w)) })
+        used <- stats::complete.cases(model_data_full[, unique(c(YVar, xVar, Covars, group_var)), drop = FALSE])
+        if (!is.null(group_var) && current_group != "Pooled") used <- used & model_data_full[[group_var]] == current_group
+        included <- included | used
         model_records[[length(model_records) + 1L]] <- tibble::tibble(
           Outcome = YVar, Predictor = xVar, Group = current_group,
           Formula = paste(deparse(stats::formula(mod)), collapse = " "), N = stats::nobs(mod))
@@ -421,6 +407,7 @@ MakeUnivariateRegressionTable <- function(data,
           mod_list[[if (is.null(group_var)) xVar else paste(xVar, current_group, sep = ":")]] <- mod
         }
 
+        problem <- RegressionFitProblem(mod)
         model_summary <- summary(mod)
         coefficient_table <- as.data.frame(model_summary$coefficients)
         coefficient_table$Term <- rownames(coefficient_table)
@@ -446,17 +433,16 @@ MakeUnivariateRegressionTable <- function(data,
           "Estimate"
         )
 
-        model_terms <- attr(stats::terms(mod), "term.labels")
-        covariate_terms <- ScidrQuoteFormulaNames(Covars)
         predictor_term <- ScidrQuoteFormulaNames(xVar)
-        keep_terms <- model_terms[model_terms %!in% covariate_terms]
-        keep_rows <- coefficient_table$Term %in% keep_terms
-        if (length(keep_terms) > 0) {
-          keep_rows <- keep_rows | startsWith(coefficient_table$Term, paste0(keep_terms, ""))
-        }
-        coefficient_table <- coefficient_table[keep_rows, , drop = FALSE]
+        design <- stats::model.matrix(mod)
+        term_index <- match(predictor_term, attr(stats::terms(mod), "term.labels"))
+        predictor_names <- colnames(design)[attr(design, "assign") == term_index]
+        coefficient_table <- coefficient_table[coefficient_table$Term %in% predictor_names, , drop = FALSE]
 
-        if (nrow(coefficient_table) == 0) stop("No estimable predictor coefficients.")
+        if (nrow(coefficient_table) == 0) {
+          if (is.null(problem)) problem <- "No estimable predictor coefficients"
+          coefficient_table[1, "Term"] <- predictor_term
+        }
 
         raw_estimate <- coefficient_table[[estimate_col]]
         std_error <- coefficient_table[[std_error_col]]
@@ -470,6 +456,13 @@ MakeUnivariateRegressionTable <- function(data,
           conf_high <- exp(conf_high)
         }
 
+        if (any(!is.finite(c(estimate, conf_low, conf_high))) && is.null(problem)) {
+          problem <- "Nonfinite coefficient or confidence interval"
+        }
+        if (!is.null(problem)) {
+          estimate[] <- raw_estimate[] <- std_error[] <- conf_low[] <- conf_high[] <- NA_real_
+          coefficient_table[[p_col]][] <- NA_real_
+        }
         term_label <- coefficient_table$Term
         level <- rep(NA_character_, nrow(coefficient_table))
         if (is.factor(ModelData[[xVar]]) || is.character(ModelData[[xVar]])) {
@@ -489,6 +482,8 @@ MakeUnivariateRegressionTable <- function(data,
 
         results_list[[length(results_list) + 1]] <- data.frame(
           Group = current_group,
+          Status = if (is.null(problem)) "ok" else "failed",
+          Reason = if (is.null(problem)) NA_character_ else problem,
           Outcome = YVar,
           OutcomeLabel = display_labels[[YVar]],
           OutcomeFamily = outcome_family,
@@ -521,13 +516,13 @@ MakeUnivariateRegressionTable <- function(data,
         )
         outcome_counts <- if (outcome_family == "logistic") table(stats::model.response(stats::model.frame(mod))) else integer()
         diagnostics$records[[length(diagnostics$records) + 1L]] <- tibble::tibble(
-          Outcome = YVar, Predictor = xVar, Group = current_group, Status = "fitted",
+          Outcome = YVar, Predictor = xVar, Group = current_group, Status = if (is.null(problem)) "fitted" else "failed",
           N = stats::nobs(mod), Converged = if (outcome_family == "logistic") isTRUE(mod$converged) else NA,
           Boundary = if (outcome_family == "logistic") isTRUE(mod$boundary) else NA,
           RankDeficient = mod$rank < ncol(stats::model.matrix(mod)),
           SparseOutcome = if (outcome_family == "logistic") length(outcome_counts) < 2L || any(outcome_counts < 5L) else NA,
-          PossibleSeparation = if (outcome_family == "logistic") any(stats::fitted(mod) < 1e-8 | stats::fitted(mod) > 1 - 1e-8) || any(grepl("fitted probabilities|did not converge", diagnostics$warnings)) else NA,
-          Warning = paste(diagnostics$warnings, collapse = "; "), Error = NA_character_)
+          PossibleSeparation = if (outcome_family == "logistic") any(stats::fitted(mod) < 1e-8 | stats::fitted(mod) > 1 - 1e-8) || !is.null(problem) && grepl("separation|converge", problem) else NA,
+          Warning = paste(diagnostics$warnings, collapse = "; "), Error = if (is.null(problem)) NA_character_ else problem)
       }, error = function(e) {
         diagnostics$records[[length(diagnostics$records) + 1L]] <- tibble::tibble(
           Outcome = YVar, Predictor = xVar, Group = current_group, Status = "failed",
@@ -578,6 +573,7 @@ MakeUnivariateRegressionTable <- function(data,
     ModelDiagnostics = dplyr::bind_rows(diagnostics$records),
     ScalingScope = if (standardization_sample != "existing") standardization_sample else if (is.null(group_var)) "Existing ungrouped scaling" else "Pooled complete model sample, shared across groups",
     Outcomes = dplyr::bind_rows(outcome_metadata),
+    InputRows = nrow(Data), ExcludedRows = which(!included),
     AnalysisSettings = list(
       Method = Method,
       OutcomeVars = OutcomeVars,
@@ -598,11 +594,7 @@ MakeUnivariateRegressionTable <- function(data,
               Metadata = metadata))
 }
 
-#' @description `UnivariateRegressionTable()` was renamed to
-#'   `MakeUnivariateRegressionTable()` in SciDataReportR 20.5.0 to match the
-#'   package's `Make*` naming convention. It remains available as a
-#'   backwards-compatible synonym.
-#' @rdname MakeUnivariateRegressionTable
+#' @noRd
 #' @export
 UnivariateRegressionTable <- function(data,
     outcome_vars,
@@ -619,6 +611,8 @@ UnivariateRegressionTable <- function(data,
   lifecycle::deprecate_soft("20.5.0", "UnivariateRegressionTable()", "MakeUnivariateRegressionTable()")
   call <- match.call()
   call[[1L]] <- MakeUnivariateRegressionTable
+  names(call)[names(call) == "Standardize"] <- "standardize"
+  names(call)[names(call) == "ReturnModels"] <- "return_models"
   eval.parent(call)
 }
 
@@ -665,10 +659,12 @@ ScidrUnivariateGtTable <- function(results, formatted = TRUE, IncludeTrendSymbol
     if (formatted) {
       effect_column <- paste0(column_prefix, "_EffectCI")
       p_column <- paste0(column_prefix, "_P")
+      context <- ScidrCurrentInference()
+      selected <- ScidrInferenceP(outcome_results$PValue, outcome_results$PValueFDR)
       stars <- ifelse(
         outcome_results$Significant,
         ScidrPValueStars(
-          ScidrInferenceP(outcome_results$PValue, outcome_results$PValueFDR),
+          selected, Pthresh = context$Pthresh,
           ns_label = "",
           IncludeTrendSymbol = IncludeTrendSymbol
         ),
@@ -684,13 +680,14 @@ ScidrUnivariateGtTable <- function(results, formatted = TRUE, IncludeTrendSymbol
         ")",
         stars
       )
+      table_data[[effect_column]][is.na(outcome_results$Estimate)] <- NA_character_
       table_data[[p_column]] <- dplyr::case_when(
-        is.na(outcome_results$PValue) ~ NA_character_,
-        outcome_results$PValue < 0.001 ~ "<0.001",
-        TRUE ~ formatC(outcome_results$PValue, digits = 2, format = "fg")
+        is.na(selected) ~ NA_character_,
+        selected < 0.001 ~ "<0.001",
+        TRUE ~ formatC(selected, digits = 2, format = "fg")
       )
       column_labels[[effect_column]] <- effect_label
-      column_labels[[p_column]] <- "p-value"
+      column_labels[[p_column]] <- if (identical(context$PVar, "PValueFDR")) "BH-adjusted p-value" else "p-value"
       spanners[[column_prefix]] <- c(effect_column, p_column)
       significant_rows[[effect_column]] <- which(outcome_results$Significant)
       significant_rows[[p_column]] <- which(outcome_results$Significant)

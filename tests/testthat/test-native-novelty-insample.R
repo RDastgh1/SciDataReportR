@@ -68,7 +68,7 @@ test_that("the one-population simulation records rather than tunes in-sample scr
   for (pipeline in Round12Pipelines) {
     model <- Round12Model(pipeline)
     data <- population[[if (pipeline %in% c("LatentClass", "MCA_MClust")) "categorical" else "numeric"]]
-    result <- suppressMessages(suppressWarnings(ProjectCluster(model, data[401:600, ])))
+    result <- suppressMessages(suppressWarnings(Cluster_Project(model, data[401:600, ])))
     p <- result$DataWithClusters$NoveltyP_InSample
     expect_length(p, 200L)
     expect_true(all(is.finite(p)), info = pipeline)
@@ -96,9 +96,9 @@ test_that("all nine screens preserve singleton values, missing rows and applicab
     data <- population[[if (pipeline %in% c("LatentClass", "MCA_MClust")) "categorical" else "numeric"]]
     people <- data[c(1L, 2L, 401L, 402L, 403L), ]
     people[5L, ] <- NA
-    result <- suppressMessages(suppressWarnings(ProjectCluster(model, people)))
+    result <- suppressMessages(suppressWarnings(Cluster_Project(model, people)))
     p <- result$DataWithClusters$NoveltyP_InSample
-    singleton <- suppressMessages(suppressWarnings(ProjectCluster(model, people[1L, , drop = FALSE])))
+    singleton <- suppressMessages(suppressWarnings(Cluster_Project(model, people[1L, , drop = FALSE])))
     expect_identical(singleton$DataWithClusters$NoveltyP_InSample, p[1L], info = pipeline)
     if (pipeline != "HDBSCAN") {
       reference_parts <- SciDataReportR:::.NativeNoveltyReference(model)
@@ -110,12 +110,12 @@ test_that("all nine screens preserve singleton values, missing rows and applicab
     }
     expect_true(is.na(p[5L]))
     expect_identical(model, before)
-    empty <- ProjectCluster(model, people[integer(), , drop = FALSE])
+    empty <- Cluster_Project(model, people[integer(), , drop = FALSE])
     expect_length(empty$DataWithClusters$NoveltyP_InSample, 0L)
     row <- empty$ProjectionFit$summary[empty$ProjectionFit$summary$Metric == "Profiles with NoveltyP (in-sample) \u2264 0.01", ]
     expect_identical(row$Value, "unavailable")
     expect_identical(row$OutOf, 0L)
-    missing <- suppressMessages(suppressWarnings(ProjectCluster(model, people[5L, , drop = FALSE])))
+    missing <- suppressMessages(suppressWarnings(Cluster_Project(model, people[5L, , drop = FALSE])))
     expect_true(is.na(missing$DataWithClusters$NoveltyP_InSample))
     no_reference <- model
     no_reference$DataWithClusters <- no_reference$DataWithClusters[integer(), , drop = FALSE]
@@ -233,7 +233,7 @@ test_that("medoid references omit actual prototypes even when their share is lar
     expect_true(all(is.na(reference$main[indices])))
     expect_identical(reference$main[-indices], original$main[-indices])
     expect_match(reference$note, "excludes 2 actual medoid rows of 6")
-    projected <- ProjectCluster(model, df_People[indices, , drop = FALSE])
+    projected <- Cluster_Project(model, df_People[indices, , drop = FALSE])
     expect_true(all(projected$DataWithClusters$NoveltyP_InSample == 1))
     expect_match(tail(projected$ProjectionFit$summary$Note, 1L), "excludes 2 actual medoid")
   }

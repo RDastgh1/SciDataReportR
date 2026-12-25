@@ -1,6 +1,6 @@
 ---
-title: "Screening predictors with MakeUnivariateRegressionTable()"
-description: "Generate publication-ready regression tables and forest plots across multiple outcomes and predictors."
+title: "Reading one regression result"
+description: "Fit separate regression models for two biomarkers and inspect the estimates and fitted models."
 format:
   html:
     toc: true
@@ -9,35 +9,19 @@ execute:
   warning: false
   message: false
 vignette: >
-  %\VignetteIndexEntry{Screening predictors with MakeUnivariateRegressionTable()}
+  %\VignetteIndexEntry{Reading one regression result}
   %\VignetteEngine{quarto::html}
   %\VignetteEncoding{UTF-8}
 ---
 
-## Overview
-
-`MakeUnivariateRegressionTable()` performs large numbers of regression analyses simultaneously and returns publication-ready summary tables.
-
-This approach is particularly useful for:
-
-* Biomarker screening
-* Variable prioritization
-* Covariate discovery
-* Exploratory analyses
-* Hypothesis generation
-
-This vignette demonstrates:
-
-* Running multiple univariate regressions
-* Publication-ready tables
-* Detailed regression tables
-* Covariate adjustment
-* Standardized coefficients
-* Forest plot visualization
+How much lower is amyloid beta 42 in the impaired group? Read one
+estimate and its confidence interval, then check what changes when
+matrix metalloproteinase 7 is included in the model.
 
 ## Load packages
 
 ```{r}
+#| label: LoadPackages
 library(SciDataReportR)
 library(dplyr)
 ```
@@ -45,28 +29,31 @@ library(dplyr)
 ## Load example data
 
 ```{r}
+#| label: LoadData
 data("SampleData")
 data("SampleVariableTypes")
 
-RevaluedObj <- RevalueData(
-  SampleData,
-  SampleVariableTypes
-)
+```
 
-df_Revalued <- RevaluedObj$RevaluedData
+::: callout-note
+`SampleVariableTypes` supplies the labels and missing codes for `SampleData`.
+:::
+
+```{r}
+#| label: RevalueSampleData
+df_Revalued <- RevalueData(SampleData, SampleVariableTypes)$RevaluedData
 ```
 
 ## Define outcomes and predictors
 
-For this example we will evaluate clinical and demographic predictors of continuous biomarker outcomes.
-
 ```{r}
-OutcomeVars <- c(
+#| label: SelectVariables
+vars_Outcomes <- c(
   "Calbindin",
-  "Ferritin"
+  "Ab_42"
 )
 
-PredictorVars <- c(
+vars_Predictors <- c(
   "Diagnosis",
   "age",
   "sex",
@@ -77,24 +64,30 @@ PredictorVars <- c(
 ## Create regression tables
 
 ```{r}
+#| label: FitModels
 UniObj <- MakeUnivariateRegressionTable(
   data = df_Revalued,
-  outcome_vars = OutcomeVars,
-  predictor_vars = PredictorVars
+  outcome_vars = vars_Outcomes,
+  predictor_vars = vars_Predictors,
+  return_models = TRUE
 )
 ```
 
-## Publication-ready table
-
-The formatted table is designed for reporting and manuscript preparation.
+## Read the table
 
 ```{r}
+#| label: ShowTable
 UniObj$FormattedTable
 ```
 
-Each outcome has its own column spanner. Effects are displayed as estimate
-(95% CI), with significance stars appended and both the effect and p-value
-bolded when significant.
+Find amyloid beta 42 and read the diagnosis row. Controls are the reference
+group. The estimated difference is −1.53 (95% CI −1.92 to −1.13) in the
+original units. The negative sign means the mean was lower in the
+impaired group. There are 233 participants in this comparison.
+
+Now read the age row. That estimate is the mean difference per year
+of age in a separate model. It doesn’t adjust the diagnosis estimate
+for age.
 
 ## Detailed regression table
 
@@ -102,76 +95,84 @@ The larger table keeps the same wide outcome layout while exposing N, estimate,
 standard error, confidence limits, and p-value separately.
 
 ```{r}
+#| label: ShowDetails
 UniObj$LargeTable
 ```
 
-This version is often useful during exploratory analyses and quality control.
+Check `N` for each model. The age models exclude participants whose age was missing.
 
-## Including covariates
+## Optional model comparisons
 
-Covariates can be included in every regression model.
+### Including covariates
 
-For example, MMP7 can be included when evaluating whether associations are independent of another biomarker.
+Here each model includes MMP7 and one predictor. For example, the age model
+for amyloid beta 42 estimates the association with age at a given MMP7 level.
 
 ```{r}
+#| label: AdjustForMMP7
 UniObj_Covar <- MakeUnivariateRegressionTable(
   data = df_Revalued,
-  outcome_vars = OutcomeVars,
-  predictor_vars = PredictorVars,
+  outcome_vars = vars_Outcomes,
+  predictor_vars = vars_Predictors,
   covariates = "MMP7"
 )
 ```
 
 ```{r}
+#| label: ShowAdjustedTable
 UniObj_Covar$FormattedTable
 ```
-
-This allows investigators to determine whether associations remain significant after accounting for potential confounding factors.
 
 ## Standardized coefficients
 
 When predictors are measured on different scales, standardized coefficients can simplify interpretation.
 
 ```{r}
+#| label: FitStandardizedModels
 UniObj_Std <- MakeUnivariateRegressionTable(
   data = df_Revalued,
-  outcome_vars = OutcomeVars,
-  predictor_vars = PredictorVars,
-  Standardize = TRUE
+  outcome_vars = vars_Outcomes,
+  predictor_vars = vars_Predictors,
+  standardize = TRUE
 )
 ```
 
 ```{r}
+#| label: ShowStandardizedTable
 UniObj_Std$FormattedTable
 ```
 
-Standardized coefficients represent changes in standard deviation units and facilitate comparison across predictors.
+For age, the coefficient gives the estimated change in the biomarker in
+standard deviations for each one standard deviation increase in age.
+For diagnosis, read the estimate as a difference from the reference group.
 
 ## Accessing model objects
 
-The fitted regression models are returned in the output object.
+The first call sets `return_models = TRUE`. The fitted models are stored
+by outcome and then predictor. By default, fitted models are omitted.
 
 ```{r}
+#| label: ListModels
 names(
   UniObj$ModelSummaries
 )
 ```
 
-For example:
+To inspect the calbindin model for diagnosis, use the two column names.
 
 ```{r}
+#| label: InspectCalbindinModel
 summary(
   UniObj$ModelSummaries$Calbindin$Diagnosis
 )
 ```
-
-This allows additional diagnostics and custom analyses.
 
 ## Creating a forest plot
 
 A forest plot provides a compact visual summary of regression results.
 
 ```{r}
+#| label: PlotEstimates
 ForestPlot <- PlotForestFromTable(
   UniObj
 )
@@ -179,60 +180,31 @@ ForestPlot <- PlotForestFromTable(
 ForestPlot
 ```
 
-Forest plots make it easy to identify:
-
-* Strong predictors
-* Significant predictors
-* Direction of effects
-* Precision of estimates
+Each point shows the estimate and the horizontal line shows the confidence
+interval. For these linear models the reference line is zero.
 
 ## Forest plot with covariate adjustment
 
 The same visualization can be generated using adjusted models.
 
 ```{r}
+#| label: PlotAdjustedEstimates
 PlotForestFromTable(
   UniObj_Covar
 )
 ```
 
-Comparing adjusted and unadjusted models can help identify associations that may be explained by confounding variables.
+Check the estimates and confidence intervals before and after adjustment.
+A change in the estimate can also reflect a difference in the participants
+included in each model.
 
-## Recommended workflow
+For logistic regression and multiple testing, see
+`vignette("MakeUnivariateRegressionTable", package = "SciDataReportR")`.
 
-A common workflow is:
-
-1. Use `MakeUnivariateRegressionTable()` to screen large numbers of predictors.
-2. Review the formatted table.
-3. Compare standardized and unstandardized results.
-4. Add important covariates.
-5. Visualize findings using `PlotForestFromTable()`.
-6. Follow up significant findings using multivariable models.
-
-## Summary
-
-`MakeUnivariateRegressionTable()` provides a rapid screening framework for evaluating many predictors across multiple outcomes.
-
-Key features include:
-
-* Multiple outcomes
-* Multiple predictors
-* Optional covariate adjustment
-* Standardized coefficients
-* Publication-ready tables
-* Detailed regression output
-* Forest plot visualization
-
-## Related functions
-
-* `PlotForestFromTable()`
-* `MakeComparisonTable()`
-* `PlotMiningMatrix()`
-* `PlotCorrelationsHeatmap()`
-* `CreatePCA()`
-
-## Session information
+## Reproducibility
 
 ```{r}
-sessionInfo()
+#| label: Reproducibility
+# save.image()
+print(sessionInfo())
 ```

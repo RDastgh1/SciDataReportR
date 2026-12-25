@@ -1,48 +1,33 @@
 ---
-title: "FDR correction scope: matrix-wide vs per-outcome"
+title: "Choosing which tests to include in an FDR correction"
 output: rmarkdown::html_vignette
 vignette: >
-  %\VignetteIndexEntry{FDR correction scope: matrix-wide vs per-outcome}
+  %\VignetteIndexEntry{Choosing which tests to include in an FDR correction}
   %\VignetteEngine{knitr::rmarkdown}
   %\VignetteEncoding{UTF-8}
 ---
 
-```{r, include = FALSE}
-knitr::opts_chunk$set(
-  collapse = TRUE,
-  comment = "#>",
-  fig.width = 7,
-  fig.height = 4.5
-)
-```
+A panel of four biomarkers and two clinical outcomes gives eight tests.
+If you plan to report associations across the whole panel, adjust the eight
+p-values together. If the outcomes address separate questions, you may want
+to adjust the four p-values for each outcome separately. Decide which tests
+belong together before reviewing the results.
 
-```{r setup, message = FALSE}
+```{r}
+#| label: LoadPackages
+#| message: false
 library(SciDataReportR)
 ```
 
-The heatmap/matrix family in SciDataReportR (`PlotCorrelationsHeatmap()`,
-`PlotPhiHeatmap()`, `PlotChiSqCovar()`, `PlotAnovaRelationshipsMatrix()`,
-`PlotMiningMatrix()`, the interaction-effect matrices, and
-`PlotDirectionalHeatmaps()`) tests many hypotheses at once, so every one of
-these functions applies a false discovery rate (FDR) correction. As of
-version 19.15.0 all of that correction runs through one exported helper,
-`ApplyFDRCorrection()`, and every function in the family takes an
-`fdr_scope` argument that controls *which family of tests* the correction
-is computed over:
+## How the adjustment works
 
-* `fdr_scope = "matrix"` (the default, and the historical behavior):
-  all p-values in the matrix are corrected together as one family.
-* `fdr_scope = "per_outcome"`: each outcome's p-values are corrected
-  separately. Each function documents which axis is the "outcome" axis in
-  its `fdr_scope` parameter documentation.
-
-## `ApplyFDRCorrection()` directly
-
-`ApplyFDRCorrection()` works on a matrix (or data frame) of p-values.
-Here is a small made-up example, with predictors as rows and outcomes as
-columns:
+`ApplyFDRCorrection()` uses the Benjamini-Hochberg procedure by default.
+Start with a smaller example to see how a missing test changes the
+correction. Two predictors are each tested against three outcomes.
+Only one predictor has a p-value for the third outcome.
 
 ```{r}
+#| label: CreatePValueMatrix
 pm <- matrix(
   c(0.005, 0.04, 0.03, 0.01, NA, 0.002),
   nrow = 2,
@@ -51,85 +36,76 @@ pm <- matrix(
 pm
 ```
 
-Matrix-wide correction treats all five finite p-values as one family
-(`NA` cells are left untouched):
-
 ```{r}
+#| label: CompareCorrectionScopes
 ApplyFDRCorrection(pm, fdr_scope = "matrix")
-```
-
-Per-outcome correction adjusts each column on its own. Note how `out3`'s
-single test is barely penalized at all, while under matrix-wide correction
-it shared the burden of all five tests:
-
-```{r}
 ApplyFDRCorrection(pm, fdr_scope = "per_outcome", outcome_margin = 2)
+ApplyFDRCorrection(pm, fdr_scope = "per_predictor", outcome_margin = 2)
 ```
 
-## The two scopes in a real analysis
+With `"matrix"`, all five available p-values are adjusted together. With
+`"per_outcome"`, the only available p-value for `out3` stays at 0.002.
+With `"per_predictor"`, it is adjusted along with the other two p-values
+in the second row. The missing cell stays missing in each analysis.
 
-Using `mtcars`, we relate three engine/design predictors to two performance
-outcomes with `PlotCorrelationsHeatmap()`. In this function the p-value
-matrix has predictors as rows and outcomes as columns, so
-`"per_outcome"` corrects within each column (each variable in
-`outcome_vars`).
+## Compare biomarkers with age and insulin
+
+Return to the four biomarkers and two outcomes. Does correcting within
+each outcome change the answer for any of the eight tests?
 
 ```{r}
-res_matrix <- PlotCorrelationsHeatmap(
-  mtcars,
-  predictor_vars = c("disp", "hp", "drat", "wt"),
-  outcome_vars   = c("mpg", "qsec"),
-  fdr_scope      = "matrix"
+#| label: LoadData
+data("SampleData")
+data("SampleVariableTypes")
+```
+
+The examples use `SampleData` and its codebook `SampleVariableTypes`.
+Recode the missing ages before estimating the correlations.
+
+```{r}
+#| label: RevalueSampleData
+df_Revalued <- RevalueData(SampleData, SampleVariableTypes)$RevaluedData
+vars_Biomarkers <- c("AXL", "Calbindin", "Ferritin", "MMP7")
+vars_Outcomes <- c("age", "Insulin")
+```
+
+```{r}
+#| label: FitCorrelations
+panel <- PlotCorrelationsHeatmap(
+  data = df_Revalued,
+  predictor_vars = vars_Biomarkers,
+  outcome_vars = vars_Outcomes,
+  fdr_scope = "matrix"
 )
-
-res_per_outcome <- PlotCorrelationsHeatmap(
-  mtcars,
-  predictor_vars = c("disp", "hp", "drat", "wt"),
-  outcome_vars   = c("mpg", "qsec"),
-  fdr_scope      = "per_outcome"
+by_outcome <- PlotCorrelationsHeatmap(
+  data = df_Revalued,
+  predictor_vars = vars_Biomarkers,
+  outcome_vars = vars_Outcomes,
+  fdr_scope = "per_outcome"
 )
 ```
 
-The unadjusted p-values are identical by construction:
+```{r}
+#| label: ComparePValues
+identical(panel$Unadjusted$p, by_outcome$Unadjusted$p)
+round(panel$FDRCorrected$p, 4)
+round(by_outcome$FDRCorrected$p, 4)
+```
+
+The raw p-values stay the same. The adjusted value depends on the number
+of tests and the other p-values in the same family. Adjusting within each
+outcome can increase or decrease an individual adjusted p-value. It controls
+the false discovery rate separately for each outcome.
+
+For a square correlation matrix, the default matrix-wide correction counts
+each distinct pair once and skips the diagonal. See `?ApplyFDRCorrection`
+for symmetric matrices and `?PlotCorrelationsHeatmap` for the axis order.
+
+## Reproducibility
 
 ```{r}
-round(res_matrix$p$p, 5)          # res$p is an alias for res$Unadjusted
-all.equal(res_matrix$p$p, res_per_outcome$p$p)
+#| label: Reproducibility
+#| include: false
+# save.image()
+print(sessionInfo())
 ```
-
-The FDR-adjusted p-values differ (`res$p_fdr` is an alias for
-`res$FDRCorrected`):
-
-```{r}
-round(res_matrix$p_fdr$p, 5)       # one family of 8 tests
-round(res_per_outcome$p_fdr$p, 5)  # two families of 4 tests each
-```
-
-Why do they differ? The Benjamini-Hochberg adjustment scales each p-value
-by (number of tests in the family) / (rank within the family). Under
-`"matrix"` scope, `mpg` and `qsec` tests compete in one ranking of 8
-tests. Under `"per_outcome"` scope, the 4 `mpg` tests are ranked only
-against each other, and likewise for `qsec` - so a strong predictor of a
-"mostly null" outcome is no longer penalized for significant tests that
-belong to a different outcome, and vice versa.
-
-The FDR-starred heatmaps reflect the same difference:
-
-```{r, fig.show = "hold"}
-res_matrix$p_fdr$plot
-res_per_outcome$p_fdr$plot
-```
-
-## Choosing a scope
-
-* Use `"matrix"` (the default) when you view the whole screen as one
-  discovery exercise - "which of all these relationships are real?" This
-  is the more conservative choice for the individual outcome and is what
-  every SciDataReportR version before 19.15.0 did.
-* Use `"per_outcome"` when each outcome is a separate scientific question
-  and you want the error rate controlled within each outcome's own set of
-  tests - a common convention when outcomes will be reported in separate
-  results sections or figures.
-
-Whichever you choose, report it: the two scopes answer different
-questions, and the choice should be made before looking at the results.

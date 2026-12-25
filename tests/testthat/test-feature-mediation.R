@@ -6,7 +6,7 @@ test_that("individual feature mediation matches the mediation engine", {
   df_Data$outcome <- 0.2 * df_Data$exposure + 0.5 * df_Data$mediator + rnorm(100)
   df_Data$mediator[1:4] <- NA
   df_Data$missing <- NA_real_
-  result <- AnalyzeFeatureMediation(df_Data, "exposure", c("mediator", "missing"), "outcome", covariates = "covariate", control_value = 0, treat_value = 1, sims = 50, seed = 42, include_proportion = TRUE)
+  result <- Mediation_AnalyzeFeatures(df_Data, "exposure", c("mediator", "missing"), "outcome", covariates = "covariate", control_value = 0, treat_value = 1, sims = 50, seed = 42, include_proportion = TRUE)
   df_Model <- df_Data[complete.cases(df_Data[c("exposure", "mediator", "outcome", "covariate")]), c("exposure", "mediator", "outcome", "covariate")]
   names(df_Model) <- c("Exposure", "Mediator", "Outcome", "Covariate1")
   fit_m <- lm(Mediator ~ Exposure + Covariate1, data = df_Model)
@@ -26,7 +26,7 @@ test_that("binary mediation uses the declared positive outcome and probability s
   set.seed(731)
   df_Data <- data.frame(exposure = rbinom(120, 1, 0.5), mediator = rnorm(120))
   df_Data$outcome <- factor(ifelse(runif(120) < plogis(-0.4 + 0.5 * df_Data$exposure + 0.4 * df_Data$mediator), "case", "control"), levels = c("control", "case"))
-  result <- AnalyzeFeatureMediation(df_Data, "exposure", "mediator", "outcome", outcome_type = "binary", positive = "case", control_value = 0, treat_value = 1, sims = 50, seed = 73)
+  result <- Mediation_AnalyzeFeatures(df_Data, "exposure", "mediator", "outcome", outcome_type = "binary", positive = "case", control_value = 0, treat_value = 1, sims = 50, seed = 73)
   df_Model <- data.frame(Exposure = df_Data$exposure, Mediator = df_Data$mediator, Outcome = as.integer(df_Data$outcome == "case"))
   fit_m <- lm(Mediator ~ Exposure, data = df_Model)
   fit_y <- glm(Outcome ~ Exposure + Mediator, data = df_Model, family = binomial())
@@ -34,14 +34,14 @@ test_that("binary mediation uses the declared positive outcome and probability s
   direct <- mediation::mediate(fit_m, fit_y, treat = "Exposure", mediator = "Mediator", control.value = 0, treat.value = 1, sims = 50)
   expect_equal(result$Results$IndirectEffect, unname(direct$d.avg))
   expect_equal(result$Metadata$EffectScale, "probability difference")
-  expect_error(AnalyzeFeatureMediation(df_Data, "exposure", "mediator", "outcome", outcome_type = "binary", positive = "unknown", control_value = 0, treat_value = 1), "positive")
+  expect_error(Mediation_AnalyzeFeatures(df_Data, "exposure", "mediator", "outcome", outcome_type = "binary", positive = "unknown", control_value = 0, treat_value = 1), "positive")
 })
 
 test_that("joint feature mediation agrees with direct medflex model", {
   skip_if_not_installed("medflex")
   set.seed(457)
   df_Data <- data.frame(exposure = rbinom(100, 1, 0.5), mediator1 = rnorm(100), mediator2 = rnorm(100), outcome = rnorm(100))
-  result <- AnalyzeJointFeatureMediation(df_Data, "exposure", c("mediator1", "mediator2"), "outcome", n_boot = 20, seed = 11)
+  result <- Mediation_AnalyzeJointFeatures(df_Data, "exposure", c("mediator1", "mediator2"), "outcome", n_boot = 20, seed = 11)
   expect_true(is.na(result$Error), info = result$Error)
   df_Model <- df_Data
   names(df_Model) <- c("Exposure", "Mediator1", "Mediator2", "Outcome")
@@ -64,10 +64,10 @@ test_that("joint binary mediation records its reference, scale, and missing samp
   set.seed(459)
   df_Data <- data.frame(exposure = rbinom(100, 1, 0.5), mediator1 = rnorm(100), mediator2 = rnorm(100), outcome = factor(sample(c("control", "case"), 100, TRUE)))
   df_Data$mediator2[1:5] <- NA
-  result <- AnalyzeJointFeatureMediation(df_Data, "exposure", c("mediator1", "mediator2"), "outcome", outcome_type = "binary", positive = "case", n_boot = 20, seed = 10)
+  result <- Mediation_AnalyzeJointFeatures(df_Data, "exposure", c("mediator1", "mediator2"), "outcome", outcome_type = "binary", positive = "case", n_boot = 20, seed = 10)
   expect_true(is.na(result$Error), info = result$Error)
   expect_equal(result$Audit$Included, 95)
   expect_equal(result$Metadata$EffectScale, "log odds")
   expect_equal(result$Metadata$Positive, "case")
-  expect_error(AnalyzeJointFeatureMediation(df_Data, "exposure", "mediator1", "outcome", outcome_type = "binary", positive = "other", n_boot = 20), "positive")
+  expect_error(Mediation_AnalyzeJointFeatures(df_Data, "exposure", "mediator1", "outcome", outcome_type = "binary", positive = "other", n_boot = 20), "positive")
 })

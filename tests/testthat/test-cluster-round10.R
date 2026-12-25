@@ -50,7 +50,7 @@ test_that("public training distances, identifiers, labels and projection schemas
   df_New <- people[1:5, c("Key", paste0("Var", 1:3))]
   for (column in paste0("Var", 1:3)) attr(df_New[[column]], "label") <- NULL
   for (column in paste0("Var", 1:3)) attr(model$DataWithClusters[[column]], "label") <- NULL
-  projected <- suppressWarnings(suppressMessages(ProjectCluster(model, df_New, benchmark_resamples = 5L)))
+  projected <- suppressWarnings(suppressMessages(Cluster_Project(model, df_New, benchmark_resamples = 5L)))
   expect_null(projected$DataWithClusters$.row_id)
   expect_identical(projected$DataWithClusters$Key, df_New$Key)
   expect_identical(rownames(projected$DataWithClusters), as.character(1:5))
@@ -70,11 +70,11 @@ test_that("public training distances, identifiers, labels and projection schemas
   expect_true("GroupScreenAlpha" %in% names(projected$ProjectionFit$groups$screen_sensitivity))
   expect_identical(projected$ProjectionFit$residuals$Key, df_New$Key)
   expect_equal(nrow(projected$ProjectionFit$residuals), 5L)
-  labelled <- PlotSoftMembership(projected, color_by = "Var1")
+  labelled <- SOM_PlotSoftMembership(projected, color_by = "Var1")
   expect_identical(labelled$plots$Polygon$scales$get_scales("colour")$name, "Measurement 1")
   df_Unmapped <- df_New
   df_Unmapped[paste0("Var", 1:3)] <- NA_real_
-  unmapped <- suppressWarnings(suppressMessages(ProjectCluster(model, df_Unmapped, benchmark_resamples = 5L)))
+  unmapped <- suppressWarnings(suppressMessages(Cluster_Project(model, df_Unmapped, benchmark_resamples = 5L)))
   expect_identical(unmapped$ProjectionFit$summary$Metric, projected$ProjectionFit$summary$Metric)
   expect_identical(unmapped$ProjectionFit$variable_drift$Label,
     unname(model$Specification$variable_labels[unmapped$ProjectionFit$variable_drift$Variable]))
@@ -121,7 +121,7 @@ test_that("single-column candidate plots have sizing metadata and no recommendat
   expect_false(any(vapply(plot$layers, function(layer) inherits(layer$geom, "GeomText"), logical(1))))
   expect_false(any(c("subtitle", "caption") %in% names(plot$labels)))
   expect_s3_class(ggplot2::ggplotGrob(plot), "gtable")
-  plot <- PlotClusterFitReview(data.frame(Classes = 2:4, WSS = c(20, 10, 5), Recommended = c(FALSE, TRUE, FALSE)))
+  plot <- Cluster_PlotFitReview(data.frame(Classes = 2:4, WSS = c(20, 10, 5), Recommended = c(FALSE, TRUE, FALSE)))
   expect_equal(plot$facet$params$ncol, 1)
   expect_true(is.numeric(attr(plot, "recommended_height")))
   expect_false(any(vapply(plot$layers, function(layer) identical(layer$aes_params$shape, 21), logical(1))))
@@ -138,24 +138,24 @@ test_that("screen shares retain their meaning and expose the plot on direct and 
   expect_true(all(shares %in% names(screen$table)))
   for (column in shares) expect_true(all(screen$table[[column]] >= 0 & screen$table[[column]] <= 1))
   expect_true(all(paste0(shares[1:4], "_SD") %in% names(screen$table)))
-  decision <- SOMGridDecisionTable(screen)
+  decision <- SOM_GridDecisionTable(screen)
   expect_true(all(grepl("^[0-9]+[.][0-9]%$", decision$Empty)))
-  selected <- suppressWarnings(SelectSOMGrid(screen))
+  selected <- suppressWarnings(SOM_SelectGrid(screen))
   expect_s3_class(selected$plots$screen, "ggplot")
 })
 
 test_that("p-value scales and three-dimensional map views use frozen training people", {
   skip_if_not_installed("plotly")
   model <- Round10Model()
-  plot <- PlotSoftMembership(model, color_by = "NoveltyP")
+  plot <- SOM_PlotSoftMembership(model, color_by = "NoveltyP")
   expect_identical(plot$plots$Polygon$scales$get_scales("colour")$trans$name,
     scale_color_pvalue()$trans$name)
   expect_identical(plot$plots$ThresholdGrid$labels$title, "Boundary sensitivity to thresholds")
   expect_identical(plot$plots$ThresholdGrid$labels$x, "Boundary if margin below …")
   expect_false(any(vapply(plot$plots$Polygon$layers, function(layer) inherits(layer$geom, "GeomLabel"), logical(1))))
   expect_s3_class(ggplot2::ggplotGrob(plot$plots$Polygon), "gtable")
-  expect_s3_class(PlotSOMMap3D(model), "plotly")
-  widget <- plotly::plotly_build(PlotSOMMap3D(model, color_by = "NoveltyP"))
+  expect_s3_class(SOM_PlotMap3D(model), "plotly")
+  widget <- plotly::plotly_build(SOM_PlotMap3D(model, color_by = "NoveltyP"))
   expect_equal(length(widget$x$data[[2]]$x), nrow(model$ModelInfo_SOM$som_codes))
   edges <- SciDataReportR:::.SOMGridAdjacency(model$ModelInfo_SOM$som_grid$pts)
   expect_equal(sum(is.finite(widget$x$data[[1]]$x)), 2 * sum(edges & upper.tri(edges)))
@@ -191,7 +191,7 @@ test_that("all thirteen workflows export integer observed fit and projection cou
       expect_identical(typeof(info$fit_table[[column]]), "integer", info = paste(pipeline, column))
     projection_args <- list(object = model, data = df_Input[1:2, ])
     if (startsWith(pipeline, "SOM_")) projection_args$benchmark_resamples <- 5L
-    projected <- suppressWarnings(suppressMessages(do.call(ProjectCluster, projection_args)))
+    projected <- suppressWarnings(suppressMessages(do.call(Cluster_Project, projection_args)))
     for (column in c("N", "OutOf")) expect_type(projected$ProjectionFit$summary[[column]], "integer")
     if ("N" %in% names(projected$ProjectionFit$by_cluster)) expect_type(projected$ProjectionFit$by_cluster$N, "integer")
     if (startsWith(pipeline, "SOM_")) {
@@ -203,7 +203,7 @@ test_that("all thirteen workflows export integer observed fit and projection cou
 
 
 test_that("3D dependency/rank errors are clear and p-value-name detection is specific", {
-  fn <- PlotSOMMap3D
+  fn <- SOM_PlotMap3D
   environment(fn) <- list2env(list(requireNamespace = function(...) FALSE), parent = environment(fn))
   expect_error(fn(list()), "Package 'plotly' is required")
   expect_true(SciDataReportR:::.ClusterPValueColumn("AdjustedPValue"))
@@ -212,14 +212,14 @@ test_that("3D dependency/rank errors are clear and p-value-name detection is spe
   expect_false(SciDataReportR:::.ClusterPValueColumn("SOM_Distance"))
   model <- Round10Model()
   model$DataWithClusters$AdjustedPValue <- model$DataWithClusters$NoveltyP
-  plots <- PlotSoftMembership(model, color_by = "AdjustedPValue")
+  plots <- SOM_PlotSoftMembership(model, color_by = "AdjustedPValue")
   expect_identical(plots$plots$Polygon$scales$get_scales("colour")$trans$name,
     scale_color_pvalue()$trans$name)
-  plots <- PlotSoftMembership(model, color_by = "SOM_Distance_CrossFit")
+  plots <- SOM_PlotSoftMembership(model, color_by = "SOM_Distance_CrossFit")
   expect_identical(plots$plots$Polygon$scales$get_scales("colour")$trans$name, "identity")
   skip_if_not_installed("plotly")
   model$ZScoreObject$ZScores <- model$ZScoreObject$ZScores[, 1:2, drop = FALSE]
-  expect_error(PlotSOMMap3D(model), "Three independent training components")
+  expect_error(SOM_PlotMap3D(model), "Three independent training components")
 })
 
 
@@ -229,11 +229,11 @@ test_that("3D maps show occupancy, hover diagnostics and projected people in tra
   df_Projection <- EmbeddedTestData("Projection")[1:8, ]
   df_Projection$Key <- paste0("id_", seq_len(nrow(df_Projection)))
   df_Projection$Var1[2] <- NA_real_
-  projected <- suppressMessages(suppressWarnings(ProjectCluster(model, df_Projection,
+  projected <- suppressMessages(suppressWarnings(Cluster_Project(model, df_Projection,
     benchmark_resamples = 5L)))
   before <- projected$DataWithClusters
   for (object in list(model, projected)) for (color_by in c("Cluster", "NoveltyP")) {
-    widget <- suppressMessages(plotly::plotly_build(PlotSOMMap3D(object, color_by = color_by)))
+    widget <- suppressMessages(plotly::plotly_build(SOM_PlotMap3D(object, color_by = color_by)))
     nodes <- widget$x$data[[2]]
     people <- object$DataWithClusters
     occupancy <- tabulate(people$SOM_Node, nrow(model$ModelInfo_SOM$som_codes))
@@ -256,8 +256,8 @@ test_that("3D maps show occupancy, hover diagnostics and projected people in tra
     title <- widget$x$layout$title
     expect_match(if (is.list(title)) title$text else title, "SOM map with")
   }
-  training_plot <- suppressMessages(plotly::plotly_build(PlotSOMMap3D(model, "NoveltyP")))
-  projected_plot <- suppressMessages(plotly::plotly_build(PlotSOMMap3D(projected, "NoveltyP")))
+  training_plot <- suppressMessages(plotly::plotly_build(SOM_PlotMap3D(model, "NoveltyP")))
+  projected_plot <- suppressMessages(plotly::plotly_build(SOM_PlotMap3D(projected, "NoveltyP")))
   projected_people <- Filter(function(trace) grepl("^Typical \\(n = ", trace$name), projected_plot$x$data)[[1]]
   expect_identical(projected_plot$x$data[[2]]$x, training_plot$x$data[[2]]$x)
   expect_identical(projected_plot$x$data[[2]]$y, training_plot$x$data[[2]]$y)
@@ -292,9 +292,9 @@ test_that("3D projections omit training rows and use a single link trace", {
   model <- Round10Model(id = TRUE)
   data <- EmbeddedTestData("Projection")[1:6, ]
   data$Var1[3] <- NA_real_
-  projected <- suppressWarnings(suppressMessages(ProjectCluster(model, data, benchmark_resamples = 5L)))
+  projected <- suppressWarnings(suppressMessages(Cluster_Project(model, data, benchmark_resamples = 5L)))
   before <- projected
-  widget <- suppressMessages(plotly::plotly_build(PlotSOMMap3D(projected, show_links = TRUE)))
+  widget <- suppressMessages(plotly::plotly_build(SOM_PlotMap3D(projected, show_links = TRUE)))
   traces <- widget$x$data
   GetTrace <- function(name) Filter(function(trace) identical(trace$name, name), traces)[[1]]
   expect_false(any(vapply(traces, function(trace) identical(trace$name, "Training people"), logical(1))))
@@ -310,21 +310,21 @@ test_that("3D projections omit training rows and use a single link trace", {
   node_index <- projected$DataWithClusters$SOM_Node[visible]
   expect_equal(as.numeric(GetTrace("Nodes")$x[node_index]), as.numeric(links[[1]]$x[seq.int(2L, length(links[[1]]$x), by = 3L)]))
   expect_match(tail(vapply(traces, `[[`, character(1), "name"), 1), "^Outlier \\(n = ")
-  hidden <- suppressMessages(plotly::plotly_build(PlotSOMMap3D(projected, show_training = FALSE)))
+  hidden <- suppressMessages(plotly::plotly_build(SOM_PlotMap3D(projected, show_training = FALSE)))
   expect_false(any(vapply(hidden$x$data, function(trace) trace$name %in% c("Training people", "Links"), logical(1))))
   expect_identical(projected, before)
-  expect_error(PlotSOMMap3D(projected, show_links = NA), "TRUE or FALSE")
+  expect_error(SOM_PlotMap3D(projected, show_links = NA), "TRUE or FALSE")
 })
 
 test_that("3D projected symbols encode distance fit independently of cluster colours", {
   skip_if_not_installed("plotly")
   model <- Round10Model()
   data <- EmbeddedTestData("Projection")[1:8, ]
-  projected <- suppressWarnings(suppressMessages(ProjectCluster(model, data, benchmark_resamples = 5L)))
+  projected <- suppressWarnings(suppressMessages(Cluster_Project(model, data, benchmark_resamples = 5L)))
   projected$DataWithClusters$DistanceFit <- factor(rep(c("Typical", "Unusual", "Outlier"), length.out = 8L), levels = c("Typical", "Unusual", "Outlier"))
   before <- projected
   for (color in c("Cluster", "NoveltyP")) {
-    traces <- suppressMessages(plotly::plotly_build(PlotSOMMap3D(projected, color_by = color)))$x$data
+    traces <- suppressMessages(plotly::plotly_build(SOM_PlotMap3D(projected, color_by = color)))$x$data
     # Each DistanceFit level is its own clickable legend trace
     levels <- c("Typical", "Unusual", "Outlier")
     fit <- as.character(projected$DataWithClusters$DistanceFit)
@@ -342,16 +342,16 @@ test_that("3D projected symbols encode distance fit independently of cluster col
       }
     }
   }
-  traces <- suppressMessages(plotly::plotly_build(PlotSOMMap3D(projected, shape_by = "none")))$x$data
+  traces <- suppressMessages(plotly::plotly_build(SOM_PlotMap3D(projected, shape_by = "none")))$x$data
   people <- Filter(function(trace) identical(trace$name, "Projected people"), traces)[[1]]
   expect_true(all(people$marker$symbol == "circle"))
   expect_false(any(vapply(traces, function(trace) identical(trace$legendgroup, "fit-Typical"), logical(1))))
-  expect_error(PlotSOMMap3D(projected, color_by = "DistanceFit"), "arg")
-  expect_error(PlotSOMMap3D(projected, color_by = "FitClass"), "arg")
+  expect_error(SOM_PlotMap3D(projected, color_by = "DistanceFit"), "arg")
+  expect_error(SOM_PlotMap3D(projected, color_by = "FitClass"), "arg")
   expect_identical(projected, before)
 })
 
-test_that("FitSummary keeps both answers and PlotMembershipNovelty draws them", {
+test_that("FitSummary keeps both answers and Cluster_PlotMembershipNovelty draws them", {
   expect_identical(as.character(.ClusterFitSummary(
     factor(c("Typical", "Outlier", NA, "Unusual")), factor(c("Clear", "Clear", NA, "Uncertain")))),
     c("Clear member, typical distance", "Clear member, very far from map", "Not mapped",
@@ -360,11 +360,11 @@ test_that("FitSummary keeps both answers and PlotMembershipNovelty draws them", 
   people <- model$DataWithClusters
   expect_true(is.factor(people$FitSummary))
   expect_identical(is.na(people$SOM_Node), people$FitSummary == "Not mapped")
-  plot <- PlotMembershipNovelty(model)
+  plot <- Cluster_PlotMembershipNovelty(model)
   expect_s3_class(plot, "ggplot")
   expect_warning(ggplot2::ggplotGrob(plot), NA)
   built <- ggplot2::ggplot_build(plot)$data[[3]]
   expect_equal(nrow(built), sum(is.finite(people$MembershipProbability) & is.finite(people$NoveltyP)))
   expect_setequal(unique(built$shape), c(16, 17)[c(any(!people$Flag_BoundaryParticipant %in% TRUE), any(people$Flag_BoundaryParticipant %in% TRUE))])
-  expect_error(PlotMembershipNovelty(list(DataWithClusters = data.frame(A = 1))), "MembershipProbability")
+  expect_error(Cluster_PlotMembershipNovelty(list(DataWithClusters = data.frame(A = 1))), "MembershipProbability")
 })

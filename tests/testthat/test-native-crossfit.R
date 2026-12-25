@@ -61,8 +61,8 @@ test_that("all native pipelines calibrate held-out scores and share the distance
     expect_equal(model$DataWithClusters$NoveltyP, SciDataReportR:::.SOMTrainingConformalP(reference$Score))
     expect_lte(mean(model$DataWithClusters$DistanceFit != "Typical"), .0125)
     expect_gte(mean(model$DataWithClusters$DistanceFit != "Typical"), 0)
-    projected <- suppressWarnings(suppressMessages(ProjectCluster(model, input$projection)))
-    shifted <- suppressWarnings(suppressMessages(ProjectCluster(model, input$shifted)))
+    projected <- suppressWarnings(suppressMessages(Cluster_Project(model, input$projection)))
+    shifted <- suppressWarnings(suppressMessages(Cluster_Project(model, input$shifted)))
     people <- projected$DataWithClusters
     score <- SciDataReportR:::.NativeCrossFitScores(model, people, model[[slot]]$ProjectionReference$score_moments)
     expect_equal(people$NoveltyP, SciDataReportR:::.SOMConformalP(score, reference$Score))
@@ -75,14 +75,14 @@ test_that("all native pipelines calibrate held-out scores and share the distance
     expect_identical(people$FitClass == "Good fit", people$DistanceFit == "Typical" & people$Membership != "Uncertain")
     old <- SciDataReportR:::.NativeNoveltyScreen(model, people)
     expect_identical(people$NoveltyP_InSample, old$p)
-    alone <- suppressWarnings(suppressMessages(ProjectCluster(model, input$projection[1, , drop = FALSE])))
+    alone <- suppressWarnings(suppressMessages(Cluster_Project(model, input$projection[1, , drop = FALSE])))
     expect_identical(alone$DataWithClusters$NoveltyP, people$NoveltyP[1])
-    empty <- suppressWarnings(suppressMessages(ProjectCluster(model, input$projection[FALSE, ])))
+    empty <- suppressWarnings(suppressMessages(Cluster_Project(model, input$projection[FALSE, ])))
     expect_equal(nrow(empty$DataWithClusters), 0L)
     expect_equal(empty$ProjectionFit$fit_table$Total[5], 0L)
     missing <- input$projection[1, , drop = FALSE]
     missing[] <- NA
-    unmapped <- suppressWarnings(suppressMessages(ProjectCluster(model, missing)))
+    unmapped <- suppressWarnings(suppressMessages(Cluster_Project(model, missing)))
     expect_true(is.na(unmapped$DataWithClusters$NoveltyP))
     expect_identical(as.character(unmapped$DataWithClusters$FitClass), "Not mapped (incomplete data)")
     rates[[pipeline]] <- data.frame(Pipeline = pipeline,
@@ -113,9 +113,9 @@ test_that("cross-fitting preserves main fits and reproduces scores without consu
   expect_identical(.Random.seed, expected)
   expect_identical(again$ModelInfo_MClust$ProjectionReference, model$ModelInfo_MClust$ProjectionReference)
   expect_identical(calibration$ModelInfo_MClust$ProjectionReference, model$ModelInfo_MClust$ProjectionReference)
-  expect_error(ProjectCluster(raw, input$projection), "refit")
+  expect_error(Cluster_Project(raw, input$projection), "refit")
   expect_error(CreateClusterModel_KMeans(input$training, names(input$training), method = "finalize", final_k = 2L, crossfit_folds = 1L), "crossfit_folds")
-  expect_error(ProjectCluster(model, input$projection, high_distance_quantile = .95), "unusual_alpha/outlier_alpha")
+  expect_error(Cluster_Project(model, input$projection, high_distance_quantile = .95), "unusual_alpha/outlier_alpha")
 })
 
 test_that("same-k covariance fallback is recorded without changing the full model", {

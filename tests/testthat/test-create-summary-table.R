@@ -22,7 +22,7 @@ test_that("data output contains ordered rounded statistics and labels", {
 test_that("flags follow rounded statistics and undefined values remain missing", {
   skip_if_not_installed("summarytools")
   df_Test <- data.frame(constant = rep(1, 10), partial = c(1:7, NA, NA, NA))
-  df_Result <- CreateSummaryTable(df_Test, Output = "data", MissingThreshold = 70)
+  df_Result <- CreateSummaryTable(df_Test, Output = "data", max_missing = 0.30)
   expect_false(df_Result$FlagMissing[2])
   expect_true(is.na(df_Result$FlagIQR[1]))
   expect_true(is.na(df_Result$FlagSkewness[1]))
@@ -38,7 +38,7 @@ test_that("HTML output preserves its class and responds to thresholds", {
   explicit <- CreateSummaryTable(df_Test, Output = "html")
   expect_identical(class(explicit), class(default))
   expect_identical(explicit, default)
-  modified <- CreateSummaryTable(df_Test, Output = "html", SkewnessThreshold = 1, MissingThreshold = 80)
+  modified <- CreateSummaryTable(df_Test, Output = "html", SkewnessThreshold = 1, max_missing = 0.20)
   expect_match(as.character(modified), "background-color: yellow", fixed = TRUE)
   expect_match(as.character(modified), "background-color: red", fixed = TRUE)
   expect_match(as.character(modified), "over 20%", fixed = TRUE)

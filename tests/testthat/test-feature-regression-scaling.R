@@ -9,8 +9,8 @@ test_that("feature scaling uses the declared observations for logistic models", 
   for (sample_type in c("model_complete", "feature_observed")) {
     result <- MakeUnivariateRegressionTable(
       data = df_Data, outcome_vars = "outcome", predictor_vars = "feature",
-      covariates = "covariate", Standardize = TRUE,
-      standardization_sample = sample_type, ReturnModels = TRUE
+      covariates = "covariate", standardize = TRUE,
+      standardization_sample = sample_type, return_models = TRUE
     )
     df_Sample <- if (sample_type == "model_complete") df_Data[complete.cases(df_Data), ] else df_Data
     feature_sd <- sd(df_Sample$feature, na.rm = TRUE)
@@ -39,11 +39,11 @@ test_that("outcome direction and model failures are recorded", {
   df_Data <- data.frame(outcome = factor(sample(c("control", "case"), 80, TRUE),
     levels = c("control", "case")), feature = rnorm(80), constant = 1)
   first <- suppressWarnings(MakeUnivariateRegressionTable(df_Data, "outcome", c("feature", "constant"),
-    Standardize = TRUE, fdr_scope = "per_outcome"))
+    standardize = TRUE, fdr_scope = "per_outcome"))
   expect_equal(first$Metadata$AnalysisSettings$fdr_scope, "per_outcome")
   expect_true(any(first$Metadata$ModelDiagnostics$Status == "failed"))
   df_Data$outcome <- relevel(df_Data$outcome, ref = "case")
-  second <- MakeUnivariateRegressionTable(df_Data, "outcome", "feature", Standardize = TRUE)
+  second <- MakeUnivariateRegressionTable(df_Data, "outcome", "feature", standardize = TRUE)
   expect_equal(second$Metadata$Outcomes$EventLevel, "control")
   expect_equal(first$Results$Estimate[first$Results$Predictor == "feature"] * second$Results$Estimate, 1, tolerance = 1e-7)
 })

@@ -1,15 +1,22 @@
 #' Project PCA scores onto new data
 #'
-#' Use an existing PCA solution (either a PCA object from CreatePCAObject or
-#' a loading table) to compute principal component scores on a new dataset.
+#' Apply a fitted PCA solution to new observations. Use the full
+#' `PCA_CreateObject()` result to reuse the training means, scales and scoring
+#' weights. Set `require_all_vars = TRUE` when every fitted feature must be
+#' present.
 #'
-#' @param data Data frame on which to project PCA scores.
-#' @param VarsToReduce Optional character vector of variable names to use.
+#' @param data Data frame on which to project PCA scores. Fitted objects retain the
+#'   training ranks for ordered levels. With a loading table, supply ordered factors
+#'   with the same levels in the same order as the training data.
+#' @param VarsToReduce Deprecated. Use `variables`.
+#' @param variables Optional character vector of variable names to use.
 #'   If NULL, uses all variables that appear in both Data and the PCA solution.
 #' @param PCAInput Either:
-#'   - the full object returned by CreatePCAObject (when InputType = "PCAObj"), or
-#'   - a loading table like CreatePCAObject()$LoadingTable (when InputType = "LoadingTable").
-#' @param InputType One of "PCAObj" or "LoadingTable".
+#'   - the full object returned by PCA_CreateObject (when InputType = "PCAObj"), or
+#'   - a loading table like PCA_CreateObject()$LoadingTable (when InputType = "LoadingTable").
+#' @param InputType `"PCAObj"` uses the stored scoring information.
+#'   `"LoadingTable"` uses loadings and calculates any requested centering and
+#'   scaling from the new data. Scores from the two paths can differ.
 #' @param center Logical; only used when InputType is "LoadingTable".
 #'   For "PCAObj", the centering choice is taken from PCAInput$ScaleParams$center
 #'   and this argument is ignored (with a warning if it conflicts).
@@ -29,18 +36,44 @@
 #'   \item{Center}{Logical flag indicating whether centering was applied for projection.}
 #'   \item{Scale}{Logical flag indicating whether scaling was applied for projection.}
 #' @param Data \strong{Deprecated} (since 19.15.0). Use \code{data} instead.
+#' @examples
+#' data(SampleData)
+#' data(SampleVariableTypes)
+#' df_All <- RevalueData(SampleData, SampleVariableTypes)$RevaluedData
+#' vars_Lipids <- subset(SampleVariableTypes, Subcategory == "Lipoprotein")$Variable
+#' PCA <- PCA_CreateObject(df_All, variables = vars_Lipids, rotate = "varimax")
+#'
+#' # Before scoring a follow-up visit, check that projecting the original
+#' # measurements reproduces each participant's baseline scores.
+#' projected <- PCA_Project(df_All, PCAInput = PCA, require_all_vars = TRUE)
+#' all.equal(PCA$CombinedData[PCA$ScoreNames],
+#'           projected$CombinedData[projected$ScoreNames], tolerance = 1e-8)
+#'
+#' @param ReturnCombinedData If TRUE, append scores to the original data in input order.
+#'   Projections use the fitted score names. Excluded rows retain NA scores.
+#'   If a column already exists, the score gets a suffix such as `_2`. See `ScoreNames`.
+#'   FALSE leaves `CombinedData` NULL and keeps the scores and fitted model.
 #' @export
-ProjectPCA <- function(data,
-    VarsToReduce = NULL,
+#' @seealso [PCA_CreateObject()],
+#'   [PCA_Plot()],
+#'   [PCA_ExtractComponentSummary()]
+PCA_Project <- function(data,
+    variables = NULL,
     PCAInput,
     InputType = c("PCAObj", "LoadingTable"),
     center = TRUE,
     scale = TRUE,
     Data = lifecycle::deprecated(),
-    require_all_vars = FALSE) {
+    require_all_vars = FALSE, ReturnCombinedData = TRUE,
+    VarsToReduce = lifecycle::deprecated()) {
+  if (lifecycle::is_present(VarsToReduce)) {
+    if (!missing(variables)) stop("Supply only one of variables and VarsToReduce.")
+    lifecycle::deprecate_warn("23.0.0", "PCA_Project(VarsToReduce)", "PCA_Project(variables)")
+    variables <- VarsToReduce
+  }
   # Deprecated argument shims (SciDataReportR 19.15.0)
   if (lifecycle::is_present(Data)) {
-    lifecycle::deprecate_warn("19.15.0", "ProjectPCA(Data)", "ProjectPCA(data)")
+    lifecycle::deprecate_warn("19.15.0", "PCA_Project(Data)", "PCA_Project(data)")
     data <- Data
   }
   if (!missing(data)) Data <- data
@@ -53,9 +86,10 @@ ProjectPCA <- function(data,
   if (InputType == "PCAObj") {
 
     if (!is.list(PCAInput) || is.null(PCAInput$pcaresults)) {
-      stop("For InputType = 'PCAObj', PCAInput must be the output of CreatePCAObject().")
+      stop("For InputType = 'PCAObj', PCAInput must be the output of PCA_CreateObject().")
     }
 
+    Data <- .ApplyOrdinalMaps(Data, PCAInput$Preprocessing$OrdinalScores)
     fit <- PCAInput$pcaresults
 
     if (is.null(fit$loadings)) {
@@ -72,7 +106,7 @@ ProjectPCA <- function(data,
     weight_mat <- as.matrix(fit$weights)
 
     if (is.null(PCAInput$ScaleParams)) {
-      stop("PCAInput is missing ScaleParams. Re run CreatePCAObject with the updated version.")
+      stop("PCAInput is missing ScaleParams. Re run PCA_CreateObject with the updated version.")
     }
 
     scale_means   <- PCAInput$ScaleParams$means
@@ -83,7 +117,7 @@ ProjectPCA <- function(data,
     # If user passes different center/scale, warn and override
     if (center != train_center || scale != train_scale) {
       warning(
-        "center/scale arguments to ProjectPCA() are ignored for InputType = 'PCAObj'. ",
+        "center/scale arguments to PCA_Project() are ignored for InputType = 'PCAObj'. ",
         "Using Center = ", train_center, ", Scale = ", train_scale, " from PCAInput$ScaleParams."
       )
     }
@@ -107,6 +141,7 @@ ProjectPCA <- function(data,
     }
     rownames(loading_mat) <- LT$Variable
     all_pca_vars <- LT$Variable
+    Data <- .ScoreOrdinals(Data, all_pca_vars)
 
     # No weights / no stored scaling; rely on arguments
     weight_mat   <- NULL
@@ -119,65 +154,65 @@ ProjectPCA <- function(data,
   # 2. Determine which variables to use --------------------------------------
 
   if (require_all_vars) {
-    if (!is.null(VarsToReduce) && !setequal(VarsToReduce, all_pca_vars)) stop("require_all_vars requires all fitted PCA variables.")
+    if (!is.null(variables) && !setequal(variables, all_pca_vars)) stop("require_all_vars requires all fitted PCA variables.")
     missing_vars <- setdiff(all_pca_vars, names(Data))
     if (length(missing_vars)) stop("Missing fitted PCA variables: ", paste(missing_vars, collapse = ", "))
     if (!all(vapply(Data[all_pca_vars], is.numeric, logical(1)))) stop("All fitted PCA variables must be numeric.")
-    VarsToReduce <- all_pca_vars
+    variables <- all_pca_vars
   }
 
-  if (is.null(VarsToReduce)) {
-    VarsToReduce <- intersect(all_pca_vars, names(Data))
-    if (length(VarsToReduce) == 0) {
+  if (is.null(variables)) {
+    variables <- intersect(all_pca_vars, names(Data))
+    if (length(variables) == 0) {
       stop("No overlap between PCA variables and columns in Data.")
     }
   } else {
-    missing_in_data <- setdiff(VarsToReduce, names(Data))
+    missing_in_data <- setdiff(variables, names(Data))
     if (length(missing_in_data) > 0) {
       stop(
-        "The following VarsToReduce are not in Data: ",
+        "The following variables are not in Data: ",
         paste(missing_in_data, collapse = ", ")
       )
     }
-    missing_in_pca <- setdiff(VarsToReduce, all_pca_vars)
+    missing_in_pca <- setdiff(variables, all_pca_vars)
     if (length(missing_in_pca) > 0) {
       stop(
-        "The following VarsToReduce are not in the PCA solution: ",
+        "The following variables are not in the PCA solution: ",
         paste(missing_in_pca, collapse = ", ")
       )
     }
   }
 
-  DataSubset <- Data[VarsToReduce]
+  DataSubset <- Data[variables]
 
   is_num <- vapply(DataSubset, is.numeric, logical(1))
   if (!all(is_num)) {
     warning(
       "Dropping non numeric variables from projection: ",
-      paste(VarsToReduce[!is_num], collapse = ", ")
+      paste(variables[!is_num], collapse = ", ")
     )
-    VarsToReduce <- VarsToReduce[is_num]
-    DataSubset   <- DataSubset[VarsToReduce]
+    variables <- variables[is_num]
+    DataSubset   <- DataSubset[variables]
   }
 
-  if (length(VarsToReduce) == 0) {
+  if (length(variables) == 0) {
     stop("No numeric variables available for projection.")
   }
 
-  if (!all(VarsToReduce %in% all_pca_vars)) {
-    missing_in_loadings <- setdiff(VarsToReduce, all_pca_vars)
+  if (!all(variables %in% all_pca_vars)) {
+    missing_in_loadings <- setdiff(variables, all_pca_vars)
     stop(
-      "The following VarsToReduce do not have loadings/weights: ",
+      "The following variables do not have loadings/weights: ",
       paste(missing_in_loadings, collapse = ", ")
     )
   }
 
-  # Align loadings/weights rows to VarsToReduce
+  # Align loadings/weights rows to variables
   if (InputType == "PCAObj") {
-    loading_mat_use <- loading_mat[VarsToReduce, , drop = FALSE]
-    weight_mat_use  <- weight_mat[VarsToReduce, , drop = FALSE]
+    loading_mat_use <- loading_mat[variables, , drop = FALSE]
+    weight_mat_use  <- weight_mat[variables, , drop = FALSE]
   } else {
-    loading_mat_use <- loading_mat[VarsToReduce, , drop = FALSE]
+    loading_mat_use <- loading_mat[variables, , drop = FALSE]
     weight_mat_use  <- NULL
   }
 
@@ -188,12 +223,12 @@ ProjectPCA <- function(data,
   if (InputType == "PCAObj") {
 
     if (train_center || train_scale) {
-      if (!all(VarsToReduce %in% names(scale_means)) ||
-          !all(VarsToReduce %in% names(scale_sds))) {
-        stop("ScaleParams do not cover all VarsToReduce. Check PCAInput$ScaleParams.")
+      if (!all(variables %in% names(scale_means)) ||
+          !all(variables %in% names(scale_sds))) {
+        stop("ScaleParams do not cover all variables. Check PCAInput$ScaleParams.")
       }
-      mu  <- scale_means[VarsToReduce]
-      sig <- scale_sds[VarsToReduce]
+      mu  <- scale_means[variables]
+      sig <- scale_sds[variables]
 
       if (train_center) {
         X <- sweep(X, 2, mu, FUN = "-")
@@ -226,14 +261,19 @@ ProjectPCA <- function(data,
   }
 
   Scores <- as.data.frame(Scores)
-  CombinedData <- cbind(Data, Scores)
+  Scores[!is.finite(as.matrix(Scores))] <- NA_real_
+  preferred <- if (InputType == "PCAObj") PCAInput$ScoreNames
+  output <- .ScoreOutput(data, Scores, ReturnCombinedData, preferred)
+  colnames(loading_mat_use) <- output$ScoreNames
 
   out <- list(
-    Scores       = Scores,
-    CombinedData = CombinedData,
+    Scores       = output$Scores,
+    ScoreNames   = output$ScoreNames,
+    CombinedData = output$CombinedData,
+    Diagnostics = output$Diagnostics,
     LoadingsUsed = loading_mat_use,
     PCAObj       = if (InputType == "PCAObj") fit else NULL,
-    VarsUsed     = VarsToReduce,
+    VarsUsed     = variables,
     Center       = train_center,
     Scale        = train_scale
   )

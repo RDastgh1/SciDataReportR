@@ -1,0 +1,216 @@
+---
+title: "Longitudinal analysis"
+author: "Raha Dastgheyb"
+title-block-banner: true
+date: "last-modified"
+format:
+  html:
+    embed-resources: true
+    toc: true
+    toc-location: left
+    smooth-scroll: true
+    theme: zephyr
+execute:
+  echo: true
+  message: false
+  warning: false
+  cache: false
+vignette: >
+  %\VignetteIndexEntry{Longitudinal analysis}
+  %\VignetteEngine{quarto::html}
+  %\VignetteEncoding{UTF-8}
+---
+
+A participant comes in late for a follow-up and misses the next blood draw.
+Did the measurement change between scheduled visits? How quickly did it
+change? The first question needs the visit number. The second needs the
+actual collection dates. Keep both.
+
+```{r}
+#| label: LoadPackages
+library(SciDataReportR)
+library(dplyr)
+```
+
+## Repeated measurements
+
+Each row is one visit. The example includes pulse, a biomarker measurement
+and whether the participant reported fatigue. The seed ensures
+the same interval is flagged each time.
+
+```{r}
+#| label: LoadData
+#| code-fold: true
+set.seed(2024)
+df_Visits <- expand.grid(ID = 1:30, Visit = 0:3)
+n <- nrow(df_Visits)
+baseline <- rnorm(30, 72, 6)
+trend <- rnorm(30, 0, 1.5)
+df_Visits <- df_Visits %>%
+  mutate(
+    Day = 90 * Visit + ifelse(Visit == 0, 0, sample(-18:18, n, replace = TRUE)),
+    VisitDate = as.Date("2024-01-01") + 2 * ID + Day,
+    Pulse = round(baseline[ID] + trend[ID] * Visit + rnorm(n, sd = 3)),
+    Ferritin = round(exp(4 + rnorm(30, sd = 0.25)[ID] + rnorm(n, sd = 0.1))),
+    Fatigue = as.integer(rnorm(30)[ID] + rnorm(n) > 0.5),
+    Symptoms = factor(Fatigue, labels = c("No fatigue", "Fatigue"))
+  ) %>%
+  filter(!(Visit == 2 & ID %% 7 == 0))
+df_Visits$Ferritin[df_Visits$ID == 5 & df_Visits$Visit == 1] <- 450
+df_Visits$Ferritin[df_Visits$ID == 8 & df_Visits$Visit == 2] <- NA
+df_Visits$Pulse[df_Visits$ID == 10 & df_Visits$Visit == 2] <- 108
+df_Visits$Pulse[df_Visits$ID == 18 & df_Visits$Visit == 3] <- 48
+attr(df_Visits$Day, "label") <- "Days since baseline"
+attr(df_Visits$Pulse, "label") <- "Resting pulse (beats/min)"
+attr(df_Visits$Ferritin, "label") <- "Ferritin (ng/mL)"
+```
+
+::: callout-note
+The data are simulated. The scheduled visits are baseline and months
+3, 6 and 9. There is no external codebook.
+:::
+
+```{r}
+#| label: ReviewVisits
+df_Visits %>% filter(ID %in% c(7, 8)) %>% arrange(ID, Visit)
+```
+
+Participant 7 missed the six-month visit. Participant 8 attended, but
+the ferritin result is missing. Use the visit records for the schedule
+and the measured values for the trajectories.
+
+## Visit dates and sampling schedule {#schedule}
+
+```{r}
+#| label: VisitDates
+#| fig-alt: "Distribution of actual visit dates across the four scheduled visits."
+PlotTimeDistribution(df_Visits, DateVariable = "VisitDate")
+```
+
+```{r}
+#| label: Schedule
+#| fig-alt: "Days from baseline for each participant. Four participants missed the six-month visit."
+schedule <- PlotSamplingSchedule(df_Visits, "ID", "Day")
+schedule$sampling
+```
+
+## Individual trajectories {#trajectories}
+
+```{r}
+#| label: Trajectories
+#| fig-alt: "Individual pulse measurements plotted against elapsed days, including a rise at month six and a drop at month nine."
+PlotFeatureTrajectories(df_Visits, "Pulse", "ID", "Day")
+```
+
+## Review an unusual change {#outliers}
+
+Use elapsed days to compare changes over intervals of different lengths.
+A jump over a few days can be more unusual than the same change over
+several months. Check the dates and both results before excluding a value.
+
+```{r}
+#| label: DetectChanges
+longitudinal <- Anomaly_DetectLongitudinal(
+  df_Visits, "Ferritin", "ID", "Day", methods = "change"
+)
+df_Flagged <- subset(longitudinal$Results, Flag & Method == "change")
+df_Flagged[c("ID", "Day", "Score")]
+```
+
+```{r}
+#| label: ReviewChanges
+#| fig-alt: "Ferritin measurements for participant 5 with the unusually high result at the first follow-up."
+plots <- Anomaly_PlotTrajectories(
+  longitudinal, participants = 5, variables = "Ferritin",
+  top_n = length(unique(df_Flagged$.Row))
+)
+plots[[1]]
+```
+
+Participant 5 has a ferritin value of 450 at the first follow-up. The
+change between days 102 and 190 flags both measurements.
+The flag identifies an interval for review. It cannot identify which
+measurement, if either, is incorrect.
+
+## Reliable change in resting pulse {#reliable-change}
+
+Use visit number to compare each follow-up with baseline. The reliable
+change index (RCI) compares each participant’s pulse with the value
+predicted from their baseline measurement. Fit a separate model for
+each follow-up using the first 24 participants.
+
+```{r}
+#| label: FitChange
+#| fig-alt: "Pulse trajectories for the reference participants, with reliable increases and decreases highlighted."
+rci <- RCI_CreateObject(
+  data = subset(df_Visits, ID <= 24), variables = "Pulse", DataFormat = "long",
+  id_var = "ID", VisitColumn = "Visit", BaselineVisit = 0
+)
+rci$Plots$Spaghetti$Pulse
+```
+
+Use those models to assess the six remaining participants. Check the
+number of observed pairs at each follow-up before interpreting the counts.
+
+```{r}
+#| label: ProjectChange
+projected <- RCI_Project(subset(df_Visits, ID > 24), object = rci, id_var = "ID")
+table(projected$RCIValues$Classification)
+```
+
+## Fatigue over time {#swimmers}
+
+The first plot uses elapsed time. Each segment carries the last recorded
+state forward to the next visit. The exact date symptoms changed is unknown.
+
+```{r}
+#| label: Swimmer
+#| fig-alt: "Fatigue status over time for each participant, ordered by length of follow-up."
+PlotTimeSwimmer(df_Visits, id_var = "ID", time_var = "Day",
+  State = "Symptoms", Format = "state_path", sort_by = "duration", time_unit = "days")
+```
+
+Align the same records by scheduled visit to see who changed between
+consecutive observations. A gap can span more than one scheduled visit.
+
+```{r}
+#| label: TransitionPlot
+#| fig-alt: "Visits aligned by visit number with transitions between fatigue present and absent."
+PlotSwimmerTransitions(df_Visits, id_var = ID, time_var = Visit,
+  status_var = Fatigue, order_participants_by = "first_transition")
+```
+
+```{r}
+#| label: CountTransitions
+#| fig-alt: "Participant counts for fatigue at baseline, onset and resolution during follow-up."
+transitions <- SummarizeTransitions(df_Visits, id_var = ID, time_var = Visit,
+  status_var = Fatigue)
+transitions$condition_summary
+transitions$Plots$ConditionCascade
+```
+
+## Optional interpolation {#interpolation}
+
+To display pulse at a common time point, estimate the value at day 135
+between two observed visits. Leave the estimate missing if those visits
+are more than 130 days apart. The earlier analyses use observed data only.
+
+```{r}
+#| label: Interpolation
+#| fig-alt: "Observed resting pulse and a linear interpolation at day 135 for participant 1."
+result <- InterpolateLongitudinalData(
+  df_Visits, id_var = "ID", time_var = "Day", variables = "Pulse",
+  target_times = 135, time_unit = "days", method = "linear", max_gap = 130,
+  plot_variables = "Pulse", plot_participants = "1"
+)
+result$Plots$Trajectories[[1]]
+```
+
+## Reproducibility
+
+```{r}
+#| label: Reproducibility
+#| code-fold: true
+# save.image()
+print(sessionInfo())
+```

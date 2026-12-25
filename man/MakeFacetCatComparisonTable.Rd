@@ -2,7 +2,7 @@
 % Please edit documentation in R/MakeFacetCatComparisonTable.R
 \name{MakeFacetCatComparisonTable}
 \alias{MakeFacetCatComparisonTable}
-\title{Create a merged gtsummary table by faceting comparisons across multiple categorical variables}
+\title{Compare groups across categorical variables}
 \usage{
 MakeFacetCatComparisonTable(
   data,
@@ -43,7 +43,7 @@ MakeFacetCatComparisonTable(
 \item{FacetVariables}{A character vector of variable names to facet by.
 The function automatically selects those that are categorical (\code{factor} or \code{character}).}
 
-\item{variables}{A character string naming the variable(s) being compared (e.g., "Cluster").}
+\item{variables}{Names of the measurements to compare (for example, \code{"Ab_42"}).}
 
 \item{covariates}{Optional character vector of covariate names to adjust for.}
 
@@ -100,16 +100,8 @@ separately within each facet's table; pairwise p-values are unchanged.}
 \item{Pthresh}{Significance threshold, default \code{0.05}. An explicitly supplied
 value takes precedence over a legacy significance threshold argument.}
 
-\item{PVar}{P-value column used for significance decisions. Defaults to raw
-\code{"PValue"}; select \code{"PValueFDR"} to use Benjamini-Hochberg adjusted values.
-Explicit legacy p-column names remain accepted. Existing, explicitly named
-FDR plots and adjusted-value columns are retained.
-
-Explicit \code{Pthresh} takes precedence over \code{Alpha}, \code{FDRAlpha}, \code{label_q}, or
-\code{adjusted_significance_threshold}. Pairwise \code{star_p = "adjusted"} retains
-its legacy adjustment method unless \code{PVar} is supplied; \code{PVar = "PValueFDR"}
-always selects BH. \code{star_p = "none"} suppresses legacy pairwise stars.
-Stars retain conventional p-value tiers within the requested cutoff.}
+\item{PVar}{P-values used to determine significance. Use \code{"PValue"} for
+raw p-values or \code{"PValueFDR"} for Benjamini-Hochberg (BH) adjusted p-values.}
 }
 \value{
 A \code{gtsummary} table created by merging each facet's \code{MakeComparisonTable()} output
@@ -117,33 +109,22 @@ side-by-side using \code{gtsummary::tbl_merge()}. Each facet variable is labeled
 tab spanner header for clarity.
 }
 \description{
-Generates a series of comparison tables using \code{MakeComparisonTable()} for each categorical
-variable (facet) in the provided list and merges them side-by-side using \code{gtsummary::tbl_merge()}.
-This function extends the functionality of \code{MakeComparisonTable()} by automatically detecting
-which facet variables are categorical (factor or character) and producing a faceted summary
-of how the main comparison variable (e.g., Cluster, TreatmentArm) differs across multiple
-categorical dimensions such as Race, Sex, or HIV status.
+Create a separate \code{\link[=MakeComparisonTable]{MakeComparisonTable()}} for each categorical facet
+and combine the tables side by side with \code{gtsummary::tbl_merge()}.
 }
 \details{
-MakeFacetCatComparisonTable
+Use \code{FacetVariables = c("Diagnosis", "sex")} to compare amyloid beta 42
+across diagnoses in one block and across sex in another. Each comparison
+uses the whole eligible sample. To test whether the association differs
+by sex, fit an interaction.
 
-Use this when the same set of measures needs to be compared across several
-different groupings at once - by diagnosis, and by sex, and by APOE status -
-and those comparisons belong in one table rather than three.
+Use \code{\link[=MakeUnivariateRegressionTable]{MakeUnivariateRegressionTable()}} for a coefficient per predictor,
+\code{\link[=MultivariableRegressionTable]{MultivariableRegressionTable()}} to include predictors together, or
+\code{\link[=Survival_Analyze]{Survival_Analyze()}} for time to an event with censoring.
 
-Running \code{\link[=MakeComparisonTable]{MakeComparisonTable()}} once per grouping produces tables that are
-each correct but cannot be read against each other: the variables are listed
-three times, and spotting that a biomarker separates diagnosis groups but not
-sexes means looking back and forth between pages. Merging them puts one row
-per variable and one column block per grouping, so that comparison is a
-left-to-right read.
-
-Facet variables that are not categorical are dropped automatically, so a
-vector of candidate groupings can be passed without pre-filtering it.
-
-Every argument that controls the individual tables - \code{AddPairwise},
-\code{covariates}, \code{Parametric}, and the rest - is passed through to each facet,
-so the blocks stay consistent with one another.
+Each grouping variable gets a separate set of columns. For example, use
+\code{FacetVariables = c("Diagnosis", "sex")} to compare the same measures by
+diagnosis and by sex.
 
 Categorical input safeguards apply to retained factor/character \code{FacetVariables}.
 Numeric columns are converted locally to factors, with a warning, only when
@@ -158,7 +139,7 @@ and existing restrictions on the required number of groups still apply.
 }
 \section{Statistical results and provenance}{
 
-See \link{inference-results} for the shared \code{Results} and \code{Metadata} contract.
+See \link{inference-results} for the columns in \code{Results} and the model settings in \code{Metadata}.
 }
 
 \examples{
@@ -166,27 +147,27 @@ See \link{inference-results} for the shared \code{Results} and \code{Metadata} c
 data(SampleData)
 data(SampleVariableTypes)
 
-Labelled <- RevalueData(SampleData, SampleVariableTypes)$RevaluedData
+df_All <- RevalueData(SampleData, SampleVariableTypes)$RevaluedData
 
 vars_Compare <- c("age", "AXL", "Adiponectin", "tau", "p_tau")
 
 # The same five measures compared across two groupings at once
 MakeFacetCatComparisonTable(
-  data = Labelled,
+  data = df_All,
   FacetVariables = c("Diagnosis", "sex"),
   variables = vars_Compare
 )
 
 # Non-categorical facets are ignored, so a mixed vector is safe
 MakeFacetCatComparisonTable(
-  data = Labelled,
+  data = df_All,
   FacetVariables = c("Diagnosis", "age", "sex"),
   variables = c("AXL", "tau")
 )
 
 # Options are forwarded to every facet
 MakeFacetCatComparisonTable(
-  data = Labelled,
+  data = df_All,
   FacetVariables = c("Diagnosis", "sex"),
   variables = vars_Compare,
   AddEffectSize = TRUE
@@ -194,30 +175,35 @@ MakeFacetCatComparisonTable(
 
 # Covariate adjustment, applied within each grouping
 MakeFacetCatComparisonTable(
-  data = Labelled,
+  data = df_All,
   FacetVariables = c("Diagnosis", "sex"),
   variables = c("AXL", "Adiponectin", "tau", "p_tau"),
   covariates = "age"
 )
 
 # A three-level grouping alongside a two-level one, with pairwise contrasts
-Labelled$ApoeGroup <- factor(
+df_All$ApoeGroup <- factor(
   dplyr::case_when(
-    Labelled$Genotype \%in\% c("E2E2", "E2E3") ~ "E2 carrier",
-    Labelled$Genotype == "E3E3" ~ "E3/E3",
+    df_All$Genotype \%in\% c("E2E2", "E2E3") ~ "E2 carrier",
+    df_All$Genotype == "E3E3" ~ "E3/E3",
     TRUE ~ "E4 carrier"
   ),
   levels = c("E2 carrier", "E3/E3", "E4 carrier")
 )
 
 MakeFacetCatComparisonTable(
-  data = Labelled,
+  data = df_All,
   FacetVariables = c("Diagnosis", "ApoeGroup"),
   variables = c("age", "tau", "p_tau"),
   AddPairwise = TRUE
 )
 }
 
+}
+\references{
+Sjoberg D, Whiting K, Curry M, Lavery J, Larmarange J (2021).
+Reproducible Summary Tables with the gtsummary Package. The R Journal,
+13(1), 570-580. \doi{10.32614/RJ-2021-053}
 }
 \seealso{
 \code{\link[=MakeComparisonTable]{MakeComparisonTable()}} for a single grouping, and \code{\link[=MakeTable1]{MakeTable1()}}

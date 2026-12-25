@@ -1,15 +1,16 @@
 #' Explore data anomaly results interactively
 #'
 #' Display coverage, scores, flags, explanations, and longitudinal histories.
-#' @param AnomalyObj A result from [DetectDataAnomalies()] or
-#'   [DetectLongitudinalAnomalies()], or an AnomalyReviewQueue from
-#'   [CreateAnomalyReviewQueue()]. Detection results are converted automatically;
+#' @param Title Deprecated. Use `title`.
+#' @param AnomalyObj A result from [Anomaly_Detect()] or
+#'   [Anomaly_DetectLongitudinal()], or an AnomalyReviewQueue from
+#'   [Anomaly_CreateReviewQueue()]. Detection results are converted automatically;
 #'   the issue worklist appears before the original technical views.
-#' @param codebook Optional presentation codebook as in [DetectDataAnomalies()].
+#' @param codebook Optional presentation codebook as in [Anomaly_Detect()].
 #'   Overrides matching saved labels/categories for this view only, including
 #'   older results. Does not refit models or change decisions and fingerprints.
-#' @param Title Dashboard title.
-#' @param TopN Positive integer retained for compatibility with earlier history
+#' @param title Dashboard title.
+#' @param top_n Positive integer retained for compatibility with earlier history
 #'   previews. Interactive plots are selected individually; all rows are accessible.
 #' @param TableHeight Positive scrolling table height in pixels, default 500. NULL
 #'   also uses 500 pixels for compatibility.
@@ -18,7 +19,7 @@
 #'   histories, drawn only when an issue is selected. Requires optional plotly;
 #'   default TRUE selects and plots the first issue automatically when plotly is
 #'   installed. Set FALSE for smaller HTML. Use
-#'   [PlotDataAnomalyTrajectories()] separately for selected histories.
+#'   [Anomaly_PlotTrajectories()] separately for selected histories.
 #' @details Codebook category is distinct from issue type. Field findings retain
 #'   categories of affected variables; isolation records use the five largest
 #'   positive screening effects or saved SHAP contributions as suggested inspection
@@ -57,7 +58,7 @@
 #'   once and looked up by original row key in a separate evidence panel. Grid searches
 #'   search grid columns, not source values inside unexpanded details. Full opens
 #'   section accordions but does not eagerly display every record. Tables use
-#'   deferred rendering and virtual scrolling; TopN never limits table access.
+#'   deferred rendering and virtual scrolling; top_n never limits table access.
 #' @param variables Optional character vector of screened column names. NULL
 #'   shows every finding. Otherwise the page lists only findings attributed to a
 #'   listed column, together with whole-record findings, which are raised about
@@ -69,25 +70,47 @@
 #'   No files are saved. Requires DT and htmltools; interactive plots use
 #'   the locally bundled Plotly JavaScript, with no external services. Requires digest for queue identity. Scores retain their native scales and are not error probabilities.
 #' @family data anomalies
-#' @seealso [SaveDataAnomalyExplorer()], [CreateDataAnomalyReport()]
+#' @seealso [Anomaly_SaveExplorer()], [Anomaly_CreateReport()]
 #' @export
-ExploreDataAnomalies <- function(AnomalyObj, Title = "Data anomaly explorer",
-    TopN = 10, TableHeight = 500, Detail = c("Compact", "Full"), IncludePlots = TRUE, codebook = NULL,
-    variables = NULL) {
+#' @examples
+#' if (interactive()) {
+#'   df_Visits <- data.frame(Date = as.Date("2024-01-01") + 1:40)
+#'   df_Visits$Date[1] <- as.Date("2099-01-01")
+#'   fit <- Anomaly_Detect(df_Visits, "Date", methods = "dates")
+#'   Anomaly_Explore(fit)
+#' }
+#' @param TopN Deprecated. Use `top_n`.
+Anomaly_Explore <- function(AnomalyObj, title = "Data anomaly explorer",
+    top_n = 10, TableHeight = 500, Detail = c("Compact", "Full"), IncludePlots = TRUE, codebook = NULL,
+    variables = NULL,
+    TopN = lifecycle::deprecated(),
+    Title = lifecycle::deprecated()) {
+  if (lifecycle::is_present(Title)) {
+    if (!missing(title)) stop("Supply only one of Title and title.")
+    lifecycle::deprecate_warn("23.0.0", "Anomaly_Explore(Title)", "Anomaly_Explore(title)")
+    title <- Title
+  }
+  Title <- title
+  if (!missing(TopN)) {
+    if (!missing(top_n)) stop("Supply only one of top_n and TopN.", call. = FALSE)
+    lifecycle::deprecate_warn("23.0.0", "Anomaly_Explore(TopN)", "Anomaly_Explore(top_n)")
+    top_n <- TopN
+  }
+
   codebook <- ScidrAnomalyCodebook(codebook)
   # DT advises server-side processing above 1.5 MB per table; a standalone,
   # emailable file cannot use it, so the advice is not actionable here.
   previous_options <- options(DT.warn.size = FALSE)
   on.exit(options(previous_options), add = TRUE)
   Detail <- match.arg(Detail)
-  ReviewObj <- if (inherits(AnomalyObj, "AnomalyReviewQueue")) AnomalyObj else CreateAnomalyReviewQueue(AnomalyObj)
+  ReviewObj <- if (inherits(AnomalyObj, "AnomalyReviewQueue")) AnomalyObj else Anomaly_CreateReviewQueue(AnomalyObj)
   ScidrReviewValidate(ReviewObj)
   ReviewObj <- ScidrReviewSubsetVariables(ReviewObj, variables)
   ReviewObj <- ScidrReviewCodebook(ReviewObj, codebook)
   sources <- stats::setNames(lapply(names(ReviewObj$Sources), function(analysis) ScidrReviewDisplaySource(ReviewObj, analysis)), names(ReviewObj$Sources))
   AnomalyObj <- sources[[1]]
   if (!is.character(Title) || length(Title) != 1L || is.na(Title)) stop("Title must be one string.")
-  if (!is.numeric(TopN) || length(TopN) != 1L || !is.finite(TopN) || TopN < 1 || TopN != floor(TopN)) stop("TopN must be a positive integer.")
+  if (!is.numeric(top_n) || length(top_n) != 1L || !is.finite(top_n) || top_n < 1 || top_n != floor(top_n)) stop("top_n must be a positive integer.")
   if (!is.null(TableHeight) && (!is.numeric(TableHeight) || length(TableHeight) != 1L || !is.finite(TableHeight) || TableHeight <= 0)) stop("TableHeight must be positive.")
   if (!is.logical(IncludePlots) || length(IncludePlots) != 1L || is.na(IncludePlots)) stop("IncludePlots must be TRUE or FALSE.")
   for (package in c("DT", "htmltools")) if (!requireNamespace(package, quietly = TRUE)) stop("Install package '", package, "' to use the explorer.")
@@ -605,47 +628,47 @@ ExploreDataAnomalies <- function(AnomalyObj, Title = "Data anomaly explorer",
     htmltools::tags$button(type = "button", class = "scidr-variable-reset", "Show all findings"),
     Table(variable_review$Table, kind = "variables", source = neutral),
     htmltools::tags$h3("Potential data issues"),
-    if (!nrow(ReviewObj$Issues)) htmltools::tags$p("No flagged issues were added. Score-only methods may still have ranked candidates; use CreateAnomalyReviewQueue(include_ranked = TRUE) to add an explicitly exploratory queue."),
-    if (!isTRUE(ReviewObj$Metadata$IncludeRanked) && any(df_Coverage$`Scored only` > 0)) htmltools::tags$p("This saved queue omits some score-only candidates. Its membership and decisions are unchanged. To create a new queue, use CreateAnomalyReviewQueue(AnomalyObj, include_ranked = TRUE); retain this queue for its existing decisions."),
+    if (!nrow(ReviewObj$Issues)) htmltools::tags$p("No flagged issues were added. Score-only methods may still have ranked candidates; use Anomaly_CreateReviewQueue(include_ranked = TRUE) to add an explicitly exploratory queue."),
+    if (!isTRUE(ReviewObj$Metadata$IncludeRanked) && any(df_Coverage$`Scored only` > 0)) htmltools::tags$p("This saved queue omits some score-only candidates. Its membership and decisions are unchanged. To create a new queue, use Anomaly_CreateReviewQueue(AnomalyObj, include_ranked = TRUE); retain this queue for its existing decisions."),
     Table(display$Issues, kind = "queue", source = neutral, issue_evidence = display$Evidence),
     htmltools::tags$div(class = "scidr-print-review", htmltools::tags$h3("Coverage summary"), PrintTable(df_Coverage),
       htmltools::tags$h3("Variables to review"), PrintTable(PrintVariableReview(variable_review$Table)),
       htmltools::tags$h3("Complete review queue"), PrintTable(df_Print, queue = TRUE)),
     htmltools::tags$p(if (IncludePlots) "Interactive plots are enabled. The first issue is selected automatically; select another row for its plot. Exploratory records offer selectable comparison variables; plots do not attribute responsibility to those fields." else "Plots are off. Use IncludePlots = TRUE and install plotly to view interactive figures."),
     if (any(vapply(sources, function(object) inherits(object, "LongitudinalAnomalyResult"), logical(1))))
-      htmltools::tags$p("Longitudinal findings carry a retained history; select one to view it. PlotDataAnomalyTrajectories() also returns ordinary ggplots for selected histories."),
+      htmltools::tags$p("Longitudinal findings carry a retained history; select one to view it. Anomaly_PlotTrajectories() also returns ordinary ggplots for selected histories."),
     htmltools::tags$details(class = "scidr-anomaly-section", htmltools::tags$summary("Coverage"),
       htmltools::tags$div(class = "scidr-overview", PrintTable(df_Coverage)))))
 }
 
 #' Save an anomaly explorer as a standalone HTML file
 #'
-#' Write the [ExploreDataAnomalies()] dashboard to a single HTML file that a
+#' Write the [Anomaly_Explore()] dashboard to a single HTML file that a
 #' collaborator can open in any browser without R, Quarto, or a network
 #' connection. Interactive dependencies are inlined when pandoc is available.
 #' @param AnomalyObj A detection result or an `AnomalyReviewQueue`, as in
-#'   [ExploreDataAnomalies()].
+#'   [Anomaly_Explore()].
 #' @param file Destination `.html` path in an existing directory.
 #' @param overwrite Allow replacement of an existing file? Default FALSE.
 #' @param self_contained Inline scripts, styles and data into one file using
 #'   pandoc? Default TRUE. Without pandoc, a sidecar `_files` directory of
 #'   dependencies is kept beside the HTML and a message says so; both must then
 #'   be sent together.
-#' @param ... Passed to [ExploreDataAnomalies()], for example `Title`,
+#' @param ... Passed to [Anomaly_Explore()], for example `title`,
 #'   `IncludePlots`, `Detail` or `codebook`.
 #' @return The destination path, invisibly. No input data is modified.
 #' @family data anomalies
-#' @seealso [ExploreDataAnomalies()], [CreateDataAnomalyReport()],
-#'   [ExportAnomalyReviewQueue()]
+#' @seealso [Anomaly_Explore()], [Anomaly_CreateReport()],
+#'   [Anomaly_ExportReviewQueue()]
 #' @examples
 #' set.seed(24)
 #' df_Example <- data.frame(ID = 1:60, Visit = as.Date("2024-01-01") + c(0:58, 900))
-#' result <- DetectDataAnomalies(df_Example, "Visit", id_var = "ID", methods = "dates")
+#' result <- Anomaly_Detect(df_Example, "Visit", id_var = "ID", methods = "dates")
 #' if (requireNamespace("DT", quietly = TRUE)) {
-#'   SaveDataAnomalyExplorer(result, file.path(tempdir(), "AnomalyExplorer.html"))
+#'   Anomaly_SaveExplorer(result, file.path(tempdir(), "AnomalyExplorer.html"))
 #' }
 #' @export
-SaveDataAnomalyExplorer <- function(AnomalyObj, file, overwrite = FALSE,
+Anomaly_SaveExplorer <- function(AnomalyObj, file, overwrite = FALSE,
     self_contained = TRUE, ...) {
   if (!is.character(file) || length(file) != 1L || is.na(file) || !nzchar(file)) stop("file must be one path.")
   if (!dir.exists(dirname(file))) stop("Directory does not exist: ", dirname(file))
@@ -653,7 +676,7 @@ SaveDataAnomalyExplorer <- function(AnomalyObj, file, overwrite = FALSE,
   if (!is.logical(self_contained) || length(self_contained) != 1L || is.na(self_contained)) stop("self_contained must be TRUE or FALSE.")
   if (file.exists(file) && !overwrite) stop("File exists; use overwrite = TRUE: ", file)
   ScidrAnomalyRequireDependencies(ScidrAnomalyDependencies(explorer = TRUE))
-  page <- ExploreDataAnomalies(AnomalyObj, ...)
+  page <- Anomaly_Explore(AnomalyObj, ...)
   libdir <- paste0(tools::file_path_sans_ext(basename(file)), "_files")
   htmltools::save_html(page, file = file, libdir = libdir)
   if (self_contained) {

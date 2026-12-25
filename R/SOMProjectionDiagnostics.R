@@ -152,16 +152,21 @@
 #'   data transformed with frozen parameters; NULL when unavailable.
 #' @noRd
 .SOMTrainingMatrix <- function(object) {
+  if (identical(object$Specification$preprocessing$ZScoreType, "PreZScored")) {
+    vars_Z <- object$ZScoreVars
+    zmat <- object$ModelInfo_SOM$som_model$data[[1]]
+    if (!length(vars_Z)) return(NULL)
+    if (!length(zmat) || !all(vars_Z %in% colnames(zmat)))
+      zmat <- object$DataWithClusters
+    if (!all(vars_Z %in% colnames(zmat))) return(NULL)
+    return(as.matrix(zmat[, vars_Z, drop = FALSE]))
+  }
   zmat <- object$ZScoreObject$ZScores
   if (is.null(zmat)) zmat <- object$ModelInfo_SOM$som_model$data[[1]]
   if (is.null(zmat) && !is.null(object$DataWithClusters)) {
     zmat <- tryCatch({
-      if (identical(object$Specification$preprocessing$ZScoreType, "PreZScored")) {
-        object$DataWithClusters[, object$ZScoreVars, drop = FALSE]
-      } else {
-        ProjectZScore(data = object$DataWithClusters, variables = object$vars_used,
-          parameters = object$ZScoreObject, ParameterInputType = "ZScoreObj", names_prefix = "Z_")$ZScores
-      }
+      ZScore_Project(data = object$DataWithClusters, variables = object$vars_used,
+        parameters = object$ZScoreObject, ParameterInputType = "ZScoreObj", names_prefix = "Z_")$ZScores
     }, error = function(e) NULL)
   }
   if (is.null(zmat)) NULL else as.matrix(zmat)

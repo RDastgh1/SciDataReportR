@@ -5,7 +5,7 @@
 #' multiple sheets, metadata rows, unnamed columns, duplicate column names, and
 #' workbook formatting can change how the data should be interpreted.
 #'
-#' This function does not modify the file or the imported data. It only reports
+#' The file and imported data remain unchanged. The report lists
 #' what it finds.
 #'
 #' @param path Path to the file.
@@ -22,7 +22,15 @@
 #' @param quiet Logical. If `FALSE`, print a compact inspection summary.
 #'
 #' @return Invisibly returns a list containing file inspection metadata.
+#' @examples
+#' fn_Data <- tempfile(fileext = ".csv")
+#' utils::write.csv(head(iris), fn_Data, row.names = FALSE)
+#' InspectFile(fn_Data, preview_rows = 3)
+#' unlink(fn_Data)
+
 #' @export
+#' @seealso [ReadSciData()],
+#'   [Codebook_CreateTemplate()]
 InspectFile <- function(
   path,
   sheet = NULL,

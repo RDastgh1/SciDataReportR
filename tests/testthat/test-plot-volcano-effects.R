@@ -35,7 +35,7 @@ test_that("PlotVolcanoEffects default coloring remains unchanged", {
     vars_test,
     "outcome",
     InteractiveLabels = FALSE,
-    ColorBy = NULL
+    color_by = NULL
   )
 
   expect_named(omitted, c("RawPPlot", "FDRPlot", "ResultsTable", "Results", "Metadata"))
@@ -69,7 +69,7 @@ test_that("PlotVolcanoEffects colors both plots from a category data frame", {
     vars_test,
     "outcome",
     InteractiveLabels = FALSE,
-    ColorBy = df_categories
+    color_by = df_categories
   )
 
   expected_categories <- c(
@@ -110,12 +110,12 @@ test_that("PlotVolcanoEffects accepts equivalent named-vector categories", {
   from_df <- PlotVolcanoEffects(
     df_test, vars_test, "outcome",
     InteractiveLabels = FALSE,
-    ColorBy = df_categories
+    color_by = df_categories
   )
   from_vector <- PlotVolcanoEffects(
     df_test, vars_test, "outcome",
     InteractiveLabels = FALSE,
-    ColorBy = vector_categories
+    color_by = vector_categories
   )
 
   expect_identical(
@@ -133,7 +133,7 @@ test_that("PlotVolcanoEffects validates category mappings", {
   vars_test <- VolcanoTestVariables()
 
   expect_error(
-    PlotVolcanoEffects(df_test, vars_test, "outcome", ColorBy = c("A", "B")),
+    PlotVolcanoEffects(df_test, vars_test, "outcome", color_by = c("A", "B")),
     "named atomic vector"
   )
   expect_error(
@@ -141,7 +141,7 @@ test_that("PlotVolcanoEffects validates category mappings", {
       df_test,
       vars_test,
       "outcome",
-      ColorBy = data.frame(
+      color_by = data.frame(
         Variable = c("strong", "strong"),
         Category = c("A", "B")
       )

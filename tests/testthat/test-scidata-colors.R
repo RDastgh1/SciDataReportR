@@ -1,3 +1,19 @@
+test_that("embeddings use SciData colors for categories and retain continuous scales", {
+  fit <- list(
+    Scores = data.frame(UMAP1 = 1:4, UMAP2 = c(4, 2, 3, 1)),
+    CombinedData = data.frame(group = factor(c("B", "A", "A", "B")), age = 40:43)
+  )
+  for (group in list(fit$CombinedData$group, c("B", "A", "A", "B"), c(TRUE, FALSE, FALSE, TRUE))) {
+    fit$CombinedData$group <- group
+    plot <- PlotEmbedding(fit, group_var = "group")
+    expect_equal(ggplot2::ggplot_build(plot)$data[[1]]$colour,
+                 SciDataPalette(2, names = FALSE)[c(2, 1, 1, 2)])
+  }
+  plot <- PlotEmbedding(fit, group_var = "age")
+  expect_length(unique(ggplot2::ggplot_build(plot)$data[[1]]$colour), 4)
+  expect_length(unique(ggplot2::ggplot_build(PlotEmbedding(fit))$data[[1]]$colour), 1)
+})
+
 test_that("SciDataPalette keeps its public contract", {
   full <- SciDataPalette()
 
@@ -167,8 +183,8 @@ test_that(".ClusterPalette holds the noise group in grey", {
   expect_equal(unname(values[c("1", "2", "3")]), .SciDataColorValues(3))
 })
 
-test_that(".ClusterPalette still finds noise after PlotClusterMap relabels levels", {
-  # PlotClusterMap rewrites levels to "Noise (n = 12, 10%)" before the scale
+test_that(".ClusterPalette still finds noise after Cluster_PlotMap relabels levels", {
+  # Cluster_PlotMap rewrites levels to "Noise (n = 12, 10%)" before the scale
   # sees them. An equality test on "Noise" would silently hand noise a real
   # cluster colour and shift every other cluster by one.
   relabelled <- factor(c(
@@ -256,7 +272,7 @@ test_that("CreateZScorePlot survives more variable categories than the old palet
   data(SampleVariableTypes, envir = environment())
   labelled <- RevalueData(SampleData, SampleVariableTypes)$RevaluedData
 
-  variables <- getNumVars(labelled)[1:25]
+  variables <- GetNumVars(labelled)[1:25]
   categories <- paste0("Domain", seq_along(variables))
 
   plot_obj <- suppressWarnings(CreateZScorePlot(
@@ -273,20 +289,20 @@ test_that("CreateZScorePlot survives more variable categories than the old palet
   expect_true(all(.SciDataColorValues(25) %in% mapped))
 })
 
-test_that("plotPCA hands plotly exactly-sized colours so it cannot interpolate", {
+test_that("PCA_Plot hands plotly exactly-sized colours so it cannot interpolate", {
   skip_if_not_installed("plotly")
 
   data(SampleData, envir = environment())
   data(SampleVariableTypes, envir = environment())
   labelled <- RevalueData(SampleData, SampleVariableTypes)$RevaluedData
 
-  pca <- suppressWarnings(CreatePCAObject(
+  pca <- suppressWarnings(PCA_CreateObject(
     data = labelled,
-    VarsToReduce = c("AXL", "Adiponectin", "Ferritin", "MMP7", "tau", "p_tau")
+    variables = c("AXL", "Adiponectin", "Ferritin", "MMP7", "tau", "p_tau")
   ))
 
-  plot_obj <- suppressWarnings(plotPCA(
-    pca, Var = "Genotype", Mode = "2D", Components = c("RC1", "RC2")
+  plot_obj <- suppressWarnings(PCA_Plot(
+    pca, Var = "Genotype", Mode = "2D", component_indices = c("RC1", "RC2")
   ))
   built <- suppressWarnings(plotly::plotly_build(plot_obj))
 
@@ -318,20 +334,20 @@ test_that("plotPCA hands plotly exactly-sized colours so it cannot interpolate",
   expect_setequal(trace_colors, .SciDataColorValues(length(trace_colors)))
 })
 
-test_that("plotPCA leaves a continuous colour variable to plotly's own scale", {
+test_that("PCA_Plot leaves a continuous colour variable to plotly's own scale", {
   skip_if_not_installed("plotly")
 
   data(SampleData, envir = environment())
   data(SampleVariableTypes, envir = environment())
   labelled <- RevalueData(SampleData, SampleVariableTypes)$RevaluedData
 
-  pca <- suppressWarnings(CreatePCAObject(
+  pca <- suppressWarnings(PCA_CreateObject(
     data = labelled,
-    VarsToReduce = c("AXL", "Adiponectin", "Ferritin", "MMP7", "tau", "p_tau")
+    variables = c("AXL", "Adiponectin", "Ferritin", "MMP7", "tau", "p_tau")
   ))
 
-  plot_obj <- suppressWarnings(plotPCA(
-    pca, Var = "age", Mode = "2D", Components = c("RC1", "RC2")
+  plot_obj <- suppressWarnings(PCA_Plot(
+    pca, Var = "age", Mode = "2D", component_indices = c("RC1", "RC2")
   ))
 
   expect_no_error(suppressWarnings(plotly::plotly_build(plot_obj)))

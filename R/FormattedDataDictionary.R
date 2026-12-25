@@ -1,78 +1,58 @@
 #' Create a formatted data dictionary table
 #'
-#' This function generates a formatted data dictionary table using the specified data frame.
-#' The table includes variable names, labels, types, and additional formatting based on variable types.
+#' Display a data dictionary for the columns in `data`. Pass the recoded dataset so
+#' the table can use its attached labels. Select columns first to show only the
+#' variables used in a particular analysis.
 #'
 #' @param data The data frame for which the data dictionary is to be created.
 #' @param digits Number of decimals to display for numeric variables (default: 2).
 #'
-#' @return A formatted data dictionary table (gt object).
+#' @return A `gt` table for display. To update a codebook, review the changes
+#' separately with `Codebook_Update()`.
 #'
-#' @section Giving the table room:
-#' A data dictionary is wide by nature - name, label, type, levels, and summary
-#' statistics all belong on one row - so it reads badly squeezed into a narrow
-#' text column. In a Quarto report the chunk option `column: screen` handles
-#' this. The equivalent on a reference page is to let the table spill into the
-#' page margins and scroll horizontally for the rest, which the example's
-#' `ColumnScreen()` helper does.
+#' @details
+#' Requires `gt` and `codebook`. For a wide table in Quarto, set the chunk
+#' option `#| column: screen`.
 #'
-#' The `max()` clamp in that helper is what keeps it safe: the table breaks out
-#' as far as the margins allow but never past the edge of the window, so no
-#' column is pushed off screen and the page itself never scrolls sideways.
+#' @references
+#' `gt` formats the data dictionary.
 #'
-#' @details This function requires the `gt` and `codebook` packages. If either
-#' is not installed, the function will return an error.
+#' Iannone R, Cheng J, Schloerke B, Haughton S, Hughes E, Lauer A, François
+#' R, Seo J, Brevoort K, Roy O (2026). gt: Easily Create Presentation-Ready
+#' Display Tables. R package version 1.4.0. \doi{10.32614/CRAN.package.gt}
 #'
 #' @examples
-#' \donttest{
+#' library(dplyr)
+#'
 #' data(SampleData)
 #' data(SampleVariableTypes)
+#' df_All <- RevalueData(SampleData, SampleVariableTypes)$RevaluedData
 #'
-#' # Attach labels and factor levels first
-#' Labelled <- RevalueData(SampleData, SampleVariableTypes)$RevaluedData
-#'
-#' # Formatted data dictionary for a subset of variables
-#' dictionary <- FormattedDataDictionary(
-#'   Labelled[, c("Diagnosis", "age", "sex", "Genotype", "AXL", "Adiponectin")]
-#' )
-#'
-#' # Break the table out to the full width of the window
-#' ColumnScreen <- function(x) {
-#'   htmltools::browsable(htmltools::div(
-#'     style = paste(
-#'       "position: relative;",
-#'       "margin-left: max(-5rem, calc(50% - 50vw));",
-#'       "margin-right: max(-5rem, calc(50% - 50vw));",
-#'       "box-sizing: border-box;",
-#'       "overflow-x: auto;"
-#'     ),
-#'     htmltools::HTML(gt::as_raw_html(x))
-#'   ))
-#' }
-#'
-#' ColumnScreen(dictionary)
-#' }
-#'
+#' df_All %>%
+#'   dplyr::select(Diagnosis, age, AXL, Adiponectin) %>%
+#'   Codebook_FormattedDictionary()
 #' @param DataFrame \strong{Deprecated} (since 19.15.0). Use \code{data} instead.
 #' @param numdecimals \strong{Deprecated} (since 19.15.0). Use \code{digits} instead.
 #' @details Temporal declarations use Type = clock or duration, with optional
 #'   TimeUnit (numeric input units) and TimeFormat (HMS, HM or MS for text).
 #'   These fields document temporal meaning; displaying this dictionary does not
-#'   convert data. Use RevalueData() for intake or DetectDataAnomalies() for local
+#'   convert data. Use RevalueData() for intake or Anomaly_Detect() for local
 #'   temporal modeling. Calendar dates/timestamps remain distinct from clock times.
 #' @export
-FormattedDataDictionary <- function(data,
+#' @seealso [Codebook_MakeDictionary()],
+#'   [Codebook_CreateTemplate()]
+Codebook_FormattedDictionary <- function(data,
     digits = 2,
     DataFrame = lifecycle::deprecated(),
     numdecimals = lifecycle::deprecated()) {
   # Deprecated argument shims (SciDataReportR 19.15.0)
   if (lifecycle::is_present(DataFrame)) {
-    lifecycle::deprecate_warn("19.15.0", "FormattedDataDictionary(DataFrame)", "FormattedDataDictionary(data)")
+    lifecycle::deprecate_warn("19.15.0", "Codebook_FormattedDictionary(DataFrame)", "Codebook_FormattedDictionary(data)")
     data <- DataFrame
   }
   if (!missing(data)) DataFrame <- data
   if (lifecycle::is_present(numdecimals)) {
-    lifecycle::deprecate_warn("19.15.0", "FormattedDataDictionary(numdecimals)", "FormattedDataDictionary(digits)")
+    lifecycle::deprecate_warn("19.15.0", "Codebook_FormattedDictionary(numdecimals)", "Codebook_FormattedDictionary(digits)")
     digits <- numdecimals
   }
   numdecimals <- digits
@@ -86,7 +66,7 @@ FormattedDataDictionary <- function(data,
   }
 
   # Generate the initial data dictionary
-  CB <- MakeDataDictionary(DataFrame, numdecimals)
+  CB <- Codebook_MakeDictionary(DataFrame, numdecimals)
 
   # Create the gt object
   g <- gt::gt(CB) %>%

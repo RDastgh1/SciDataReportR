@@ -32,7 +32,21 @@
 #'
 #' @return Depending on `return`, either a list (with elements `data`,
 #'   `name_map`, and `label_map`), the prepared data frame, or the name map.
+#'
+#' @references
+#' `haven::write_sav()` writes the SPSS file.
+#'
+#' Wickham H, Miller E, Smith D (2026). haven: Import and Export 'SPSS',
+#' 'Stata' and 'SAS' Files. R package version 2.6.0.
+#' \doi{10.32614/CRAN.package.haven}
+#'
 #' @export
+#' @seealso [ReadSciData()],
+#'   [RevalueData()]
+#' @examples
+#' df_Study <- data.frame("Visit date" = as.Date("2024-01-01") + 0:2,
+#'   "Pulse (bpm)" = c(72, 81, 75), check.names = FALSE)
+#' PrepSPSS(df_Study, return = "map")
 PrepSPSS <- function(
   data,
   path = NULL,

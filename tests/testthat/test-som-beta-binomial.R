@@ -71,7 +71,7 @@ test_that("other benchmark effects retain the round-2 draws", {
 test_that("cohort and group excess share the predictive tail including rank zero", {
   model <- ProjectionTestModel()
   df_Projection <- EmbeddedTestData("Projection")[1:12, , drop = FALSE]
-  result <- suppressMessages(suppressWarnings(ProjectCluster(model, df_Projection,
+  result <- suppressMessages(suppressWarnings(Cluster_Project(model, df_Projection,
     benchmark_resamples = 10L)))
   overall <- result$ProjectionFit$groups$overall_excess
   shift <- result$ProjectionFit$cohort_shift

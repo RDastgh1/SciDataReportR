@@ -7,6 +7,7 @@
 #'
 #' @param data The dataset to use.
 #' @param IndepVar A string specifying the independent variable.
+#'   Ordered measurements use level ranks (1, 2, 3, ...).
 #' @param DepVar A string specifying the dependent variable.
 #' @param covariates A character vector of covariate names for adjustment. Defaults to NULL.
 #' @param Relabel Logical indicating whether to use labelled names from the data (using sjlabelled::get_label). Defaults to TRUE.
@@ -29,10 +30,10 @@
 #' data(SampleData)
 #' data(SampleVariableTypes)
 #'
-#' Labelled <- RevalueData(SampleData, SampleVariableTypes)$RevaluedData
+#' df_All <- RevalueData(SampleData, SampleVariableTypes)$RevaluedData
 #'
 #' result <- PlotPartialRegressionScatter(
-#'   Labelled,
+#'   df_All,
 #'   IndepVar = "age",
 #'   DepVar = "AXL",
 #'   covariates = "Adiponectin"
@@ -44,7 +45,9 @@
 #'
 #' @inheritParams inference-results
 #' @section Statistical results and provenance:
-#' See [inference-results] for the shared `Results` and `Metadata` contract.
+#' See [inference-results] for the columns in `Results` and the model settings in `Metadata`.
+#' @seealso [PlotAssociations()],
+#'   [PlotSigAssociations()]
 PlotPartialRegressionScatter <- function(data,
     IndepVar,
     DepVar,
@@ -76,6 +79,7 @@ PlotPartialRegressionScatter <- function(data,
 
   # Subset complete cases for the relevant variables.
   allVars <- c(IndepVar, DepVar, Covariates)
+  DataFrame <- .ScoreOrdinals(DataFrame, c(IndepVar, DepVar))
   DataSub <- DataFrame[complete.cases(DataFrame[, allVars]), ]
 
   if (nrow(DataSub) < length(Covariates) + 3L) {

@@ -159,4 +159,8 @@ Tamayo P, Mesirov J, Golub T. Consensus clustering: a resampling-based
 method for class discovery and visualization of gene expression microarray
 data. \emph{Machine Learning}. 2003;52:91-118.
 }
+\seealso{
+\code{\link[=Cluster_CompareMethodStability]{Cluster_CompareMethodStability()}},
+\code{\link[=Cluster_ConfirmMethodStability]{Cluster_ConfirmMethodStability()}}
+}
 \keyword{internal}

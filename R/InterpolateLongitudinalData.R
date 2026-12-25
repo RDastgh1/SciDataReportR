@@ -76,6 +76,13 @@
 #'   show only supported portions and are generated only for selected cases.
 #'   Empty list when plots is FALSE.}
 #' }
+#'
+#' @references
+#' Interpolation uses `stats::approxfun()` or `stats::splinefun()`.
+#'
+#' R Core Team (2026). R: A Language and Environment for Statistical
+#' Computing. R Foundation for Statistical Computing, Vienna, Austria.
+#'
 #' @examples
 #' df_Longitudinal <- data.frame(
 #'   ID = rep(c("A", "B"), each = 4),
@@ -92,6 +99,9 @@
 #' result$Plots$EstimationStatus
 #' result$Plots$Trajectories[[1]]
 #' @export
+#' @seealso [FitLongitudinalMixedModels()],
+#'   [PlotFeatureTrajectories()],
+#'   [PlotSamplingSchedule()]
 InterpolateLongitudinalData <- function(
     data, id_var, time_var, variables, target_times = c(3, 6, 9),
     time_unit = "months", method = "monoH.FC", max_gap = NULL,

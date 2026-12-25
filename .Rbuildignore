@@ -11,6 +11,8 @@ conflicted copy
 ^README\.html$
 ^Rplots\.pdf$
 ^SciDataReportR\.Rcheck$
+^\.\.Rcheck$
+^\.Rd2pdf[0-9]+$
 ^_pkgdown\.yml$
 ^docs$
 ^pkgdown$
@@ -28,7 +30,9 @@ conflicted copy
 \.tar\.gz$
 ^vignettes/.*_files$
 ^vignettes/.*\.html$
+^vignettes/[^/]+\.R$
 ^tests/testthat/_problems$
+^tests/testthat/testthat-problems\.rds$
 ^skills$
 ^tools$
 ^CLAUDE\.md$
@@ -37,3 +41,4 @@ conflicted copy
 ^\.zenodo\.json$
 
 ^DataAnomalyReview_.*\.qmd$
+^tests/testthat/Rplots\.pdf$

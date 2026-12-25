@@ -104,12 +104,12 @@
       dplyr::mutate(.plot_date = as.Date(NA))
   }
 
-  if (any(is.na(data_prepped$.plot_id))) {
+  if (any(is.na(data_prepped$.plot_id) | !nzchar(trimws(data_prepped$.plot_id)))) {
     stop("`id_var` contains missing values. Participant IDs must be non-missing.")
   }
 
-  if (x_axis_type == "visit" && any(is.na(data_prepped$.plot_time))) {
-    stop("`time_var` contains missing values. Visit order/time must be non-missing.")
+  if (x_axis_type == "visit" && (!is.numeric(data_prepped$.plot_time) || any(!is.finite(data_prepped$.plot_time)))) {
+    stop("`time_var` must contain finite numeric visit times.")
   }
 
   if (x_axis_type %in% c("date", "time_from_baseline") && any(is.na(data_prepped$.plot_date))) {
@@ -133,7 +133,9 @@
       )
     )
 
-  if (has_date_var) {
+  order_keys <- if (x_axis_type == "visit") c(".plot_id", ".plot_time") else c(".plot_id", ".plot_date", ".plot_time")
+  if (anyDuplicated(data_prepped[order_keys])) stop("Duplicate visit order within participant. Resolve tied visits first.")
+  if (x_axis_type != "visit") {
     data_prepped <- data_prepped %>%
       dplyr::arrange(.plot_id, .plot_date, .plot_time, .input_row_order)
   } else {
@@ -172,46 +174,46 @@
       first_positive_time = {
         vals <- .plot_time[.plot_status == 1L]
         vals <- vals[!is.na(vals)]
-        if (length(vals) > 0) min(vals) else NA_real_
+        if (length(vals) > 0) vals[1L] else NA_real_
       },
       first_positive_date = {
         vals <- .plot_date[.plot_status == 1L]
         vals <- vals[!is.na(vals)]
-        if (length(vals) > 0) min(vals) else as.Date(NA)
+        if (length(vals) > 0) vals[1L] else as.Date(NA)
       },
       first_transition_time = {
         vals <- .plot_time[!is.na(.transition)]
         vals <- vals[!is.na(vals)]
-        if (length(vals) > 0) min(vals) else NA_real_
+        if (length(vals) > 0) vals[1L] else NA_real_
       },
       first_transition_date = {
         vals <- .plot_date[!is.na(.transition)]
         vals <- vals[!is.na(vals)]
-        if (length(vals) > 0) min(vals) else as.Date(NA)
+        if (length(vals) > 0) vals[1L] else as.Date(NA)
       },
       first_developed_time = {
         vals <- .plot_time[.transition == "Developed"]
         vals <- vals[!is.na(vals)]
-        if (length(vals) > 0) min(vals) else NA_real_
+        if (length(vals) > 0) vals[1L] else NA_real_
       },
       first_resolved_time = {
         vals <- .plot_time[.transition == "Resolved"]
         vals <- vals[!is.na(vals)]
-        if (length(vals) > 0) min(vals) else NA_real_
+        if (length(vals) > 0) vals[1L] else NA_real_
       },
       first_developed_date = {
         vals <- .plot_date[.transition == "Developed"]
         vals <- vals[!is.na(vals)]
-        if (length(vals) > 0) min(vals) else as.Date(NA)
+        if (length(vals) > 0) vals[1L] else as.Date(NA)
       },
       first_resolved_date = {
         vals <- .plot_date[.transition == "Resolved"]
         vals <- vals[!is.na(vals)]
-        if (length(vals) > 0) min(vals) else as.Date(NA)
+        if (length(vals) > 0) vals[1L] else as.Date(NA)
       },
       baseline_date = {
         vals <- .baseline_date[!is.na(.baseline_date)]
-        if (length(vals) > 0) min(vals) else as.Date(NA)
+        if (length(vals) > 0) vals[1L] else as.Date(NA)
       },
       input_order = min(.input_row_order, na.rm = TRUE),
       .groups = "drop"
@@ -227,12 +229,12 @@
     dplyr::summarise(
       sustained_after_development = {
         has_dev <- dplyr::first(developed_condition)
-        dev_time <- dplyr::first(first_developed_time)
+        dev_time <- match("Developed", .transition)
 
         if (!has_dev || is.na(dev_time)) {
           FALSE
         } else {
-          later_status <- .plot_status[.plot_time > dev_time]
+          later_status <- .plot_status[.data$.visit_index > dev_time]
           later_status <- later_status[!is.na(later_status)]
           length(later_status) > 0 && all(later_status == 1L)
         }
@@ -250,12 +252,12 @@
     dplyr::summarise(
       sustained_after_resolution = {
         has_res <- dplyr::first(resolved_condition)
-        res_time <- dplyr::first(first_resolved_time)
+        res_time <- match("Resolved", .transition)
 
         if (!has_res || is.na(res_time)) {
           FALSE
         } else {
-          later_status <- .plot_status[.plot_time > res_time]
+          later_status <- .plot_status[.data$.visit_index > res_time]
           later_status <- later_status[!is.na(later_status)]
           length(later_status) > 0 && all(later_status == 0L)
         }
@@ -406,8 +408,8 @@
 #' @param return_data Logical. If `TRUE`, return both the plot and the processed data.
 #'
 #' @details
-#' Visits are sorted within participant by `date_var` if provided, otherwise by
-#' `time_var`.
+#' Visits are sorted by numeric visit for the visit axis. Date-based axes use
+#' date and then visit to break ties. Resolve duplicate visit keys first.
 #'
 #' Transition rules are defined as:
 #' - `0 -> 1` = `"Developed"`
@@ -447,6 +449,13 @@
 #' - `plot`: the `ggplot` or `plotly` object
 #' - `plot_data`: the processed visit-level plotting data
 #' - `participant_summary`: the participant-level summary table
+#'
+#' @references
+#' Interactive plots use `plotly::ggplotly()`.
+#'
+#' Sievert C (2020). Interactive Web-Based Data Visualization with R,
+#' plotly, and shiny. Chapman and Hall/CRC. ISBN 9781138331457.
+#' \doi{10.1201/9780429447273}
 #'
 #' @examples
 #' \donttest{
@@ -505,6 +514,9 @@
 #' }
 #' @param make_interactive \strong{Deprecated} (since 19.15.0). Use \code{interactive} instead.
 #' @export
+#' @seealso [PlotTimeSwimmer()],
+#'   [SummarizeTransitions()],
+#'   [PlotTimeDistribution()]
 PlotSwimmerTransitions <- function(data,
     id_var,
     time_var,

@@ -1,26 +1,31 @@
 #' Explore dataset comparison results interactively
 #'
-#' Create an interactive HTML dashboard from a `CompareDatasets()` result object.
-#' This function is designed for data review and quality-control workflows. It
-#' displays high-level summary cards, a traffic-light checks table, and an
+#' Create an interactive HTML dashboard from a `Dataset_Compare()` result object.
+#' Review dataset changes using summary cards, a traffic-light checks table, and an
 #' expandable variable-change explorer that shows side-by-side old and new
 #' values for modified cells.
 #'
-#' This function is intended for interactive review rather than publication
-#' tables. It returns an HTML object that can be rendered in the RStudio Viewer,
+#' View the interactive HTML report in the RStudio Viewer,
 #' Quarto, R Markdown, Shiny, or standalone HTML. The reference page uses a
 #' static preview because pkgdown cannot host the live dashboard.
 #'
 #' @section Dashboard preview:
 #' \if{html}{\figure{ExploreDatasetComparison.png}{options: width="1200" alt="Dataset comparison dashboard showing summary cards, validation checks, and variable-change explorer"}}
 #'
-#' @param CompareObj A list returned by `CompareDatasets()`.
-#' @param Title Character title shown at the top of the dashboard. Default is
+#' @param Title Deprecated. Use `title`.
+#' @param CompareObj A list returned by `Dataset_Compare()`.
+#' @param title Character title shown at the top of the dashboard. Default is
 #'   `"Dataset comparison explorer"`.
-#' @param TopN Integer number of example variables or records to show in
+#' @param top_n Integer number of example variables or records to show in
 #'   previews and expanded sections. Default is `10`.
 #'
 #' @return An `htmltools::tagList()` object containing an interactive dashboard.
+#'
+#' @references
+#' The interactive table uses `reactable::reactable()`.
+#'
+#' Lin G (2025). reactable: Interactive Data Tables for R. R package version
+#' 0.4.5. \doi{10.32614/CRAN.package.reactable}
 #'
 #' @examples
 #' data(SampleData)
@@ -36,21 +41,36 @@
 #'   transform(new_data[1, ], id = max(old_data$id) + 1, QualityReview = "New record")
 #' )
 #'
-#' comparison <- CompareDatasets(old_data, new_data, keys = "id")
+#' comparison <- Dataset_Compare(old_data, new_data, keys = "id")
 #'
 #' # Render the dashboard in an HTML report, Shiny app, Viewer, or HTML file
-#' dashboard <- ExploreDatasetComparison(comparison, TopN = 8)
+#' dashboard <- Dataset_ExploreComparison(comparison, top_n = 8)
 #' @export
-ExploreDatasetComparison <- function(
+#' @seealso [Dataset_Compare()]
+#' @param TopN Deprecated. Use `top_n`.
+Dataset_ExploreComparison <- function(
     CompareObj,
-    Title = "Dataset comparison explorer",
-    TopN = 10
-) {
+    title = "Dataset comparison explorer",
+    top_n = 10,
+    TopN = lifecycle::deprecated(),
+    Title = lifecycle::deprecated()) {
+  if (lifecycle::is_present(Title)) {
+    if (!missing(title)) stop("Supply only one of Title and title.")
+    lifecycle::deprecate_warn("23.0.0", "Dataset_ExploreComparison(Title)", "Dataset_ExploreComparison(title)")
+    title <- Title
+  }
+  Title <- title
+  if (!missing(TopN)) {
+    if (!missing(top_n)) stop("Supply only one of top_n and TopN.", call. = FALSE)
+    lifecycle::deprecate_warn("23.0.0", "Dataset_ExploreComparison(TopN)", "Dataset_ExploreComparison(top_n)")
+    top_n <- TopN
+  }
+
 
   # Validate inputs
 
   if (!is.list(CompareObj)) {
-    stop("CompareObj must be a list returned by CompareDatasets().")
+    stop("CompareObj must be a list returned by Dataset_Compare().")
   }
 
   required_elements <- c(
@@ -80,7 +100,7 @@ ExploreDatasetComparison <- function(
     stop(
       "CompareObj is missing required element(s): ",
       paste(missing_elements, collapse = ", "),
-      ". Please provide an object returned by CompareDatasets()."
+      ". Please provide an object returned by Dataset_Compare()."
     )
   }
 
@@ -88,11 +108,11 @@ ExploreDatasetComparison <- function(
     stop("Title must be a single character value.")
   }
 
-  if (!is.numeric(TopN) || length(TopN) != 1 || TopN < 1) {
-    stop("TopN must be a single positive number.")
+  if (!is.numeric(top_n) || length(top_n) != 1 || top_n < 1) {
+    stop("top_n must be a single positive number.")
   }
 
-  TopN <- as.integer(TopN)
+  top_n <- as.integer(top_n)
 
   if (!requireNamespace("reactable", quietly = TRUE)) {
     stop(
@@ -150,7 +170,7 @@ ExploreDatasetComparison <- function(
 
   added_records_preview <- if (nrow(CompareObj$AddedRecords) > 0) {
     CompareObj$AddedRecords %>%
-      dplyr::slice_head(n = TopN) %>%
+      dplyr::slice_head(n = top_n) %>%
       apply(1, paste, collapse = " | ") %>%
       paste(collapse = "<br>")
   } else {
@@ -159,7 +179,7 @@ ExploreDatasetComparison <- function(
 
   removed_records_preview <- if (nrow(CompareObj$RemovedRecords) > 0) {
     CompareObj$RemovedRecords %>%
-      dplyr::slice_head(n = TopN) %>%
+      dplyr::slice_head(n = top_n) %>%
       apply(1, paste, collapse = " | ") %>%
       paste(collapse = "<br>")
   } else {
@@ -169,7 +189,7 @@ ExploreDatasetComparison <- function(
 added_variables_preview <- if (nrow(CompareObj$AddedVariables) > 0) {
 
   tmp <- CompareObj$AddedVariables %>%
-    dplyr::slice_head(n = TopN)
+    dplyr::slice_head(n = top_n)
 
   if ("NewVariables" %in% names(tmp)) {
     tmp <- tmp %>%
@@ -199,7 +219,7 @@ added_variables_preview <- if (nrow(CompareObj$AddedVariables) > 0) {
 removed_variables_preview <- if (nrow(CompareObj$RemovedVariables) > 0) {
 
   tmp <- CompareObj$RemovedVariables %>%
-    dplyr::slice_head(n = TopN)
+    dplyr::slice_head(n = top_n)
 
   if ("OldVariables" %in% names(tmp)) {
     tmp <- tmp %>%
@@ -233,7 +253,7 @@ removed_variables_preview <- if (nrow(CompareObj$RemovedVariables) > 0) {
 
     old_duplicate_preview <- if (nrow(CompareObj$DuplicateKeys$Old) > 0) {
       old_tmp <- CompareObj$DuplicateKeys$Old %>%
-        dplyr::slice_head(n = TopN)
+        dplyr::slice_head(n = top_n)
 
       old_tmp <- old_tmp[
         ,
@@ -250,7 +270,7 @@ removed_variables_preview <- if (nrow(CompareObj$RemovedVariables) > 0) {
 
     new_duplicate_preview <- if (nrow(CompareObj$DuplicateKeys$New) > 0) {
       new_tmp <- CompareObj$DuplicateKeys$New %>%
-        dplyr::slice_head(n = TopN)
+        dplyr::slice_head(n = top_n)
 
       new_tmp <- new_tmp[
         ,
@@ -277,7 +297,7 @@ removed_variables_preview <- if (nrow(CompareObj$RemovedVariables) > 0) {
 
   name_repair_preview <- if (nrow(CompareObj$NameRepairAudit) > 0) {
     CompareObj$NameRepairAudit %>%
-      dplyr::slice_head(n = TopN) %>%
+      dplyr::slice_head(n = top_n) %>%
       dplyr::mutate(
         Text = paste0(
           Variable,
@@ -300,7 +320,7 @@ removed_variables_preview <- if (nrow(CompareObj$RemovedVariables) > 0) {
 
     if (nrow(skipped_tmp) > 0) {
       skipped_tmp %>%
-        dplyr::slice_head(n = TopN) %>%
+        dplyr::slice_head(n = top_n) %>%
         dplyr::mutate(
           Text = paste0(
             Variable,
@@ -327,7 +347,7 @@ removed_variables_preview <- if (nrow(CompareObj$RemovedVariables) > 0) {
 
     if (nrow(class_tmp) > 0) {
       class_tmp %>%
-        dplyr::slice_head(n = TopN) %>%
+        dplyr::slice_head(n = top_n) %>%
         dplyr::mutate(
           Text = paste0(
             Variable,
@@ -353,7 +373,7 @@ removed_variables_preview <- if (nrow(CompareObj$RemovedVariables) > 0) {
         dplyr::desc(Changes),
         Variable
       ) %>%
-      dplyr::slice_head(n = TopN) %>%
+      dplyr::slice_head(n = top_n) %>%
       dplyr::mutate(
         Text = paste0(
           Variable,
@@ -372,7 +392,7 @@ removed_variables_preview <- if (nrow(CompareObj$RemovedVariables) > 0) {
 
   suspicious_preview <- if (nrow(CompareObj$SuspiciousChanges) > 0) {
     CompareObj$SuspiciousChanges %>%
-      dplyr::slice_head(n = TopN) %>%
+      dplyr::slice_head(n = top_n) %>%
       dplyr::mutate(
         Text = paste0(
           Variable,
@@ -391,7 +411,7 @@ removed_variables_preview <- if (nrow(CompareObj$RemovedVariables) > 0) {
     nrow(CompareObj$ComparisonKeys$ExcludedDuplicateKeys) > 0
   ) {
     CompareObj$ComparisonKeys$ExcludedDuplicateKeys %>%
-      dplyr::slice_head(n = TopN) %>%
+      dplyr::slice_head(n = top_n) %>%
       apply(1, paste, collapse = " | ") %>%
       paste(collapse = "<br>")
   } else {
@@ -406,7 +426,7 @@ removed_variables_preview <- if (nrow(CompareObj$RemovedVariables) > 0) {
 
     if (nrow(key_tmp) > 0) {
       key_tmp %>%
-        dplyr::slice_head(n = TopN) %>%
+        dplyr::slice_head(n = top_n) %>%
         dplyr::mutate(
           Text = paste0(
             Key,
@@ -773,7 +793,7 @@ removed_variables_preview <- if (nrow(CompareObj$RemovedVariables) > 0) {
         dplyr::filter(
           Variable == selected_variable
         ) %>%
-        dplyr::slice_head(n = TopN)
+        dplyr::slice_head(n = top_n)
 
       if (nrow(detail_df) == 0) {
         return(
@@ -817,7 +837,7 @@ removed_variables_preview <- if (nrow(CompareObj$RemovedVariables) > 0) {
         bordered = TRUE,
         striped = TRUE,
         compact = TRUE,
-        defaultPageSize = min(TopN, 10),
+        defaultPageSize = min(top_n, 10),
         columns = list(
           Change = reactable::colDef(
             html = TRUE,
@@ -970,7 +990,7 @@ removed_variables_preview <- if (nrow(CompareObj$RemovedVariables) > 0) {
       ),
       htmltools::tags$div(
         class = "sdr-subtitle",
-        "Interactive review of dataset version changes from CompareDatasets()."
+        "Interactive review of dataset version changes from Dataset_Compare()."
       ),
       htmltools::tags$div(
         class = "sdr-card-grid",

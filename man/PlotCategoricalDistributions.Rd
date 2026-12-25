@@ -8,26 +8,26 @@ PlotCategoricalDistributions(
   data,
   variables = NULL,
   Relabel = TRUE,
-  Ordinal = lifecycle::deprecated(),
+  Ordinal = NULL,
   TreatOrdinalAs = "Categorical",
   LabelType = "percent",
   MissingLabel = "Missing",
   DataFrame = lifecycle::deprecated(),
-  Variables = lifecycle::deprecated()
+  Variables = lifecycle::deprecated(),
+  Output = c("plot", "data")
 )
 }
 \arguments{
-\item{data}{The dataframe containing the variables to be plotted.}
+\item{data}{The data frame containing the variables to be plotted.}
 
 \item{variables}{Optional. A character vector specifying the names of the
 categorical variables to be plotted. If NULL, categorical variables are
 automatically detected.}
 
-\item{Relabel}{Logical. If TRUE, missing labels in the dataframe are replaced
-with column names as labels for plotting.}
+\item{Relabel}{Use attached labels when available. Variables with the same
+label also show their names so each variable has a separate bar.}
 
-\item{Ordinal}{Deprecated logical compatibility option; use
-\code{TreatOrdinalAs} instead.}
+\item{Ordinal}{TRUE uses \code{TreatOrdinalAs = "Categorical"}. FALSE excludes ordered factors.}
 
 \item{TreatOrdinalAs}{How ordinal variables are handled. This categorical
 plot accepts \code{"Categorical"} or \code{"Exclude"}.}
@@ -40,13 +40,18 @@ should be shown on the x-axis and inside the bars.}
 \item{DataFrame}{\strong{Deprecated} (since 19.15.0). Use \code{data} instead.}
 
 \item{Variables}{\strong{Deprecated} (since 19.15.0). Use \code{variables} instead.}
+
+\item{Output}{Use \code{"plot"} for a stacked bar plot or \code{"data"} for frequencies.}
 }
 \value{
-A ggplot object visualizing the distributions of categorical variables.
+A ggplot by default. With \code{Output = "data"}, a tibble with one row
+per observed level, the variable name and label, count, percentage, missing
+count and missing percentage. Percentages use all rows and range from 0 to 100.
+\code{IsMissing} distinguishes missing observations from a category named "Missing".
 }
 \description{
-This function creates plots to visualize the distributions of categorical
-variables in a dataframe.
+Plot the distributions of categorical
+variables in a data frame.
 }
 \details{
 Categorical input safeguards apply to categorical \code{variables}.
@@ -64,10 +69,26 @@ and existing restrictions on the required number of groups still apply.
 data(SampleData)
 data(SampleVariableTypes)
 
-Labelled <- RevalueData(SampleData, SampleVariableTypes)$RevaluedData
+df_All <- RevalueData(SampleData, SampleVariableTypes)$RevaluedData
 
 PlotCategoricalDistributions(
-  Labelled,
+  df_All,
   variables = c("Diagnosis", "Genotype")
 )
+
+df_Frequencies <- PlotCategoricalDistributions(
+  df_All, variables = c("Diagnosis", "Genotype"), Output = "data"
+)
+df_Frequencies
+}
+\references{
+This plot was inspired by \code{inspectdf::inspect_cat()} and
+\code{inspectdf::show_plot()}.
+
+Rushworth A (2024). inspectdf: Inspection, Comparison and Visualisation
+of Data Frames. R package version 0.0.12.1.
+\doi{10.32614/CRAN.package.inspectdf}
+}
+\seealso{
+\code{\link[=CreateSummaryTable]{CreateSummaryTable()}}, \code{\link[=PlotContinuousDistributions]{PlotContinuousDistributions()}}
 }

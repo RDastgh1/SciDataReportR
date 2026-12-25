@@ -2,19 +2,18 @@
 % Please edit documentation in R/Plot2GroupStats.R
 \name{Plot2GroupStats}
 \alias{Plot2GroupStats}
-\title{Plot & Summarize Group Stats via MakeComparisonTable
-(BH q from p; SHAPE by p; COLOR by Category (vector or data frame); stable point size; palette via paletteer)}
+\title{Compare two groups across several variables}
 \usage{
 Plot2GroupStats(
   data,
-  variables,
+  variables = NULL,
   VariableCategories = NULL,
   impClust,
   normalClust,
   group_var,
-  missing_threshold = 0.8,
+  max_missing = 0.8,
   max_levels = 10,
-  label_q = 0.05,
+  label_q = lifecycle::deprecated(),
   x_axis = c("signed_logp", "signed_effect", "effect", "logp"),
   sort_by = c("q", "p", "effect", "signed_logp", "signed_effect", "none"),
   mct_args = list(),
@@ -24,35 +23,42 @@ Plot2GroupStats(
   Variables = lifecycle::deprecated(),
   GroupVar = lifecycle::deprecated(),
   Pthresh = 0.05,
-  PVar = "PValue"
+  PVar = "PValue",
+  missing_threshold = lifecycle::deprecated(),
+  TreatOrdinalAs = "Categorical",
+  continuity_correction = FALSE,
+  CategoryColumn = "Category"
 )
 }
 \arguments{
-\item{data}{data.frame}
+\item{data}{A data frame or a saved two-group \code{\link[=MakeComparisonTable]{MakeComparisonTable()}}
+result. A saved comparison supplies the group order, tests, effect sizes
+and adjusted p-values. Use \code{variables} to plot a subset.}
 
 \item{variables}{character vector of variables to analyze}
 
-\item{VariableCategories}{optional:
-\itemize{
-\item data frame with columns Variable, Category; OR
-\item vector of categories (named by variable OR unnamed aligned to \code{Variables})
-}}
+\item{VariableCategories}{A codebook with a \code{Variable} column, a vector named
+by variable, or a vector in the same order as the requested variables.}
 
-\item{impClust, normalClust}{labels for the two groups (impClust plotted to the RIGHT for signed axes)}
+\item{impClust, normalClust}{Select the two groups in raw data. Factors keep
+their level order. For character groups the order is \code{normalClust}, then
+\code{impClust}. Omit both arguments when plotting a saved comparison.}
 
 \item{group_var}{column name in \code{Data} holding the group labels}
 
-\item{missing_threshold}{drop vars with > this fraction missing (default 0.80)}
+\item{max_missing}{drop vars with > this fraction missing (default 0.80)}
 
 \item{max_levels}{drop factors with > this many levels (default 10)}
 
-\item{label_q}{label threshold using q (default 0.05)}
+\item{label_q}{Deprecated. Use \code{Pthresh} and choose the p-value column with \code{PVar}.}
 
 \item{x_axis}{one of c("signed_logp","signed_effect","effect","logp")}
 
 \item{sort_by}{one of c("q","p","effect","signed_logp","signed_effect","none")}
 
-\item{mct_args}{list of extra args to SciDataReportR::MakeComparisonTable(); e.g., AddEffectSize=TRUE}
+\item{mct_args}{Additional arguments for \code{\link[=MakeComparisonTable]{MakeComparisonTable()}} with raw
+data, such as \code{list(covariates = "age")}. Include the covariates in
+\code{data}. Only list the outcomes in \code{variables}.}
 
 \item{palette}{Optional paletteer palette string for category colors. When
 \code{NULL} (the default), the SciDataReportR palette is used. Passing a
@@ -69,25 +75,39 @@ paletteer string such as \code{"pals::alphabet"} still works as before.}
 \item{Pthresh}{Significance threshold, default \code{0.05}. An explicitly supplied
 value takes precedence over a legacy significance threshold argument.}
 
-\item{PVar}{P-value column used for significance decisions. Defaults to raw
-\code{"PValue"}; select \code{"PValueFDR"} to use Benjamini-Hochberg adjusted values.
-Explicit legacy p-column names remain accepted. Existing, explicitly named
-FDR plots and adjusted-value columns are retained.
+\item{PVar}{P-values used to determine significance. Use \code{"PValue"} for
+raw p-values or \code{"PValueFDR"} for Benjamini-Hochberg (BH) adjusted p-values.}
 
-Explicit \code{Pthresh} takes precedence over \code{Alpha}, \code{FDRAlpha}, \code{label_q}, or
-\code{adjusted_significance_threshold}. Pairwise \code{star_p = "adjusted"} retains
-its legacy adjustment method unless \code{PVar} is supplied; \code{PVar = "PValueFDR"}
-always selects BH. \code{star_p = "none"} suppresses legacy pairwise stars.
-Stars retain conventional p-value tiers within the requested cutoff.}
+\item{missing_threshold}{Deprecated. Use \code{max_missing}.}
+
+\item{TreatOrdinalAs}{Use ordered levels as groups for outcomes by default.
+Use \code{"Continuous"} to analyze their ranks (1, 2, 3, ...), or \code{"Both"}
+to return separate categorical and rank results.}
+
+\item{continuity_correction}{Apply Yates' correction to two-by-two
+chi-squared p-values (default \code{FALSE}). This does not affect Cramer's V
+or Fisher's exact test. Use the same setting when comparing functions.}
+
+\item{CategoryColumn}{Column in the codebook used to color the points.
+Defaults to \code{"Category"}. Use \code{"Subcategory"} for the biomarker examples.}
 }
 \value{
-list(plot=ggplot, table=gtsummary, pvaltable=data.frame, data_used=tibble)
+A list with the plot, table, pvaltable, data_used, Results and
+Metadata. For saved comparisons \code{data_used} is NULL. Use \verb{$Results} for
+the original estimates and p-values. Outcomes without a direction are
+omitted from signed axes. Use \code{x_axis = "logp"} to include them.
 }
 \description{
-Plot & Summarize Group Stats via MakeComparisonTable
-(BH q from p; SHAPE by p; COLOR by Category (vector or data frame); stable point size; palette via paletteer)
+Plot p-values or effect sizes from \code{\link[=MakeComparisonTable]{MakeComparisonTable()}}. On a signed axis,
+positive values indicate higher values or ranks in the second group. Shape shows the
+selected p-value category. Color shows the variable category if supplied, or the
+BH-adjusted p-value category. Set \code{PVar = "PValueFDR"} for BH-adjusted log axes, shapes and labels.
 }
 \details{
+The default x-axis shows signed -log10(p). Use \code{x_axis = "logp"}
+to include categorical tests. For an overall comparison across three
+or more groups, use \code{\link[=PlotPValueComparisons]{PlotPValueComparisons()}}.
+
 Categorical input safeguards apply to \code{group_var}.
 Numeric columns are converted locally to factors, with a warning, only when
 all observed values are finite whole-number codes and there are at most 10
@@ -99,46 +119,40 @@ columns are accepted; more than 10 observed categories warn and continue.
 Entirely missing columns produce unavailable statistical requests; unsupported types error. Caller data are unchanged,
 and existing restrictions on the required number of groups still apply.
 }
+\section{Missing results}{
+
+The plot omits rows without a finite value for the selected axis or
+p-value. Look in \code{Results} and \code{Metadata$Failed} for unavailable tests.
+\code{Metadata$Adjustment} gives the original correction and family sizes.
+}
+
 \section{Statistical results and provenance}{
 
-See \link{inference-results} for the shared \code{Results} and \code{Metadata} contract.
+See \link{inference-results} for the columns in \code{Results} and the model settings in \code{Metadata}.
 }
 
 \examples{
-\donttest{
 data(SampleData)
 data(SampleVariableTypes)
-
-# Attach labels and factor levels for readable output
-Labelled <- RevalueData(SampleData, SampleVariableTypes)$RevaluedData
-
-# A broad biomarker panel compared between Diagnosis groups
-vars <- c(
-  "age", "ACE_CD143_Angiotensin_Converti", "ACTH_Adrenocorticotropic_Hormon",
-  "AXL", "Adiponectin", "Alpha_1_Antichymotrypsin", "Alpha_1_Antitrypsin",
-  "Alpha_1_Microglobulin", "Alpha_2_Macroglobulin", "Angiopoietin_2_ANG_2",
-  "Angiotensinogen", "Apolipoprotein_A_IV", "Apolipoprotein_A1",
-  "Apolipoprotein_A2", "Apolipoprotein_B", "Apolipoprotein_CI",
-  "Apolipoprotein_CIII", "Apolipoprotein_D", "Apolipoprotein_E",
-  "Apolipoprotein_H", "B_Lymphocyte_Chemoattractant_BL", "BMP_6",
-  "Beta_2_Microglobulin", "Betacellulin", "C_Reactive_Protein", "CD40",
-  "CD5L", "Calbindin", "Calcitonin", "CgA", "GRO_alpha", "MMP10", "MMP7",
-  "NT_proBNP", "PAI_1", "TRAIL_R3", "VEGF", "Ab_42", "p_tau", "tau"
-)
-
+df_All <- RevalueData(SampleData, SampleVariableTypes)$RevaluedData
+vars_Biomarkers <- c("Ferritin", "Leptin", "Insulin", "IL_6", "IL_8", "MMP7")
+comparison <- MakeComparisonTable(df_All, "Diagnosis", vars_Biomarkers)
 result <- Plot2GroupStats(
-  Labelled,
-  variables = vars,
-  group_var = "Diagnosis",
-  impClust = "Impaired",
-  normalClust = "Control",
-  label_q = 0.0001
+  comparison, x_axis = "signed_effect", PVar = "PValueFDR",
+  VariableCategories = SampleVariableTypes, CategoryColumn = "Subcategory"
 )
-
-# Compact y-axis labels; full results stay in result$pvaltable
-result$plot + ggplot2::theme(
-  axis.text.y = ggplot2::element_text(size = 6),
-  plot.margin = ggplot2::margin(t = 20, r = 10, b = 10, l = 10)
-)
+result$plot
+result$pvaltable
 }
+\references{
+Group comparisons use \code{MakeComparisonTable()}, which builds its summary
+table with \code{gtsummary}.
+
+Sjoberg D, Whiting K, Curry M, Lavery J, Larmarange J (2021).
+Reproducible Summary Tables with the gtsummary Package. The R Journal,
+13(1), 570-580. \doi{10.32614/RJ-2021-053}
+}
+\seealso{
+\code{\link[=PlotPValueComparisons]{PlotPValueComparisons()}},
+\code{\link[=MakeComparisonTable]{MakeComparisonTable()}}
 }

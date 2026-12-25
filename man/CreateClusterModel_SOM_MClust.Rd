@@ -2,10 +2,7 @@
 % Please edit documentation in R/Pipeline_SOMClust.R
 \name{CreateClusterModel_SOM_MClust}
 \alias{CreateClusterModel_SOM_MClust}
-\alias{Pipeline_SOM_MClust}
-\alias{Pipeline_SOMClust}
-\alias{CreateSOMClusterModel}
-\title{SOM + latent profile clustering pipeline (with AHP and distance baselines)}
+\title{Cluster self-organizing map nodes using Gaussian mixtures}
 \usage{
 CreateClusterModel_SOM_MClust(
   data,
@@ -55,12 +52,6 @@ CreateClusterModel_SOM_MClust(
   mixture_control = list(),
   structure_control = list()
 )
-
-Pipeline_SOM_MClust(...)
-
-Pipeline_SOMClust(...)
-
-CreateSOMClusterModel(...)
 }
 \arguments{
 \item{data}{Data frame containing the variables to be used in SOM and
@@ -68,7 +59,7 @@ clustering.}
 
 \item{variables}{Optional character vector of variable names. If NULL,
 numeric variables are auto-detected using
-\code{SciDataReportR::getNumVars(df, Ordinal = FALSE)}. In
+\code{SciDataReportR::GetNumVars(df, Ordinal = FALSE)}. In
 \code{ZScoreType = "PreZScored"}, this can also be NULL if you supply
 \code{ZScoreVars} or if Z-score columns can be auto-detected by prefix.}
 
@@ -108,12 +99,12 @@ overwritten (with a message).}
 \item \code{"PreZScored"} (use existing Z-score columns in df as-is)
 }}
 
-\item{ZScoreObject}{Optional ZScoreObj (from \code{CreateZScoreObject()} or
-\code{ProjectZScore()}) to use when \code{ZScoreType = "ZScoreObj"}.}
+\item{ZScoreObject}{Optional ZScoreObj (from \code{ZScore_CreateObject()} or
+\code{ZScore_Project()}) to use when \code{ZScoreType = "ZScoreObj"}.}
 
 \item{som_xdim, som_ydim}{Optional integers for SOM grid dimensions. If NULL
 (and no \code{map_from}), the grid is chosen from the map alone by
-\code{\link[=ScreenSOMGrid]{ScreenSOMGrid()}} before any mixture is fitted, so no value of k and no
+\code{\link[=SOM_ScreenGrid]{SOM_ScreenGrid()}} before any mixture is fitted, so no value of k and no
 covariance model influences it: a floor of 3 nodes per clustering
 variable and a ceiling from sparse nodes, measurement noise and the node
 cap. The nominal 30-nodes-per-variable cap is raised to include the target;
@@ -243,7 +234,7 @@ folds. Grid size is not selected again and mixtures are not refitted.
 NoveltyP is a cross-fitted empirical novelty p-value (conformal-style):
 projected people use the final full-data map, unlike held-out references.
 Split-conformal finite-sample validity is not guaranteed; calibration is
-empirical. See \code{\link[=CheckNoveltyCalibration]{CheckNoveltyCalibration()}}.}
+empirical. See \code{\link[=Cluster_PlotNoveltyCalibration]{Cluster_PlotNoveltyCalibration()}}.}
 
 \item{stability_resamples}{Number of 90\% participant subsample refits used
 to assess reproducibility for every successful exploratory candidate.
@@ -303,12 +294,10 @@ for occupancy-weighted mixtures; the highest log-likelihood fit is kept.
 The resolved list is stored in Specification$mixture_control.}
 
 \item{structure_control}{List controlling the marker-structure reference
-stored at finalize for \code{\link[=ProjectCluster]{ProjectCluster()}}'s structure test and
-\code{\link[=CompareClusterStructure]{CompareClusterStructure()}}: \code{enabled} (default \code{TRUE}), \code{method}
+stored at finalize for \code{\link[=Cluster_Project]{Cluster_Project()}}'s structure test and
+\code{\link[=Cluster_CompareStructure]{Cluster_CompareStructure()}}: \code{enabled} (default \code{TRUE}), \code{method}
 (\code{"spearman"}), \code{n_splits} (no-shift splits, 200), \code{probs} (0.95) and
 \code{seed}. Stored in \code{ModelInfo_SOM$ProjectionReference$structure}.}
-
-\item{...}{Arguments passed to \code{\link[=CreateClusterModel_SOM_MClust]{CreateClusterModel_SOM_MClust()}}.}
 }
 \value{
 A list of class \code{"Pipeline_SOM_MClust"} with components:
@@ -346,14 +335,14 @@ ValidPermutations reports that count).
 top candidate and rank of the current recommendation. \code{BoundaryPct} in
 the fit table is the share of complete boundary participants (0--1).
 \item \code{fit_plot}: the candidate review drawn by
-\code{\link[=PlotClusterFitReview]{PlotClusterFitReview()}}: AIC, BIC, entropy and boundary \% against
+\code{\link[=Cluster_PlotFitReview]{Cluster_PlotFitReview()}}: AIC, BIC, entropy and boundary \% against
 k by model family, plus mean ARI across refits when stability is
 run and the BLRT p-value when bootstraps are requested. The
 recommendation remains in the table and ineligible candidates are
 marked.
 \item \code{ModelInfo_SOM}: list with \code{som_model},
 \code{som_codes}, \code{som_grid}, \code{som_grid_info},
-\code{grid_screen} (the \code{\link[=ScreenSOMGrid]{ScreenSOMGrid()}} result when the grid was
+\code{grid_screen} (the \code{\link[=SOM_ScreenGrid]{SOM_ScreenGrid()}} result when the grid was
 chosen automatically, otherwise NULL), \code{training_variable_summary},
 \code{SOMFit} (distance diagnostics, baselines, and per-cluster
 flags), \code{plots} (aweSOM plots)
@@ -368,37 +357,15 @@ its prototype, Mclust posterior probabilities \code{NodeProb_*},
 \code{Flag_BorderNode}, TRUE when a neighbouring node on the map
 belongs to another cluster), and probability plots.
 Person-level mapping and probabilities are in DataWithClusters.
-\code{\link[=PlotSOMMap]{PlotSOMMap()}} draws the node table on the map.
+\code{\link[=SOM_PlotMap]{SOM_PlotMap()}} draws the node table on the map.
 }
 }
 \description{
-End-to-end pipeline to:
-\itemize{
-\item Standardize variables using SciDataReportR::CreateZScoreObject() or a supplied
-Z-score object.
-\item Fit a Self-Organizing Map (SOM; kohonen) on complete cases.
-\item Generate aweSOM visualizations (Circular, Line, Cloud) with optional
-relabeling using variable labels from the original data frame.
-\item Cluster the SOM node prototypes (each node's representative profile)
-with Gaussian mixtures (tidyLPA's mclust backend).
-\item In \code{method = "exploratory"}, fit a grid of models and select a
-recommended solution with a composite index: AHP-weighted z-scores of
-AIC, BIC, entropy and, when stability is run, reproducibility.
-\item In \code{method = "finalize"}, fit a user-specified model and number
-of profiles.
-\item Map node-level clusters and posterior probabilities back to individuals.
-\item Store training variable summaries used later to quantify whether projected
-cohorts fall outside the original training range.
+Fit a self-organizing map (SOM), then group its nodes using a Gaussian mixture
+model on the node profiles.
 }
-
-This supports a train once, project many clinical phenotyping workflow: learn
-phenotype structure in a training cohort, then project new cohorts into the
-fixed phenotype space without reclustering.
-
-Ideal use: correlated continuous clinical or biomarker measures where a
-topology-preserving map is clinically informative before model-based profiles.
-
-Missing data:
+\details{
+Missing data
 \itemize{
 \item SOM and clustering are fit only on rows with complete Z-scores.
 \item The returned \code{DataWithClusters} has exactly the original rows and
@@ -412,21 +379,13 @@ from SOM/LPA.
 Z-score behavior:
 \itemize{
 \item \code{ZScoreType = "Center and Scale"/"Center Only"/"Scale Only"} computes
-Z-scores from \code{df} via \code{CreateZScoreObject()}.
+Z-scores from \code{df} via \code{ZScore_CreateObject()}.
 \item \code{ZScoreType = "ZScoreObj"} projects Z-scores using an external
-\code{ZScoreObj} via \code{ProjectZScore()}.
+\code{ZScoreObj} via \code{ZScore_Project()}.
 \item \code{ZScoreType = "PreZScored"} uses existing Z-score columns in \code{df}
 as-is and does not re-zscore.
 }
 
-Readable SOM + Mclust workflow wrapper for
-\code{\link[=CreateClusterModel_SOM_MClust]{CreateClusterModel_SOM_MClust()}}.
-
-Compatibility wrapper for \code{\link[=Pipeline_SOM_MClust]{Pipeline_SOM_MClust()}}.
-
-Deprecated alias for \code{\link[=CreateClusterModel_SOM_MClust]{CreateClusterModel_SOM_MClust()}}.
-}
-\details{
 Elapsed fitting seconds are recorded in \code{Specification$timing$fitting_seconds}.
 For the inverse-squared-distance soft kernel, squared distances at or below
 \code{sqrt(.Machine$double.eps)} are treated as zero. If any selected nearest
@@ -434,7 +393,7 @@ nodes have zero distance, they receive equal proximity weights and all
 other selected nodes receive zero weight. Thus an exact codebook match
 uses that node's mixture posterior, or the mean posterior of selected
 zero-distance nodes if several match. Assignment ties select the first
-numbered component. See \code{\link[=ProjectCluster]{ProjectCluster()}} for empirical novelty limits.
+numbered component. See \code{\link[=Cluster_Project]{Cluster_Project()}} for empirical novelty limits.
 
 \code{ModelInfo_MClust$fit_table} uses the fit indices returned by tidyLPA's
 mclust backend. AIC, AWE, BIC, CAIC, CLC, KIC, and SABIC are
@@ -458,7 +417,7 @@ boundary participants when the candidate is applied with soft assignment,
 and \code{ClusterSizes} lists the candidate's participant cluster sizes under
 the model's \code{assignment} rule, largest first. \code{ModelName} (EEI, VVI, EEE,
 VVV) and \code{ModelLabel} describe the covariance model.
-\code{\link[=ClusterModelSelectionTable]{ClusterModelSelectionTable()}} formats the decision columns for reports.
+\code{\link[=Cluster_ModelSelectionTable]{Cluster_ModelSelectionTable()}} formats the decision columns for reports.
 \code{MinProfileNodeN} and \code{MaxProfileNodeN} are integer SOM-node counts in the
 smallest and largest profile; the corresponding \verb{*Proportion} fields divide
 those counts by the total number of SOM nodes. \code{BLRTStatistic} and
@@ -520,7 +479,7 @@ Phenotypes are learned by Mclust on the SOM node prototypes. Hard
 assignment uses the best-matching node's Mclust class. Soft assignment uses
 normalized inverse-squared distance weights to the nearest node prototypes
 to combine their Mclust posterior probabilities;
-\code{\link[=ExplainSOMAssignment]{ExplainSOMAssignment()}} shows this calculation for chosen participants. \code{SoftEntropy} is the
+\code{\link[=SOM_ExplainAssignment]{SOM_ExplainAssignment()}} shows this calculation for chosen participants. \code{SoftEntropy} is the
 normalized entropy of that participant-level probability vector
 (entropy divided by \code{log(k)}) and \code{SoftMargin} is the largest minus
 second-largest probability. \verb{NodeProb_*} columns describe a SOM node's Mclus
@@ -563,6 +522,42 @@ warning-producing solutions are captured in diagnostics instead of blocking
 the entire pipeline. Successful fits are retained and failed fits are listed
 in \code{ModelInfo_MClust$diagnostics}.
 }
+\section{Data requirements}{
+
+Name ordered factors explicitly in \code{variables} to include them. The model uses
+their level ranks and applies the same ranks to new participants.
+
+Use one row per participant and numeric columns on comparable scales. Check the
+number of complete rows available to train the map.
+}
+
+\section{Choosing the number of clusters}{
+
+Use \code{method = "exploratory"} to compare cluster counts in \code{k_range} and covariance
+structures in \code{models}. Use \code{method = "finalize"} with \code{final_k} and \code{final_model}
+to fit the selected solution.
+}
+
+\section{Evaluating cluster quality}{
+
+Compare information criteria, posterior probabilities and participant counts.
+Check how many nodes support each group. Use \code{stability_resamples} to assess how
+often the groups recur in subsamples.
+}
+
+\section{Assigning new participants}{
+
+Pass the fitted model and the new data to \code{\link[=Cluster_Project]{Cluster_Project()}}. Find each
+participant’s best-matching node on the training map and use its saved cluster
+assignment.
+}
+
+\section{Limitations}{
+
+Participants mapped to the same node share its hard assignment. Node-level
+probabilities can hide differences within a node.
+}
+
 \section{Model review and refinement}{
 
 Start with \code{ModelInfo_MClust$fit_table}, the AHP recommendation, and
@@ -670,7 +665,7 @@ cannot fit a map. Projection has no minimum cohort size, but cohort tests,
 ranges and groups are uninformative for very small cohorts.
 }
 
-\section{Round 10 output names and types}{
+\section{Output names and types}{
 
 Training DataWithClusters keeps SOM_Distance_CrossFit (held-out fold-map
 distance) and SOM_Distance_Training (in-sample full-map distance), without
@@ -854,70 +849,31 @@ the overlap coefficient; and Monti et al. (2003) describe resampling-based
 consensus co-assignment.
 }
 
-\examples{
-\donttest{
-data("SimulatedPhenotypeData")
-df_Training <- dplyr::filter(SimulatedPhenotypeData, .data$Cohort == "Training")
-vars_Numeric <- paste0("Var", 1:12)
-
-# Example-only display helper (not exported by SciDataReportR): round the
-# numeric columns and add a frozen header.
-ShowFitTable <- function(x, height = "320px") {
-  x <- dplyr::mutate(
-    dplyr::as_tibble(x),
-    dplyr::across(dplyr::where(is.numeric), \(v) round(v, 3))
-  )
-  htmltools::browsable(htmltools::HTML(as.character(
-    FreezeTableHeader(x, height = height, full_width = TRUE)
-  )))
-}
-
-# Exploratory mode: every combination of k and model family. Model 2 is
-# omitted here because it is the slowest to fit and, on this data, reaches
-# the fit timeout at every k without contributing a candidate.
-review <- CreateClusterModel_SOM_MClust(
-  data = df_Training,
-  variables = vars_Numeric,
-  method = "exploratory",
-  k_range = 2:5,
-  models = c(1, 3),
-  som_xdim = 5,
-  som_ydim = 5,
-  stability_resamples = 2,
-  seed = 20260805,
-  Relabel = FALSE,
-  model_min_nodes_per_cluster = NULL
-)
-
-# Every candidate solution
-ShowFitTable(review$ModelInfo_MClust$fit_table)
-
-# Status, runtime, warnings, and errors for every attempted fit
-ShowFitTable(
-  review$ModelInfo_MClust$diagnostics$lpa_fit_diagnostics,
-  height = "260px"
-)
-
-review$ModelInfo_MClust$AHP$recommendation
-ShowFitTable(review$Stability$summary, height = "260px")
-review$plots$fit_plot
-review$plots$fit_plot
-
-# Refit the chosen solution to get the projectable model
-model <- CreateClusterModel_SOM_MClust(
-  data = df_Training, variables = vars_Numeric, method = "finalize",
-  final_k = 4, final_model = 1, som_xdim = 5, som_ydim = 5,
-  stability_resamples = 2, Relabel = FALSE,
-  model_min_nodes_per_cluster = NULL
-)
-ShowFitTable(model$ModelInfo_MClust$fit_table, height = "160px")
-}
-}
 \references{
+\code{kohonen::supersom()} fits the map. \code{tidyLPA::estimate_profiles()} fits
+the mixture models with \code{mclust}. The interactive map plots use \code{aweSOM}.
+
+Wehrens R, Kruisselbrink J (2018). Flexible Self-Organizing Maps in
+kohonen 3.0. Journal of Statistical Software, 87(7), 1-18.
+\doi{10.18637/jss.v087.i07}
+
+Boelaert J, Ollion E, Sodoge J (2022). aweSOM: Interactive
+Self-Organizing Maps. R package version 1.3.
+\doi{10.32614/CRAN.package.aweSOM}
+
+Rosenberg J, Beymer P, Anderson D, Van Lissa C, Schmidt J (2018).
+tidyLPA: An R Package to Easily Carry Out Latent Profile Analysis (LPA)
+Using Open-Source or Commercial Software. Journal of Open Source
+Software, 3(30), 978. \doi{10.21105/joss.00978}
+
+Scrucca L, Fraley C, Murphy TB, Raftery AE (2023). Model-Based
+Clustering, Classification, and Density Estimation Using mclust in R.
+Chapman and Hall/CRC. ISBN 978-1032234953. \doi{10.1201/9781003277965}
+
 Saaty TL. \emph{The Analytic Hierarchy Process}. McGraw-Hill, 1980.
 Kohonen T. Self-organized formation of topologically correct feature maps.
 \emph{Biological Cybernetics}. 1982;43:59-69. Scrucca L, Fop M, Murphy TB,
-Raftery AE. mclust 5. \emph{J Stat Softw}. 2016;71(11):1-29.
+Raftery AE. mclust 5. \emph{J Stat Softw}. 2016;71(4):1-29. \doi{10.18637/jss.v071.i04}
 Celeux G, Soromenho G. An entropy criterion for assessing the number of
 clusters in a mixture model. \emph{J Classification}. 1996;13:195-212.
 Cavanaugh JE. A large-sample model selection criterion based on Kullback's
@@ -928,4 +884,9 @@ Muthen BO. Deciding on the number of classes in latent class analysis and
 growth mixture modeling. \emph{Struct Equ Modeling}. 2007;14:535-569.
 Akogul S, Erisoglu M. An approach for determining the number of clusters in
 a model-based cluster analysis. \emph{Entropy}. 2017;19:452.
+}
+\seealso{
+\code{\link[=Cluster_Project]{Cluster_Project()}},
+\code{\link[=Cluster_CompareModels]{Cluster_CompareModels()}},
+\code{\link[=Cluster_CompareMethodStability]{Cluster_CompareMethodStability()}}
 }

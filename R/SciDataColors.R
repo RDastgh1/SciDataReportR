@@ -15,6 +15,9 @@
 #' SciDataPalette()
 #'
 #' @export
+#' @seealso [ColorScales],
+#'   [PValueScales],
+#'   [geom_starcaption()]
 SciDataPalette <- function(n = NULL, names = TRUE) {
 
   colors <- c(
@@ -246,29 +249,40 @@ SciDataPalette <- function(n = NULL, names = TRUE) {
   ifelse(luminance > 0.179, dark, light)
 }
 
-#' SciDataReportR discrete color scale
+#' Color scales for categorical variables
 #'
-#' Apply the SciDataReportR qualitative palette to the `color` aesthetic in a
-#' ggplot. Use this scale for categorical groups represented by points, lines,
-#' outlines, or other color-mapped geometries.
+#' @name ColorScales
+#' @description
+#' Apply [SciDataPalette()] to categorical groups in a ggplot. Use
+#' `scale_color_SciData()` for points, lines and outlines and
+#' `scale_fill_SciData()` for filled areas, bars and boxes.
 #'
-#' @param ... Additional arguments passed to `ggplot2::scale_color_manual()`.
+#' @param ... Additional arguments to `ggplot2::scale_color_manual()` or
+#'   `ggplot2::scale_fill_manual()`. The palette supplies `values`.
+#' @return A discrete ggplot2 scale.
 #'
-#' @return A ggplot2 discrete color scale.
+#' @references
+#' These functions supply the SciDataReportR palette to
+#' `ggplot2::scale_color_manual()` and `ggplot2::scale_fill_manual()`.
+#'
+#' Wickham H (2016). ggplot2: Elegant Graphics for Data Analysis.
+#' Springer-Verlag New York. ISBN 978-3-319-24277-4.
+#' \doi{10.1007/978-3-319-24277-4}
 #'
 #' @examples
-#' ggplot2::ggplot(
-#'   iris,
-#'   ggplot2::aes(
-#'     x = Sepal.Length,
-#'     y = Sepal.Width,
-#'     color = Species
-#'   )
-#' ) +
+#' ggplot2::ggplot(iris, ggplot2::aes(Sepal.Length, Sepal.Width, color = Species)) +
 #'   ggplot2::geom_point() +
 #'   scale_color_SciData()
 #'
+#' ggplot2::ggplot(iris, ggplot2::aes(Species, Sepal.Length, fill = Species)) +
+#'   ggplot2::geom_boxplot() +
+#'   scale_fill_SciData()
+#' @rdname ColorScales
+#' @order 1
 #' @export
+#' @seealso [SciDataPalette()],
+#'   [PValueScales],
+#'   [geom_starcaption()]
 scale_color_SciData <- function(...) {
 
   ggplot2::scale_color_manual(
@@ -277,28 +291,8 @@ scale_color_SciData <- function(...) {
   )
 }
 
-#' SciDataReportR discrete fill scale
-#'
-#' Apply the SciDataReportR qualitative palette to the `fill` aesthetic in a
-#' ggplot. Use this scale for categorical groups represented by bars, boxes,
-#' violins, areas, or other filled geometries.
-#'
-#' @param ... Additional arguments passed to `ggplot2::scale_fill_manual()`.
-#'
-#' @return A ggplot2 discrete fill scale.
-#'
-#' @examples
-#' ggplot2::ggplot(
-#'   iris,
-#'   ggplot2::aes(
-#'     x = Species,
-#'     y = Sepal.Length,
-#'     fill = Species
-#'   )
-#' ) +
-#'   ggplot2::geom_boxplot() +
-#'   scale_fill_SciData()
-#'
+#' @rdname ColorScales
+#' @order 2
 #' @export
 scale_fill_SciData <- function(...) {
 

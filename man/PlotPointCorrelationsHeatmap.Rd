@@ -10,7 +10,7 @@ PlotPointCorrelationsHeatmap(
   ContVars,
   covariates = NULL,
   Relabel = TRUE,
-  Ordinal = TRUE,
+  Ordinal = NULL,
   binary_map = NULL,
   fdr_scope = c("matrix", "per_outcome", "per_predictor"),
   cluster_rows = FALSE,
@@ -19,11 +19,12 @@ PlotPointCorrelationsHeatmap(
   Data = lifecycle::deprecated(),
   Covariates = lifecycle::deprecated(),
   Pthresh = 0.05,
-  PVar = "PValue"
+  PVar = "PValue",
+  TreatOrdinalAs = "ByRole"
 )
 }
 \arguments{
-\item{data}{A dataframe.}
+\item{data}{A data frame.}
 
 \item{CatVars}{Character vector of binary categorical variables.}
 
@@ -34,19 +35,18 @@ coding, partial Pearson correlations use the same pairwise engine as
 \code{\link[=PlotCorrelationsHeatmap]{PlotCorrelationsHeatmap()}}. Tests use residual degrees of freedom
 \code{n - rank(design) - 1}, including the intercept in the design rank.
 Complete cases are selected separately for each pair and its covariates.
-Collapsed or unestimable designs follow the general heatmap fallback rules.}
+Failed adjustments and pairs with fewer than three observations are unavailable.}
 
 \item{Relabel}{Logical; use sjlabelled variable labels for axes.}
 
-\item{Ordinal}{Logical; reserved for future use.}
+\item{Ordinal}{Set to TRUE to include ordered factors or FALSE to exclude them.}
 
-\item{binary_map}{Optional mapping as returned by \code{createBinaryMapping()}.
+\item{binary_map}{Optional mapping as returned by \code{CreateBinaryMapping()}.
 If NULL, a mapping is created internally for \code{CatVars}.}
 
-\item{fdr_scope}{Either \code{"matrix"} (default) or \code{"per_outcome"}, passed to
-\code{\link[=ApplyFDRCorrection]{ApplyFDRCorrection()}}. \code{"matrix"} corrects across all p-values at once
-(historical behavior). \code{"per_outcome"} corrects separately within each
-continuous variable: outcomes are the continuous variables (\code{ContVars}).}
+\item{fdr_scope}{Use \code{"matrix"} to adjust across all pairs, \code{"per_outcome"}
+across binary variables within each continuous outcome, or \code{"per_predictor"}
+across continuous outcomes within each binary variable.}
 
 \item{cluster_rows, cluster_columns}{Logical; cluster continuous y-axis rows
 and/or binary x-axis columns using displayed correlation profiles.}
@@ -60,47 +60,55 @@ and/or binary x-axis columns using displayed correlation profiles.}
 \item{Pthresh}{Significance threshold, default \code{0.05}. An explicitly supplied
 value takes precedence over a legacy significance threshold argument.}
 
-\item{PVar}{P-value column used for significance decisions. Defaults to raw
-\code{"PValue"}; select \code{"PValueFDR"} to use Benjamini-Hochberg adjusted values.
-Explicit legacy p-column names remain accepted. Existing, explicitly named
-FDR plots and adjusted-value columns are retained.
+\item{PVar}{P-values used to determine significance. Use \code{"PValue"} for
+raw p-values or \code{"PValueFDR"} for Benjamini-Hochberg (BH) adjusted p-values.}
 
-Explicit \code{Pthresh} takes precedence over \code{Alpha}, \code{FDRAlpha}, \code{label_q}, or
-\code{adjusted_significance_threshold}. Pairwise \code{star_p = "adjusted"} retains
-its legacy adjustment method unless \code{PVar} is supplied; \code{PVar = "PValueFDR"}
-always selects BH. \code{star_p = "none"} suppresses legacy pairwise stars.
-Stars retain conventional p-value tiers within the requested cutoff.}
+\item{TreatOrdinalAs}{Keep binary groups in \code{CatVars} and use ordered level ranks in \code{ContVars}.
+Options are \code{"ByRole"}, \code{"Exclude"}. Supply only one ordinal option.}
 }
 \value{
-A list with Unadjusted, FDRCorrected, method ("R_pb"), Relabel, Covariates, BinaryMapping.
+Check \verb{$BinaryMapping} before interpreting the sign. With no covariates,
+a positive point-biserial correlation means the group coded 1 has a higher mean.
+Use \verb{$Unadjusted$plot} or \verb{$FDRCorrected$plot} for the heatmap. Review
+\verb{$Results}, \verb{$Diagnostics} and \verb{$Metadata} for individual tests.
 }
 \description{
 Calculates point-biserial correlations (binary vs continuous) with explicit 0/1 coding
-where 1 == PositiveLevel from \code{createBinaryMapping()}, and renders heatmap-style tiles.
+where 1 == PositiveLevel from \code{CreateBinaryMapping()}, and renders heatmap-style tiles.
 }
 \section{Statistical results and provenance}{
 
-See \link{inference-results} for the shared \code{Results} and \code{Metadata} contract.
+See \link{inference-results} for the columns in \code{Results} and the model settings in \code{Metadata}.
+}
+
+\section{Reading the plot}{
+
+\itemize{
+\item \strong{Rows} show continuous measurements.
+\item \strong{Columns} show binary variables.
+\item \strong{Color} shows the point-biserial correlation. Check which binary level was
+coded as 1.
+\item \strong{Shape and size} are fixed for the tiles. Stars indicate significance.
+\item \strong{Missing cells}. A correlation cannot be estimated if a variable is constant
+or too few paired observations remain. Check whether the display hides one
+triangle of a symmetric matrix.
+}
 }
 
 \examples{
 data(SampleData)
 data(SampleVariableTypes)
+df_All <- RevalueData(SampleData, SampleVariableTypes)$RevaluedData
 
-Labelled <- RevalueData(SampleData, SampleVariableTypes)$RevaluedData
-
-# CatVars must be binary (exactly two unique non-NA values). These markers
-# separate on Diagnosis (Ab_42, tau, p_tau) or on sex (Leptin, PAI_1,
-# NT_proBNP), so both rows of the heatmap carry signal in both directions.
-result <- PlotPointCorrelationsHeatmap(
-  Labelled,
-  CatVars = c("Diagnosis", "sex"),
-  ContVars = c("Ab_42", "tau", "p_tau", "Leptin", "PAI_1", "NT_proBNP")
+fit <- PlotPointCorrelationsHeatmap(
+  data = df_All, CatVars = c("Diagnosis", "sex"),
+  ContVars = c("Ferritin", "Calbindin", "Cortisol", "Insulin",
+                    "Adiponectin", "Leptin", "Fibrinogen", "MMP7"), fdr_scope = "per_predictor"
 )
-
-# Raw p-value point-biserial heatmap
-result$Unadjusted$plot
-
-# FDR-adjusted point-biserial heatmap
-result$FDRCorrected$plot
+fit$BinaryMapping
+fit$FDRCorrected$plot
+}
+\seealso{
+\code{\link[=PlotDirectionalHeatmaps]{PlotDirectionalHeatmaps()}},
+\code{\link[=PlotPhiHeatmap]{PlotPhiHeatmap()}}
 }

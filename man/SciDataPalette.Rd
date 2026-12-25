@@ -25,3 +25,8 @@ SciDataPalette(8)
 SciDataPalette()
 
 }
+\seealso{
+\link{ColorScales},
+\link{PValueScales},
+\code{\link[=geom_starcaption]{geom_starcaption()}}
+}

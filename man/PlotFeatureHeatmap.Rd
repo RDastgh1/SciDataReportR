@@ -15,7 +15,8 @@ PlotFeatureHeatmap(
 \arguments{
 \item{data}{Wide sample-by-feature data frame.}
 
-\item{variables}{Feature columns.}
+\item{variables}{Feature columns.
+Ordered factors selected here use level ranks (1, 2, 3, ...).}
 
 \item{scale_rows}{Whether to z-score each feature across samples. (The name
 follows the heatmap convention in which features are the scaled features.)
@@ -31,5 +32,32 @@ A ggplot heatmap with samples and features in hierarchical-clustering
 order.
 }
 \description{
-Plot a clustered feature-expression heatmap
+Compare measurement patterns across samples. Hierarchical clustering
+places samples and features with similar profiles next to each other.
+}
+\section{Reading the plot}{
+
+\itemize{
+\item \strong{Rows} show samples.
+\item \strong{Columns} show features.
+\item \strong{Color} shows the measurement standardized across samples by default.
+\item \strong{Shape and size} are fixed for the tiles.
+\item \strong{Missing cells}. Complete measurements are required. A constant feature is
+displayed as zero after scaling.
+}
+}
+
+\examples{
+data(SampleData)
+data(SampleVariableTypes)
+df_All <- RevalueData(SampleData, SampleVariableTypes)$RevaluedData
+vars_Biomarkers <- c("Ferritin", "Calbindin", "Cortisol", "Insulin",
+                    "Adiponectin", "Leptin", "Fibrinogen", "MMP7")
+
+df_Complete <- stats::na.omit(df_All[vars_Biomarkers])
+PlotFeatureHeatmap(head(df_Complete, 20), vars_Biomarkers, codebook = SampleVariableTypes)
+}
+\seealso{
+\code{\link[=PlotFeatureGroupComparisons]{PlotFeatureGroupComparisons()}},
+\code{\link[=PlotGroupBoxplot]{PlotGroupBoxplot()}}
 }

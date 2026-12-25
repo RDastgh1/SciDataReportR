@@ -1,21 +1,22 @@
 #' Make a pairwise referent heatmap
 #'
-#' Build a heatmap of pairwise group contrasts against a required referent
-#' group. Continuous outcomes are always transformed using the referent group
-#' before modeling: Z-scores when `Parametric = TRUE`, and M-scores when
-#' `Parametric = FALSE`.
+#' Compare each group with a named referent for continuous outcomes. Positive
+#' values mean the comparison group has a higher mean. Color shows the difference
+#' in referent SD or MAD units. Tests use the original analysis scale.
 #'
+#' @inheritParams MakeComparisonTable
 #' @param data A data frame.
 #' @param group_var Character scalar naming the grouping variable.
 #' @param variables Character vector of continuous outcome variables.
+#'   Ordered factors selected here use level ranks (1, 2, 3, ...).
 #' @param Referent Character scalar naming the referent level of `group_var`.
 #' @param covariates Optional character vector of covariates.
-#' @param Parametric Logical. If `TRUE`, outcomes are Z-scored before modeling.
-#' @param alternative Hypothesis alternative for an exact two-group contrast.
-#' `"greater"` tests the second factor level against the first. With a
-#' one-sided test, `Referent` must be the first factor level.
-#'   If `FALSE`, outcomes are M-scored and HC3 robust covariance is used for
-#'   estimated marginal mean contrasts.
+#' @param Parametric Use Welch tests and Z-score colors when TRUE, or
+#' Wilcoxon rank-sum tests and M-score colors when FALSE. With covariates
+#' this selects only the color scale. Use `ancova_method` for inference.
+#' @param alternative For two groups, `"greater"` tests the second factor
+#' level against the first regardless of which group is displayed as the
+#' referent. With more groups, contrasts remain two-sided.
 #' @param show_caption Logical; add an explanatory caption to the plot.
 #' @param x_axis_text_angle Numeric angle for x-axis labels. Defaults to `0`.
 #' @param adjust_scope Multiple-comparison correction scope. `"per_group"`
@@ -23,12 +24,15 @@
 #'   `"per_variable"` adjusts across group contrasts within each variable;
 #'   `"matrix"` adjusts across all displayed cells; `"none"` applies no
 #'   correction.
-#' @param p_adjust_method Method passed to [stats::p.adjust()]. Use `"none"`
-#'   for no correction.
-#' @param star_p Which p-values should drive cell stars: raw, adjusted, or none.
+#' @param adjust_method Method passed to \ifelse{latex}{\code{stats::p.adjust()}}{\code{\link[stats:p.adjust]{stats::p.adjust()}}}. The default `"none"`
+#'   leaves p-values uncorrected. Scope alone does not enable correction.
+#' @param star_p By default, stars use `AdjustedPValue`. With `adjust_method =
+#'   "none"` this equals the raw p-value. For BH across biomarkers within each
+#'   group comparison, set `adjust_method = "fdr"` and `adjust_scope =
+#'   "per_group"`. Use `star_p = "none"` to hide stars.
 #' @param adjusted_outline Logical; outline cells significant after adjustment.
 #' @param adjusted_significance_threshold Threshold for adjusted-significant
-#'   outlines.
+#'   outlines. Defaults to `Pthresh` unless set separately.
 #' @param adjusted_outline_color,adjusted_outline_linewidth Appearance of the
 #'   adjusted-significant outline.
 #' @param low_color,mid_color,high_color Diverging heatmap colors.
@@ -38,123 +42,69 @@
 #' @param fill_oob Out-of-bounds handler for the fill scale.
 #' @param cluster_rows,cluster_columns Logical; optionally cluster rows or
 #'   columns based on estimated mean differences.
-#' @param return_models Logical; include fitted model objects in the return.
+#' @param return_models Include analysis-scale linear models for adjusted
+#' comparisons. Unadjusted two-sample tests do not fit a linear model.
 #' @param star_color,star_size Appearance of p-value stars.
 #' @param IncludeTrendSymbol Logical; add a plus sign for `0.05 < p <= 0.10`.
 #'
-#' @return An object of class `"SciDataReportRPairwiseHeatmap"` with `Plot`,
-#'   `Results`, `Models`, `Settings`, `ScalingParameters`, and `Warnings`.
-#'   `Results` includes readable audit columns such as `Test`, `Contrast`,
-#'   `Adjustment`, and `ModelFormula`.
+#' @return Use `$Plot` for the heatmap and `$Results` for individual contrasts.
+#' `AnalysisDifference` is in analysis units and `Estimate` is in referent units.
+#' Check `$ScalingParameters`, `$Diagnostics` when enabled, and `$Warnings` for
+#' unavailable cells. The object also includes `$Settings`, `$AxisOrder`, `$Models`
+#' and `$Metadata`.
 #'
 #' @details
-#' Each cell is an estimated marginal mean contrast from the model
-#' `referent_scaled_outcome ~ group_var + covariates`, computed as
-#' `Group - Referent`. Scaling parameters are estimated in the referent group
-#' and projected onto the full dataset before modeling. With the defaults,
-#' adjusted p-values use FDR correction within each group-vs-referent contrast
-#' across variables.
+#' Each contrast is comparison group minus referent. Without covariates,
+#' only those two groups contribute observations. Adjusted comparisons use
+#' a common complete-case model per outcome across groups. The default HC3
+#' tests use approximate Satterthwaite degrees of freedom.
 #'
-#' @section When to use it:
-#' This plot earns its keep when the grouping has several levels. With only two
-#' groups it is a single column of cells and a comparison table says the same
-#' thing more compactly. A cluster assignment is the typical case: the clusters
-#' already exist, and the question is what actually distinguishes each one from
-#' the reference cluster.
+#' `AnalysisDifference` is the mean difference on the analysis scale.
+#' `Estimate`, `EstimatedMeanDifference`, standard errors and two-sided 95%
+#' intervals use the referent scale. For rank tests the displayed difference
+#' is descriptive and no mean-difference standard error or interval is given.
+#' Scaling uses observed referent values before covariate filtering. A zero
+#' or unavailable scale produces failed cells with zero fitted observations.
 #'
-#' The result is one column per non-referent group and one row per measure, so
-#' a block structure in the cells *is* the phenotype definition - each group
-#' standing apart on its own set of variables, and variables that separate
-#' nothing left blank across the whole row.
+#' By default stars use raw p-values and `AdjustedPValue` equals `PValue`.
+#' Set `adjust_method = "bonferroni"` to match the default table correction
+#' within each outcome. `PValueFDR`
+#' always gives BH within the requested scope (matrix if scope is none).
+#' For the previous correction and annotation settings use
+#' `adjust_scope = "per_group", adjust_method = "fdr", star_p = "raw"`.
 #'
-#' Every cell is backed by an auditable row in `Results`: the contrast, the
-#' model that produced it, the group sizes, the raw and adjusted p-values, and
-#' the correction that was applied.
+#' @section Comparing groups:
+#' Each column compares one group with the referent. `cluster_rows` changes
+#' the order of the variables. To compare results with [MakeComparisonTable()],
+#' use the same outcomes, reference group, covariates, analysis scale, test
+#' and adjustment method. Set `adjust_scope = "per_variable"` to adjust within
+#' each outcome.
 #'
-#' @section Options that change the estimates:
-#' **`covariates`** turns each contrast into the group difference that survives
-#' holding the named variables constant.
+#' @references
+#' Adjusted contrasts use `emmeans`. Robust standard errors use
+#' `sandwich::vcovHC()`.
 #'
-#' **`Parametric = FALSE`** switches from Z-scores to M-scores with robust
-#' (HC3) standard errors, for outcomes with outliers or heavy tails.
+#' Lenth R, Piaskowski J (2026). emmeans: Estimated Marginal Means, aka
+#' Least-Squares Means. R package version 2.0.3.
+#' \doi{10.32614/CRAN.package.emmeans}
 #'
-#' **`adjust_scope`** decides what counts as one family of tests. The default
-#' corrects across variables within each group-vs-referent contrast;
-#' `"matrix"` corrects across every cell shown, which is stricter and
-#' appropriate when the whole heatmap is being scanned for anything
-#' significant.
-#'
-#' **`cluster_rows`** groups variables that behave alike across contrasts, so
-#' the blocks can be read straight off the axis.
+#' Zeileis A (2004). Econometric Computing with HC and HAC Covariance Matrix
+#' Estimators. Journal of Statistical Software, 11(10), 1-17.
+#' \doi{10.18637/jss.v011.i10}
 #'
 #' @examples
-#' \donttest{
-#' data(SimulatedPhenotypeData)
-#'
-#' vars_Numeric <- paste0("Var", 1:12)
-#'
+#' data(SampleData)
+#' data(SampleVariableTypes)
+#' df_All <- RevalueData(SampleData, SampleVariableTypes)$RevaluedData
+#' # Only two participants have E2E2.
+#' df_Genotypes <- subset(df_All, Genotype != "E2E2")
+#' vars_Biomarkers <- c("Apolipoprotein_E", "Ab_42", "tau", "p_tau")
 #' res <- MakePairwiseHeatmap(
-#'   data = SimulatedPhenotypeData,
-#'   group_var = "TruthCluster",
-#'   variables = vars_Numeric,
-#'   Referent = "Cluster 4"
+#'   df_Genotypes, group_var = "Genotype", variables = vars_Biomarkers,
+#'   Referent = "E3E3", adjust_method = "fdr", adjust_scope = "matrix"
 #' )
-#'
-#' # One column per non-referent cluster, one row per measure
 #' res$Plot
-#'
-#' # The auditable row behind every cell
-#' htmltools::browsable(htmltools::HTML(as.character(
-#'   FreezeTableHeader(
-#'     dplyr::mutate(
-#'       dplyr::select(
-#'         res$Results,
-#'         Variable, Group, Referent, NGroup, NReferent,
-#'         EstimatedMeanDifference, PValue, AdjustedPValue,
-#'         SignificanceLabel, Test, Adjustment
-#'       ),
-#'       dplyr::across(dplyr::where(is.numeric), \(x) round(x, 4))
-#'     ),
-#'     height = "320px", full_width = TRUE
-#'   )
-#' )))
-#'
-#' # Adjusted for a covariate
-#' MakePairwiseHeatmap(
-#'   data = SimulatedPhenotypeData,
-#'   group_var = "TruthCluster",
-#'   variables = vars_Numeric,
-#'   Referent = "Cluster 4",
-#'   covariates = "DensityX"
-#' )$Plot
-#'
-#' # M-scores with robust (HC3) standard errors
-#' MakePairwiseHeatmap(
-#'   data = SimulatedPhenotypeData,
-#'   group_var = "TruthCluster",
-#'   variables = vars_Numeric,
-#'   Referent = "Cluster 4",
-#'   Parametric = FALSE
-#' )$Plot
-#'
-#' # Correct across every cell shown, rather than within each contrast
-#' MakePairwiseHeatmap(
-#'   data = SimulatedPhenotypeData,
-#'   group_var = "TruthCluster",
-#'   variables = vars_Numeric,
-#'   Referent = "Cluster 4",
-#'   adjust_scope = "matrix"
-#' )$Plot
-#'
-#' # Group variables that behave alike across contrasts
-#' MakePairwiseHeatmap(
-#'   data = SimulatedPhenotypeData,
-#'   group_var = "TruthCluster",
-#'   variables = vars_Numeric,
-#'   Referent = "Cluster 4",
-#'   cluster_rows = TRUE
-#' )$Plot
-#' }
+#' head(res$Results)
 #'
 #' @details
 #' Categorical input safeguards apply to `group_var`.
@@ -170,7 +120,21 @@
 #' @export
 #' @inheritParams inference-results
 #' @section Statistical results and provenance:
-#' See [inference-results] for the shared `Results` and `Metadata` contract.
+#' See [inference-results] for the columns in `Results` and the model settings in `Metadata`.
+#'
+#' @section Reading the plot:
+#' * **Rows** show measurements.
+#' * **Columns** show groups compared with `Referent`.
+#' * **Color** shows the signed difference on the reference group scale.
+#' * **Shape and size** are fixed for the tiles. Read the significance symbols
+#'   separately from the direction of the difference.
+#' * **Missing cells**. A contrast requires data from both groups and a usable
+#'   reference scale.
+#' @seealso [ApplyFDRCorrection()],
+#'   [MakeComparisonTable()],
+#'   [PlotPairwiseMiningMatrix()],
+#'   [PlotMiningMatrix()]
+#' @param p_adjust_method Deprecated. Use `adjust_method`.
 MakePairwiseHeatmap <- function(data,
                                 group_var,
                                 variables,
@@ -178,9 +142,9 @@ MakePairwiseHeatmap <- function(data,
                                 covariates = NULL,
                                 Parametric = TRUE,
                                 alternative = c("two.sided", "greater", "less"),
-                                adjust_scope = c("per_group", "per_variable", "matrix", "none"),
-                                p_adjust_method = c("fdr", "bonferroni", "holm", "none"),
-                                star_p = c("raw", "adjusted", "none"),
+                                adjust_scope = c("per_variable", "per_group", "matrix", "none"),
+                                adjust_method = c("none", "bonferroni", "fdr", "holm"),
+                                star_p = c("adjusted", "raw", "none"),
                                 adjusted_outline = FALSE,
                                 adjusted_significance_threshold = 0.05,
                                 adjusted_outline_color = "black",
@@ -200,7 +164,18 @@ MakePairwiseHeatmap <- function(data,
                                 star_size = 4,
                                 IncludeTrendSymbol = FALSE,
     Pthresh = 0.05,
-    PVar = "PValue") {
+    PVar = "PValue",
+    ancova_method = c("HC3", "classical", "HC3_residual"),
+    diagnostics = TRUE,
+    log_vars = NULL,
+    id_var = NULL,
+    continuous_vars = NULL,
+    p_adjust_method = lifecycle::deprecated()) {
+  if (!missing(p_adjust_method)) {
+    if (!missing(adjust_method)) stop("Supply only one of adjust_method and p_adjust_method.")
+    lifecycle::deprecate_warn("23.0.0", "MakePairwiseHeatmap(p_adjust_method)", "MakePairwiseHeatmap(adjust_method)")
+    adjust_method <- p_adjust_method
+  }
   .scidr_inference <- ScidrStartInference("MakePairwiseHeatmap", match.call(), environment())
   on.exit({
     if (!is.null(returnValue())) {
@@ -208,10 +183,16 @@ MakePairwiseHeatmap <- function(data,
     }
   }, add = TRUE)
 
+  ancova_method <- match.arg(ancova_method)
+  if (missing(adjusted_significance_threshold)) adjusted_significance_threshold <- Pthresh
+  if (!is.numeric(adjusted_significance_threshold) || length(adjusted_significance_threshold) != 1 ||
+      !is.finite(adjusted_significance_threshold) || adjusted_significance_threshold <= 0 ||
+      adjusted_significance_threshold >= 1) stop("Invalid adjusted_significance_threshold.")
+  if (!is.logical(diagnostics) || length(diagnostics) != 1 || is.na(diagnostics)) stop("diagnostics must be TRUE or FALSE.")
   adjust_scope <- match.arg(adjust_scope)
-  p_adjust_method <- match.arg(p_adjust_method)
+  adjust_method <- match.arg(adjust_method)
   star_p <- match.arg(star_p)
-  if ("PVar" %in% names(.scidr_inference$Call) || !is.null(.scidr_inference$Parent)) star_p <- if (PVar == "PValue") "raw" else "adjusted"
+  if (star_p != "none" && ("PVar" %in% names(.scidr_inference$Call) || !is.null(.scidr_inference$Parent))) star_p <- if (PVar == "PValue") "raw" else "adjusted"
   if (!"PVar" %in% names(.scidr_inference$Call) && is.null(.scidr_inference$Parent) && star_p == "adjusted") .scidr_inference$PVar <- "AdjustedPValue"
   alternative <- match.arg(alternative)
 
@@ -269,7 +250,11 @@ MakePairwiseHeatmap <- function(data,
 
   variables <- unique(variables)
   score_type <- if (isTRUE(Parametric)) "ZScore" else "MScore"
-  score_prefix <- if (isTRUE(Parametric)) ".PairwiseHeatmap_Z_" else ".PairwiseHeatmap_M_"
+  covariates <- if (length(covariates)) unique(covariates) else NULL
+  if (group_var %in% c(variables, covariates) || any(variables %in% covariates)) stop("Outcomes, group and covariates must be distinct.")
+  ComparisonCheckIDs(data, id_var)
+  data <- .ScoreOrdinals(data, variables)
+  data <- ComparisonLogData(data, variables, log_vars, TRUE, continuous_vars)
 
   numeric_ok <- vapply(data[variables], is.numeric, logical(1))
   if (!all(numeric_ok)) {
@@ -279,6 +264,13 @@ MakePairwiseHeatmap <- function(data,
     )
   }
 
+  if (!all(continuous_vars %in% variables)) stop("continuous_vars must name requested outcomes.")
+  binary <- variables[vapply(data[variables], function(x) length(unique(x[!is.na(x)])) == 2L, logical(1))]
+  ambiguous <- setdiff(binary, continuous_vars)
+  if (length(ambiguous)) {
+    stop("Two-valued outcomes are categorical by default. Use continuous_vars only for continuous measurements: ",
+         paste(ambiguous, collapse = ", "))
+  }
   group_for_scaling <- if (is.factor(data[[group_var]])) {
     droplevels(data[[group_var]])
   } else if (is.logical(data[[group_var]])) {
@@ -295,10 +287,9 @@ MakePairwiseHeatmap <- function(data,
   if (!identical(alternative, "two.sided") && nlevels(group_for_scaling) != 2) {
     warning("`alternative` is only available for two-group comparisons; retaining existing two-sided referent contrasts.", call. = FALSE)
   }
-  if (!identical(alternative, "two.sided") && nlevels(group_for_scaling) == 2 &&
-      !identical(Referent, levels(group_for_scaling)[1])) {
-    stop("For one-sided inference, `Referent` must be the first group factor level.", call. = FALSE)
-  }
+  group_for_scaling <- droplevels(group_for_scaling)
+  if (nlevels(group_for_scaling) != 2) alternative <- "two.sided"
+  data[[group_var]] <- group_for_scaling
 
   referent_data <- data[group_for_scaling == Referent & !is.na(group_for_scaling), , drop = FALSE]
   if (nrow(referent_data) < 2) {
@@ -306,68 +297,22 @@ MakePairwiseHeatmap <- function(data,
       "At least two referent rows are required to estimate scaling parameters.", group_var))
   }
 
-  scale_obj <- if (isTRUE(Parametric)) {
-    referent_scale_obj <- CreateZScoreObject(
-      data = referent_data,
-      variables = variables,
-      names_prefix = score_prefix,
-      RetainLabels = FALSE,
-      RenameLabels = FALSE
-    )
-    ProjectZScore(
-      data = data,
-      variables = variables,
-      parameters = referent_scale_obj,
-      ParameterInputType = "ZScoreObj",
-      names_prefix = score_prefix,
-      RetainLabels = FALSE,
-      RenameLabels = FALSE
-    )
-  } else {
-    referent_scale_obj <- CreateMScoreObject(
-      data = referent_data,
-      variables = variables,
-      names_prefix = score_prefix,
-      RetainLabels = FALSE,
-      RenameLabels = FALSE
-    )
-    .ProjectMScore(
-      data = data,
-      variables = variables,
-      parameters = referent_scale_obj$Parameters,
-      names_prefix = score_prefix,
-      center = referent_scale_obj$Center,
-      scale = referent_scale_obj$Scale
-    )
-  }
-
-  scaled_data <- if (isTRUE(Parametric)) {
-    scale_obj$DataWithZ
-  } else {
-    scale_obj$DataWithM
-  }
-
-  transformed_variables <- paste0(score_prefix, variables)
-
-  contrast_res <- .ComputePairwiseReferentContrasts(
-    data = scaled_data,
-    group_var = group_var,
-    variables = variables,
-    Referent = Referent,
-    covariates = covariates,
-    transformed_variables = transformed_variables,
-    score_type = score_type,
-    Parametric = Parametric,
-    alternative = alternative,
-    adjust_scope = adjust_scope,
-    p_adjust_method = p_adjust_method,
-    adjusted_significance_threshold = adjusted_significance_threshold,
-    IncludeTrendSymbol = IncludeTrendSymbol,
-    star_p = star_p,
-    return_models = return_models
+  Scale <- if (Parametric) ZScore_CreateObject else MScore_CreateObject
+  scale_obj <- Scale(data = referent_data, variables = variables,
+                     RetainLabels = FALSE, RenameLabels = FALSE)
+  contrast_res <- ComparisonHeatmapRows(
+    data, group_var, variables, Referent, covariates, scale_obj$Parameters,
+    Parametric, alternative, ancova_method, adjust_scope, adjust_method, return_models
   )
-
   results <- ScidrPairwiseDisplay(contrast_res$Results, adjust_scope, star_p, IncludeTrendSymbol)
+  outline_p <- if (PVar == "PValueFDR") results$PValueFDR else results$AdjustedPValue
+  results$IsAdjustedSignificant <- is.finite(outline_p) & outline_p < adjusted_significance_threshold
+  if (diagnostics) {
+    df_Diagnostics <- purrr::map_dfr(variables, function(variable) {
+      ComparisonDiagnostics(data, variable, group_var, covariates, TRUE)
+    })
+    results$Flags <- df_Diagnostics$Flags[match(results$Variable, df_Diagnostics$Outcome)]
+  }
 
   if (!nrow(results)) {
     empty_plot <- ggplot2::ggplot() +
@@ -389,11 +334,7 @@ MakePairwiseHeatmap <- function(data,
     return(out)
   }
 
-  group_levels <- if (is.factor(scaled_data[[group_var]])) {
-    levels(droplevels(scaled_data[[group_var]]))
-  } else {
-    levels(factor(scaled_data[[group_var]]))
-  }
+  group_levels <- levels(group_for_scaling)
   group_order <- setdiff(group_levels, Referent)
   row_order <- variables
 
@@ -411,6 +352,7 @@ MakePairwiseHeatmap <- function(data,
     row_order
   )
 
+  row_labels[] <- make.unique(unname(row_labels))
   results$RowLabel <- row_labels[results$Variable]
   results$ColumnLabel <- results$GroupLabel
   results$RowLabel <- factor(results$RowLabel, levels = rev(row_labels))
@@ -426,7 +368,10 @@ MakePairwiseHeatmap <- function(data,
     .BuildHeatmapCaption(
       score_type = score_type,
       star_p = star_p,
-      adjusted_outline = adjusted_outline
+      adjusted_outline = adjusted_outline,
+      threshold = Pthresh, outline_threshold = adjusted_significance_threshold,
+      rank_test = !Parametric && is.null(covariates),
+      IncludeTrendSymbol = IncludeTrendSymbol
     )
   } else {
     NULL
@@ -465,9 +410,9 @@ MakePairwiseHeatmap <- function(data,
         none = "Significance stars hidden",
         raw = "Significance: raw p-values (no multiple-comparison correction)",
         adjusted = if (.scidr_inference$PVar != "AdjustedPValue") ScidrAdjustedSignificanceSubtitle(if (adjust_scope == "none") "matrix" else adjust_scope) else
-          if (adjust_scope == "none" || p_adjust_method == "none") "Significance: raw p-values (no multiple-comparison correction)" else
-          if (p_adjust_method == "fdr") ScidrAdjustedSignificanceSubtitle(adjust_scope) else
-          ScidrAdjustedSignificanceSubtitle(adjust_scope, method = p_adjust_method)))
+          if (adjust_scope == "none" || adjust_method == "none") "Significance: raw p-values (no multiple-comparison correction)" else
+          if (adjust_method == "fdr") ScidrAdjustedSignificanceSubtitle(adjust_scope) else
+          ScidrAdjustedSignificanceSubtitle(adjust_scope, method = adjust_method)))
 
   plot <- .AddHeatmapSignificanceLayers(
     plot = plot,
@@ -490,11 +435,15 @@ MakePairwiseHeatmap <- function(data,
     covariates = covariates,
     Parametric = Parametric,
     alternative = alternative,
+    ancova_method = ancova_method,
+    log_vars = log_vars,
     ScoreType = score_type,
     ScalingReference = "Referent",
     adjust_scope = adjust_scope,
-    p_adjust_method = p_adjust_method,
+    p_adjust_method = adjust_method,
     star_p = star_p,
+    PVar = .scidr_inference$PVar,
+    Pthresh = Pthresh,
     adjusted_outline = adjusted_outline,
     adjusted_significance_threshold = adjusted_significance_threshold,
     IncludeTrendSymbol = IncludeTrendSymbol,
@@ -521,6 +470,7 @@ MakePairwiseHeatmap <- function(data,
     ScalingParameters = scale_obj$Parameters,
     Warnings = contrast_res$Warnings
   )
+  if (diagnostics) out$Diagnostics <- df_Diagnostics
   out$AxisOrder <- AxisOrder
 
   class(out) <- c("SciDataReportRPairwiseHeatmap", class(out))

@@ -1,97 +1,277 @@
 ---
-title: "Migration note: argument renaming in 19.15.0"
+title: "Updating older SciDataReportR scripts"
 output: rmarkdown::html_vignette
 vignette: >
-  %\VignetteIndexEntry{Migration note: argument renaming in 19.15.0}
+  %\VignetteIndexEntry{Updating older SciDataReportR scripts}
   %\VignetteEngine{knitr::rmarkdown}
   %\VignetteEncoding{UTF-8}
 ---
 
-```{r, include = FALSE}
-knitr::opts_chunk$set(
-  collapse = TRUE,
-  comment = "#>"
-)
-# make deprecation warnings fire deterministically for this document
-options(lifecycle_verbosity = "warning")
-```
+## Which function does the analysis need?
 
-```{r setup, message = FALSE}
+When you run an older script, a deprecation warning gives the name to use
+in its place. For example, `PlotZScore()` compares group means on a
+standardized scale. Calls to `CreateZScorePlot()` and `ZScore_Plot()` still
+work and point to `PlotZScore()`. Keep using `PlotBetaProfile()` for
+standardized regression coefficients.
+
+```{r}
+#| label: LoadPackages
+#| message: false
 library(SciDataReportR)
 ```
 
-SciDataReportR 19.15.0 standardized argument names across the whole
-package to snake_case. **Function names did not change** (still
-PascalCase), **argument positions did not change**, and **every old
-argument name still works** - it just emits one deprecation warning per
-call pointing to the new name.
+See `help("SciDataReportR-deprecated")` for other function names. Check
+the help page for the function you’re using before changing an argument.
+For example, `group_var` identifies the grouping variable in
+`MakeComparisonTable()`, while `PlotZScore()` uses `TargetVar`.
 
-## What was renamed
+A missing function and a renamed argument need different fixes. Check
+the installed version and the public names it provides before editing
+a working analysis.
 
-The same concept used to go by several names in different functions.
-Each cluster now has one name everywhere:
+```{r}
+#| label: CheckInstalledNames
+packageVersion("SciDataReportR")
+vars_Functions <- c("PlotZScore", "PlotBetaProfile", "PlotGroupProfiles")
+setNames(vars_Functions %in% getNamespaceExports("SciDataReportR"), vars_Functions)
+```
 
-| Concept | Old names (varied by function) | New name |
+## Forest plots
+
+Use `PlotForestFromTable(results, p_size = 2)` in new scripts. The older
+spelling `plotForestFromTable(results, pSize = 2)` still works. R is
+case sensitive, so update the function name and the argument together.
+
+## Changes to group and categorical plots
+
+Use `PlotCategoricalDistributions(df_All, Output = "data")` for a frequency
+table in place of `InspectCategoricalSummary()`. Percentages range from 0
+to 100 and include missing observations. The previous list of summary and
+plot objects is no longer returned. Omit `Output` to draw the stacked bars.
+
+`PlotGroupProfiles()` is now internal. Existing fitted models still provide
+their centre profiles. Use `PlotGroupHeatmap()` for a heatmap of group means
+or medians.
+
+## Common argument changes
+
+| Function | Older argument | Current argument |
 |---|---|---|
-| Primary data frame | `Data`, `DataFrame`, `df`, `Dataframe`, `DatatoRevalue` | `data` |
-| Variable selection | `Variables`, `variables` | `variables` |
-| Covariates | `Covariates`, `Covars`, `covars`, `covariates` | `covariates` |
-| Merge keys | `Keys`, `MergeBy`, `key` | `keys` (`safe_merge()` keeps `by` to mirror `dplyr::left_join()`) |
-| Participant ID column | `ID`, `id`, `id_col` | `id_var` |
-| Grouping variable | `GroupVariable`, `GroupVar`, `Group`, `CompVariable` | `group_var` |
-| Codebook | `Codebook`, `CB`, `VariableCodebook`, `VarTypes` | `codebook` |
-| Digits | `numdecimals` | `digits` |
-| Digits (multi-knob tables) | `ValueDigits`, `pDigits`, `EffectSizeDigits`, `TooltipDigits` | `value_digits`, `p_digits`, `effect_size_digits`, `tooltip_digits` |
-| Interactive output | `Interactive`, `MakeInteractive`, `make_interactive` | `interactive` (each function keeps its original default) |
-| Predictors (directional analyses) | `xVars`, `PredictorVars`, `predictorVars`, `predictorVar` | `predictor_vars` / `predictor_var` |
-| Outcomes (directional analyses) | `yVars`, `yVar`, `OutcomeVars`, `outcomeVars`, `outcomeVar` | `outcome_vars` / `outcome_var` |
-| Symmetric variable set | `xVars`/`yVars` in `PlotDirectionalHeatmaps()` | `variables` |
+| `MakeComparisonTable()` | `DataFrame`, `CompVariable`, `Variables` | `data`, `group_var`, `variables` |
+| `MakeComparisonTable()` | `Covariates`, `pDigits` | `covariates`, `p_digits` |
+| `PlotCorrelationsHeatmap()` | `xVars`, `yVars`, `covars` | `predictor_vars`, `outcome_vars`, `covariates` |
+| `PCA_CreateObject()` | `VarsToReduce`, `minThresh`, `numComponents` | `variables`, `variance_threshold`, `n_components` |
+| `PCA_Project()` | `VarsToReduce` | `variables` |
+| `PlotForestFromTable()`, `Merge_Detail()` | `TopN` | `top_n` |
+| `Codebook_MakeDictionary()` | `DataFrame`, `numdecimals` | `data`, `digits` |
 
-Also new in 19.15.0: `CreatePCAObject()`'s duplicate `imputeMethod`
-argument is deprecated in favor of `ImputeMethod`, and the heatmap/matrix
-family gained an `fdr_scope` argument (see the
-*FDR correction scope* vignette).
+## Changes in version 23
 
-## What you will see
+The argument positions and defaults in this table are unchanged. Use one
+spelling per argument. For example, use `standardize = TRUE` to fit the
+same model you previously fit with `Standardize = TRUE`. The names of the
+columns in your results have not changed.
 
-Old code keeps working. The first thing you'll notice is a one-line
-warning per deprecated argument, telling you the replacement:
+| Function | Older argument | Current argument |
+|---|---|---|
+| `Anomaly_CreateReport()` | `Title` | `title` |
+| `Anomaly_Explore()` | `Title` | `title` |
+| `Biomarker_EvaluatePerformance()` | `PositiveLevel`, `OutcomeType`, `Verbose` | `positive_level`, `outcome_type`, `verbose` |
+| `Biomarker_ScreenPerformance()` | `PositiveLevel`, `OutcomeType` | `positive_level`, `outcome_type` |
+| `Cluster_PlotNoveltyCalibration()` | `ReturnData` | `return_data` |
+| `Dataset_ExploreComparison()` | `Title` | `title` |
+| `FeatureSet_AnalyzeGSEA()` | `nperm` | `n_perm` |
+| `KeepEnv()` | `Quiet` | `quiet` |
+| `Survival_Analyze()` (formerly `MakeCoxRegressionTable()`) | `Standardize`, `ReturnModels` | `standardize`, `return_models` |
+| `MakeUnivariateRegressionTable()` | `Standardize`, `ReturnModels` | `standardize`, `return_models` |
+| `Merge_ExploreValidation()` | `Title` | `title` |
+| `MultivariableRegressionTable()` | `Standardize` | `standardize` |
+| `PCA_CreateObject()` | `SuppressWarnings` | `suppress_warnings` |
+| `PCA_Plot()` | `Title` | `title` |
+| `PlotForestFromTable()` | `pSize` | `p_size` |
+| `PlotGroupBoxplot()` | `GroupLabel`, `Palette`, `YLabel`, `BaseSize` | `group_label`, `palette`, `y_label`, `base_size` |
+| `PlotSpiderChart()` | `Palette`, `PointSize`, `PlotTitle` | `palette`, `point_size`, `plot_title` |
+| `PlotTimeSwimmer()` | `SortBy`, `TimeUnit`, `PointSize`, `BaseSize` | `sort_by`, `time_unit`, `point_size`, `base_size` |
+| `PlotVolcanoEffects()` | `OutcomeType`, `ColorBy` | `outcome_type`, `color_by` |
+| `RCI_Project()` | `Object` | `object` |
 
-```{r, warning = TRUE}
-old_style <- MakeDataDictionary(DataFrame = mtcars, numdecimals = 2)
-```
+## Results to check when rerunning an analysis
 
-The new-style call is silent and returns the identical result:
+- **Participant IDs.** `Merge_SafeMerge()` treats `"001"` and `"1"` as
+  different IDs. Check unmatched records before choosing a parser. If
+  leading zeros were lost on import, read the ID columns again as text.
+- **Binary variables.** `GetBinaryVars(data, Revalued = FALSE)` counts
+  observed values. To reproduce the previous selection use `count_missing = TRUE`.
+- **Visit labels.** When follow-ups have names such as `CRP_March`, use
+  `BaselineVisit = "BL"` and
+  `visit_map = list(CRP = c(BL = "CRP_BL", March = "CRP_March"))`
+  in `RCI_CreateObject()`. Omit the two specifier arguments.
+- **Clinical outcomes.** For numeric binary outcomes coded 2 and 10,
+  the default positive level is now 10. Specify `positive_level = 2` to
+  count 2 as positive. For a marker where lower values indicate disease,
+  set `raw_direction = "lower"` in `Biomarker_EvaluatePerformance()`.
+- **Repeated measurements.** Compare `Coverage$Observed` with
+  `Coverage$Measurements` to see how many observations were lost because
+  a group or covariate was missing. Both input formats now require two
+  time points. For transition plots, select the axis that defines the
+  order of visits. Resolve ties before plotting.
+
+## Compare the results
+
+This example uses the older argument names once to show the warning.
+`lifecycle` normally limits how often you see the same warning.
 
 ```{r}
-new_style <- MakeDataDictionary(mtcars, digits = 2)
-identical(old_style, new_style)
-```
-
-Positional calls never changed, because every argument kept its position
-(the deprecated names were appended at the end of each signature):
-
-```{r}
-identical(MakeDataDictionary(mtcars, 2), new_style)
-```
-
-```{r}
-# a directional example: xVars/yVars became predictor_vars/outcome_vars
-res <- PlotCorrelationsHeatmap(
-  mtcars,
-  predictor_vars = c("hp", "wt"),
-  outcome_vars   = "mpg"
+#| label: CompareArgumentNames
+#| warning: true
+df_Previous <- withr::with_options(
+  list(lifecycle_verbosity = "warning"),
+  Codebook_MakeDictionary(DataFrame = mtcars, numdecimals = 2)
 )
-round(res$Unadjusted$p, 4)
+df_Current <- Codebook_MakeDictionary(data = mtcars, digits = 2)
+identical(df_Previous, df_Current)
 ```
 
-## Migrating
+## Check an existing script
 
-There is no urgency - deprecated arguments will keep working throughout
-the 19.x series. To migrate a script, rename arguments per the table
-above; nothing else changes. If you want deprecation warnings to be
-errors while you migrate (to catch every old usage), set:
+To stop at a deprecated call while reviewing a script, temporarily set
+`lifecycle_verbosity` to `"error"`. The option below applies only to the
+code inside `with_options()`.
 
-```{r, eval = FALSE}
-options(lifecycle_verbosity = "error")
+```{r}
+#| label: CheckArgumentNames
+withr::with_options(list(lifecycle_verbosity = "error"), {
+  correlations <- PlotCorrelationsHeatmap(
+    data = mtcars,
+    predictor_vars = c("hp", "wt"),
+    outcome_vars = "mpg"
+  )
+  round(correlations$Unadjusted$p, 4)
+})
+```
+
+## Function names in version 23
+
+If a call from version 22 fails, search for its name below. The table covers
+the clinical reporting and feature analysis functions. Check the arguments
+and the object returned by the new function before replacing calls throughout
+a script. Rerun one analysis and compare the sample size, reference group,
+estimate and confidence interval.
+
+For example, `MakeCoxRegressionTable()` still works. Use
+`Survival_Analyze()` with `method = "cox"` for the same model.
+[Survival analysis](survival-analysis.html) also shows how to estimate
+survival probabilities and plot the curves. For repeated measurements,
+`FitLongitudinalMixedModels()` replaces `AnalyzeLongitudinalFeatures()`.
+
+| Version 22 | Where to look in version 23 |
+|---|---|
+| `AddToCodebook()` | `Codebook_AddVariable()` |
+| `AnalyzeFeatureDifferentialAbundance()` | `DifferentialAbundance_Analyze()` |
+| `AnalyzeFeatureMediation()` | `Mediation_AnalyzeFeatures()` |
+| `AnalyzeFeatureModuleTraits()` | Use module eigengenes as predictors in your regression model. |
+| `AnalyzeFeatureSetGSEA()` | `FeatureSet_AnalyzeGSEA()` |
+| `AnalyzeFeatureSetORA()` | `FeatureSet_AnalyzeORA()` |
+| `AnalyzeFeatureSetOutcomes()` | `FeatureSet_AnalyzeOutcomes()` |
+| `AnalyzeJointFeatureMediation()` | `Mediation_AnalyzeJointFeatures()` |
+| `AnalyzePCASignature()` | Check the loadings and scoring method in `PCA_CreateObject()` before reusing a signature. |
+| `AnnotateFeatureSignatures()` | `FeatureSet_AnnotateSignatures()` |
+| `ApplyNormativeTScores()` | `NormativeTScore_Apply()` |
+| `CalcPEERObj()` | `PEER_CreateObject()` |
+| `calculate_pathway_results()` | Review the pathway analysis in MetabolomicsAnalyzeR. |
+| `CalculatePathwayLimits()` | Use `AssemblePlots()` with `CommonLimits`. |
+| `CalculatePathwayOverlap()` | `Pathway_CalculateOverlap()` |
+| `CodebookMergeApp()` | `Codebook_MergeApp()` |
+| `CombineCodebooks()` | Review conflicts in `Codebook_Merge()` before using the merged codebook. |
+| `CompareAnalysisResults()` | Match estimates by variable and effect scale. Check sample sizes and unmatched rows. |
+| `CompareDatasets()` | `Dataset_Compare()` |
+| `CompareFeatureGroups()` | Choose the test for the study design. For two independent groups, consider `stats::t.test()`. |
+| `CompareTwoVisitChanges()` | Pair the visits with `PrepareVisitChanges()` and model the changes separately. |
+| `ComputeModuleFeatureSetEnrichment()` | `WGCNA_ComputeModuleFeatureSetEnrichment()` |
+| `CreateAnomalyReviewQueue()` | `Anomaly_CreateReviewQueue()` |
+| `createBinaryMapping()` | `CreateBinaryMapping()` |
+| `CreateDataAnomalyReport()` | `Anomaly_CreateReport()` |
+| `createFacetLabels()` | Internal. Use the labels attached to the variables. |
+| `CreateFeatureSetScoreObj()` | `FeatureSet_CreateScoreObject()` |
+| `CreateMCAObject()` | `MCA_CreateObject()` |
+| `CreateMScoreObject()` | `MScore_CreateObject()` |
+| `CreateNormativeTScoreModel()` | `NormativeTScore_CreateModel()` |
+| `CreatePathwayPlot_KT()` | See `MetabolomicsAnalyzeR::PlotPathway_KT()`. |
+| `CreatePCAObject()` | `PCA_CreateObject()` |
+| `CreateRCIObject()` | `RCI_CreateObject()` |
+| `CreateTSNEObj()` | `TSNE_CreateObject()` |
+| `CreateUMAPObj()` | `UMAP_CreateObject()` |
+| `CreateVariableTypesTemplate()` | `Codebook_CreateTemplate()` |
+| `CreateWGCNAObj()` | `WGCNA_CreateObject()` |
+| `CreateZScoreObject()` | `ZScore_CreateObject()` |
+| `DeriveFreesurferVolumes()` | Moved to BHP Utilities. |
+| `DetectDataAnomalies()` | `Anomaly_Detect()` |
+| `DetectLongitudinalAnomalies()` | `Anomaly_DetectLongitudinal()` |
+| `DiagnosticLikelihoodRatioTable()` | `DiagnosticLR_CreateTable()` |
+| `EvaluateBiomarkerPerformance()` | `Biomarker_EvaluatePerformance()` |
+| `ExploreDataAnomalies()` | `Anomaly_Explore()` |
+| `ExploreDatasetComparison()` | `Dataset_ExploreComparison()` |
+| `ExploreMergeValidation()` | `Merge_ExploreValidation()` |
+| `ExportAnomalyReviewQueue()` | `Anomaly_ExportReviewQueue()` |
+| `ExtractPCAComponentSummary()` | `PCA_ExtractComponentSummary()` |
+| `FitFeatureRegressions()` | Use `MakeUnivariateRegressionTable()`. Check predictor scaling, complete cases and FDR scope. |
+| `FormatLeadingEdgeMembers()` | `FeatureSet_FormatLeadingEdgeMembers()` |
+| `FormattedDataDictionary()` | `Codebook_FormattedDictionary()` |
+| `getBinaryVars()` | `GetBinaryVars()` |
+| `getCatVars()` | `GetCatVars()` |
+| `getNumVars()` | `GetNumVars()` |
+| `ImportAnomalyReviewDecisions()` | `Anomaly_ImportReviewDecisions()` |
+| `InspectCategoricalSummary()` | Use `PlotCategoricalDistributions()` with `Output = "data"`. |
+| `MakeDataDictionary()` | `Codebook_MakeDictionary()` |
+| `merge_detail()` | `Merge_Detail()` |
+| `merge_summary_table()` | `Merge_SummaryTable()` |
+| `MergeCodebooks()` | `Codebook_Merge()` |
+| `MergeFragmentedRecords()` | `Merge_FragmentedRecords()` |
+| `PlotCatInteractionEffectsMatrix()` | Use `PlotInteractionEffectsMatrix()` and check the interaction test. |
+| `PlotDataAnomalyTrajectories()` | `Anomaly_PlotTrajectories()` |
+| `PlotDatasetComparison()` | Use `$Plots` from `Dataset_Compare()`. |
+| `PlotDiagnosticLRForest()` | `DiagnosticLR_PlotForest()` |
+| `PlotDiagnosticLRHeatmap()` | `DiagnosticLR_PlotHeatmap()` |
+| `PlotFeatureDifferentialAbundance()` | Use `$Plot` or `$Plots` from `DifferentialAbundance_Analyze()`. |
+| `PlotFeatureModuleTraitHeatmap()` | `WGCNA_PlotModuleTraitHeatmap()` |
+| `PlotFeatureWGCNADendrogram()` | `WGCNA_PlotDendrogram()` |
+| `PlotFeatureWGCNASoftThreshold()` | `WGCNA_PlotSoftThreshold()` |
+| `PlotMergeValidation()` | `Merge_PlotValidation()` |
+| `PlotNumInteractionEffectsMatrix()` | Use `PlotInteractionEffectsMatrix()` and check the simple slopes. |
+| `PlotPathway_KT()` | See `MetabolomicsAnalyzeR::PlotPathway_KT()`. |
+| `PlotPathwayEnrichment()` | `Pathway_PlotEnrichment()` |
+| `PlotPathwayOverlapNetwork()` | `Pathway_PlotOverlapNetwork()` |
+| `plotPCA()` | `PCA_Plot()` |
+| `plotSigAssociations()` | `PlotSigAssociations()` |
+| `plotSigCorrelations()` | `PlotSigCorrelations()` |
+| `plotSigInteractions()` | `PlotSigInteractions()` |
+| `PlotVolcanoPanels()` | Pass the individual plots to `AssemblePlots()`. |
+| `PrepNumericData()` | Internal. Check that columns supplied to a correlation analysis are numeric. |
+| `ProjectFeatureSetScores()` | `FeatureSet_ProjectScores()` |
+| `ProjectPCA()` | `PCA_Project()` |
+| `ProjectPEER()` | `PEER_Project()` |
+| `ProjectRCI()` | `RCI_Project()` |
+| `ProjectUMAP()` | `UMAP_Project()` |
+| `ProjectZScore()` | `ZScore_Project()` |
+| `removeString()` | `RemoveString()` |
+| `ReplaceMissingCode()` | Check the other recoding instructions before using `RevalueData()`. |
+| `ReValueFactors()` | Check level ordering and recode delimiters in `RevalueData()`. |
+| `reverseFactorLevels()` | `ReverseFactorLevels()` |
+| `safe_merge()` | `Merge_SafeMerge()` |
+| `SaveDataAnomalyExplorer()` | `Anomaly_SaveExplorer()` |
+| `ScreenBiomarkerPerformance()` | `Biomarker_ScreenPerformance()` |
+| `SummarizeAnomalyDecisions()` | `Anomaly_SummarizeDecisions()` |
+| `UpdateCodebook()` | `Codebook_Update()` |
+| `UpdateDataDictionary()` | Use `Codebook_Update()` with `RemoveMissing = FALSE` to retain unmeasured variables. |
+| `ValidateMerge()` | `Merge_Validate()` |
+| `windsorize()` | `Winsorize()` |
+
+## Reproducibility
+
+```{r}
+#| label: Reproducibility
+#| include: false
+# save.image()
+print(sessionInfo())
 ```

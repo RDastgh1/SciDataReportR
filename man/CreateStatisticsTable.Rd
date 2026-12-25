@@ -10,7 +10,9 @@ CreateStatisticsTable(
   alternative = c("two.sided", "greater", "less"),
   Data = lifecycle::deprecated(),
   Pthresh = 0.05,
-  PVar = "PValue"
+  PVar = "PValue",
+  TreatOrdinalAs = "Categorical",
+  continuity_correction = FALSE
 )
 }
 \arguments{
@@ -26,19 +28,19 @@ tests whether the second target-factor level is greater than the first.}
 \item{Pthresh}{Significance threshold, default \code{0.05}. An explicitly supplied
 value takes precedence over a legacy significance threshold argument.}
 
-\item{PVar}{P-value column used for significance decisions. Defaults to raw
-\code{"PValue"}; select \code{"PValueFDR"} to use Benjamini-Hochberg adjusted values.
-Explicit legacy p-column names remain accepted. Existing, explicitly named
-FDR plots and adjusted-value columns are retained.
+\item{PVar}{P-values used to determine significance. Use \code{"PValue"} for
+raw p-values or \code{"PValueFDR"} for Benjamini-Hochberg (BH) adjusted p-values.}
 
-Explicit \code{Pthresh} takes precedence over \code{Alpha}, \code{FDRAlpha}, \code{label_q}, or
-\code{adjusted_significance_threshold}. Pairwise \code{star_p = "adjusted"} retains
-its legacy adjustment method unless \code{PVar} is supplied; \code{PVar = "PValueFDR"}
-always selects BH. \code{star_p = "none"} suppresses legacy pairwise stars.
-Stars retain conventional p-value tiers within the requested cutoff.}
+\item{TreatOrdinalAs}{Compare ordered measurements as groups or use \code{"Continuous"} for their level ranks.}
+
+\item{continuity_correction}{Apply Yates' correction to two-by-two
+chi-squared p-values (default \code{FALSE}). This does not affect Cramer's V
+or Fisher's exact test. Use the same setting when comparing functions.}
 }
 \value{
-A formatted HTML table displaying statistics.
+An HTML table. Use \verb{$Results} for unrounded statistics and
+\verb{$Metadata} for the analysis settings. The highlighted p-values use
+\code{PVar} and \code{Pthresh}. Only the main row of each variable has a p-value.
 }
 \description{
 Generate a table of statistics including means, standard deviations, counts, and p-values.
@@ -57,7 +59,7 @@ and existing restrictions on the required number of groups still apply.
 }
 \section{Statistical results and provenance}{
 
-See \link{inference-results} for the shared \code{Results} and \code{Metadata} contract.
+See \link{inference-results} for the columns in \code{Results} and the model settings in \code{Metadata}.
 }
 
 \examples{
@@ -78,4 +80,20 @@ statistics_table <- CreateStatisticsTable(
 # the reference page. Do not wrap it in `browsable()` a second time.
 statistics_table
 }
+}
+\references{
+\code{arsenal::tableby()} supplies descriptive summaries. \code{\link[=MakeComparisonTable]{MakeComparisonTable()}}
+calculates the p-values. \code{kableExtra} formats the HTML table.
+
+Heinzen E, Sinnwell J, Atkinson E, Gunderson T, Dougherty G (2021).
+arsenal: An Arsenal of 'R' Functions for Large-Scale Statistical
+Summaries. R package version 3.6.3. \doi{10.32614/CRAN.package.arsenal}
+
+Zhu H (2024). kableExtra: Construct Complex Table with 'kable' and Pipe
+Syntax. R package version 1.4.0. \doi{10.32614/CRAN.package.kableExtra}
+}
+\seealso{
+\code{\link[=CreateSummaryTable]{CreateSummaryTable()}},
+\code{\link[=MakeTable1]{MakeTable1()}},
+\code{\link[=MakeComparisonTable]{MakeComparisonTable()}}
 }

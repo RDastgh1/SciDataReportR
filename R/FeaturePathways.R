@@ -1,18 +1,54 @@
-#' Calculate pairwise overlap between annotated sets
+#' Calculate overlap between pathways
 #'
-#' @param data Long membership data. Blank and missing IDs are excluded.
-#' @param pathway_var,member_var Pathway and feature identifier columns.
-#' @param similarity_method Jaccard, overlap coefficient, or count.
-#' @param min_shared_members Minimum shared identifiers for an edge.
-#' @return An edge table with shared member IDs in a list column.
+#' Compare the genes, proteins or metabolites in each pair of pathways.
+#'
+#' @param data A data frame with one row per pathway and feature combination.
+#'   Repeat the pathway name for each member. Repeat the feature ID if it
+#'   belongs to more than one pathway. Use the same identifiers throughout.
+#'   Duplicate memberships count once. Blank and missing IDs are excluded.
+#' @param pathway_var,member_var Names of the pathway and feature columns in `data`.
+#' @param similarity_method Use `"jaccard"` for the fraction of all distinct
+#'   features shared, `"overlap"` for the fraction of the smaller pathway
+#'   shared or `"count"` for the number shared.
+#' @param min_shared_members Minimum number of shared features for a pair to
+#'   appear in the edge table. This filter does not determine cluster membership.
+#' @param member_subset Optional vector of feature IDs. Restrict both pathways
+#'   to these features before calculating overlap.
+#' @param cluster_cutoff Set a similarity cutoff between 0 (exclusive) and 1
+#'   (inclusive) to group pathways by complete linkage. Use `"jaccard"` or
+#'   `"overlap"` for clustering. The default, NULL, returns a pairwise table.
+#'
+#' @section Interpreting overlap:
+#' Suppose one pathway contains 10 proteins and another contains 20. Five
+#' proteins occur in both. There are 25 different proteins across the two
+#' pathways, so the Jaccard similarity is 5/25 = 0.20. The overlap coefficient
+#' is 5/10 = 0.50. In other words, half the smaller pathway is also included
+#' in the larger one, even though only 20% of all distinct proteins are shared.
+#'
+#' Use the overlap coefficient to see whether a smaller pathway is largely
+#' contained in a broader one. Use Jaccard similarity to assess how similar
+#' the two lists are overall. Neither measure tests enrichment.
+#'
+#' @return By default, a table with `From`, `To`, `SharedCount`, `Weight`
+#'   and a list of shared `Members`. With `cluster_cutoff`, a list containing
+#'   `nodes`, `edges`, the `Similarity` matrix, pathway `Members` and
+#'   `Parameters`. Pass this list to [Pathway_PlotOverlapNetwork()].
 #' @export
-#' @param member_subset Optional measured or leading-edge member IDs. Default uses all supplied memberships.
-#' @param cluster_cutoff Optional complete-link similarity threshold. Returns nodes with within-cluster shared and unique members and maximum mean similarity representative, edges, similarity matrix and parameters.
 #' @examples
-#' df_members <- data.frame(Set = c("A", "B", "C"), Member = c(1, 1, 2))
-#' overlap <- CalculatePathwayOverlap(df_members, "Set", "Member", cluster_cutoff = .5)
-#' overlap$nodes
-CalculatePathwayOverlap <- function(data, pathway_var, member_var,
+#' df_Members <- data.frame(
+#'   Pathway = c("Inflammatory response", "Inflammatory response",
+#'               "Cytokine signaling", "Cytokine signaling", "Lipid transport"),
+#'   Protein = c("CRP", "IL6", "IL6", "TNF", "APOA1")
+#' )
+#' pairs <- Pathway_CalculateOverlap(df_Members, "Pathway", "Protein")
+#' pairs$Members
+#' network <- Pathway_CalculateOverlap(df_Members, "Pathway", "Protein",
+#'   cluster_cutoff = 0.5)
+#' network$nodes
+#' network$edges
+#' @seealso [Pathway_PlotOverlapNetwork()],
+#'   [Pathway_PlotEnrichment()]
+Pathway_CalculateOverlap <- function(data, pathway_var, member_var,
                                     similarity_method = c("jaccard", "overlap", "count"),
                                     min_shared_members = 1L, member_subset = NULL,
                                     cluster_cutoff = NULL) {
@@ -34,7 +70,7 @@ CalculatePathwayOverlap <- function(data, pathway_var, member_var,
   )
   if (!is.null(cluster_cutoff)) {
     if (!length(members) || similarity_method == "count" || cluster_cutoff <= 0 || cluster_cutoff > 1) stop("Clustering requires nonempty sets and a normalized cutoff in (0,1].")
-    df_edges <- CalculatePathwayOverlap(data, pathway_var, member_var, similarity_method, 1L)
+    df_edges <- Pathway_CalculateOverlap(data, pathway_var, member_var, similarity_method, 1L)
     keys <- names(members)
     similarity <- diag(length(keys))
     dimnames(similarity) <- list(keys, keys)
@@ -84,6 +120,9 @@ CalculatePathwayOverlap <- function(data, pathway_var, member_var,
 }
 
 #' Plot pathway enrichment from a standardized results table
+#'
+#' @description Plot enrichment results from a table with one row per pathway or pathway
+#' and outcome. Use a matrix to compare effects across outcomes.
 #' @param data One row per pathway or pathway and outcome.
 #' @param pathway_var,effect_var,metric_var Display label, numeric effect and significance columns.
 #' @param plot_type Plot geometry.
@@ -98,8 +137,22 @@ CalculatePathwayOverlap <- function(data, pathway_var, member_var,
 #' @export
 #' @param collection_var Optional column to split into a named plot list.
 #' @param max_pathways,wrap_width Maximum unique sets ordered by lowest metric and optional label width.
-#' @param limits Shared numeric limits from CalculatePathwayLimits.
-PlotPathwayEnrichment <- function(data, pathway_var, effect_var, metric_var = "FDR",
+#' @param limits Optional list of manual `x_limits`, `y_limits`, `size_limits` and `color_limits`. For automatic limits across panels, use [AssemblePlots()].
+#'
+#' @section Reading the plot:
+#' * **Rows** show pathways in matrix mode.
+#' * **Columns** show outcomes in matrix mode.
+#' * **Color** shows the value in `effect_var`.
+#' * **Shape and size** are fixed for the tiles.
+#' * **Missing cells**. Supply one row per pathway and outcome. Absent combinations
+#'   have no tile.
+#' @seealso [Pathway_CalculateOverlap()],
+#'   [Pathway_PlotOverlapNetwork()]
+#' @examples
+#' df_Results <- data.frame(Pathway = c("Inflammation", "Complement"),
+#'   NES = c(1.9, -1.4), FDR = c(0.01, 0.12))
+#' Pathway_PlotEnrichment(df_Results, "Pathway", "NES", plot_type = "barplot")
+Pathway_PlotEnrichment <- function(data, pathway_var, effect_var, metric_var = "FDR",
                                   plot_type = c("bubble", "barplot", "matrix", "volcano"),
                                   size_var = NULL, outcome_var = NULL, outline_metric = metric_var,
                                   cutoff = 0.05, signed = FALSE, fill_var = metric_var,
@@ -109,7 +162,7 @@ PlotPathwayEnrichment <- function(data, pathway_var, effect_var, metric_var = "F
   if (!is.null(collection_var)) {
     if (!collection_var %in% names(data) || anyNA(data[[collection_var]])) stop("Invalid collection identifiers.")
     return(lapply(split(data, data[[collection_var]], drop = TRUE), function(df_group) {
-      PlotPathwayEnrichment(
+      Pathway_PlotEnrichment(
         df_group, pathway_var, effect_var, metric_var, plot_type, size_var, outcome_var,
         outline_metric, cutoff, signed, fill_var, outline_width, tooltip_var, reorder, NULL, max_pathways, wrap_width, limits
       )
@@ -121,7 +174,7 @@ PlotPathwayEnrichment <- function(data, pathway_var, effect_var, metric_var = "F
   }
   if (!is.null(limits) || !is.null(wrap_width)) {
     plot_type <- match.arg(plot_type)
-    p <- PlotPathwayEnrichment(
+    p <- Pathway_PlotEnrichment(
       data, pathway_var, effect_var, metric_var, plot_type, size_var, outcome_var,
       outline_metric, cutoff, signed, fill_var, outline_width, tooltip_var, reorder
     )
@@ -204,21 +257,74 @@ PathwayOutlineScales <- function(outline_metric, significance_outline_cutoff, ou
   )
 }
 
-#' Plot pathway overlap from either omics network
-#' @param network_data List of nodes and edges with pathway IDs and similarity weights.
-#' @param seed Local layout seed.
-#' @return A static ggplot retaining isolated nodes.
+#' Plot overlap between pathways
+#'
+#' Show which pathways share genes, proteins or metabolites.
+#'
+#' @param network_data A list returned by [Pathway_CalculateOverlap()] with
+#'   `cluster_cutoff` specified. Its default pairwise table alone is insufficient.
+#'   To supply your own network, use a list with two data frames named
+#'   `nodes` and `edges`. Each row of `nodes` identifies one pathway by
+#'   `Pathway` or `PathwayID`. Optional `PathwayName` values are used as labels.
+#'   Each row of `edges` gives two matching IDs (`From`, `To`) and their
+#'   numeric `Weight`. Alternatively use `Source`, `Target` and `Similarity`.
+#' @param seed Seed for the network layout.
+#' @section Reading the network:
+#' Each point represents a pathway. Thicker lines indicate greater overlap.
+#' By default, the points have the same size and color. Use `size_var = "SetSize"`
+#' to show the number of features in each pathway. A pathway without a line
+#' has no retained connection to another displayed pathway.
+#'
+#' In the example, IL6 links inflammatory response and cytokine signaling.
+#' The pathways share one of three proteins, so the line has a Jaccard weight
+#' of 1/3. They remain in separate clusters at a cutoff of 0.5. Raising
+#' `min_shared_members` to 2 when calculating overlap would remove that line.
+#'
+#' @return A network plot. With `return_data = TRUE`, a list containing
+#'   `Plot`, the displayed `nodes` and `edges`, and the `Excluded` pathway IDs.
+#'
+#' @references
+#' `igraph` creates the network and `ggraph` draws it.
+#'
+#' Csárdi G, Nepusz T, Traag V, Horvát S, Zanini F, Noom D, Müller K, Schoch
+#' D, Salmon M (2026). igraph: Network Analysis and Visualization in R. R
+#' package version 2.3.3. \doi{10.5281/zenodo.7682609}
+#'
+#' Pedersen T (2025). ggraph: An Implementation of Grammar of Graphics for
+#' Graphs and Networks. R package version 2.2.2.
+#' \doi{10.32614/CRAN.package.ggraph}
+#'
 #' @export
 #' @param color_var,size_var Node columns for colour (numeric centered at zero or discrete) and size.
 #' @param layout,edge_width,wrap_width Force-directed fr or circle, optional edge width range and label width.
-#' @param include,keep_isolates,representatives_only Optional node IDs, retain isolated nodes, or restrict to cluster representatives.
+#' @param include,keep_isolates,representatives_only Optional node IDs, retain isolated nodes, or restrict to cluster representatives
+#'   identified in the \code{Representative} column of \code{nodes}.
 #' @param return_data Return Plot, included nodes and edges and excluded IDs.
-PlotPathwayOverlapNetwork <- function(
+#' @seealso [Pathway_CalculateOverlap()],
+#'   [Pathway_PlotEnrichment()]
+#' @examples
+#' \donttest{
+#' df_Members <- data.frame(
+#'   Pathway = c("Inflammatory response", "Inflammatory response",
+#'               "Cytokine signaling", "Cytokine signaling", "Lipid transport"),
+#'   Protein = c("CRP", "IL6", "IL6", "TNF", "APOA1")
+#' )
+#' network <- Pathway_CalculateOverlap(df_Members, "Pathway", "Protein",
+#'   cluster_cutoff = 0.5)
+#' network$nodes
+#' network$edges
+#' Pathway_PlotOverlapNetwork(network, size_var = "SetSize")
+#' }
+Pathway_PlotOverlapNetwork <- function(
   network_data, seed = 1L, color_var = NULL, size_var = NULL,
   layout = c("fr", "circle"), edge_width = NULL, wrap_width = NULL, include = NULL,
   keep_isolates = TRUE, representatives_only = FALSE, return_data = FALSE
 ) {
   layout <- match.arg(layout)
+  if (!is.list(network_data) || !is.data.frame(network_data[["nodes"]]) ||
+      !is.data.frame(network_data[["edges"]])) {
+    stop("Supply a list with nodes and edges. Use Pathway_CalculateOverlap() with cluster_cutoff set, for example 0.5.", call. = FALSE)
+  }
   if (!requireNamespace("igraph", quietly = TRUE) || !requireNamespace("ggraph", quietly = TRUE)) {
     stop("Install igraph and ggraph for pathway network plots.")
   }
@@ -273,57 +379,22 @@ PlotPathwayOverlapNetwork <- function(
   p
 }
 
-#' Calculate common pathway plot limits across prepared result tables
-#' @param data Combined data frame of plotted results.
-#' @param x_var,y_var,size_var,color_var Numeric columns to scale. NULL omits a scale.
-#' @return A list of limits to pass to omics plotting functions.
-#' @export
-CalculatePathwayLimits <- function(data, x_var = NULL, y_var = NULL, size_var = NULL, color_var = NULL) {
-  vars_scales <- c(x_var, y_var, size_var, color_var)
-  if (!is.data.frame(data) || !all(vars_scales %in% names(data)) ||
-    !all(vapply(data[vars_scales], is.numeric, logical(1)))) {
-    stop("Select numeric scale columns.")
-  }
-  out <- list()
-  if (!is.null(x_var)) out$x_limits <- PathwayRange(data[[x_var]])
-  if (!is.null(y_var)) out$y_limits <- PathwayRange(data[[y_var]], TRUE)
-  if (!is.null(size_var)) out$size_limits <- PathwayRange(data[[size_var]], TRUE)
-  if (!is.null(color_var)) {
-    values <- data[[color_var]]
-    if (any(is.finite(values))) out$color_limits <- range(values[is.finite(values)])
-  }
-  out
-}
-
 #' Format leading-edge member identifiers
+#'
+#' @description Combine the unique feature identifiers from a GSEA leading edge into a
+#' single string for a results table.
 #' @param members List of character vectors, one per pathway.
 #' @return Unique identifiers in input order separated by semicolons.
+#' @examples
+#' FeatureSet_FormatLeadingEdgeMembers(list(c("IL6", "TNF", "IL6"), c("CXCL8", "IL6")))
+
 #' @export
-FormatLeadingEdgeMembers <- function(members) {
+#' @seealso [FeatureSet_AnalyzeGSEA()],
+#'   [FeatureSet_AnalyzeORA()]
+FeatureSet_FormatLeadingEdgeMembers <- function(members) {
   if (!is.list(members)) stop("Supply a list of pathway member vectors.")
   vapply(members, function(ids) {
     ids <- unique(as.character(ids))
     paste(ids[!is.na(ids) & nzchar(ids)], collapse = "; ")
   }, character(1))
-}
-PathwayRange <- function(x, include_zero = FALSE) {
-  x <- x[is.finite(x)]
-
-  if (length(x) == 0) {
-    return(NULL)
-  }
-
-  limits <- range(x, na.rm = TRUE)
-
-  if (isTRUE(include_zero)) {
-    limits[1] <- min(0, limits[1], na.rm = TRUE)
-    limits[2] <- max(0, limits[2], na.rm = TRUE)
-  }
-
-  if (limits[1] == limits[2]) {
-    pad <- ifelse(limits[1] == 0, 1, abs(limits[1]) * 0.05)
-    limits <- c(limits[1] - pad, limits[2] + pad)
-  }
-
-  limits
 }

@@ -38,7 +38,7 @@ test_that("SOM review shows model-selection criteria without highlighting the re
   expect_identical(plot$labels$colour, "Covariance model")
 
   # One figure whichever way it is requested.
-  expect_equal(PlotClusterFitReview(model)$data, plot$data)
+  expect_equal(Cluster_PlotFitReview(model)$data, plot$data)
 })
 
 test_that("a SOM fit table that lost its recorded attributes keeps the SOM review", {
@@ -46,7 +46,7 @@ test_that("a SOM fit table that lost its recorded attributes keeps the SOM revie
   bare <- model$ModelInfo_MClust$fit_table
   attr(bare, "ReviewMetrics") <- NULL
   attr(bare, "MetricDirection") <- NULL
-  plot <- PlotClusterFitReview(bare)
+  plot <- Cluster_PlotFitReview(bare)
   expect_identical(levels(plot$data$Metric), c("BIC (nodes)", "AIC (nodes)", "ICL (nodes)", "LogLik (nodes; higher is better)", "Node entropy",
     "Boundary % (people)", "Membership probability (people)", "Smallest cluster (% of people)"))
   expect_identical(.ClusterMetricDirection("BIC", bare), "lower")
@@ -57,7 +57,7 @@ test_that("review marks candidates ineligible under model support rules", {
     ModelLabel = "Model 1: equal variance, zero covariance", BIC = c(30, 20, 25),
     SupportStatus = "supported", Eligible = c(TRUE, TRUE, FALSE),
     Recommended = c(FALSE, TRUE, FALSE), MixtureNodes = 25L)
-  plot <- PlotClusterFitReview(fit_table, metrics = "BIC")
+  plot <- Cluster_PlotFitReview(fit_table, metrics = "BIC")
   expect_identical(as.character(plot$data$SupportStatus),
     c("supported", "supported", "ineligible"))
   expect_false(any(c("subtitle", "caption") %in% names(plot$labels)))
@@ -67,7 +67,7 @@ test_that("review marks candidates ineligible under model support rules", {
 test_that("model-selection table lists each candidate's decision criteria", {
   model <- ReviewFixture("stability", stability_resamples = 2, stability_cores = 1L)
   fits <- model$ModelInfo_MClust$fit_table
-  selection <- ClusterModelSelectionTable(model)
+  selection <- Cluster_ModelSelectionTable(model)
   expect_identical(names(selection), c("Model", "k", "BIC (lower is better)",
     "AIC (lower is better)", "ICL (lower is better)", "Log Lik (higher is better)", "Entropy (higher is better)",
     "Boundary % (lower is better)", "Mean Membership Prob", "Min Cluster Mean Membership Prob",
@@ -93,7 +93,7 @@ test_that("model-selection table lists each candidate's decision criteria", {
 test_that("model-selection table works for other pipelines", {
   df_Training <- EmbeddedTestData(variables = paste0("Var", 1:4))
   model <- CreateClusterModel_KMeans(df_Training, names(df_Training), k_range = 2:4)
-  selection <- ClusterModelSelectionTable(model)
+  selection <- Cluster_ModelSelectionTable(model)
   expect_equal(selection$k, 2:4)
   expect_true("Silhouette (higher is better)" %in% names(selection))
   expect_identical(sum(selection$`AHP pick` != ""), 1L)
@@ -128,15 +128,15 @@ test_that("border nodes have a neighbour in another cluster", {
   expect_true(any(node$Flag_BorderNode))
 })
 
-test_that("PlotSOMMap draws the map for every fill", {
+test_that("SOM_PlotMap draws the map for every fill", {
   model <- ReviewFixture()
   n_nodes <- nrow(model$ModelFit$node)
   for (fill in c("Cluster", "People", "Boundary", "UMatrix", "Var1", "Z_Var2")) {
-    built <- ggplot2::ggplot_build(PlotSOMMap(model, fill = fill))
+    built <- ggplot2::ggplot_build(SOM_PlotMap(model, fill = fill))
     expect_identical(length(unique(built$data[[1]]$group)), n_nodes, info = fill)
   }
 
-  plot <- PlotSOMMap(model)
+  plot <- SOM_PlotMap(model)
   pts <- model$ModelInfo_SOM$som_grid$pts
   adjacent <- .SOMGridAdjacency(pts)
   clusters <- model$ModelFit$node$Cluster
@@ -144,30 +144,30 @@ test_that("PlotSOMMap draws the map for every fill", {
   segment_layers <- Filter(function(layer) inherits(layer$geom, "GeomSegment"), plot$layers)
   expect_identical(nrow(segment_layers[[1]]$data), differing)
 
-  people <- PlotSOMMap(model, fill = "People")$data
+  people <- SOM_PlotMap(model, fill = "People")$data
   expect_equal(people$Value[!duplicated(people$NodeID)], model$ModelFit$node$NodeN)
-  boundary <- PlotSOMMap(model, fill = "Boundary")$data
+  boundary <- SOM_PlotMap(model, fill = "Boundary")$data
   individual <- model$DataWithClusters
   expected <- tapply(as.numeric(individual$Flag_BoundaryParticipant),
     factor(individual$SOM_Node, levels = seq_len(n_nodes)), mean)
   expect_equal(boundary$Value[!duplicated(boundary$NodeID)], as.numeric(expected))
 
   # Highlighted nodes get a white halo and a black outline, drawn last.
-  outlines <- utils::tail(PlotSOMMap(model, highlight_nodes = c(1, 2))$layers, 2)
+  outlines <- utils::tail(SOM_PlotMap(model, highlight_nodes = c(1, 2))$layers, 2)
   expect_identical(unname(vapply(outlines, function(layer) layer$aes_params$colour, "")),
     c("white", "black"))
   expect_true(all(vapply(outlines, function(layer) {
     setequal(unique(layer$data$NodeID), c(1, 2))
   }, logical(1))))
-  expect_error(PlotSOMMap(model, fill = "Unknown"), "Var1")
-  expect_error(PlotSOMMap(model, highlight_nodes = n_nodes + 1), "highlight_nodes")
-  expect_error(PlotSOMMap(model$ModelInfo_MClust$fit_table), "CreateClusterModel_SOM_MClust")
+  expect_error(SOM_PlotMap(model, fill = "Unknown"), "Var1")
+  expect_error(SOM_PlotMap(model, highlight_nodes = n_nodes + 1), "highlight_nodes")
+  expect_error(SOM_PlotMap(model$ModelInfo_MClust$fit_table), "CreateClusterModel_SOM_MClust")
 })
 
-test_that("ExplainSOMAssignment reproduces the model's assignments", {
+test_that("SOM_ExplainAssignment reproduces the model's assignments", {
   model <- ReviewFixture()
   rows <- c(1, 7, 40)
-  explanation <- ExplainSOMAssignment(model, row = rows)
+  explanation <- SOM_ExplainAssignment(model, row = rows)
   stored <- model$DataWithClusters[rows, ]
   soft_cols <- grep("^SoftProb_", names(stored), value = TRUE)
   expect_equal(as.matrix(explanation$person[soft_cols]), as.matrix(stored[soft_cols]),
@@ -190,10 +190,10 @@ test_that("ExplainSOMAssignment reproduces the model's assignments", {
   expect_equal(blended, as.matrix(stored[soft_cols]), ignore_attr = TRUE)
 
   expect_output(print(explanation), "best-matching node")
-  expect_error(ExplainSOMAssignment(model, row = 0), "row")
+  expect_error(SOM_ExplainAssignment(model, row = 0), "row")
 })
 
-test_that("ExplainSOMAssignment uses the stored Gaussian bandwidth and frozen scaling", {
+test_that("SOM_ExplainAssignment uses the stored Gaussian bandwidth and frozen scaling", {
   skip_if_not_installed("kohonen")
   skip_if_not_installed("aweSOM")
   skip_if_not_installed("tidyLPA")
@@ -201,7 +201,7 @@ test_that("ExplainSOMAssignment uses the stored Gaussian bandwidth and frozen sc
     EmbeddedTestData(), paste0("Var", 1:3), method = "finalize", final_model = 1,
     final_k = 3, som_xdim = 5, som_ydim = 5, soft_kernel = "gaussian",
     Relabel = FALSE)))
-  explanation <- ExplainSOMAssignment(model, row = 1:10)
+  explanation <- SOM_ExplainAssignment(model, row = 1:10)
   stored <- model$DataWithClusters[1:10, ]
   soft_cols <- grep("^SoftProb_", names(stored), value = TRUE)
   expect_equal(as.matrix(explanation$person[soft_cols]), as.matrix(stored[soft_cols]),
@@ -211,8 +211,8 @@ test_that("ExplainSOMAssignment uses the stored Gaussian bandwidth and frozen sc
     model$Specification$projection$soft_bandwidth)
 
   df_New <- EmbeddedTestData("Projection")
-  projected <- suppressMessages(suppressWarnings(ProjectCluster(model, data = df_New)))
-  new_explanation <- ExplainSOMAssignment(model, row = 1:5, data = df_New)
+  projected <- suppressMessages(suppressWarnings(Cluster_Project(model, data = df_New)))
+  new_explanation <- SOM_ExplainAssignment(model, row = 1:5, data = df_New)
   expect_equal(as.matrix(new_explanation$person[soft_cols]),
     as.matrix(projected$DataWithClusters[1:5, soft_cols]), ignore_attr = TRUE)
   expect_identical(new_explanation$person$Cluster_Soft,
@@ -220,5 +220,5 @@ test_that("ExplainSOMAssignment uses the stored Gaussian bandwidth and frozen sc
 
   df_Missing <- df_New[1:2, ]
   df_Missing$Var1[2] <- NA
-  expect_error(ExplainSOMAssignment(model, row = 2, data = df_Missing), "missing")
+  expect_error(SOM_ExplainAssignment(model, row = 2, data = df_Missing), "missing")
 })

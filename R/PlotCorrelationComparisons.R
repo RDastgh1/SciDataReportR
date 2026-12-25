@@ -1,22 +1,18 @@
 #' Compare correlations between two independent groups
 #'
-#' Computes correlations or partial correlations separately within two
-#' independent groups, compares corresponding correlations, and visualizes
-#' the between-group difference as a heatmap. Tile color represents
-#' `DeltaR = r_comparison - r_reference`, significance stars represent the
-#' statistical test comparing the two correlations, and striped tiles indicate
-#' correlations with opposite signs between groups.
-#'
-#' Correlations are calculated using [PlotCorrelationsHeatmap()] so variable
-#' handling, covariate adjustment, ordinal handling, labels, and missing-data
-#' behavior remain consistent with the SciDataReportR correlation workflow.
+#' Compare the same correlation in two independent groups. `DeltaR` is the
+#' comparison group correlation minus the reference group correlation. A positive
+#' value means the correlation is more positive in the comparison group. Check
+#' `TestAvailable` and `ComparisonStatus` before reporting a p-value. Stripes mark
+#' a change of sign.
 #'
 #' @details
 #' Pearson correlations without covariates use the usual independent-samples
 #' Fisher-z comparison. Spearman and residualized partial-correlation
 #' comparisons use an approximate Fisher-z calculation; inspect
 #' `Results$InferenceStatus` or `Metadata$InferenceStatus` before interpreting
-#' those p-values.
+#' those p-values. Perfect correlations retain the descriptive difference
+#' but the Fisher test is unavailable. Inspect `Diagnostics` for failures.
 #'
 #' When `comparison_group` and `reference_group` are both omitted for a
 #' two-level factor, the first factor level is used as the reference group and
@@ -77,24 +73,56 @@
 #'   \item{Interactive}{Optional Plotly and/or ggiraph widgets.}
 #' }
 #'
+#' @references
+#' Patterned tiles use `ggpattern`. Interactive plots use `ggiraph` or
+#' `plotly`.
+#'
+#' Mike FC, Davis T, ggplot2 authors (2026). ggpattern: 'ggplot2' Pattern
+#' Geoms. R package version 1.3.1. \doi{10.32614/CRAN.package.ggpattern}
+#'
+#' Gohel D, Skintzos P (2026). ggiraph: Make 'ggplot2' Graphics Interactive.
+#' R package version 0.9.6. \doi{10.32614/CRAN.package.ggiraph}
+#'
+#' Sievert C (2020). Interactive Web-Based Data Visualization with R,
+#' plotly, and shiny. Chapman and Hall/CRC. ISBN 9781138331457.
+#' \doi{10.1201/9780429447273}
+#'
 #' @examples
+#' library(dplyr)
+#'
+#' data(SampleData)
+#' data(SampleVariableTypes)
+#' df_All <- RevalueData(SampleData, SampleVariableTypes)$RevaluedData
+#'
+#' vars_Biomarkers <- c("Ferritin", "Calbindin", "Cortisol", "Insulin",
+#'                      "Adiponectin", "Leptin", "Fibrinogen", "MMP7")
+#' fit <- PlotCorrelationComparisons(
+#'   data = df_All, predictor_vars = vars_Biomarkers,
+#'   outcome_vars = vars_Biomarkers, group_var = "Diagnosis",
+#'   triangle = "upper",
+#'   reference_group = "Control", comparison_group = "Impaired"
+#' )
+#' fit$FDRCorrected$plot
+#' fit$Results %>%
+#'   dplyr::select(Predictor, Outcome, DeltaR, PValue, TestAvailable, ComparisonStatus) %>%
+#'   head()
+#'
 #' data(SampleData)
 #'
-#' # If Sex is a factor with levels c("Male", "Female"),
+#' # If sex is a factor with levels c("Male", "Female"),
 #' # Male is automatically the reference and Female the comparison.
 #' #
 #' # res <- PlotCorrelationComparisons(
-#' #   data = SampleData,
+#' #   data = df_All,
 #' #   predictor_vars = c("age", "AXL", "Ferritin", "IL_6"),
 #' #   outcome_vars = c("Cortisol", "Insulin"),
-#' #   group_var = "Sex",
-#' #   covariates = "education",
+#' #   group_var = "sex",
+#' #   covariates = "Diagnosis",
 #' #   method = "spearman",
-#' #   triangle = "upper"
+#' #   triangle = "full"
 #' # )
 #' #
 #' # res$FDRCorrected$plot
-#'
 #' @param IncludeTrendSymbol Logical; add a plus sign for `0.05 < p <= 0.10`.
 #' @param cluster_rows,cluster_columns Logical; cluster heatmap rows and columns.
 #' @details
@@ -111,7 +139,20 @@
 #' @export
 #' @inheritParams inference-results
 #' @section Statistical results and provenance:
-#' See [inference-results] for the shared `Results` and `Metadata` contract.
+#' See [inference-results] for the columns in `Results` and the model settings in `Metadata`.
+#'
+#' @section Reading the plot:
+#' * **Rows** show predictors.
+#' * **Columns** show outcomes.
+#' * **Color** shows the comparison group correlation minus the reference group
+#'   correlation.
+#' * **Shape and size** are fixed for the tiles. Symbols refer to the difference
+#'   between correlations.
+#' * **Missing cells**. Check `ComparisonStatus` when either group has too few
+#'   observations or a constant variable.
+#' @seealso [PlotCorrelationsHeatmap()],
+#'   [PlotSplitCorrelationHeatmap()],
+#'   [PlotSigCorrelations()]
 PlotCorrelationComparisons <- function(
     data,
     predictor_vars = NULL,
@@ -486,139 +527,15 @@ PlotCorrelationComparisons <- function(
 
   # Determine effective covariate dimensions
 
-  k_comparison <- matrix(
-    0,
-    nrow = nrow(r_comparison),
-    ncol = ncol(r_comparison),
-    dimnames = dimnames(r_comparison)
-  )
-
-  k_reference <- k_comparison
-
-  if (!is.null(covariates) && length(covariates) > 0) {
-
-    for (i in seq_along(predictor_names)) {
-
-      for (j in seq_along(outcome_names)) {
-
-        x_name <- predictor_names[i]
-        y_name <- outcome_names[j]
-
-        vars_needed <- unique(
-          c(x_name, y_name, covariates)
-        )
-
-        for (group_name in c("comparison", "reference")) {
-
-          group_data <- if (group_name == "comparison") {
-            comparison_data
-          } else {
-            reference_data
-          }
-
-          complete_rows <- stats::complete.cases(
-            group_data[, vars_needed, drop = FALSE]
-          )
-
-          tmp <- group_data[
-            complete_rows,
-            vars_needed,
-            drop = FALSE
-          ]
-
-          k_value <- 0
-
-          if (nrow(tmp) >= min_n) {
-
-            cov_df <- tmp[, covariates, drop = FALSE]
-
-            for (nm in names(cov_df)) {
-
-              if (
-                is.character(cov_df[[nm]]) ||
-                is.logical(cov_df[[nm]])
-              ) {
-                cov_df[[nm]] <- factor(cov_df[[nm]])
-              }
-            }
-
-            mm <- tryCatch(
-              stats::model.matrix(
-                ~ .,
-                data = cov_df
-              ),
-              error = function(e) NULL
-            )
-
-            if (!is.null(mm)) {
-
-              mm <- mm[
-                ,
-                colnames(mm) != "(Intercept)",
-                drop = FALSE
-              ]
-
-              if (ncol(mm) > 0) {
-
-                keep <- vapply(
-                  seq_len(ncol(mm)),
-                  function(column_index) {
-
-                    v <- suppressWarnings(
-                      stats::var(mm[, column_index])
-                    )
-
-                    is.finite(v) &&
-                      !is.na(v) &&
-                      v > eps
-                  },
-                  logical(1)
-                )
-
-                mm <- mm[, keep, drop = FALSE]
-
-                if (
-                  ncol(mm) > 0 &&
-                  nrow(tmp) > (ncol(mm) + 2)
-                ) {
-                  k_value <- qr(mm)$rank
-                }
-              }
-            }
-          }
-
-          if (group_name == "comparison") {
-            k_comparison[i, j] <- k_value
-          } else {
-            k_reference[i, j] <- k_value
-          }
-        }
-      }
-    }
-  }
-
-  # Compare correlations
-
+  k_comparison <- comparison_correlations$CovariateDf
+  k_reference <- reference_correlations$CovariateDf
   delta_r <- r_comparison - r_reference
-
-  r_comparison_clipped <- pmin(
-    pmax(r_comparison, -1 + 1e-12),
-    1 - 1e-12
-  )
-
-  r_reference_clipped <- pmin(
-    pmax(r_reference, -1 + 1e-12),
-    1 - 1e-12
-  )
-
-  fisher_comparison <- atanh(
-    r_comparison_clipped
-  )
-
-  fisher_reference <- atanh(
-    r_reference_clipped
-  )
-
+  Fisher <- function(r) {
+    r[abs(r) >= 1 - 4 * .Machine$double.eps] <- NA_real_
+    atanh(r)
+  }
+  fisher_comparison <- Fisher(r_comparison)
+  fisher_reference <- Fisher(r_reference)
   cohens_q <- fisher_comparison -
     fisher_reference
 
@@ -635,8 +552,7 @@ PlotCorrelationComparisons <- function(
   }
 
   valid_test <-
-    is.finite(r_comparison) &
-    is.finite(r_reference) &
+    is.finite(cohens_q) &
     is.finite(denominator_comparison) &
     is.finite(denominator_reference) &
     denominator_comparison > 0 &
@@ -675,16 +591,7 @@ PlotCorrelationComparisons <- function(
       r_reference == 0
   ] <- FALSE
 
-  symmetric_matrix <-
-    identical(predictor_names, outcome_names) &&
-    nrow(p_value) == ncol(p_value)
-  p_adjusted <- ApplyFDRCorrection(
-    p_value,
-    fdr_scope = fdr_scope,
-    outcome_margin = 2,
-    method = "fdr",
-    symmetric = symmetric_matrix
-  )
+  p_adjusted <- CorrelationAdjust(p_value, fdr_scope)
 
   # Apply labels
 
@@ -710,7 +617,7 @@ PlotCorrelationComparisons <- function(
   } else if (method == "pearson") {
     "Approximate Fisher-z test for residualized partial correlations"
   } else {
-    "Approximate Fisher-z test for residualized Spearman correlations"
+    "Approximate Fisher-z test for partial rank correlations"
   }
 
   # Build tidy results
@@ -831,13 +738,7 @@ PlotCorrelationComparisons <- function(
       CellId
     )
 
-  if (symmetric_matrix) {
-
-    results <- results %>%
-      dplyr::filter(
-        Predictor != Outcome
-      )
-  }
+  results <- results %>% dplyr::filter(Predictor != Outcome)
 
   results <- results %>%
     dplyr::mutate(
@@ -886,14 +787,19 @@ PlotCorrelationComparisons <- function(
       ),
       ComparisonStatus = dplyr::case_when(
         TestAvailable ~ "Testable",
+        !is.finite(RComparison) ~ paste("Unavailable correlation in", comparison_group),
+        !is.finite(RReference) ~ paste("Unavailable correlation in", reference_group),
+        !is.finite(CohensQ) ~ "Unavailable Fisher test at a perfect correlation",
         !is.finite(RComparison) | !is.finite(RReference) ~
           "Unavailable: correlation could not be estimated in one or both groups",
         TRUE ~
           "Unavailable: insufficient pairwise observations after covariate adjustment"
       ),
+      Status = ifelse(TestAvailable, "ok", "failed"),
+      Reason = ifelse(TestAvailable, NA_character_, .data$ComparisonStatus),
       InferenceApproximate = method == "spearman" || length(covariates) > 0,
-      stars = .FormatPValueStars(ScidrInferenceP(PValue, PAdjusted), IncludeTrendSymbol = IncludeTrendSymbol),
-      stars_FDR = .FormatPValueStars(PAdjusted, IncludeTrendSymbol = IncludeTrendSymbol),
+      stars = CorrelationStars(ScidrInferenceP(PValue, PAdjusted), threshold = Pthresh, IncludeTrendSymbol = IncludeTrendSymbol),
+      stars_FDR = CorrelationStars(PAdjusted, threshold = Pthresh, IncludeTrendSymbol = IncludeTrendSymbol),
       ReversalPattern = dplyr::if_else(
         DirectionReversal,
         "Opposite signs",
@@ -1014,7 +920,7 @@ PlotCorrelationComparisons <- function(
       ggplot2::scale_x_discrete(labels = outcome_axis_labels) +
       ggplot2::scale_y_discrete(labels = predictor_axis_labels) +
       ggplot2::labs(x = NULL, y = NULL,
-        subtitle = if (star_column == "stars") "Significance: raw p-values (no multiple-comparison correction)" else ScidrAdjustedSignificanceSubtitle(fdr_scope)) +
+        subtitle = if (star_column == "stars" && .scidr_inference$PVar != "PValueFDR") "Significance: raw p-values (no multiple-comparison correction)" else ScidrAdjustedSignificanceSubtitle(fdr_scope)) +
       ggplot2::coord_fixed() +
       ggplot2::theme_bw() +
       ggplot2::theme(
@@ -1062,6 +968,7 @@ PlotCorrelationComparisons <- function(
     DirectionReversal = direction_reversal,
     Metadata = list(
       GroupVariable = group_var,
+      StarThreshold = Pthresh,
       ComparisonGroup = comparison_group,
       ReferenceGroup = reference_group,
       DeltaRDefinition = paste0(
@@ -1123,33 +1030,8 @@ PlotCorrelationComparisons <- function(
   out
 }
 
-
-#' Add DeltaR values and significance stars to a correlation comparison heatmap
-#'
-#' Adds correlation differences and significance stars to a heatmap returned
-#' by [PlotCorrelationComparisons()]. This is the correlation-comparison
-#' counterpart to [add_r_and_stars()].
-#'
-#' @param res An object returned by [PlotCorrelationComparisons()].
-#' @param star_from Whether stars should use `"fdr"` or `"raw"` comparison
-#'   p-values.
-#' @param delta_digits Number of decimal places used for DeltaR.
-#' @param delta_size Text size for DeltaR labels.
-#' @param star_size Text size for significance stars.
-#' @param delta_color Color for DeltaR labels.
-#' @param star_color Color for significance stars.
-#' @param delta_nudge_y Vertical position adjustment for DeltaR.
-#' @param star_nudge_y Vertical position adjustment for stars.
-#' @param remove_existing_stars Logical. Remove the original star-only layer
-#'   before adding the combined annotations.
-#' @param IncludeTrendSymbol Logical; add a plus sign for `0.05 < p <= 0.10`.
-#'
-#' @return A ggplot containing DeltaR values and significance stars.
-#'
-#' @examples
-#' # res <- PlotCorrelationComparisons(...)
-#' # add_delta_r_and_stars(res)
-#'
+#' @rdname PlotAnnotations
+#' @order 2
 #' @export
 add_delta_r_and_stars <- function(
     res,
@@ -1207,11 +1089,9 @@ add_delta_r_and_stars <- function(
           DeltaR
         )
       ),
-      StarLabel = ScidrPValueStars(
+      StarLabel = CorrelationStars(
         .data[[p_column]],
-        tiers = ScidrStarTiersThree,
-        ns_label = "",
-        na_label = "",
+        threshold = if (is.null(res$Metadata$StarThreshold)) 0.05 else res$Metadata$StarThreshold,
         IncludeTrendSymbol = IncludeTrendSymbol
       )
     )

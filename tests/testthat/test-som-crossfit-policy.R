@@ -5,6 +5,6 @@ test_that("cross-fitting is required and alternate distance references are remov
   expect_error(.SOMRequireCrossFit(object), "refit.*cross-fitting")
   object$DataWithClusters$SOM_Distance_CrossFit <- NULL
   expect_error(.SOMRequireCrossFit(object), "refit.*cross-fitting")
-  expect_false("distance_reference" %in% names(formals(ProjectCluster.Pipeline_SOM_MClust)))
+  expect_false("distance_reference" %in% names(formals(Cluster_Project.Pipeline_SOM_MClust)))
   expect_false(exists(".SOMLeaveOneOutDistances", envir = asNamespace("SciDataReportR"), inherits = FALSE))
 })

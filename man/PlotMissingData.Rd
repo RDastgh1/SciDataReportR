@@ -50,27 +50,46 @@ pattern.}
 \item{Variables}{\strong{Deprecated} (since 19.15.0). Use \code{variables} instead.}
 }
 \value{
-A ggplot object.
+A ggplot with one row per displayed variable. Inspect the pattern after
+recoding missing-value codes with \code{RevalueData()}.
 }
 \description{
-Visualize missing data patterns with variables as rows and observations as
-columns. Optional hover variables can be included to facilitate quality
-control workflows when converting the plot to an interactive Plotly figure.
+Show which measurements are missing for each record. By default, columns follow
+the input row order. Set \code{facet_by = "Diagnosis"} to review missingness
+separately by diagnosis, or supply \code{x_var} to organize the plot by another
+variable.
 }
+\section{Reading the plot}{
+
+\itemize{
+\item \strong{Rows} show variables.
+\item \strong{Columns} show records in input order within each panel.
+\item \strong{Color} shows whether the value is missing.
+\item \strong{Shape and size} are fixed for the tiles.
+\item \strong{Missing cells}. Missing observations have their own color. A missing code
+such as 999 must first be converted to \code{NA}.
+}
+}
+
 \examples{
 data(SampleData)
 data(SampleVariableTypes)
+df_All <- RevalueData(SampleData, SampleVariableTypes)$RevaluedData
 
-Labelled <- RevalueData(SampleData, SampleVariableTypes)$RevaluedData
-
-# The revalued data includes missingness defined in the codebook
-vars <- c("age", "AXL", "Angiotensinogen", "BMP_6", "IL_6",
-          "Fetuin_A", "NT_proBNP", "ENA_78")
-
+vars_Biomarkers <- c("Ferritin", "IL_6", "IL_8", "NT_proBNP", "tau", "Ab_42", "MMP7")
 PlotMissingData(
-  Labelled,
-  variables = vars,
-  HoverVars = "Diagnosis"
+  data = df_All, variables = vars_Biomarkers
 )
+}
+\references{
+The missing data plot was inspired by \code{naniar}.
 
+Tierney N, Cook D (2023). Expanding Tidy Data Principles to Facilitate
+Missing Data Exploration, Visualization and Assessment of Imputations.
+Journal of Statistical Software, 105(7), 1-31.
+\doi{10.18637/jss.v105.i07}
+}
+\seealso{
+\code{\link[=AssessFeatureMissingness]{AssessFeatureMissingness()}},
+\code{\link[=TransformFeatureMatrix]{TransformFeatureMatrix()}}
 }

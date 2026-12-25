@@ -6,14 +6,14 @@ make_baseline <- function() {
   )
 }
 
-test_that("safe_merge performs a clean exact merge", {
+test_that("Merge_SafeMerge performs a clean exact merge", {
   baseline <- make_baseline()
   labs <- data.frame(
     id = 1:5,
     glucose = c(90, 110, 100, 95, 105)
   )
 
-  m <- safe_merge(baseline, labs, by = "id", name = "Baseline + labs")
+  m <- Merge_SafeMerge(baseline, labs, by = "id", name = "Baseline + labs")
 
   expect_named(m, c("data", "validation", "log", "summary"))
 
@@ -41,14 +41,14 @@ test_that("safe_merge performs a clean exact merge", {
   expect_true(any(grepl("Baseline \\+ labs", m$summary)))
 })
 
-test_that("safe_merge flags a duplicate key as FAIL", {
+test_that("Merge_SafeMerge flags a duplicate key as FAIL", {
   baseline <- make_baseline()
   labs <- data.frame(
     id = c(1, 2, 2, 3),
     glucose = c(90, 110, 115, 100)
   )
 
-  m <- safe_merge(baseline, labs, by = "id", name = "Duplicated labs")
+  m <- Merge_SafeMerge(baseline, labs, by = "id", name = "Duplicated labs")
 
   expect_equal(m$log$Status, "FAIL")
   expect_false(m$log$ReadyForAnalysis)
@@ -59,7 +59,7 @@ test_that("safe_merge flags a duplicate key as FAIL", {
   expect_true("Duplicate Keys" %in% fail_checks)
 })
 
-test_that("safe_merge supports closest_time merges with a date column", {
+test_that("Merge_SafeMerge supports closest_time merges with a date column", {
   visits <- data.frame(
     id = c(1, 1, 2, 3),
     visit_date = as.Date(c("2024-01-10", "2024-06-15", "2024-02-01", "2024-03-20")),
@@ -71,7 +71,7 @@ test_that("safe_merge supports closest_time merges with a date column", {
     glucose = c(90, 95, 110, 100)
   )
 
-  m <- safe_merge(
+  m <- Merge_SafeMerge(
     visits,
     labs,
     by = "id",
@@ -91,33 +91,33 @@ test_that("safe_merge supports closest_time merges with a date column", {
   expect_equal(sort(merged_id1$glucose), c(90, 95))
 
   # Repeated ids in the visit data are legitimate repeated visits, but
-  # ValidateMerge audits duplicate keys on `by` alone, so this is expected
+  # Merge_Validate audits duplicate keys on `by` alone, so this is expected
   # to surface as a duplicate-key FAIL (documented caveat).
   expect_equal(m$log$Status, "FAIL")
   expect_gt(m$log$DuplicateKeyGroups, 0)
 })
 
-test_that("safe_merge validates its arguments", {
+test_that("Merge_SafeMerge validates its arguments", {
   baseline <- make_baseline()
   labs <- data.frame(id = 1:5, glucose = 1:5)
 
   expect_error(
-    safe_merge(baseline, labs, by = "id"),
+    Merge_SafeMerge(baseline, labs, by = "id"),
     "name is required"
   )
 
   expect_error(
-    safe_merge(baseline, labs, by = "id", name = c("a", "b")),
+    Merge_SafeMerge(baseline, labs, by = "id", name = c("a", "b")),
     "single non-empty character"
   )
 
   expect_error(
-    safe_merge(baseline, labs, by = 1, name = "bad by"),
+    Merge_SafeMerge(baseline, labs, by = 1, name = "bad by"),
     "character vector"
   )
 
   expect_error(
-    safe_merge(
+    Merge_SafeMerge(
       baseline, labs,
       by = "id", name = "no time vars",
       method = "closest_time"

@@ -1,122 +1,5 @@
-#' Plot dataset comparison diagnostics
-#'
-#' Create diagnostic plots from a `CompareDatasets()` result object. This
-#' function visualizes dataset-version changes, including check status, summary
-#' metrics, structure changes, and variable-level value changes.
-#'
-#' Use this function after running `CompareDatasets()` to quickly inspect what
-#' changed between two versions of a dataset.
-#'
-#' @param CompareObj A list returned by `CompareDatasets()`.
-#' @param Plot Character value specifying which plot to return. Options are
-#'   `"All"`, `"Checks"`, `"SummaryMetrics"`, `"StructureChanges"`,
-#'   `"VariableChanges"`, and `"TopChangedVariables"`. Default is `"All"`.
-#' @param interactive Logical; if `TRUE`, plots are converted to interactive
-#'   `plotly` objects using `plotly::ggplotly()`. Default is `TRUE`.
-#' @param TopN Integer number of variables or records to preview in plots and
-#'   hover text. Default is `10`.
-#'
-#' @return If `Plot = "All"`, a named list of plots. Otherwise, a single plot
-#' object. Plot objects are either `ggplot` objects or `plotly` htmlwidgets,
-#' depending on `Interactive`.
-#'
-#' @param Interactive \strong{Deprecated} (since 19.15.0). Use \code{interactive} instead.
-#' @examples
-#' data(SampleData)
-#'
-#' # Build two versions of a keyed dataset that differ in records, variables,
-#' # and values, so every diagnostic panel has something to show.
-#' old_data <- cbind(id = seq_len(nrow(SampleData)), SampleData)
-#'
-#' new_data <- old_data[-(1:8), ]
-#' new_data <- rbind(
-#'   new_data,
-#'   transform(old_data[1:3, ], id = max(old_data$id) + 1:3)
-#' )
-#' new_data$Cohort <- "Wave2"
-#' new_data$Genotype <- NULL
-#' new_data$age[1:25] <- new_data$age[1:25] + 1
-#' new_data$Cortisol[1:15] <- new_data$Cortisol[1:15] * 1.2
-#'
-#' comparison <- CompareDatasets(old_data, new_data, keys = "id")
-#'
-#' diagnostics <- PlotDatasetComparison(
-#'   comparison,
-#'   Plot = "All",
-#'   interactive = FALSE
-#' )
-#'
-#' # Check status, summary metrics, structural, value-change, and top-change views
-#' diagnostics$Checks
-#' diagnostics$SummaryMetrics
-#' diagnostics$StructureChanges
-#' diagnostics$VariableChanges
-#' diagnostics$TopChangedVariables
-#' @export
-PlotDatasetComparison <- function(CompareObj,
-    Plot = c("All", "Checks", "SummaryMetrics", "StructureChanges", "VariableChanges", "TopChangedVariables"),
-    interactive = TRUE,
-    TopN = 10,
-    Interactive = lifecycle::deprecated()) {
-  # Deprecated argument shims (SciDataReportR 19.15.0)
-  if (lifecycle::is_present(Interactive)) {
-    lifecycle::deprecate_warn("19.15.0", "PlotDatasetComparison(Interactive)", "PlotDatasetComparison(interactive)")
-    interactive <- Interactive
-  }
-  Interactive <- interactive
-
-
-  # Validate inputs
-
-  Plot <- match.arg(Plot)
-
-  if (!is.list(CompareObj)) {
-    stop("CompareObj must be a list returned by CompareDatasets().")
-  }
-
-  required_elements <- c(
-    "Checks",
-    "Summary",
-    "AddedRecords",
-    "RemovedRecords",
-    "StructureChanges",
-    "AddedVariables",
-    "RemovedVariables",
-    "DuplicateKeys",
-    "ComparisonKeys",
-    "NameRepairAudit",
-    "ComparisonVariableMap",
-    "ClassAudit",
-    "ModifiedValues",
-    "VariableChangeSummary",
-    "TopChangedVariables",
-    "SuspiciousChanges"
-  )
-
-  missing_elements <- setdiff(
-    required_elements,
-    names(CompareObj)
-  )
-
-  if (length(missing_elements) > 0) {
-    stop(
-      "CompareObj is missing required element(s): ",
-      paste(missing_elements, collapse = ", "),
-      ". Please provide an object returned by CompareDatasets()."
-    )
-  }
-
-  if (!is.logical(Interactive) || length(Interactive) != 1) {
-    stop("Interactive must be TRUE or FALSE.")
-  }
-
-  if (!is.numeric(TopN) || length(TopN) != 1 || TopN < 1) {
-    stop("TopN must be a single positive number.")
-  }
-
-  TopN <- as.integer(TopN)
-
-  if (Interactive && !requireNamespace("plotly", quietly = TRUE)) {
+.DatasetComparisonPlots <- function(CompareObj, interactive, top_n) {
+  if (interactive && !requireNamespace("plotly", quietly = TRUE)) {
     stop(
       "The plotly package is required when interactive = TRUE. ",
       "Install it with install.packages('plotly') or set interactive = FALSE."
@@ -156,7 +39,7 @@ PlotDatasetComparison <- function(CompareObj,
     if (nrow(tmp) > 0) {
       paste(
         tmp %>%
-          dplyr::slice_head(n = TopN) %>%
+          dplyr::slice_head(n = top_n) %>%
           dplyr::mutate(
             Text = paste0(Key, " (Old: ", OldType, "; New: ", NewType, ")")
           ) %>%
@@ -176,7 +59,7 @@ PlotDatasetComparison <- function(CompareObj,
   ) {
     old_preview <- if (nrow(CompareObj$DuplicateKeys$Old) > 0) {
       CompareObj$DuplicateKeys$Old %>%
-        dplyr::slice_head(n = TopN) %>%
+        dplyr::slice_head(n = top_n) %>%
         dplyr::select(dplyr::where(~ !is.list(.x))) %>%
         dplyr::select(1:min(ncol(.), 5)) %>%
         apply(1, paste, collapse = " | ") %>%
@@ -187,7 +70,7 @@ PlotDatasetComparison <- function(CompareObj,
 
     new_preview <- if (nrow(CompareObj$DuplicateKeys$New) > 0) {
       CompareObj$DuplicateKeys$New %>%
-        dplyr::slice_head(n = TopN) %>%
+        dplyr::slice_head(n = top_n) %>%
         dplyr::select(dplyr::where(~ !is.list(.x))) %>%
         dplyr::select(1:min(ncol(.), 5)) %>%
         apply(1, paste, collapse = " | ") %>%
@@ -208,7 +91,7 @@ PlotDatasetComparison <- function(CompareObj,
 
   added_record_preview <- if (nrow(CompareObj$AddedRecords) > 0) {
     CompareObj$AddedRecords %>%
-      dplyr::slice_head(n = TopN) %>%
+      dplyr::slice_head(n = top_n) %>%
       apply(1, paste, collapse = " | ") %>%
       paste(collapse = "<br>")
   } else {
@@ -217,7 +100,7 @@ PlotDatasetComparison <- function(CompareObj,
 
   removed_record_preview <- if (nrow(CompareObj$RemovedRecords) > 0) {
     CompareObj$RemovedRecords %>%
-      dplyr::slice_head(n = TopN) %>%
+      dplyr::slice_head(n = top_n) %>%
       apply(1, paste, collapse = " | ") %>%
       paste(collapse = "<br>")
   } else {
@@ -226,7 +109,7 @@ PlotDatasetComparison <- function(CompareObj,
 
   added_variable_preview <- if (nrow(CompareObj$AddedVariables) > 0) {
     CompareObj$AddedVariables %>%
-      dplyr::slice_head(n = TopN) %>%
+      dplyr::slice_head(n = top_n) %>%
       dplyr::pull(Variable) %>%
       paste(collapse = "<br>")
   } else {
@@ -235,7 +118,7 @@ PlotDatasetComparison <- function(CompareObj,
 
   removed_variable_preview <- if (nrow(CompareObj$RemovedVariables) > 0) {
     CompareObj$RemovedVariables %>%
-      dplyr::slice_head(n = TopN) %>%
+      dplyr::slice_head(n = top_n) %>%
       dplyr::pull(Variable) %>%
       paste(collapse = "<br>")
   } else {
@@ -244,7 +127,7 @@ PlotDatasetComparison <- function(CompareObj,
 
   name_repair_preview <- if (nrow(CompareObj$NameRepairAudit) > 0) {
     CompareObj$NameRepairAudit %>%
-      dplyr::slice_head(n = TopN) %>%
+      dplyr::slice_head(n = top_n) %>%
       dplyr::mutate(
         Text = paste0(
           Variable,
@@ -270,7 +153,7 @@ PlotDatasetComparison <- function(CompareObj,
 
     if (nrow(tmp) > 0) {
       tmp %>%
-        dplyr::slice_head(n = TopN) %>%
+        dplyr::slice_head(n = top_n) %>%
         dplyr::mutate(
           Text = paste0(
             Variable,
@@ -297,7 +180,7 @@ PlotDatasetComparison <- function(CompareObj,
 
     if (nrow(tmp) > 0) {
       tmp %>%
-        dplyr::slice_head(n = TopN) %>%
+        dplyr::slice_head(n = top_n) %>%
         dplyr::mutate(
           Text = paste0(
             Variable,
@@ -323,7 +206,7 @@ PlotDatasetComparison <- function(CompareObj,
         dplyr::desc(Changes),
         Variable
       ) %>%
-      dplyr::slice_head(n = TopN) %>%
+      dplyr::slice_head(n = top_n) %>%
       dplyr::mutate(
         Text = paste0(
           Variable,
@@ -342,7 +225,7 @@ PlotDatasetComparison <- function(CompareObj,
 
   suspicious_preview <- if (nrow(CompareObj$SuspiciousChanges) > 0) {
     CompareObj$SuspiciousChanges %>%
-      dplyr::slice_head(n = TopN) %>%
+      dplyr::slice_head(n = top_n) %>%
       dplyr::mutate(
         Text = paste0(
           Variable,
@@ -362,7 +245,7 @@ PlotDatasetComparison <- function(CompareObj,
       nrow(CompareObj$ComparisonKeys$ExcludedDuplicateKeys) > 0
   ) {
     CompareObj$ComparisonKeys$ExcludedDuplicateKeys %>%
-      dplyr::slice_head(n = TopN) %>%
+      dplyr::slice_head(n = top_n) %>%
       apply(1, paste, collapse = " | ") %>%
       paste(collapse = "<br>")
   } else {
@@ -426,7 +309,7 @@ PlotDatasetComparison <- function(CompareObj,
 
   added_records_preview_summary <- if (nrow(CompareObj$AddedRecords) > 0) {
     CompareObj$AddedRecords %>%
-      dplyr::slice_head(n = TopN) %>%
+      dplyr::slice_head(n = top_n) %>%
       apply(1, paste, collapse = " | ") %>%
       paste(collapse = "<br>")
   } else {
@@ -435,7 +318,7 @@ PlotDatasetComparison <- function(CompareObj,
 
   removed_records_preview_summary <- if (nrow(CompareObj$RemovedRecords) > 0) {
     CompareObj$RemovedRecords %>%
-      dplyr::slice_head(n = TopN) %>%
+      dplyr::slice_head(n = top_n) %>%
       apply(1, paste, collapse = " | ") %>%
       paste(collapse = "<br>")
   } else {
@@ -444,7 +327,7 @@ PlotDatasetComparison <- function(CompareObj,
 
   added_variables_preview_summary <- if (nrow(CompareObj$AddedVariables) > 0) {
     CompareObj$AddedVariables %>%
-      dplyr::slice_head(n = TopN) %>%
+      dplyr::slice_head(n = top_n) %>%
       dplyr::mutate(
         Text = dplyr::if_else(
           "NewVariables" %in% names(.),
@@ -460,7 +343,7 @@ PlotDatasetComparison <- function(CompareObj,
 
   removed_variables_preview_summary <- if (nrow(CompareObj$RemovedVariables) > 0) {
     CompareObj$RemovedVariables %>%
-      dplyr::slice_head(n = TopN) %>%
+      dplyr::slice_head(n = top_n) %>%
       dplyr::mutate(
         Text = dplyr::if_else(
           "OldVariables" %in% names(.),
@@ -480,7 +363,7 @@ PlotDatasetComparison <- function(CompareObj,
         dplyr::desc(Changes),
         Variable
       ) %>%
-      dplyr::slice_head(n = TopN) %>%
+      dplyr::slice_head(n = top_n) %>%
       dplyr::mutate(
         Text = paste0(
           Variable,
@@ -499,7 +382,7 @@ PlotDatasetComparison <- function(CompareObj,
 
   suspicious_changes_preview_summary <- if (nrow(CompareObj$SuspiciousChanges) > 0) {
     CompareObj$SuspiciousChanges %>%
-      dplyr::slice_head(n = TopN) %>%
+      dplyr::slice_head(n = top_n) %>%
       dplyr::mutate(
         Text = paste0(
           Variable,
@@ -516,7 +399,7 @@ PlotDatasetComparison <- function(CompareObj,
 
   name_repair_preview_summary <- if (nrow(CompareObj$NameRepairAudit) > 0) {
     CompareObj$NameRepairAudit %>%
-      dplyr::slice_head(n = TopN) %>%
+      dplyr::slice_head(n = top_n) %>%
       dplyr::mutate(
         Text = paste0(
           Variable,
@@ -542,7 +425,7 @@ PlotDatasetComparison <- function(CompareObj,
 
     if (nrow(skipped_tmp) > 0) {
       skipped_tmp %>%
-        dplyr::slice_head(n = TopN) %>%
+        dplyr::slice_head(n = top_n) %>%
         dplyr::mutate(
           Text = paste0(
             Variable,
@@ -669,7 +552,7 @@ PlotDatasetComparison <- function(CompareObj,
         dplyr::desc(Changes),
         Variable
       ) %>%
-      dplyr::slice_head(n = TopN) %>%
+      dplyr::slice_head(n = top_n) %>%
       dplyr::mutate(
         Variable = factor(
           Variable,
@@ -706,7 +589,7 @@ PlotDatasetComparison <- function(CompareObj,
         dplyr::desc(Changes),
         Variable
       ) %>%
-      dplyr::slice_head(n = TopN) %>%
+      dplyr::slice_head(n = top_n) %>%
       dplyr::mutate(
         Variable = factor(
           Variable,
@@ -862,7 +745,7 @@ PlotDatasetComparison <- function(CompareObj,
         title = "Variable-level changes",
         subtitle = paste0(
           "Top ",
-          min(TopN, nrow(variable_change_df)),
+          min(top_n, nrow(variable_change_df)),
           " variables by modified values"
         ),
         x = NULL,
@@ -928,7 +811,7 @@ PlotDatasetComparison <- function(CompareObj,
         title = "Top changed variables",
         subtitle = paste0(
           "Top ",
-          min(TopN, nrow(top_changed_df)),
+          min(top_n, nrow(top_changed_df)),
           " variables by percent changed"
         ),
         x = NULL,
@@ -965,7 +848,7 @@ PlotDatasetComparison <- function(CompareObj,
 
   # Convert to interactive plots when requested
 
-  if (Interactive) {
+  if (interactive) {
     checks_plot <- plotly::ggplotly(
       checks_plot,
       tooltip = "text"
@@ -1009,19 +892,11 @@ PlotDatasetComparison <- function(CompareObj,
 
   # Build output list
 
-  plots <- list(
+  list(
     Checks = checks_plot,
     SummaryMetrics = summary_metrics_plot,
     StructureChanges = structure_plot,
     VariableChanges = variable_changes_plot,
     TopChangedVariables = top_changed_plot
   )
-
-  # Return result
-
-  if (Plot == "All") {
-    return(plots)
-  }
-
-  return(plots[[Plot]])
 }

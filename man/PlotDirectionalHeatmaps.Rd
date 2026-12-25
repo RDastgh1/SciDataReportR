@@ -8,7 +8,7 @@ PlotDirectionalHeatmaps(
   data,
   variables = NULL,
   Relabel = TRUE,
-  Ordinal = TRUE,
+  Ordinal = NULL,
   fdr_scope = c("matrix", "per_outcome", "per_predictor"),
   cluster_rows = FALSE,
   cluster_columns = FALSE,
@@ -21,11 +21,12 @@ PlotDirectionalHeatmaps(
   Data = lifecycle::deprecated(),
   xVars = lifecycle::deprecated(),
   yVars = lifecycle::deprecated(),
-  covariates = NULL
+  covariates = NULL,
+  TreatOrdinalAs = "Continuous"
 )
 }
 \arguments{
-\item{data}{A dataframe.}
+\item{data}{A data frame.}
 
 \item{variables}{Character vector of variables to include (subset of \code{data}
 columns). The analysis is symmetric: every variable is related to every
@@ -34,9 +35,7 @@ detected continuous + binary vars.}
 
 \item{Relabel}{Logical; use sjlabelled variable labels if present.}
 
-\item{Ordinal}{Logical; passed to \code{\link[=PlotPointCorrelationsHeatmap]{PlotPointCorrelationsHeatmap()}} for the
-binary~continuous block, where it controls whether ordinal variables are
-treated as continuous. Defaults to \code{TRUE}.}
+\item{Ordinal}{Set to TRUE to include ordered factors or FALSE to exclude them.}
 
 \item{fdr_scope}{One of \code{"matrix"} (default), \code{"per_outcome"}, or
 \code{"per_predictor"}, threaded
@@ -59,16 +58,8 @@ only when the same variables occur on both axes.}
 \item{Pthresh}{Significance threshold, default \code{0.05}. An explicitly supplied
 value takes precedence over a legacy significance threshold argument.}
 
-\item{PVar}{P-value column used for significance decisions. Defaults to raw
-\code{"PValue"}; select \code{"PValueFDR"} to use Benjamini-Hochberg adjusted values.
-Explicit legacy p-column names remain accepted. Existing, explicitly named
-FDR plots and adjusted-value columns are retained.
-
-Explicit \code{Pthresh} takes precedence over \code{Alpha}, \code{FDRAlpha}, \code{label_q}, or
-\code{adjusted_significance_threshold}. Pairwise \code{star_p = "adjusted"} retains
-its legacy adjustment method unless \code{PVar} is supplied; \code{PVar = "PValueFDR"}
-always selects BH. \code{star_p = "none"} suppresses legacy pairwise stars.
-Stars retain conventional p-value tiers within the requested cutoff.}
+\item{PVar}{P-values used to determine significance. Use \code{"PValue"} for
+raw p-values or \code{"PValueFDR"} for Benjamini-Hochberg (BH) adjusted p-values.}
 
 \item{predictor_vars, outcome_vars}{Optional column (x-axis) and row (y-axis)
 variable sets, respectively, matching historical \code{xVars} and \code{yVars}.
@@ -95,6 +86,10 @@ Failed adjustments warn and are marked failed in \code{Results} and \code{Metada
 fallback estimates do not carry adjusted significance.
 \code{Unadjusted} refers to raw p-values, including when estimates adjust for
 covariates. Without covariates, existing estimates and tests are unchanged.}
+
+\item{TreatOrdinalAs}{By default, keep binary groups and score other ordered variables by rank.
+Explicit \code{"Continuous"} also ranks binary groups. \code{"Categorical"} requires two levels.
+Options are \code{"Continuous"}, \code{"Categorical"}, \code{"Exclude"}. Supply only one ordinal option.}
 }
 \value{
 list(Unadjusted, FDRCorrected, Relabel, BinaryMapping, Excluded)
@@ -114,13 +109,25 @@ automatically excluded before computing any tiles.
 }
 \note{
 The analysis covers continuous and binary variables. Multi-level categorical
-variables (more than two levels) are not placed on the heatmap. \code{Ordinal}
-affects only the binary~continuous block, which is the one sub-analysis that
-accepts it.
+variables (more than two levels) are not placed on the heatmap.
 }
 \section{Statistical results and provenance}{
 
-See \link{inference-results} for the shared \code{Results} and \code{Metadata} contract.
+See \link{inference-results} for the columns in \code{Results} and the model settings in \code{Metadata}.
+}
+
+\section{Reading the plot}{
+
+\itemize{
+\item \strong{Rows} show the variables on the y-axis (\code{outcome_vars}).
+\item \strong{Columns} show the variables on the x-axis (\code{predictor_vars}).
+\item \strong{Color} shows the signed association. The type of coefficient depends on the
+two variable types.
+\item \strong{Shape and size} are fixed for the tiles. Stars indicate significance.
+\item \strong{Missing cells}. A correlation cannot be estimated if a variable is constant
+or too few paired observations remain. Check whether the display hides one
+triangle of a symmetric matrix.
+}
 }
 
 \examples{
@@ -129,11 +136,11 @@ data(SampleVariableTypes)
 
 # Attach labels and factor levels so binary variables are detected and
 # axis labels are readable
-Labelled <- RevalueData(SampleData, SampleVariableTypes)$RevaluedData
+df_All <- RevalueData(SampleData, SampleVariableTypes)$RevaluedData
 
 # A mix of binary categorical (Diagnosis, sex) and continuous variables
 result <- PlotDirectionalHeatmaps(
-  Labelled,
+  df_All,
   variables = c("Diagnosis", "sex", "age", "AXL", "Adiponectin",
                 "Alpha_1_Antitrypsin", "C_Reactive_Protein", "Cortisol",
                 "Insulin", "Leptin")
@@ -147,7 +154,7 @@ result$FDRCorrected$plot
 
 # Show each symmetric variable pair once.
 upper <- PlotDirectionalHeatmaps(
-  Labelled,
+  df_All,
   variables = c("Diagnosis", "sex", "age", "AXL", "Adiponectin",
                 "Alpha_1_Antitrypsin", "C_Reactive_Protein", "Cortisol",
                 "Insulin", "Leptin"),
@@ -157,18 +164,22 @@ upper$FDRCorrected$plot
 
 # Different column and row sets (historical xVars/yVars orientation).
 rectangular <- PlotDirectionalHeatmaps(
-  Labelled, predictor_vars = c("Diagnosis", "age"),
+  df_All, predictor_vars = c("Diagnosis", "age"),
   outcome_vars = c("sex", "AXL", "Leptin")
 )
 rectangular$Unadjusted$plot
 
 # Adjust every correlation block for age and sex.
 adjusted <- PlotDirectionalHeatmaps(
-  Labelled, variables = c("Diagnosis", "AXL", "Leptin"),
+  df_All, variables = c("Diagnosis", "AXL", "Leptin"),
   covariates = c("age", "sex")
 )
 adjusted$FDRCorrected$plot
 
 # How binary variables were coded (which level counts as the positive one)
 result$BinaryMapping
+}
+\seealso{
+\code{\link[=PlotPhiHeatmap]{PlotPhiHeatmap()}},
+\code{\link[=PlotPointCorrelationsHeatmap]{PlotPointCorrelationsHeatmap()}}
 }

@@ -19,11 +19,11 @@ MakeMergeValidation <- function() {
   left <- data.frame(id = 1:50, x = rnorm(50))
   right <- data.frame(id = c(1:45, 100:104), y = rnorm(50))
   merged <- merge(left, right, by = "id")
-  ValidateMerge(left, right, merged, keys = "id")
+  Merge_Validate(left, right, merged, keys = "id")
 }
 
 test_that("merge validation keeps its traffic-light status colors", {
-  plots <- PlotMergeValidation(
+  plots <- Merge_PlotValidation(
     MakeMergeValidation(), Plot = "All", interactive = FALSE
   )
 
@@ -35,7 +35,7 @@ test_that("merge validation keeps its traffic-light status colors", {
 })
 
 test_that("merge coverage keeps its severity-ordered colors", {
-  plots <- PlotMergeValidation(
+  plots <- Merge_PlotValidation(
     MakeMergeValidation(), Plot = "All", interactive = FALSE
   )
 
@@ -47,7 +47,7 @@ test_that("merge coverage keeps its severity-ordered colors", {
 })
 
 test_that("the merge dashboard uses the same status colors as the plots", {
-  html <- as.character(ExploreMergeValidation(MakeMergeValidation()))
+  html <- as.character(Merge_ExploreValidation(MakeMergeValidation()))
 
   for (color in StatusPalette()) {
     expect_true(
@@ -68,14 +68,14 @@ test_that("dataset comparison keeps its status colors on both surfaces", {
   new_data <- new_data[-c(3, 7), ]
   new_data$extra <- rnorm(nrow(new_data))
 
-  comparison <- CompareDatasets(old_data, new_data, keys = "id")
+  comparison <- Dataset_Compare(old_data, new_data, keys = "id")
 
-  plots <- PlotDatasetComparison(comparison, interactive = FALSE)
+  plots <- comparison$Plots
   fills <- unique(ggplot2::ggplot_build(plots$Checks)$data[[1]]$fill)
   expect_true(all(fills %in% StatusPalette()))
   expect_false(any(fills %in% SciDataPalette(names = FALSE)))
 
-  html <- as.character(ExploreDatasetComparison(comparison))
+  html <- as.character(Dataset_ExploreComparison(comparison))
   for (color in StatusPalette()) {
     expect_true(
       grepl(color, html, fixed = TRUE),
@@ -93,8 +93,7 @@ test_that("signed-significance ladders keep their diverging colors", {
   ))
 
   source_files <- c(
-    "PlotNumInteractionEffectsMatrix.R",
-    "PlotCatInteractionEffectsMatrix.R"
+    "interaction-matrix.R"
   )
 
   for (file_name in source_files) {
@@ -147,4 +146,28 @@ test_that("the p-value scales stay continuous and keep their palettes", {
   expect_s3_class(scale_fill_pvalue(), "ScaleContinuous")
   expect_equal(scale_color_pvalue()$name, "P-value")
   expect_error(scale_color_pvalue(palette = "SciData"), "should be one of")
+})
+
+test_that("dataset figures accompany the comparison and can be skipped", {
+  df_Old <- data.frame(id = 1:3, a = 1:3, b = c(3, 1, 2))
+  df_New <- transform(df_Old, a = a + 2, b = b + 1)
+  changed <- Dataset_Compare(df_Old, df_New, "id", top_n = 1)
+  expect_named(changed$Plots, c("Checks", "SummaryMetrics", "StructureChanges",
+                               "VariableChanges", "TopChangedVariables"))
+  expect_equal(nrow(changed$TopChangedVariables), 1)
+  expect_true(all(vapply(changed$Plots, inherits, logical(1), "ggplot")))
+  plain <- Dataset_Compare(df_Old, df_New, "id", return_plots = FALSE)
+  expect_null(plain$Plots)
+  expect_equal(plain$ModifiedValues, changed$ModifiedValues)
+  expect_error(Dataset_Compare(df_Old, df_New, "id", top_n = NA), "top_n")
+  expect_error(Dataset_Compare(df_Old, df_New, "id", interactive = NA), "interactive")
+  for (pair in list(df_Old, transform(df_Old, id = 4:6))) {
+    same <- Dataset_Compare(df_Old, pair, "id")
+    expect_length(same$Plots, 5)
+    invisible(lapply(same$Plots, ggplot2::ggplot_build))
+  }
+  skip_if_not_installed("plotly")
+  widgets <- Dataset_Compare(df_Old, df_New, "id", interactive = TRUE)
+  expect_true(all(vapply(widgets$Plots, inherits, logical(1), "plotly")))
+  expect_equal(widgets$ModifiedValues, changed$ModifiedValues)
 })

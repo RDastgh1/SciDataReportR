@@ -53,6 +53,17 @@
 #'
 #' @seealso [MakeComparisonTable()]
 #'
+#' @references
+#' `kableExtra::kable_styling()` keeps the header visible. Tables from
+#' `gtsummary` are converted with `gtsummary::as_kable_extra()`.
+#'
+#' Zhu H (2024). kableExtra: Construct Complex Table with 'kable' and Pipe
+#' Syntax. R package version 1.4.0. \doi{10.32614/CRAN.package.kableExtra}
+#'
+#' Sjoberg D, Whiting K, Curry M, Lavery J, Larmarange J (2021).
+#' Reproducible Summary Tables with the gtsummary Package. The R Journal,
+#' 13(1), 570-580. \doi{10.32614/RJ-2021-053}
+#'
 #' @examples
 #' if (requireNamespace("DT", quietly = TRUE)) {
 #'   FreezeTableHeader(iris, filters = c("Species", "Sepal.Length"), digits = 2)
@@ -61,22 +72,16 @@
 #' data(SampleData)
 #' data(SampleVariableTypes)
 #'
-#' Labelled <- RevalueData(SampleData, SampleVariableTypes)$RevaluedData
+#' df_All <- RevalueData(SampleData, SampleVariableTypes)$RevaluedData
 #'
-#' # Repeat the full comparison table to make scrolling and the frozen header
-#' # obvious on the reference page.
-#' tbl_Base <- MakeComparisonTable(
-#'   data = Labelled,
-#'   group_var = "Diagnosis",
-#'   variables = setdiff(names(Labelled), "Diagnosis")
+#' # Compare the biomarkers by diagnosis, adjusting for age.
+#' vars_Biomarkers <- subset(SampleVariableTypes, Category == "Lab Measures")$Variable
+#' comparison <- MakeComparisonTable(
+#'   df_All, group_var = "Diagnosis", variables = vars_Biomarkers,
+#'   covariates = "age", AddEffectSize = TRUE
 #' )
-#'
-#' tbl_All <- dplyr::bind_rows(rep(list(tbl_Base$table_body), 8))
-#'
-#' # Inside a fixed-height vertical scroll box
-#' htmltools::browsable(htmltools::HTML(as.character(
-#'   FreezeTableHeader(tbl_All, height = "450px", width = "100%")
-#' )))
+#' # Pass the comparison directly to retain the labels, statistics and footnotes.
+#' FreezeTableHeader(comparison, height = "400px", width = "100%")
 #' }
 #'
 #' @export
@@ -104,7 +109,7 @@ FreezeTableHeader <- function(x,
     if (!requireNamespace("gtsummary", quietly = TRUE)) {
       stop("FreezeTableHeader() requires the 'gtsummary' package for gtsummary input.")
     }
-    kbl <- gtsummary::as_kable_extra(x)
+    kbl <- gtsummary::as_kable_extra(x, format = if (knitr::is_latex_output()) "latex" else "html")
   } else if (inherits(x, "gt_tbl")) {
     stop(
       "FreezeTableHeader() cannot freeze 'gt' objects directly. ",
@@ -130,10 +135,24 @@ FreezeTableHeader <- function(x,
     ...
   )
 
-  if (!is.null(height) || !is.null(width)) {
-    styled <- kableExtra::scroll_box(styled, height = height, width = width)
+  if (!identical(attr(styled, "format"), "html")) return(styled)
+  if (!is.null(height)) {
+    # kable_styling already set the header color and position.
+    return(kableExtra::scroll_box(styled, height = height, width = width,
+                                  box_css = "border: 1px solid #ddd; padding: 0;",
+                                  fixed_thead = FALSE))
   }
 
+  # Quarto's overflow:auto captures sticky positioning even when there is
+  # no vertical scrollbar. Only change the container of this particular table.
+  css <- paste0(
+    "<style>",
+    ".cell-output-display:has(> table[data-sdr-sticky]) {overflow:visible !important;}",
+    "table[data-sdr-sticky] {overflow-wrap:anywhere;}",
+    "table[data-sdr-sticky] thead th {z-index:2;}",
+    "</style>"
+  )
+  styled[] <- paste0(css, "\n", sub("<table", '<table data-sdr-sticky="page"', styled, fixed = TRUE))
   styled
 }
 

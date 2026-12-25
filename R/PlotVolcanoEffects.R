@@ -10,20 +10,29 @@
 #' all complete observations available for that predictor, the outcome, and any
 #' covariates. Invalid predictor variables are removed with a warning.
 #'
+#' @param OutcomeType Deprecated. Use `outcome_type`.
+#' @param ColorBy Deprecated. Use `color_by`.
+#' @param TreatOrdinalAs Use ordered levels as groups for the outcome by default.
+#'   Use `"Continuous"` to analyze their ranks (1, 2, 3, ...). Numeric predictors use ranks.
 #' @param data A data frame.
 #' @param predictor_vars Character vector of predictor variable names to screen.
 #' @param outcome_var Character string naming the outcome variable.
 #' @param covariates Optional character vector of covariate variable names.
-#' @param OutcomeType Outcome type. One of `"auto"`, `"continuous"`, or
+#' @param outcome_type Outcome type. One of `"auto"`, `"continuous"`, or
 #'   `"categorical"`. If `"auto"`, numeric outcomes are treated as continuous
 #'   and nonnumeric two-level outcomes are treated as categorical.
 #' @param EffectMetric Effect metric. One of `"auto"`, `"cohens_d"`, or
 #'   `"log2fc"`. Used for two-group categorical outcomes. For continuous
-#'   outcomes the default scales both variables.
+#'   outcomes the default scales both variables. For two groups, `"cohens_d"`
+#'   scales the biomarker by the overall SD of the complete model observations.
+#'   With no covariates, the effect is the second group mean minus the first,
+#'   divided by that SD. Factors follow their observed levels in factor order.
+#'   Other values follow their natural sort order. Check `Group2Level` and `Group1Level`
+#'   in `ResultsTable` to see which group is subtracted from which.
 #' @param Standardization Scale both, predictor only, or neither for continuous outcomes.
 #' @param standardization_sample Complete model rows (existing) or each observed column.
-#' @param AdjustMethod Multiple-comparison correction method passed to
-#'   `stats::p.adjust()`. Default is `"fdr"`.
+#' @param adjust_method Multiple-comparison correction method passed to
+#'   `stats::p.adjust()` for `AdjustedPValue`. `FDR` and `PValueFDR` always use BH.
 #' @param Alpha Significance threshold for raw and adjusted p-values. Default is
 #'   `0.05`.
 #' @param Format Color format. One of `"tiered"`, `"classic"`, `"fdr_only"`,
@@ -33,7 +42,7 @@
 #'   variables with `PValue < Alpha`; `"significant"` is retained as an alias
 #'   for `"raw"`. `"fdr"` labels variables with `FDR < Alpha`. The default is
 #'   `"none"`.
-#' @param TopN Number of variables to label when `LabelMode` is `"top_n"` or
+#' @param top_n Number of variables to label when `LabelMode` is `"top_n"` or
 #'   `"extreme"`. Default is `10`.
 #' @param Relabel Logical. If `TRUE`, variable labels are used when available.
 #'   Labels are pulled first from `Codebook` if supplied, then from variable
@@ -42,7 +51,7 @@
 #'   `Label`.
 #' @param InteractiveLabels Logical. If `TRUE`, a `text` aesthetic is added for
 #'   compatibility with `plotly::ggplotly(tooltip = "text")`. Default is `TRUE`.
-#' @param ColorBy Optional category mapping used to color points in both
+#' @param color_by Optional category mapping used to color points in both
 #'   `RawPPlot` and `FDRPlot`. Supply either a data frame with `Variable` and
 #'   `Category` columns or a named atomic vector whose names are predictor
 #'   variable names and whose values are categories. Tested predictors without
@@ -52,22 +61,23 @@
 #'   result table before plots are built.
 #' @param TooltipFields Columns from `TooltipData` appended to interactive
 #'   point tooltips. Defaults to every supplied annotation column.
-#' @return A named list with `RawPPlot`, `FDRPlot`, and `ResultsTable`.
-#'   `RawPPlot` uses `-log10(PValue)` on the y-axis. `FDRPlot` uses
-#'   `-log10(FDR)` on the y-axis. `ResultsTable` is a tibble with one row per
-#'   analyzed predictor. For continuous outcomes it includes `R` (the zero-order
-#'   Pearson correlation between the predictor and outcome) and `AdjustedR` (the
-#'   covariate-adjusted partial correlation, `NA` when no covariates are given).
-#'   For two-group categorical outcomes it includes `Group1Level`, `Group2Level`,
-#'   `Group1Mean`, and `Group2Mean` (the raw predictor means within each outcome
-#'   group). These values are also surfaced in the `Tooltip` column used by
-#'   `plotly::ggplotly(tooltip = "text")`.
+#' @param PVar Select `"PValue"` for raw p-values, `"PValueFDR"` for BH or
+#'   `"AdjustedPValue"` for the method specified by `adjust_method`. With
+#'   `adjust_method = "none"`, `AdjustedPValue` equals `PValue`. The BH column is
+#'   still calculated.
+#'
+#' @return `$RawPPlot` uses raw p-values on the vertical axis. `$FDRPlot` uses BH
+#' values. `$ResultsTable` contains the plotted effects, `RawSignificant`,
+#' `FDRSignificant` and the selected `Significant` flag. Use `$Results` for
+#' standardized result columns and `$Metadata` to review the model and effect
+#' scaling.
+#'
 #' @examples
 #' data(SampleData)
 #' data(SampleVariableTypes)
 #'
 #' # Attach labels and factor levels for readable point labels
-#' Labelled <- RevalueData(SampleData, SampleVariableTypes)$RevaluedData
+#' df_All <- RevalueData(SampleData, SampleVariableTypes)$RevaluedData
 #'
 #' predictors <- c(
 #'   "ACE_CD143_Angiotensin_Converti", "ACTH_Adrenocorticotropic_Hormon",
@@ -81,13 +91,13 @@
 #'
 #' # Continuous outcome, adjusted for age
 #' cont <- PlotVolcanoEffects(
-#'   data = Labelled,
+#'   data = df_All,
 #'   predictor_vars = predictors,
 #'   outcome_var = "AXL",
 #'   covariates = "age",
-#'   OutcomeType = "continuous",
+#'   outcome_type = "continuous",
 #'   LabelMode = "top_n",
-#'   TopN = 3
+#'   top_n = 3
 #' )
 #' # Raw and FDR-adjusted continuous-outcome volcano plots
 #' cont$RawPPlot
@@ -95,13 +105,13 @@
 #'
 #' # Categorical outcome (Diagnosis), Cohen's d effect metric
 #' cat_res <- PlotVolcanoEffects(
-#'   data = Labelled,
+#'   data = df_All,
 #'   predictor_vars = predictors,
 #'   outcome_var = "Diagnosis",
-#'   OutcomeType = "categorical",
+#'   outcome_type = "categorical",
 #'   EffectMetric = "cohens_d",
 #'   LabelMode = "top_n",
-#'   TopN = 3
+#'   top_n = 3
 #' )
 #' # Raw and FDR-adjusted categorical-outcome volcano plots
 #' cat_res$RawPPlot
@@ -113,16 +123,16 @@
 #'   Category = rep(c("Inflammatory", "Metabolic"), length.out = length(predictors))
 #' )
 #' PlotVolcanoEffects(
-#'   Labelled, predictors, "AXL",
-#'   ColorBy = category_df,
+#'   df_All, predictors, "AXL",
+#'   color_by = category_df,
 #'   LabelMode = "raw"
 #' )$RawPPlot
 #'
 #' # A named vector is also accepted; use FDR-adjusted labels
 #' category_vector <- stats::setNames(category_df$Category, category_df$Variable)
 #' PlotVolcanoEffects(
-#'   Labelled, predictors, "AXL",
-#'   ColorBy = category_vector,
+#'   df_All, predictors, "AXL",
+#'   color_by = category_vector,
 #'   LabelMode = "fdr"
 #' )$FDRPlot
 #' @param Data \strong{Deprecated} (since 19.15.0). Use \code{data} instead.
@@ -134,7 +144,7 @@
 #'   feature, then add features in ascending nominal p-value order until at least
 #'   this many are labeled. FDR-significant labels are never capped by this value,
 #'   including when it is zero. Uses codebook labels and requires `ggrepel`.
-#'   NULL preserves the existing `LabelMode`/`TopN` behavior.
+#'   NULL preserves the existing `LabelMode`/`top_n` behavior.
 #' @param max_labels Optional non-negative integer cap. Overrides `label_top_n`
 #'   and legacy label modes: select FDR-significant features first by nominal
 #'   p-value, then fill with nominally significant features (p < `Alpha`). Never
@@ -153,26 +163,32 @@
 #' @export
 #' @inheritParams inference-results
 #' @section Statistical results and provenance:
-#' See [inference-results] for the shared `Results` and `Metadata` contract.
+#' See [inference-results] for the columns in `Results` and the model settings in `Metadata`.
 #' @details Continuous models use the original standardized fit. A positive linear conversion of the estimate, SE and interval preserves the p-value. Metadata contains the fitting audit and EffectScaling records the displayed units, with zero center and unit SD for unscaled columns.
 #' @examples
 #' screen <- PlotVolcanoEffects(mtcars, c("wt", "hp"), "mpg", Standardization = "predictor")
-#' PlotForestFromTable(screen, TopN = 1)
+#' PlotForestFromTable(screen, top_n = 1)
+#' @seealso For a continuous outcome, [PlotForestFromTable()] displays
+#'   confidence intervals from the fitted models. [PlotBetaProfile()] fits
+#'   separate standardized models and groups predictors by category.
+#'   See also [DifferentialAbundance_Analyze()].
+#' @param AdjustMethod Deprecated. Use `adjust_method`.
+#' @param TopN Deprecated. Use `top_n`.
 PlotVolcanoEffects <- function(data,
     predictor_vars,
     outcome_var,
     covariates = NULL,
-    OutcomeType = c("auto", "continuous", "categorical"),
+    outcome_type = c("auto", "continuous", "categorical"),
     EffectMetric = c("auto", "cohens_d", "log2fc"),
-    AdjustMethod = "fdr",
+    adjust_method = "fdr",
     Alpha = 0.05,
     Format = c("tiered", "classic", "fdr_only", "directional", "effect_gradient", "minimal", "neon"),
     LabelMode = c("none", "top_n", "raw", "significant", "fdr", "extreme"),
-    TopN = 10,
+    top_n = 10,
     Relabel = TRUE,
     codebook = NULL,
     InteractiveLabels = TRUE,
-    ColorBy = NULL,
+    color_by = NULL,
     TooltipData = NULL,
     TooltipFields = NULL,
     Data = lifecycle::deprecated(),
@@ -184,7 +200,35 @@ PlotVolcanoEffects <- function(data,
     PVar = "PValue", label_top_n = NULL, outline_fdr = FALSE,
     color_values = NULL, xlim = NULL, ylim = NULL, max_labels = NULL, label_strip = NULL,
     Standardization = c("both", "predictor", "none"),
-    standardization_sample = c("model_complete", "feature_observed", "existing")) {
+    standardization_sample = c("model_complete", "feature_observed", "existing"),
+    AdjustMethod = lifecycle::deprecated(),
+    TopN = lifecycle::deprecated(),
+    TreatOrdinalAs = "Categorical",
+    OutcomeType = lifecycle::deprecated(),
+    ColorBy = lifecycle::deprecated()) {
+  if (lifecycle::is_present(OutcomeType)) {
+    if (!missing(outcome_type)) stop("Supply only one of OutcomeType and outcome_type.")
+    lifecycle::deprecate_warn("23.0.0", "PlotVolcanoEffects(OutcomeType)", "PlotVolcanoEffects(outcome_type)")
+    outcome_type <- OutcomeType
+  }
+  OutcomeType <- outcome_type
+  if (lifecycle::is_present(ColorBy)) {
+    if (!missing(color_by)) stop("Supply only one of ColorBy and color_by.")
+    lifecycle::deprecate_warn("23.0.0", "PlotVolcanoEffects(ColorBy)", "PlotVolcanoEffects(color_by)")
+    color_by <- ColorBy
+  }
+  ColorBy <- color_by
+  if (!missing(AdjustMethod)) {
+    if (!missing(adjust_method)) stop("Supply only one of adjust_method and AdjustMethod.", call. = FALSE)
+    lifecycle::deprecate_warn("23.0.0", "PlotVolcanoEffects(AdjustMethod)", "PlotVolcanoEffects(adjust_method)")
+    adjust_method <- AdjustMethod
+  }
+  if (!missing(TopN)) {
+    if (!missing(top_n)) stop("Supply only one of top_n and TopN.", call. = FALSE)
+    lifecycle::deprecate_warn("23.0.0", "PlotVolcanoEffects(TopN)", "PlotVolcanoEffects(top_n)")
+    top_n <- TopN
+  }
+
   Standardization <- match.arg(Standardization)
   standardization_sample <- match.arg(standardization_sample)
   ValidateVolcanoControls(label_top_n, outline_fdr, color_values, xlim, ylim, max_labels, label_strip)
@@ -229,12 +273,18 @@ PlotVolcanoEffects <- function(data,
   Codebook <- codebook
 
 
-  OutcomeType <- match.arg(OutcomeType)
+  OutcomeType <- match.arg(outcome_type)
   EffectMetric <- match.arg(EffectMetric)
   Format <- match.arg(Format)
   LabelMode <- match.arg(LabelMode)
 
-  if (!missing(Pthresh)) Alpha <- Pthresh
+  Alpha <- Pthresh
+  adjust_method <- match.arg(adjust_method, stats::p.adjust.methods)
+  selected_label <- switch(PVar,
+    PValue = "Raw p significant",
+    PValueFDR = "FDR significant",
+    AdjustedPValue = if (adjust_method == "none") "Raw p significant" else if (adjust_method %in% c("BH", "fdr")) "FDR significant" else "Adjusted significant"
+  )
 
   # Validate inputs
 
@@ -382,6 +432,9 @@ PlotVolcanoEffects <- function(data,
 
   # Prepare outcome
 
+  TreatOrdinalAs <- match.arg(TreatOrdinalAs, c("Categorical", "Continuous"))
+  if (TreatOrdinalAs == "Continuous" || OutcomeType == "continuous") Data <- .ScoreOrdinals(Data, yVar)
+  Data <- .ScoreOrdinals(Data, xVars)
   outcome_vector <- Data[[yVar]]
 
   if (OutcomeType == "auto") {
@@ -397,8 +450,7 @@ PlotVolcanoEffects <- function(data,
   }
 
   if (OutcomeType == "categorical") {
-    outcome_nonmissing <- outcome_vector[!is.na(outcome_vector)]
-    outcome_levels <- unique(as.character(outcome_nonmissing))
+    outcome_levels <- ScidrDiagnosticObservedLevels(outcome_vector)
 
     if (length(outcome_levels) != 2) {
       stop(
@@ -410,7 +462,6 @@ PlotVolcanoEffects <- function(data,
       )
     }
 
-    outcome_levels <- sort(outcome_levels)
   } else {
     outcome_levels <- NULL
   }
@@ -619,7 +670,8 @@ PlotVolcanoEffects <- function(data,
       c(".volcano_group", Covariates), outcome = ".volcano_x_effect")
 
     model_fit <- tryCatch(
-      ScidrObserveInference(stats::lm(model_formula, data = model_data)),
+      ScidrObserveInference(stats::lm(model_formula, data = model_data,
+        contrasts = list(.volcano_group = "contr.treatment"))),
       error = function(e) NULL
     )
 
@@ -644,9 +696,14 @@ PlotVolcanoEffects <- function(data,
     }
 
     coefficient_table <- summary(model_fit)$coefficients
-    group_coef <- grep("^\\.volcano_group", rownames(coefficient_table), value = TRUE)
-
-    if (length(group_coef) != 1) {
+    # A duplicate covariate can be dropped by lm while the group coefficient
+    # remains in the output. The group must add one independent column.
+    design <- stats::model.matrix(model_fit)
+    group_index <- which(attr(design, "assign") == 1L)
+    group_coef <- colnames(design)[group_index]
+    if (length(group_index) != 1L || !group_coef %in% rownames(coefficient_table) ||
+        model_fit$df.residual < 1L ||
+        qr(design[, -group_index, drop = FALSE])$rank == model_fit$rank) {
       return(
         tibble::tibble(
           Variable = this_var,
@@ -670,7 +727,7 @@ PlotVolcanoEffects <- function(data,
     p_value <- unname(coefficient_table[group_coef, "Pr(>|t|)"])
 
     # Group means of the raw predictor within each outcome level. outcome_levels
-    # is length-2 and sorted, so Group1 is the first level and Group2 the second.
+    # follows the requested comparison order, so Group1 is the first level and Group2 the second.
     group_means <- tapply(
       model_data[[this_var]],
       model_data$.volcano_group,
@@ -711,8 +768,8 @@ PlotVolcanoEffects <- function(data,
   results <- results %>%
     ensure_col("R", NA_real_) %>%
     ensure_col("AdjustedR", NA_real_) %>%
-    ensure_col("Group1Level", NA_character_) %>%
-    ensure_col("Group2Level", NA_character_) %>%
+    ensure_col("Group1Level", if (length(outcome_levels)) outcome_levels[1] else NA_character_) %>%
+    ensure_col("Group2Level", if (length(outcome_levels)) outcome_levels[2] else NA_character_) %>%
     ensure_col("Group1Mean", NA_real_) %>%
     ensure_col("Group2Mean", NA_real_)
 
@@ -768,10 +825,14 @@ PlotVolcanoEffects <- function(data,
 
   results <- results %>%
     dplyr::mutate(
-      FDR = stats::p.adjust(.data$PValue, method = AdjustMethod),
+      FDR = ComparisonAdjust(.data$PValue, "BH"),
+      PValueFDR = .data$FDR,
+      AdjustedPValue = ComparisonAdjust(.data$PValue, adjust_method),
+      AdjustmentMethod = adjust_method,
       NegLog10P = -log10(.data$PValue),
       NegLog10FDR = -log10(.data$FDR),
-      Significant = !is.na(.data$PValue) & .data$PValue < Alpha,
+      RawSignificant = is.finite(.data$PValue) & .data$PValue < Alpha,
+      Significant = is.finite(.data[[PVar]]) & .data[[PVar]] < Pthresh,
       FDRSignificant = !is.na(.data$FDR) & .data$FDR < Alpha,
       Direction = dplyr::case_when(
         is.na(.data$Effect) ~ "Missing",
@@ -779,11 +840,7 @@ PlotVolcanoEffects <- function(data,
         .data$Effect < 0 ~ "Negative",
         TRUE ~ "Zero"
       ),
-      SignificanceTier = dplyr::case_when(
-        .data$FDRSignificant ~ "FDR significant",
-        .data$Significant ~ "Raw p significant",
-        TRUE ~ "Not significant"
-      ),
+      SignificanceTier = ifelse(.data$Significant, selected_label, "Not significant"),
       Tooltip = paste0(
         "<b>", .data$Label, "</b>",
         "<br>Variable: ", .data$Variable,
@@ -792,7 +849,8 @@ PlotVolcanoEffects <- function(data,
         "<br>Effect: ", round(.data$Effect, 3),
         tooltip_extra,
         "<br>P: ", signif(.data$PValue, 3),
-        "<br>FDR: ", signif(.data$FDR, 3),
+        "<br>FDR (BH): ", signif(.data$FDR, 3),
+        "<br>Selected method (", adjust_method, "): ", signif(.data$AdjustedPValue, 3),
         "<br>N: ", .data$N,
         tooltip_suffix
       )
@@ -804,13 +862,13 @@ PlotVolcanoEffects <- function(data,
     label_vars <- results %>%
       dplyr::filter(!is.na(.data$PValue)) %>%
       dplyr::arrange(.data$PValue) %>%
-      dplyr::slice_head(n = TopN) %>%
+      dplyr::slice_head(n = top_n) %>%
       dplyr::pull(.data$Variable)
   }
 
   if (LabelMode %in% c("raw", "significant")) {
     label_vars <- results %>%
-      dplyr::filter(.data$Significant) %>%
+      dplyr::filter(.data$RawSignificant) %>%
       dplyr::pull(.data$Variable)
   }
 
@@ -824,13 +882,13 @@ PlotVolcanoEffects <- function(data,
     top_p <- results %>%
       dplyr::filter(!is.na(.data$PValue)) %>%
       dplyr::arrange(.data$PValue) %>%
-      dplyr::slice_head(n = ceiling(TopN / 2)) %>%
+      dplyr::slice_head(n = ceiling(top_n / 2)) %>%
       dplyr::pull(.data$Variable)
 
     top_effect <- results %>%
       dplyr::filter(!is.na(.data$Effect)) %>%
       dplyr::arrange(dplyr::desc(abs(.data$Effect))) %>%
-      dplyr::slice_head(n = floor(TopN / 2)) %>%
+      dplyr::slice_head(n = floor(top_n / 2)) %>%
       dplyr::pull(.data$Variable)
 
     label_vars <- unique(c(top_p, top_effect))
@@ -854,11 +912,9 @@ PlotVolcanoEffects <- function(data,
 
   make_plot <- function(plot_data, y_col, y_label, plot_title) {
 
-    if (y_col == "NegLog10P") {
-      plot_data$Significant <- ScidrInferenceP(plot_data$PValue, plot_data$FDR) < Pthresh
-      plot_data$FDRSignificant <- if (PVar == "PValueFDR") plot_data$Significant else FALSE
-      plot_data$SignificanceTier <- ifelse(plot_data$Significant,
-        if (PVar == "PValueFDR") "FDR significant" else "Raw p significant", "Not significant")
+    if (y_col == "NegLog10FDR") {
+      plot_data$Significant <- plot_data$FDRSignificant
+      plot_data$SignificanceTier <- ifelse(plot_data$Significant, "FDR significant", "Not significant")
     }
     plot_data <- plot_data %>%
       dplyr::mutate(
@@ -949,6 +1005,10 @@ PlotVolcanoEffects <- function(data,
         TRUE ~ plot_data$SignificanceTier
       )
 
+      if (selected_label == "Adjusted significant" && y_col == "NegLog10P") {
+        color_var <- sub("^Raw p significant$", "Adjusted significant", color_var)
+        color_var <- sub("^Raw ", "Adjusted ", color_var)
+      }
       plot_data <- plot_data %>%
         dplyr::mutate(PlotColor = color_var)
 
@@ -967,6 +1027,7 @@ PlotVolcanoEffects <- function(data,
           ggplot2::scale_color_manual(
             values = c(
               "Not significant" = "grey75",
+              "Adjusted significant" = "#7B3294",
               "Raw p significant" = "#F9C74F",
               "FDR significant" = "#D62828"
             ),
@@ -979,6 +1040,7 @@ PlotVolcanoEffects <- function(data,
           ggplot2::scale_color_manual(
             values = c(
               "Not significant" = "grey70",
+              "Adjusted significant" = "#7B3294",
               "Raw p significant" = "#FDB515",
               "FDR significant" = "#B00020"
             ),
@@ -1002,6 +1064,8 @@ PlotVolcanoEffects <- function(data,
           ggplot2::scale_color_manual(
             values = c(
               "Not significant" = "grey78",
+              "Adjusted positive" = "#7B3294",
+              "Adjusted negative" = "#008837",
               "Raw positive" = "#F9C74F",
               "Raw negative" = "#90BE6D",
               "FDR positive" = "#D62828",
@@ -1016,6 +1080,7 @@ PlotVolcanoEffects <- function(data,
           ggplot2::scale_color_manual(
             values = c(
               "Not significant" = "grey55",
+              "Adjusted significant" = "#7B3294",
               "Raw p significant" = "grey20",
               "FDR significant" = "black"
             ),
@@ -1028,6 +1093,7 @@ PlotVolcanoEffects <- function(data,
           ggplot2::scale_color_manual(
             values = c(
               "Not significant" = "grey25",
+              "Adjusted significant" = "#7B3294",
               "Raw p significant" = "#F9F871",
               "FDR significant" = "#FF00A8"
             ),
@@ -1129,7 +1195,7 @@ PlotVolcanoEffects <- function(data,
       vars_extra <- utils::head(setdiff(df_candidates$Variable, vars_fdr), max(0, label_top_n - length(vars_fdr)))
       vars_labels <- c(vars_fdr, vars_extra)
     } else {
-      vars_nominal <- df_candidates$Variable[df_candidates$Significant %in% TRUE]
+      vars_nominal <- df_candidates$Variable[df_candidates$RawSignificant %in% TRUE]
       vars_labels <- utils::head(c(vars_fdr, setdiff(vars_nominal, vars_fdr)), max_labels)
     }
     df_results$PlotLabel <- ifelse(df_results$Variable %in% vars_labels, as.character(df_results$Label), NA_character_)

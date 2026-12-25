@@ -35,7 +35,7 @@ test_that("finite-reference rules use the minimum p tail and reject retired thre
   people <- data.frame(SOM_Node = 1L, NoveltyP = p, Cluster = 1L)
   fit <- SciDataReportR:::.SOMPersonFit(people, policy, FALSE)
   expect_identical(fit$Flag_Outlier, p == 1 / 51)
-  expect_error(ProjectCluster(structure(list(), class = "Pipeline_SOM_MClust"), data.frame(), novelty_alpha = .01),
+  expect_error(Cluster_Project(structure(list(), class = "Pipeline_SOM_MClust"), data.frame(), novelty_alpha = .01),
     "use unusual_alpha and outlier_alpha")
   expect_error(SciDataReportR:::.SOMDistancePolicy(500, .001, .01), "outlier_alpha must be <= unusual_alpha")
 })
@@ -52,7 +52,7 @@ test_that("training ranks and projected distance-fit summaries separate the two 
   expect_identical(training$FitClass == "Good fit", training$DistanceFit == "Typical" & training$Membership == "Clear")
   expect_identical(model$Specification$distance_fit$outlier_rule, "minimum NoveltyP tail")
   results <- lapply(list(df_New, transform(df_New, Measure1 = Measure1 + 3 * sd(df_Training$Measure1))),
-    function(data) suppressWarnings(suppressMessages(ProjectCluster(model, data, benchmark_resamples = 10L))))
+    function(data) suppressWarnings(suppressMessages(Cluster_Project(model, data, benchmark_resamples = 10L))))
   share <- mean(results[[1]]$DataWithClusters$DistanceFit != "Typical")
   # The target is about 1%; sampling variation and held-out/full-map differences remain.
   expect_true(is.finite(share))
@@ -62,9 +62,9 @@ test_that("training ranks and projected distance-fit summaries separate the two 
   cat(sprintf("Round 14 made-up data: training tail %.1f%%; same-population tail %.1f%%; shifted outliers %.1f%%.\n",
     100 * mean(training$DistanceFit != "Typical"), 100 * share, 100 * shifted_share))
   expect_gt(shifted_share, .1)
-  for (result in c(results, list(suppressMessages(ProjectCluster(model, df_New[1, , drop = FALSE], benchmark_resamples = 5L)),
-      suppressMessages(ProjectCluster(model, df_New[FALSE, ], benchmark_resamples = 5L)),
-      suppressMessages(ProjectCluster(model, df_New[1:2, ] * NA_real_, benchmark_resamples = 5L))))) {
+  for (result in c(results, list(suppressMessages(Cluster_Project(model, df_New[1, , drop = FALSE], benchmark_resamples = 5L)),
+      suppressMessages(Cluster_Project(model, df_New[FALSE, ], benchmark_resamples = 5L)),
+      suppressMessages(Cluster_Project(model, df_New[1:2, ] * NA_real_, benchmark_resamples = 5L))))) {
     people <- result$DataWithClusters
     expect_false(anyNA(people$FitClass))
     expect_equal(tail(result$ProjectionFit$fit_table$Total, 1), nrow(people))
@@ -84,9 +84,9 @@ test_that("training ranks and projected distance-fit summaries separate the two 
 test_that("package prcomp objects can project their own training scores", {
   set.seed(816L)
   df_Input <- as.data.frame(matrix(rnorm(400L), 80L, 5L))
-  pca <- suppressMessages(CreatePCAObject(df_Input, names(df_Input), Mode = "omics", backend = "prcomp", rotate = "none",
-    center = TRUE, scale = FALSE, numComponents = 3L, Relabel = FALSE))
-  projected <- ProjectPCA(df_Input, PCAInput = pca, center = TRUE, scale = FALSE)
+  pca <- suppressMessages(PCA_CreateObject(df_Input, names(df_Input), Mode = "omics", backend = "prcomp", rotate = "none",
+    center = TRUE, scale = FALSE, n_components = 3L, Relabel = FALSE))
+  projected <- PCA_Project(df_Input, PCAInput = pca, center = TRUE, scale = FALSE)
   expect_equal(as.matrix(projected$Scores), as.matrix(pca$Scores), ignore_attr = TRUE)
 })
 
@@ -102,7 +102,7 @@ test_that("every hard SOM workflow reports distance fit without assessed members
       args$final_cluster_selection_epsilon <- 0
     } else args$final_k <- 2L
     model <- suppressWarnings(suppressMessages(do.call(get(paste0("CreateClusterModel_", pipeline)), args)))
-    projection <- suppressWarnings(suppressMessages(ProjectCluster(model, df_Training[1:2, ], benchmark_resamples = 5L)))
+    projection <- suppressWarnings(suppressMessages(Cluster_Project(model, df_Training[1:2, ], benchmark_resamples = 5L)))
     for (object in list(model, projection)) {
       people <- object$DataWithClusters
       expect_true(all(people$Membership == "Not assessed"), info = pipeline)
@@ -122,7 +122,7 @@ test_that("small training references report the fallback in the full object", {
     method = "finalize", final_k = 2L, final_model = 1L, som_xdim = 4L, som_ydim = 4L,
     som_epochs = 10L, Relabel = FALSE, mixture_control = list(mixture_bootstrap_n = 0L))))
   df_New <- rbind(df_Training[1, ], data.frame(Measure1 = 100, Measure2 = 100, Measure3 = 100))
-  expect_message(projection <- suppressWarnings(ProjectCluster(model, df_New, benchmark_resamples = 5L)),
+  expect_message(projection <- suppressWarnings(Cluster_Project(model, df_New, benchmark_resamples = 5L)),
     "Outlier.*minimum NoveltyP tail")
   people <- projection$DataWithClusters
   expect_identical(people$Flag_Outlier, people$NoveltyP == 1 / 51)

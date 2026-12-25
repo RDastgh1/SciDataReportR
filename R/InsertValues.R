@@ -1,32 +1,44 @@
-#' Insert Values into a String Array
+#' Edit variable lists and reverse factor levels
 #'
-#' This function inserts one or more strings into an array of strings at specified locations.
+#' @name GeneralUtilities
+#' @description
+#' Use `InsertValues()` and `RemoveString()` to edit a vector of variable
+#' names. Use `ReverseFactorLevels()` to change the order of factor levels
+#' in a data frame.
 #'
-#' @param vec A character vector in which values will be inserted.
-#' @param values A character vector or a single string to insert into the original vector.
-#' @param after_value A character string indicating the element in `vec` before or after which the values will be inserted. Should have a length of one
-#' @param location A character string specifying whether to insert `values` "before" or "after" the `after_value`. Defaults to "after".
+#' @param vec Character vector to update.
+#' @param values Values to insert, in the order supplied.
+#' @param after_value A single nonmissing value in `vec`. If repeated, the
+#'   first match is used. A missing match raises an error.
+#' @param location Insert `"before"` or `"after"` the match.
+#' @param Orig Original character vector.
+#' @param Remove Values to remove. Absent values are ignored.
+#' @param data Data frame containing the factors.
+#' @param variables Names of factor columns to reverse.
+#' @param df Deprecated. Use `data`.
+#' @return `InsertValues()` and `RemoveString()` return a vector. Removing
+#'   entries preserves the order and duplicates of the remaining values.
+#'   `ReverseFactorLevels()` returns a data frame with the selected factor levels
+#'   reversed and the variable labels retained.
+#' @seealso [GetNumVars()] and [GetCatVars()] to select variables by type.
+#' @examples
+#' vars_Table <- c("age", "Diagnosis", "AXL")
+#' vars_Table <- InsertValues(vars_Table, "sex", after_value = "age")
+#' RemoveString(vars_Table, "Diagnosis")
 #'
-#' @return A character vector with the values inserted.
+#' df_Data <- data.frame(group = factor(c("A", "B", "A")))
+#' df_Reversed <- ReverseFactorLevels(df_Data, "group")
+#' levels(df_Reversed$group)
+#' @rdname GeneralUtilities
+#' @order 1
 #' @export
-
 InsertValues <- function(vec, values, after_value, location = "after") {
-  # Check if after_value exists in the vector
-  index <- which(vec == after_value)
-
-  if (length(index) == 0) {
-    stop(paste(after_value, "not found in the vector"))
+  location <- match.arg(location, c("after", "before"))
+  if (length(after_value) != 1L || is.na(after_value)) {
+    stop("after_value must be one nonmissing value.")
   }
-
-  # If location is "before", adjust the index to insert before the after_value
-  if (location == "before") {
-    index <- index - 1
-  }
-
-  # Insert the new values into the vector
-  for (i in seq_along(values)) {
-    vec <- append(vec, values[i], after = index + i - 1)
-  }
-
-  return(vec)
+  index <- match(after_value, vec)
+  if (is.na(index)) stop(after_value, " not found in the vector")
+  if (location == "before") index <- index - 1L
+  append(vec, values, after = index)
 }

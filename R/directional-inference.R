@@ -62,7 +62,7 @@
   )
 
   chi <- tryCatch(suppressWarnings(ScidrObserveInference(stats::chisq.test(tab, correct = FALSE))), error = function(e) NULL)
-  use_fisher <- identical(method, "fisher") || is.null(chi) || any(chi$expected < 5)
+  use_fisher <- identical(method, "fisher") || (method == "auto" && (is.null(chi) || any(chi$expected < 5)))
 
   if (use_fisher) {
     p <- tryCatch(ScidrObserveInference(stats::fisher.test(tab, alternative = base_alternative))$p.value, error = function(e) NA_real_)
@@ -99,7 +99,11 @@
   se <- sqrt(covariance[coefficient_index, coefficient_index])
   if (!is.finite(estimate) || !is.finite(se) || se <= 0) return(NA_real_)
 
-  statistic <- estimate / se
+  # Contrast codes may decrease from the first to the second group.
+  group <- stats::model.frame(fit)[[group_term]]
+  if (nlevels(group) != 2L) return(NA_real_)
+  codes <- mm[match(levels(group), as.character(group)), coefficient_index]
+  statistic <- sign(diff(codes)) * estimate / se
   if (isTRUE(robust) || inherits(fit, "glm")) {
     if (identical(alternative, "greater")) {
       return(stats::pnorm(statistic, lower.tail = FALSE))

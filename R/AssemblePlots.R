@@ -1,7 +1,7 @@
 #' Assemble ggplot objects into a unified multi-panel figure
 #'
-#' A SciDataReportR wrapper around [cowplot::plot_grid()] and
-#' [cowplot::get_legend()]. Cowplot supplies the underlying grid layout,
+#' A SciDataReportR wrapper around \ifelse{latex}{\code{cowplot::plot_grid()}}{\code{\link[cowplot:plot_grid]{cowplot::plot_grid()}}} and
+#' \ifelse{latex}{\code{cowplot::get_legend()}}{\code{\link[cowplot:get_legend]{cowplot::get_legend()}}}. Cowplot supplies the underlying grid layout,
 #' alignment, panel-label, and shared-legend tools; `AssemblePlots()` packages
 #' them into one reporting-oriented workflow.
 #'
@@ -30,7 +30,8 @@
 #' @param AutoLayout Logical; automatically estimate layout when
 #'   `ncol` and `nrow` are not supplied.
 #' @param RemoveNULL Logical; remove NULL plots before assembly.
-#' @param CollectLegend Logical; combine legends into a shared legend.
+#' @param CollectLegend Use the first plot's legend for all panels. Set to
+#'   FALSE if the panels use different variables, palettes or legend labels.
 #' @param LegendPosition Position of shared legend. One of
 #'   `"top"`, `"bottom"`, `"left"`, `"right"`, or `"none"`.
 #' @param LegendRelativeSize Relative size allocated to legend area.
@@ -51,6 +52,13 @@
 #' @param SuggestedBaseHeight Base height per row used for suggested
 #'   figure dimensions.
 #' @param ReturnMetadata Logical; if `TRUE`, returns plot plus metadata.
+#' @param CommonLimits Use `"x"`, `"y"` or `"both"` to share axis limits.
+#'   TRUE shares continuous axes and leaves categorical axes alone. To match
+#'   point sizes or continuous colors, specify the scales together, e.g.,
+#'   `c("x", "size", "color")` or `c("y", "fill")`. The default is FALSE.
+#'   Use the same units and transformation in each panel. Axis limits use the
+#'   plotted layers after applying `GlobalLayers`. Set manual limits consistently
+#'   across panels or omit them. Only Cartesian axes are supported.
 #'
 #' @return
 #' If `ReturnMetadata = FALSE`, returns a ggplot object.
@@ -63,7 +71,12 @@
 #'   \item{SuggestedWidth}{Suggested figure width}
 #'   \item{SuggestedHeight}{Suggested figure height}
 #'   \item{NumPlots}{Number of plots}
+#'   \item{CommonLimits}{Shared ranges in data units, when requested.}
 #' }
+#'
+#' @references
+#' Wilke C (2025). cowplot: Streamlined Plot Theme and Plot Annotations for
+#' 'ggplot2'. R package version 1.2.0. \doi{10.32614/CRAN.package.cowplot}
 #'
 #' @examples
 #' data(SampleData)
@@ -85,7 +98,17 @@
 #'   Labels = c("A", "B")
 #' )
 #'
+#' # Compare fuel economy across transmission types.
+#' plots <- lapply(split(mtcars, mtcars$am), function(df_Cars) {
+#'   ggplot2::ggplot(df_Cars, ggplot2::aes(wt, mpg)) +
+#'     ggplot2::geom_point() +
+#'     ggplot2::labs(x = "Weight (1,000 lb)", y = "Miles per gallon")
+#' })
+#' AssemblePlots(plots, CommonLimits = TRUE, Labels = c("Automatic", "Manual"))
+#'
 #' @export
+#' @seealso [PlotGroupHeatmap()],
+#'   [PlotGroupBoxplot()]
 AssemblePlots <- function(
     Plots,
     ncol = NULL,
@@ -107,7 +130,8 @@ AssemblePlots <- function(
     LabelSize = 14,
     SuggestedBaseWidth = 4,
     SuggestedBaseHeight = 4,
-    ReturnMetadata = FALSE
+    ReturnMetadata = FALSE,
+    CommonLimits = FALSE
 ) {
 
   # Validate inputs
@@ -288,6 +312,12 @@ AssemblePlots <- function(
     }
   }
 
+  shared <- NULL
+  if (!identical(CommonLimits, FALSE) && !is.null(CommonLimits)) {
+    shared <- ApplyCommonLimits(Plots, CommonLimits)
+    Plots <- shared$Plots
+  }
+
   # Extract shared legend
 
   legend <- NULL
@@ -405,17 +435,101 @@ AssemblePlots <- function(
 
   if (ReturnMetadata) {
 
-    return(list(
+    result <- list(
       Plot = final_plot,
       nrow = nrow,
       ncol = ncol,
       SuggestedWidth = SuggestedWidth,
       SuggestedHeight = SuggestedHeight,
       NumPlots = nplots
-    ))
+    )
+    if (!is.null(shared)) result$CommonLimits <- shared$Limits
+    return(result)
 
   } else {
 
     return(final_plot)
   }
+}
+
+ApplyCommonLimits <- function(Plots, CommonLimits) {
+  automatic <- isTRUE(CommonLimits)
+  if (automatic) CommonLimits <- "both"
+  if (!is.character(CommonLimits) || !length(CommonLimits) ||
+      !all(CommonLimits %in% c("x", "y", "both", "color", "colour", "fill", "size"))) {
+    stop("CommonLimits must be TRUE, FALSE or a selection of x, y, both, color, fill and size.")
+  }
+  CommonLimits[CommonLimits == "colour"] <- "color"
+  if ("both" %in% CommonLimits) {
+    CommonLimits <- c("x", "y", setdiff(CommonLimits, "both"))
+  }
+
+  # Trained scales include computed layers, stacked bars and facet panels.
+  built <- lapply(Plots, ggplot2::ggplot_build)
+  limits <- list()
+  for (key in unique(CommonLimits)) {
+    axis <- key %in% c("x", "y")
+    aesthetic <- if (key == "color") "colour" else key
+    per_plot <- lapply(built, function(b) {
+      if (axis) return(b$layout[[paste0("panel_scales_", key)]])
+      scale <- b$plot$scales$get_scales(aesthetic)
+      if (is.null(scale)) list() else list(scale)
+    })
+    scales <- do.call(c, unname(per_plot))
+    if (!length(scales) || any(vapply(scales, function(s) s$is_discrete(), logical(1)))) {
+      if (automatic) next
+      stop("CommonLimits requires a continuous ", key, " scale.")
+    }
+    transforms <- vapply(scales, function(s) s$trans$name, character(1))
+    if (length(unique(transforms)) != 1L) {
+      stop("Use the same transformation for the ", key, " scale in all panels.")
+    }
+
+    # A user-specified range takes precedence only when all panels agree.
+    fixed <- lapply(scales, function(s) if (!is.null(s$limits)) s$get_limits())
+    if (axis) {
+      zoom <- lapply(Plots, function(p) {
+        if (!inherits(p$coordinates, "CoordCartesian") || inherits(p$coordinates, "CoordSf")) {
+          stop("CommonLimits requires Cartesian coordinates.")
+        }
+        p$coordinates$limits[[key]]
+      })
+      if (any(lengths(zoom) > 0L)) {
+        if (!all(vapply(zoom, identical, logical(1), zoom[[1]])) || anyNA(zoom[[1]])) {
+          stop("Remove conflicting or partial coordinate limits for ", key, ".")
+        }
+        limits[[key]] <- zoom[[1]]
+        next
+      }
+    }
+    if (any(lengths(fixed) > 0L) && !all(vapply(fixed, identical, logical(1), fixed[[1]]))) {
+      stop("Remove conflicting scale limits for ", key, " or set them in GlobalLayers.")
+    }
+
+    values <- unlist(lapply(scales, function(s) {
+      if (!s$is_empty()) s$get_limits()
+    }), use.names = FALSE)
+    if (!any(is.finite(values))) next
+    bounds <- range(values, finite = TRUE)
+    raw <- scales[[1]]$trans$inverse(bounds)
+    limits[[key]] <- sort(raw)
+
+    for (i in seq_along(Plots)) {
+      if (!length(per_plot[[i]])) next
+      p <- Plots[[i]]
+      if (axis) {
+        # Zoom after computing statistics. Keep the original coordinate settings.
+        zoom <- p$coordinates$limits
+        zoom[[key]] <- raw
+        p$coordinates <- do.call(ggplot2::ggproto, list(NULL, p$coordinates, limits = zoom))
+      } else {
+        # ggplot stores continuous scale limits in transformed units.
+        scale <- per_plot[[i]][[1]]$clone()
+        scale$limits <- bounds
+        p <- suppressMessages(p + scale)
+      }
+      Plots[[i]] <- p
+    }
+  }
+  list(Plots = Plots, Limits = limits)
 }

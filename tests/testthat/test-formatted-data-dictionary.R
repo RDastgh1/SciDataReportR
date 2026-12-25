@@ -1,4 +1,4 @@
-test_that("FormattedDataDictionary reports a missing codebook dependency", {
+test_that("Codebook_FormattedDictionary reports a missing codebook dependency", {
   skip_if_not_installed("gt")
 
   testthat::local_mocked_bindings(
@@ -10,16 +10,16 @@ test_that("FormattedDataDictionary reports a missing codebook dependency", {
   )
 
   expect_error(
-    FormattedDataDictionary(data.frame(Value = 1)),
+    Codebook_FormattedDictionary(data.frame(Value = 1)),
     "'codebook' package is required"
   )
 })
 
-test_that("FormattedDataDictionary returns a gt table when dependencies are installed", {
+test_that("Codebook_FormattedDictionary returns a gt table when dependencies are installed", {
   skip_if_not_installed("gt")
   skip_if_not_installed("codebook")
 
-  out <- FormattedDataDictionary(data.frame(Value = c(1, 2, 3)))
+  out <- Codebook_FormattedDictionary(data.frame(Value = c(1, 2, 3)))
 
   expect_s3_class(out, "gt_tbl")
 })

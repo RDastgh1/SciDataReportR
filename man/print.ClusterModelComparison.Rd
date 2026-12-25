@@ -15,5 +15,11 @@
 x invisibly. Both tables are printed; matching/noise notes remain in the notes attribute.
 }
 \description{
-Print the fitted and projected comparison tables
+Display the training and projection summaries returned by
+\code{\link[=Cluster_CompareModels]{Cluster_CompareModels()}}.
+}
+\seealso{
+\code{\link[=Cluster_CompareModels]{Cluster_CompareModels()}},
+\code{\link[=Cluster_CompareStructure]{Cluster_CompareStructure()}},
+\code{\link[=Cluster_ModelSelectionTable]{Cluster_ModelSelectionTable()}}
 }

@@ -7,6 +7,7 @@
 #'
 #' @param data A data frame containing `Var`, `Group`, and optional covariates.
 #' @param Var Numeric outcome variable (tidy-eval).
+#'   Ordered measurements use level ranks (1, 2, 3, ...).
 #' @param group_var Grouping variable (<= 2 unique values).
 #' @param covariates Character vector of covariates (default `NULL`).
 #' @param nonparametric Logical. If `FALSE`, uses linear model + emmeans contrast.
@@ -38,18 +39,31 @@
 #'
 #' @param Group \strong{Deprecated} (since 19.15.0). Use \code{group_var} instead.
 #' @param covars \strong{Deprecated} (since 19.15.0). Use \code{covariates} instead.
+#'
+#' @references
+#' The half violins use code adapted from Frederik Tiedemann's
+#' `gghalves::geom_half_violin()`. The parametric comparison uses `emmeans`.
+#'
+#' Tiedemann F (2022). gghalves: Compose Half-Half Plots Using Your
+#' Favourite Geoms. R package version 0.1.4.
+#' \doi{10.32614/CRAN.package.gghalves}
+#'
+#' Lenth R, Piaskowski J (2026). emmeans: Estimated Marginal Means, aka
+#' Least-Squares Means. R package version 2.0.3.
+#' \doi{10.32614/CRAN.package.emmeans}
+#'
 #' @examples
 #' data(SampleData)
 #' data(SampleVariableTypes)
 #'
-#' Labelled <- RevalueData(SampleData, SampleVariableTypes)$RevaluedData
+#' df_All <- RevalueData(SampleData, SampleVariableTypes)$RevaluedData
 #'
 #' # Ab_42 has a clear Diagnosis-group difference in the bundled teaching data.
-#' PlotSplitViolin(Labelled, Var = "Ab_42", group_var = "Diagnosis")
+#' PlotSplitViolin(df_All, Var = "Ab_42", group_var = "Diagnosis")
 #'
 #' # Pre-specify the direction through factor order before requesting a one-sided test.
-#' Labelled$Diagnosis <- factor(Labelled$Diagnosis, levels = c("Control", "Impaired"))
-#' PlotSplitViolin(Labelled, Var = "Ab_42", group_var = "Diagnosis", alternative = "greater")
+#' df_All$Diagnosis <- factor(df_All$Diagnosis, levels = c("Control", "Impaired"))
+#' PlotSplitViolin(df_All, Var = "Ab_42", group_var = "Diagnosis", alternative = "greater")
 #' @param IncludeTrendSymbol Logical; add a plus sign for `0.05 < p <= 0.10`.
 #' @details
 #' Categorical input safeguards apply to `group_var`.
@@ -65,7 +79,9 @@
 #' @export
 #' @inheritParams inference-results
 #' @section Statistical results and provenance:
-#' See [inference-results] for the shared `Results` and `Metadata` contract.
+#' See [inference-results] for the columns in `Results` and the model settings in `Metadata`.
+#' @seealso [PlotGroupBoxplot()],
+#'   [PlotContinuousDistributions()]
 PlotSplitViolin <- function(data,
     Var,
     group_var,
@@ -126,6 +142,7 @@ PlotSplitViolin <- function(data,
 
   if (is.null(covars)) covars <- character(0)
 
+  data <- .ScoreOrdinals(data, rlang::as_string(Var))
   data <- ScidrPrepareCategorical(data, rlang::as_string(Group), "group_var")
   var_nm <- rlang::as_string(Var)
 
@@ -322,6 +339,10 @@ PlotSplitViolin <- function(data,
   }
 
   ylim_bot <- y_min - 0.05 * dr
+  if (show_n && n_position == "top") {
+    y_counts <- max(ylim_top, y_maxv) + 0.06 * dr
+    ylim_top <- y_counts + 0.06 * dr
+  }
 
   # ---- plot
   df_left <- df[df$.Group == g_left, ]
@@ -371,9 +392,17 @@ PlotSplitViolin <- function(data,
       )
   }
 
+  if (show_n && n_position == "top") {
+    counts <- n_df$n[match(present_groups, n_df$.Group)]
+    p <- p + ggplot2::annotate("text", x = c(0.8, 1.2)[seq_along(counts)],
+      y = y_counts, label = paste0("n=", counts), size = n_size)
+  }
+  variable_label <- FeatureDisplayLabel(var_nm, data)
+  if (is.null(plot_title) && use_var_label_as_title) plot_title <- variable_label
+
   p <- p +
     ggplot2::scale_fill_manual(values = color_palette, labels = legend_labels) +
-    ggplot2::labs(x = NULL) +
+    ggplot2::labs(x = NULL, y = variable_label, title = plot_title) +
     ggplot2::coord_cartesian(ylim = c(ylim_bot, ylim_top), clip = "off") +
     ggplot2::theme_minimal() +
     ggplot2::theme(

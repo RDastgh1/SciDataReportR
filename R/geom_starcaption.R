@@ -1,6 +1,6 @@
 #' Add a Caption Explaining Star Annotations
 #'
-#' This function adds a caption to a ggplot explaining the meaning of star
+#' Add a caption to a ggplot explaining the meaning of star
 #' annotations (*, **, ***). It is most commonly added to correlation heatmaps
 #' produced by [PlotCorrelationsHeatmap()] or to downstream plots derived from
 #' that function with [add_r_and_stars()].
@@ -28,6 +28,9 @@
 #' )
 #' heatmap$Unadjusted$plot + geom_starcaption()
 #' @export
+#' @seealso [ColorScales],
+#'   [SciDataPalette()],
+#'   [PValueScales]
 geom_starcaption <- function(IncludeTrendSymbol = FALSE) {
   # Caption text comes from the shared star scale so it cannot drift from the
   # thresholds the plotting code actually applies.

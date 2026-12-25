@@ -58,8 +58,36 @@
 #' need no manual transcription.
 #'
 #' @seealso [InspectFile()] to inspect a file without importing it,
-#'   [CreateVariableTypesTemplate()] to build a codebook from the imported
+#'   [Codebook_CreateTemplate()] to build a codebook from the imported
 #'   frame, and [RevalueData()] to apply it.
+#'
+#' @references
+#' Excel files use `readxl` and delimited files use `readr` or `data.table`.
+#' The other readers use `haven` for SPSS, Stata and SAS files, `arrow` for
+#' Parquet and Feather, and `jsonlite` for JSON.
+#'
+#' Wickham H, Bryan J (2026). readxl: Read Excel Files. R package version
+#' 1.5.0. \doi{10.32614/CRAN.package.readxl}
+#'
+#' Wickham H, Hester J, Bryan J (2026). readr: Read Rectangular Text Data. R
+#' package version 2.2.0. \doi{10.32614/CRAN.package.readr}
+#'
+#' Barrett T, Dowle M, Srinivasan A, Gorecki J, Chirico M, Hocking T,
+#' Schwendinger B, Krylov I (2026). data.table: Extension of `data.frame`. R
+#' package version 1.18.4. \doi{10.32614/CRAN.package.data.table}
+#'
+#' Wickham H, Miller E, Smith D (2026). haven: Import and Export 'SPSS',
+#' 'Stata' and 'SAS' Files. R package version 2.6.0.
+#' \doi{10.32614/CRAN.package.haven}
+#'
+#' Richardson N, Cook I, Crane N, Dunnington D, François R, Keane J, Mecum
+#' B, Moldovan-Grünfeld D, Ooms J, Wujciak-Jens J, Apache Arrow (2026).
+#' arrow: Integration to 'Apache' 'Arrow'. R package version 24.0.0.
+#' \doi{10.32614/CRAN.package.arrow}
+#'
+#' Ooms J (2014). The jsonlite Package: A Practical and Consistent Mapping
+#' Between JSON Data and R Objects. arXiv:1403.2805.
+#' \doi{10.48550/arXiv.1403.2805}
 #'
 #' @examples
 #' \donttest{
@@ -70,7 +98,7 @@
 #'   subj_id = 1:8,
 #'   age = c(58, 61, 47, 72, 66, 54, 69, 43),
 #'   sex = c(0, 1, 1, 0, 1, 0, 1, 0),
-#'   mmse = c(29, 24, 30, 18, 26, 27, 21, 28)
+#'   bmi = c(29, 24, 30, 18, 26, 27, 21, 28)
 #' )
 #'
 #' # CSV
@@ -99,7 +127,7 @@
 #'   as.data.frame(rbind(
 #'     c("Study XYZ biomarker export", NA, NA, NA),
 #'     c("Exported 2026-01-05 by lab core", NA, NA, NA),
-#'     c("subj_id", "age", "sex", "mmse"),
+#'     c("subj_id", "age", "sex", "bmi"),
 #'     c("1", "58", "0", "29"),
 #'     c("2", "61", "1", "24"),
 #'     c("3", "47", "1", "30")
@@ -131,7 +159,7 @@
 #'   label = "Sex assigned at birth"
 #' )
 #' attr(df_Labelled$age, "label") <- "Age at visit (years)"
-#' attr(df_Labelled$mmse, "label") <- "MMSE total score"
+#' attr(df_Labelled$bmi, "label") <- "Body mass index (kg/m^2)"
 #'
 #' path_Spss <- file.path(dir_Example, "study_data.sav")
 #' haven::write_sav(df_Labelled, path_Spss)
@@ -144,7 +172,7 @@
 #' sjlabelled::get_labels(df_FromSpss$sex)
 #'
 #' # So the codebook template arrives pre-filled
-#' CreateVariableTypesTemplate(df_FromSpss)
+#' Codebook_CreateTemplate(df_FromSpss)
 #' }
 #'
 #' @export

@@ -2,7 +2,7 @@
 % Please edit documentation in R/PlotMiningMatrix.R
 \name{PlotMiningMatrix}
 \alias{PlotMiningMatrix}
-\title{PlotMiningMatrix}
+\title{Screen associations between continuous and categorical variables}
 \usage{
 PlotMiningMatrix(
   data,
@@ -25,16 +25,20 @@ PlotMiningMatrix(
 \arguments{
 \item{data}{A data frame.}
 
-\item{outcome_vars}{Outcome variables.}
+\item{outcome_vars}{Variable names for the columns of the matrix.}
 
-\item{predictor_vars}{Predictor variables. If NULL, uses OutcomeVars.}
+\item{predictor_vars}{Variable names for the rows. If omitted, the same
+variables appear on both axes.}
 
-\item{covariates}{Optional variables to exclude from the tested axes.}
+\item{covariates}{Variable names to exclude from the tested axes. Listing a
+covariate here does not adjust the individual models for that variable.}
 
 \item{Relabel}{Use labels instead of names.}
 
 \item{TreatOrdinalAs}{How ordinal variables are handled: \code{"Categorical"},
-\code{"Continuous"}, \code{"Both"}, or \code{"Exclude"}.}
+\code{"Continuous"}, \code{"Both"}, or \code{"Exclude"}. With \code{"Both"}, each ordered
+variable is tested as categories and as ranks against other variables.
+The two versions of the same variable are never compared with each other.}
 
 \item{Parametric}{Use parametric tests.}
 
@@ -45,8 +49,7 @@ PlotMiningMatrix(
 \item{PredictorVars}{\strong{Deprecated} (since 19.15.0). Use \code{predictor_vars} instead.}
 
 \item{fdr_scope}{One of \code{"matrix"}, \code{"per_outcome"}, or \code{"per_predictor"}.
-Correction uses the symmetrized table before selecting the displayed grid.
-\code{"matrix"} corrects all p-values together (historical behavior).
+Correction includes only requested pairs. Matrix scope counts each unordered pair once.
 \code{"per_outcome"} groups by x-axis outcome (\code{XVar}), correcting over predictors;
 \code{"per_predictor"} groups by y-axis predictor (\code{YVar}), correcting over outcomes.}
 
@@ -58,22 +61,19 @@ Defaults to FALSE; the trend legend entry is omitted when disabled.}
 \item{Pthresh}{Significance threshold, default \code{0.05}. An explicitly supplied
 value takes precedence over a legacy significance threshold argument.}
 
-\item{PVar}{P-value column used for significance decisions. Defaults to raw
-\code{"PValue"}; select \code{"PValueFDR"} to use Benjamini-Hochberg adjusted values.
-Explicit legacy p-column names remain accepted. Existing, explicitly named
-FDR plots and adjusted-value columns are retained.
-
-Explicit \code{Pthresh} takes precedence over \code{Alpha}, \code{FDRAlpha}, \code{label_q}, or
-\code{adjusted_significance_threshold}. Pairwise \code{star_p = "adjusted"} retains
-its legacy adjustment method unless \code{PVar} is supplied; \code{PVar = "PValueFDR"}
-always selects BH. \code{star_p = "none"} suppresses legacy pairwise stars.
-Stars retain conventional p-value tiers within the requested cutoff.}
+\item{PVar}{P-values used to determine significance. Use \code{"PValue"} for
+raw p-values or \code{"PValueFDR"} for Benjamini-Hochberg (BH) adjusted p-values.}
 }
 \value{
-List with tables and plots.
+\code{screen$Unadjusted$plot} contains the plot, including when \code{PVar = "PValueFDR"}. Inspect \code{screen$Unadjusted$PvalTable} for raw and BH values and
+\code{screen$Unadjusted$Missing} for requested pairs without finite p-values.
+\code{screen$Results} and \code{screen$Metadata} contain the numerical results and
+settings.
 }
 \description{
-Generate a matrix of statistical relationships between variables.
+Screen a mix of continuous and categorical variables in one matrix. The x-axis
+contains outcomes and the y-axis contains predictors. Color shows absolute
+effect size. Shape shows significance for the selected p-value.
 }
 \details{
 Numeric pairs use Pearson correlation when \code{Parametric = TRUE},
@@ -85,54 +85,71 @@ Colors represent absolute effect sizes on a fixed 0--1 scale with a
 square-root transformation to emphasize smaller effects. Values outside
 these limits are squished to the endpoints for color mapping only;
 legend labels and returned estimates remain in original effect-size units.
-Significance uses the p-values selected by \code{PVar}: circles for p > 0.05,
-triangles for 0.01 < p <= 0.05, squares for 0.001 < p <= 0.01, and
+Significance requires the selected p-value to be below \code{Pthresh}.
+At the default cutoff, circles represent p >= 0.05,
+triangles for 0.01 < p < 0.05, squares for 0.001 < p <= 0.01, and
 diamonds for p <= 0.001. With \code{IncludeTrendSymbol = TRUE}, plus signs
-represent 0.05 < p <= 0.10 and circles represent p > 0.10.
+represent 0.05 < p <= 0.10 and circles represent p = 0.05 or p > 0.10.
 Marker sizes are fixed across plots: circle 2, plus 2.7, triangle 3.5,
 square 4, and diamond 6. The legend includes all enabled bands at these sizes.
 \code{Unadjusted$Missing} lists requested non-self pairs without a finite p-value.
 }
 \section{Statistical results and provenance}{
 
-See \link{inference-results} for the shared \code{Results} and \code{Metadata} contract.
+See \link{inference-results} for the columns in \code{Results} and the model settings in \code{Metadata}.
+}
+
+\section{Reading the plot}{
+
+\itemize{
+\item \strong{Rows} show predictors.
+\item \strong{Columns} show outcomes.
+\item \strong{Color} shows the absolute effect size. Use \code{\link[=PlotCorrelationsHeatmap]{PlotCorrelationsHeatmap()}}
+to check whether a correlation is positive or negative.
+\item \strong{Shape and size} indicate the significance category for the selected
+p-value. The example uses Benjamini-Hochberg correction across 24 tests.
+\item \strong{Missing cells}. Check \code{Unadjusted$Missing} for untested pairs. Grey points
+have no effect size.
+}
 }
 
 \examples{
 data(SampleData)
 data(SampleVariableTypes)
+df_All <- RevalueData(SampleData, SampleVariableTypes)$RevaluedData
 
-# Attach labels and factor levels for readable axes
-Labelled <- RevalueData(SampleData, SampleVariableTypes)$RevaluedData
-
-# A mining matrix over 11 mixed-type variables (categorical + continuous)
-result <- PlotMiningMatrix(
-  Labelled,
-  outcome_vars   = c("Diagnosis", "sex", "age", "AXL", "Adiponectin"),
-  predictor_vars = c("Alpha_1_Antitrypsin", "Alpha_2_Macroglobulin",
-                     "Apolipoprotein_B", "C_Reactive_Protein",
-                     "Cortisol", "Insulin")
+vars_Biomarkers <- c("Ab_42", "Calbindin", "Cortisol", "Insulin",
+                     "Adiponectin", "Leptin", "Fibrinogen", "MMP7")
+vars_Clinical <- c("age", "sex", "Diagnosis")
+screen <- PlotMiningMatrix(
+  data = df_All,
+  predictor_vars = vars_Biomarkers,
+  outcome_vars = vars_Clinical,
+  fdr_scope = "matrix",
+  PVar = "PValueFDR"
 )
+screen$Unadjusted$plot
 
-# The relationship plot (point shape/size encode significance from raw p)
-result$Unadjusted$plot
-
-# The p-value table carries both unadjusted (p) and FDR-adjusted (p_adj)
-# p-values so results can be inspected with and without FDR correction
-result$Unadjusted$PvalTable[, c("XVar", "YVar", "p", "p_adj", "Test")]
-
-# Per-outcome FDR correction instead of matrix-wide
-result_perout <- PlotMiningMatrix(
-  Labelled,
-  outcome_vars   = c("Diagnosis", "sex", "age", "AXL", "Adiponectin"),
-  predictor_vars = c("Alpha_1_Antitrypsin", "Alpha_2_Macroglobulin",
-                     "Apolipoprotein_B", "C_Reactive_Protein",
-                     "Cortisol", "Insulin"),
-  fdr_scope = "per_outcome"
-)
-
-# An interactive version of the matrix
-if (requireNamespace("plotly", quietly = TRUE)) {
-  plotly::ggplotly(result$Unadjusted$plot)
+# Does amyloid beta 42 vary with age, sex or diagnosis?
+df_Results <- screen$Results
+df_Results[df_Results$Predictor == "Ab_42",
+           c("OutcomeLabel", "Test", "N", "Estimate", "PValue", "PValueFDR")]
 }
+\references{
+For unadjusted group comparisons, \code{PlotAnovaRelationshipsMatrix()} uses
+\code{rstatix}.
+
+Kassambara A (2026). rstatix: Pipe-Friendly Framework for Basic
+Statistical Tests. R package version 1.1.0.
+\doi{10.32614/CRAN.package.rstatix}
+}
+\seealso{
+\href{https://rdastgh1.github.io/SciDataReportR/articles/PlotMiningMatrix.html}{See full example}
+
+See \code{vignette("PlotMiningMatrix", package = "SciDataReportR")}
+for a larger panel and a comparison of raw and adjusted p-values.
+\code{\link[=PlotAnovaRelationshipsMatrix]{PlotAnovaRelationshipsMatrix()}},
+\code{\link[=PlotChiSqCovar]{PlotChiSqCovar()}},
+\code{\link[=PlotPairwiseMiningMatrix]{PlotPairwiseMiningMatrix()}},
+\code{\link[=MakePairwiseHeatmap]{MakePairwiseHeatmap()}}
 }

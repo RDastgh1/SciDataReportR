@@ -1,6 +1,8 @@
 #' Plot Significant Correlations
 #'
-#' Generate scatterplots for significant correlations based on a previously generated correlation heatmap.
+#' Plot the pairs that meet the p-value threshold in [PlotCorrelationsHeatmap()].
+#' For unadjusted Pearson correlations without a grouping variable, this
+#' function wraps \ifelse{latex}{\code{ggstatsplot::ggscatterstats()}}{\code{\link[ggstatsplot:ggscatterstats]{ggstatsplot::ggscatterstats()}}}. Other plots use ggplot2.
 #'
 #' @param data The dataset used to generate the scatterplots.
 #' @param CorrelationHeatmapObject The output of the PlotCorrelationsHeatmap function.
@@ -12,11 +14,19 @@
 #' @param group_var Optional categorical variable for point colors. In this
 #'   mode the line is a pooled ordinary least-squares fit, and the displayed
 #'   association remains the one calculated in the supplied heatmap object.
+#' @details Each pair appears once. Adjusted plots show the residuals used
+#'   in the selected heatmap, including rank transformation for partial Spearman.
+#'   The data must reproduce the heatmap estimate and complete-case count.
 #' @return A list of scatterplot objects for significant correlations.
-#' @importFrom ggstatsplot ggscatterstats
 #' @importFrom dplyr filter
 #' @importFrom sjlabelled get_label
 #' @param DataFrame \strong{Deprecated} (since 19.15.0). Use \code{data} instead.
+#'
+#' @references
+#' Patil I (2021). Visualizations with statistical details: The
+#' 'ggstatsplot' approach. Journal of Open Source Software, 6(61), 3167.
+#' \doi{10.21105/joss.03167}
+#'
 #' @examples
 #' \donttest{
 #' # Build a correlation heatmap, then plot the significant pairs. Keep the
@@ -28,22 +38,25 @@
 #'   outcome_vars = c("mpg", "qsec")
 #' )
 #'
-#' plots <- plotSigCorrelations(mtcars, ch)
+#' plots <- PlotSigCorrelations(mtcars, ch)
 #'
 #' # Display the first significant-correlation scatterplot
 #' plots[[1]]
 #' }
 #' @export
 #' @section Statistical results and provenance:
-#' See [inference-results] for the shared `Results` and `Metadata` contract.
-plotSigCorrelations <- function(data,
+#' See [inference-results] for the columns in `Results` and the model settings in `Metadata`.
+#' @seealso [PlotCorrelationComparisons()],
+#'   [PlotCorrelationsHeatmap()],
+#'   [PlotSplitCorrelationHeatmap()]
+PlotSigCorrelations <- function(data,
     CorrelationHeatmapObject,
     PVar = "PValue",
     Pthresh = 0.05,
     DataFrame = lifecycle::deprecated(),
     selected_pairs = NULL,
     group_var = NULL) {
-  .scidr_inference <- ScidrStartInference("plotSigCorrelations", match.call(), environment())
+  .scidr_inference <- ScidrStartInference("PlotSigCorrelations", match.call(), environment())
   on.exit({
     if (!is.null(returnValue())) {
       return(ScidrFinishInference(returnValue(), .scidr_inference, environment()))
@@ -52,7 +65,7 @@ plotSigCorrelations <- function(data,
 
   # Deprecated argument shims (SciDataReportR 19.15.0)
   if (lifecycle::is_present(DataFrame)) {
-    lifecycle::deprecate_warn("19.15.0", "plotSigCorrelations(DataFrame)", "plotSigCorrelations(data)")
+    lifecycle::deprecate_warn("19.15.0", "PlotSigCorrelations(DataFrame)", "PlotSigCorrelations(data)")
     data <- DataFrame
   }
   if (!missing(data)) DataFrame <- data
@@ -73,31 +86,68 @@ plotSigCorrelations <- function(data,
     if (is.numeric(DataFrame[[group_var]])) stop("group_var must be categorical.")
   }
 
+  vars_axes <- unique(c(SigVarCombos$XVar, SigVarCombos$YVar))
+  ix <- match(SigVarCombos$XVar, vars_axes)
+  iy <- match(SigVarCombos$YVar, vars_axes)
+  SigVarCombos <- SigVarCombos[!duplicated(data.frame(a = pmin(ix, iy), b = pmax(ix, iy))), ]
+  covars <- Plot$Covariates
+  method <- Plot$method
+  if (length(vars_axes)) {
+    df_Numeric <- ConvertOrdinalToNumeric(DataFrame, vars_axes, TreatOrdinalAs = "Continuous",
+                                         Relabel = Relabeled, ReturnMetadata = TRUE)$data
+    df_Numeric <- PrepNumericData(df_Numeric, vars_axes)
+  }
+
   # Initialize list to store scatterplot objects
   plist <- list()
 
+  PLabel <- function(label, value) {
+    if (is.finite(value) && value < 0.00001) {
+      return(bquote(italic(.(label)) < "0.00001"))
+    }
+    bquote(italic(.(label)) == .(round(value, 5)))
+  }
+
   # Generate scatterplots for each significant correlation
   for (i in seq_len(nrow(SigVarCombos))) {
-    p <- if (is.null(group_var)) ScidrTryInference(ggscatterstats(DataFrame, x = !!SigVarCombos$XVar[i], y = !!SigVarCombos$YVar[i],
-                        xsidehistogram.args = list(fill = "#6C568CFF", color = "black", na.rm = TRUE),
-                        ysidehistogram.args = list(fill = "#607345FF", color = "black", na.rm = TRUE)
-    )) else {
-      ggplot2::ggplot(DataFrame, ggplot2::aes(x = .data[[SigVarCombos$XVar[i]]], y = .data[[SigVarCombos$YVar[i]]])) +
-        ggplot2::geom_point(ggplot2::aes(colour = .data[[group_var]]), na.rm = TRUE) +
-        ggplot2::geom_smooth(ggplot2::aes(group = 1), method = "lm", formula = y ~ x, na.rm = TRUE) +
-        ggplot2::theme_bw() + ggplot2::labs(colour = ScidrDisplayLabels(DataFrame, group_var, Relabeled)[[group_var]])
+    vx <- SigVarCombos$XVar[i]
+    vy <- SigVarCombos$YVar[i]
+    df_Pair <- data.frame(x = df_Numeric[[vx]], y = df_Numeric[[vy]],
+                          DataFrame[, covars, drop = FALSE], check.names = FALSE)
+    pair <- ScidrCorrelationPair(df_Pair, method, if (is.null(Plot$MinN)) 3 else Plot$MinN,
+      if (is.null(Plot$Eps)) 1e-12 else Plot$Eps, vy, vx)
+    if (!is.finite(pair$r) || pair$n != SigVarCombos$nPairs[i] ||
+        !isTRUE(all.equal(pair$r, SigVarCombos$R[i], tolerance = 1e-8))) {
+      stop("Scatterplot data do not reproduce the selected heatmap correlation for ", vx, " and ", vy)
     }
-    if (is.null(p)) next
+    df_Plot <- data.frame(x = pair$x, y = pair$y)
+    if (!is.null(group_var)) df_Plot$group <- DataFrame[[group_var]][pair$rows]
+    p <- ggplot2::ggplot(df_Plot, ggplot2::aes(.data$x, .data$y)) +
+      ScidrAssociationTheme() + ggplot2::labs(x = vx, y = vy)
+    if (is.null(group_var) && !length(covars) && method == "pearson") {
+      p <- ScidrAssociationScatter(df_Plot, "x", "y")
+      p$labels$x <- vx
+      p$labels$y <- vy
+    } else if (is.null(group_var)) {
+      p <- p + ggplot2::geom_point(colour = .SciDataColorValues(1), alpha = 0.55)
+    } else {
+      p <- p + ggplot2::geom_point(ggplot2::aes(colour = .data$group), alpha = 0.65) +
+        ggplot2::scale_colour_manual(values = .SciDataColorValues(length(unique(df_Plot$group)))) +
+        ggplot2::labs(colour = ScidrDisplayLabels(DataFrame, group_var, Relabeled)[[group_var]])
+    }
+    if ((method == "pearson" && !is.null(group_var)) || length(covars)) {
+      p <- p + ggplot2::geom_smooth(method = "lm", formula = y ~ x, colour = "grey30")
+    }
 
     # Customize subtitle with correlation information
     p$labels$subtitle <- bquote(paste(widehat(italic("r")) == .(SigVarCombos$R[i] %>% round(5)), ", ",
-                                     italic("p") == .(SigVarCombos$P[i] %>% round(5)), ", " ,
-                                     italic("p_FDR") == .(SigVarCombos$P_adj[i] %>% round(5)), ", ",
+                                     .(PLabel("p", SigVarCombos$P[i])), ", ",
+                                     .(PLabel("p_FDR", SigVarCombos$P_adj[i])), ", ",
                                      italic("n_pairs") == .(SigVarCombos$nPairs[i])))
 
     # Check if adjusted for covariates and customize caption accordingly
     covars <- Plot$Covariates
-    if (is.null(covars)) {
+    if (!length(covars)) {
       p$labels$caption <- "Not adjusted for any covariates"
     } else {
       if (!Relabeled) {
@@ -114,6 +164,12 @@ plotSigCorrelations <- function(data,
       p$labels$y <- sjlabelled::get_label(DataFrame %>% dplyr::select(dplyr::all_of(SigVarCombos$YVar[i])), def.value = SigVarCombos$YVar[i])[[1]]
     }
 
+    p$labels$caption <- paste(method, p$labels$caption, sep = " | ")
+    if (length(covars)) {
+      suffix <- if (method == "spearman") " (rank residual)" else " (standardized residual)"
+      p$labels$x <- paste0(p$labels$x, suffix)
+      p$labels$y <- paste0(p$labels$y, suffix)
+    }
     # Add scatterplot object to the list
     plist[[i]] <- p
   }

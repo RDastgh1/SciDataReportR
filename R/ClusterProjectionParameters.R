@@ -142,8 +142,8 @@
   tryCatch({
     df_Training <- as.data.frame(x)
     names(df_Training) <- paste0("SOMVariable", seq_len(ncol(x)))
-    pca <- CreatePCAObject(df_Training, names(df_Training), Mode = "omics", backend = "prcomp",
-      rotate = "none", center = TRUE, scale = FALSE, numComponents = 3L, Relabel = FALSE)
+    pca <- PCA_CreateObject(df_Training, names(df_Training), Mode = "omics", backend = "prcomp",
+      rotate = "none", center = TRUE, scale = FALSE, n_components = 3L, Relabel = FALSE)
     list(PCAObject = list(pcaresults = pca$pcaresults[c("weights", "loadings")], ScaleParams = pca$ScaleParams),
       order = order(vapply(pca$Scores, stats::var, numeric(1)), decreasing = TRUE),
       eigenvalues = pca$pcaresults$values, variables = names(df_Training))
@@ -161,7 +161,7 @@
   } else if (is.null(parameters$scaling) || isTRUE(parameters$scaling_type %in% c("None", "PreZScored"))) {
     x <- as.matrix(data[, observed, drop = FALSE])
   } else {
-    x <- as.matrix(ProjectZScore(data, variables = observed, parameters = parameters$scaling,
+    x <- as.matrix(ZScore_Project(data, variables = observed, parameters = parameters$scaling,
       ParameterInputType = "ZScoreObj", RetainLabels = FALSE, RenameLabels = FALSE)$ZScores)
   }
   colnames(x) <- observed

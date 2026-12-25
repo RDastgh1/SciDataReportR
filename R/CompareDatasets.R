@@ -1,14 +1,7 @@
 #' Compare two versions of a dataset
 #'
-#' Compare an old dataset and a new dataset using one or more key variables.
-#' This function identifies record-level, variable-level, and cell-level changes
-#' between dataset versions. It is useful when reviewing updated data extracts,
-#' revised REDCap exports, cleaned spreadsheet versions, or vendor-delivered
-#' dataset updates.
-#'
-#' The function always returns both detailed cell-level changes and summary-level
-#' outputs. Cell-level changes are stored in long format, with one row per
-#' changed value.
+#' Compare two datasets by one or more keys. Review added and removed records
+#' and variables, then check individual values. Each changed value has its own row.
 #'
 #' Key variables are coerced to character internally before comparison because
 #' IDs are often stored as numeric in one file and character in another. The
@@ -23,7 +16,23 @@
 #' in both datasets. Duplicate keys are returned separately and flagged in
 #' `Checks`.
 #'
+#' @param interactive Set to TRUE for Plotly hover details, including sample keys
+#'   and changed values. The default returns ggplot figures. Review the hover
+#'   content before sharing a report.
+#' @param top_n Maximum number of variables in the ranked table and plots,
+#'   and number of examples in hover text. Defaults to 10.
+#' @param return_plots Set to FALSE to skip figure creation for batch comparisons.
+#' @references
+#' Sievert C (2020). Interactive Web-Based Data Visualization with R,
+#' plotly, and shiny. Chapman and Hall/CRC. \doi{10.1201/9780429447273}
 #' @examples
+#' df_Old <- data.frame(id = 1:3, Ab_42 = c(12, 11, 9))
+#' df_New <- data.frame(id = 2:4, Ab_42 = c(11, 10, 13))
+#' comparison <- Dataset_Compare(df_Old, df_New, keys = "id")
+#' # The row count is unchanged. One ID left and another was added.
+#' comparison$Plots$StructureChanges
+#' comparison$ModifiedValues
+#'
 #' \donttest{
 #' data(SampleData)
 #'
@@ -41,16 +50,14 @@
 #' df_NewData$NewBiomarker <- stats::rnorm(nrow(df_NewData))
 #' df_NewData <- df_NewData[-c(3, 7), ]
 #'
-#' comparison <- CompareDatasets(
+#' comparison <- Dataset_Compare(
 #'   OldData = df_OldData,
 #'   NewData = df_NewData,
 #'   keys = "ParticipantID"
 #' )
 #'
 #' ShowTable <- function(x, height = "300px") {
-#'   htmltools::browsable(htmltools::HTML(as.character(
-#'     FreezeTableHeader(x, height = height, full_width = TRUE)
-#'   )))
+#'   FreezeTableHeader(x, height = height, full_width = TRUE)
 #' }
 #'
 #' # The traffic-light checks
@@ -76,17 +83,11 @@
 #' cat(comparison$SummaryText, sep = "\n")
 #' }
 #'
-#' @section Reading the result:
-#' Start with `Checks`, the traffic-light table. Everything that changed
-#' between the two extracts is classified, counted, and explained there, so a
-#' release can be signed off - or stopped - without reading any raw data.
-#' `Summary` carries the same story as headline metrics, one row per measure.
-#'
-#' From there, `ModifiedValues` drills down to the individual cells that moved,
-#' with the old and new value side by side and each change classified;
-#' `VariableChangeSummary` rolls those up per variable, which is usually what
-#' gets circulated to collaborators. `SummaryText` is a plain-text version of
-#' the whole comparison, for a log or an email.
+#' @section Reviewing changes:
+#' Check `Checks` for duplicate keys and changes in records and variables.
+#' `ModifiedValues` shows the old and new values for each changed cell.
+#' `VariableChangeSummary` summarizes changes by variable. `Summary` and
+#' `SummaryText` give the overall counts.
 #'
 #' @param OldData A data frame representing the earlier dataset version.
 #' @param NewData A data frame representing the newer dataset version.
@@ -96,6 +97,8 @@
 #'
 #' @return A list with dataset comparison results, including:
 #' \describe{
+#'   \item{Plots}{Five figures named Checks, SummaryMetrics, StructureChanges,
+#'     VariableChanges and TopChangedVariables. NULL if return_plots is FALSE.}
 #'   \item{SummaryText}{A plain-text summary of the dataset comparison.}
 #'   \item{Summary}{One-row tibble with core comparison metrics.}
 #'   \item{Fingerprint}{Tibble comparing rows, columns, and unique key combinations.}
@@ -119,13 +122,27 @@
 #'
 #' @param Keys \strong{Deprecated} (since 19.15.0). Use \code{keys} instead.
 #' @export
-CompareDatasets <- function(OldData,
+#' @seealso [Dataset_ExploreComparison()]
+Dataset_Compare <- function(OldData,
     NewData,
     keys,
-    Keys = lifecycle::deprecated()) {
+    Keys = lifecycle::deprecated(),
+    interactive = FALSE,
+    top_n = 10,
+    return_plots = TRUE) {
+  for (flag in list(interactive, return_plots)) {
+    if (!is.logical(flag) || length(flag) != 1L || is.na(flag)) {
+      stop("interactive and return_plots must be TRUE or FALSE.")
+    }
+  }
+  if (!is.numeric(top_n) || length(top_n) != 1L || !is.finite(top_n) ||
+      top_n < 1 || top_n > .Machine$integer.max || top_n != floor(top_n)) {
+    stop("top_n must be a positive integer.")
+  }
+  top_n <- as.integer(top_n)
   # Deprecated argument shims (SciDataReportR 19.15.0)
   if (lifecycle::is_present(Keys)) {
-    lifecycle::deprecate_warn("19.15.0", "CompareDatasets(Keys)", "CompareDatasets(keys)")
+    lifecycle::deprecate_warn("19.15.0", "Dataset_Compare(Keys)", "Dataset_Compare(keys)")
     keys <- Keys
   }
   if (!missing(keys)) Keys <- keys
@@ -762,7 +779,7 @@ CompareDatasets <- function(OldData,
   }
 
   top_changed_variables <- variable_change_summary %>%
-    dplyr::slice_head(n = 10)
+    dplyr::slice_head(n = top_n)
 
   # Suspicious changes
 
@@ -1189,5 +1206,6 @@ CompareDatasets <- function(OldData,
     SuspiciousChanges = suspicious_changes
   )
 
+  result["Plots"] <- list(if (return_plots) .DatasetComparisonPlots(result, interactive, top_n))
   return(result)
 }

@@ -1,8 +1,8 @@
 # =============================================================================
-# Regenerate the CodebookMergeApp reference screenshots
+# Regenerate the Codebook_MergeApp reference screenshots
 # =============================================================================
 #
-# CodebookMergeApp() launches an interactive Shiny dashboard, so its reference
+# Codebook_MergeApp() launches an interactive Shiny dashboard, so its reference
 # page cannot render a live example. Instead we capture each dashboard tab and
 # commit the static screenshots to man/figures/, where the roxygen `\figure{}`
 # directives in R/MergeCodebooks.R embed them on the reference page.
@@ -23,7 +23,7 @@ if (!requireNamespace("shinytest2", quietly = TRUE)) {
        "Install it with install.packages('shinytest2').")
 }
 
-if (!exists("CodebookMergeApp", mode = "function")) {
+if (!exists("Codebook_MergeApp", mode = "function")) {
   library(SciDataReportR)
 }
 
@@ -45,7 +45,7 @@ alt_cb$Label <- paste0(alt_cb$Label, " (v2)")
 
 codebooks <- list(CohortA = base_cb, CohortB = alt_cb)
 
-app <- CodebookMergeApp(codebooks, VariableCol = "Variable")
+app <- Codebook_MergeApp(codebooks, VariableCol = "Variable")
 
 # Capture the Overview, Harmonization, and Export views of the dashboard.
 out_dir <- "man/figures"

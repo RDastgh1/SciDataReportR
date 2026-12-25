@@ -36,7 +36,7 @@ test_that("candidate cuts share one tree and exploration cannot be projected", {
   expect_equal(ClusterTestInfo(model)$fit_table$Classes, 2:4)
   expect_s3_class(model$DataWithClusters, "data.frame")
   expect_null(model$ModelFit$individual)
-  expect_s3_class(ProjectCluster(model, HierarchicalExampleData()), "Project_Hierarchical")
+  expect_s3_class(Cluster_Project(model, HierarchicalExampleData()), "Project_Hierarchical")
   expect_equal(sum(ClusterTestInfo(model)$fit_table$Recommended), 1L)
 })
 
@@ -77,7 +77,7 @@ test_that("projection freezes preprocessing and retains fit, margins, ranges, an
   df_New <- df_Example[c(4, 25, 44), ]
   df_New$x[[1]] <- 100
   df_New$x[[3]] <- NA_real_
-  projected <- suppressWarnings(ProjectCluster(model, df_New))
+  projected <- suppressWarnings(Cluster_Project(model, df_New))
   expect_identical(model, original)
   expect_equal(nrow(projected$DataWithClusters), 3L)
   expect_true(is.na(projected$DataWithClusters$Cluster[[3]]))
@@ -91,7 +91,7 @@ test_that("projection freezes preprocessing and retains fit, margins, ranges, an
   expect_equal(projected$DataWithClusters$FitClass,
     projected$DataWithClusters$FitClass)
   df_Missing <- data.frame(x = c(NA_real_, NA_real_), y = c(NA_real_, NA_real_))
-  missing <- suppressWarnings(ProjectCluster(model, df_Missing))
+  missing <- suppressWarnings(Cluster_Project(model, df_Missing))
   expect_true(all(is.na(missing$DataWithClusters$Cluster)))
 })
 
@@ -125,7 +125,7 @@ test_that("SOM hierarchical labels follow frozen nodes and projection retains ma
   expect_true("MinParticipantN" %in% names(ClusterTestInfo(model)$fit_table))
   df_New <- df_Example[1:5, ]
   df_New$x[[1]] <- 100
-  projected <- suppressMessages(suppressWarnings(ProjectCluster(model, df_New)))
+  projected <- suppressMessages(suppressWarnings(Cluster_Project(model, df_New)))
   expect_equal(projected$DataWithClusters$Cluster,
     ClusterTestInfo(model)$node_cluster[projected$DataWithClusters$SOM_Node])
   expect_true(projected$DataWithClusters$Flag_Outlier[[1]])
@@ -145,7 +145,7 @@ test_that("SOM hierarchical exploration and stability use the shared lifecycle",
     k_range = 2:3, som_xdim = 3, som_ydim = 3, som_epochs = 5L, Relabel = FALSE))
   expect_s3_class(review$DataWithClusters, "data.frame")
   expect_equal(ClusterTestInfo(review)$fit_table$Classes, 2:3)
-  expect_s3_class(ProjectCluster(review, df_Example), "Project_SOM_Hierarchical")
+  expect_s3_class(Cluster_Project(review, df_Example), "Project_SOM_Hierarchical")
   expect_error(CreateClusterModel_SOM_Hierarchical(df_Example, assignment = "soft"), "managed")
   model <- suppressWarnings(CreateClusterModel_SOM_Hierarchical(df_Example, c("x", "y"),
     method = "finalize", final_k = 3, som_xdim = 3, som_ydim = 3,

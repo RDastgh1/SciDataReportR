@@ -65,12 +65,9 @@ name_safety_calls <- list(
   heatmap = function(df_Data, vars_Names, vars_Covariates) MakePairwiseHeatmap(df_Data, vars_Names[["g"]], vars_Names[["y"]], "A", covariates = vars_Covariates),
   interaction = function(df_Data, vars_Names, vars_Covariates) PlotInteractionEffectsMatrix(df_Data, vars_Names[["g"]], vars_Names[["y"]], vars_Names[["x"]], covariates = vars_Covariates),
   interaction_covariates = function(df_Data, vars_Names, vars_Covariates) PlotInteractionEffectsMatrix(df_Data, vars_Names[["g"]], vars_Names[["y"]], vars_Names[["x"]], covariates = vars_Covariates, covariate_interactions = TRUE),
-  interaction_numeric = function(df_Data, vars_Names, vars_Covariates) PlotNumInteractionEffectsMatrix(df_Data, vars_Names[["x"]], vars_Names[["y"]], interVar = vars_Names[["w"]], covariates = vars_Covariates),
-  interaction_categorical = function(df_Data, vars_Names, vars_Covariates) PlotCatInteractionEffectsMatrix(df_Data, vars_Names[["g"]], vars_Names[["y"]], interVar = vars_Names[["h"]]),
-  pathway_binary = function(df_Data, vars_Names, vars_Covariates) calculate_pathway_results(df_Data, vars_Names[["g"]], covariates = vars_Covariates, metabolites = vars_Names[["y"]]),
-  pathway_point = function(df_Data, vars_Names, vars_Covariates) calculate_pathway_results(df_Data, vars_Names[["g"]], covariates = vars_Covariates, metabolites = vars_Names[["y"]], use_point_correlation = TRUE),
-  pathway_continuous = function(df_Data, vars_Names, vars_Covariates) calculate_pathway_results(df_Data, vars_Names[["x"]], covariates = vars_Covariates, metabolites = vars_Names[["y"]]),
-  biomarker = function(df_Data, vars_Names, vars_Covariates) EvaluateBiomarkerPerformance(df_Data, vars_Names[["g"]], vars_Names[["x"]], covariates = vars_Covariates, CIBootstrapR = 0, Validation = "none")
+  interaction_numeric = function(df_Data, vars_Names, vars_Covariates) PlotInteractionEffectsMatrix(df_Data, mode = "coefficients", predictor_vars = vars_Names[["x"]], outcome_vars = vars_Names[["y"]], interVar = vars_Names[["w"]], covariates = vars_Covariates),
+  interaction_categorical = function(df_Data, vars_Names, vars_Covariates) PlotInteractionEffectsMatrix(df_Data, mode = "coefficients", predictor_vars = vars_Names[["g"]], outcome_vars = vars_Names[["y"]], interVar = vars_Names[["h"]]),
+  biomarker = function(df_Data, vars_Names, vars_Covariates) Biomarker_EvaluatePerformance(df_Data, vars_Names[["g"]], vars_Names[["x"]], covariates = vars_Covariates, CIBootstrapR = 0, Validation = "none")
 )
 
 for (case_name in names(name_safety_calls)) {
@@ -99,7 +96,7 @@ test_that("normative predictions retain unusual covariate and practice-count nam
   skip_if_not_installed("broom")
   Compute <- function(fixture, practice) {
     vars_Names <- fixture$Names
-    CreateNormativeTScoreModel(fixture$Data, vars_Names[["y"]], vars_Names[["count"]],
+    NormativeTScore_CreateModel(fixture$Data, vars_Names[["y"]], vars_Names[["count"]],
       unname(vars_Names[c("z", "w")]), vars_Names[["g"]], "A", include_practice_effect = practice,
       log_transform = FALSE, return_plots = FALSE)
   }
@@ -112,24 +109,6 @@ test_that("normative predictions retain unusual covariate and practice-count nam
       expect_equal(result$model_fit, reference$model_fit)
       expect_equal(NameSafetyNumbers(result$model_summary), NameSafetyNumbers(reference$model_summary))
     }
-  }
-})
-
-test_that("module-trait models preserve unusual names for every outcome family", {
-  Compute <- function(fixture) {
-    df_Data <- fixture$Data
-    vars_Names <- fixture$Names
-    obj_Module <- structure(list(datExpr = matrix(df_Data[[vars_Names[["x"]]]], ncol = 1),
-      eigengenes = data.frame(MEblue = df_Data[[vars_Names[["x"]]]])), class = "feature_wgcna_obj")
-    attr(obj_Module$datExpr, "sample_ids") <- df_Data[[vars_Names[["id"]]]]
-    AnalyzeFeatureModuleTraits(obj_Module, df_Data, vars_Names[["id"]],
-      outcome = unname(vars_Names[c("y", "g", "h")]), covariates = unname(vars_Names[c("z", "w")]))
-  }
-  reference <- Compute(NameSafetyFixture())
-  for (marker in c("% ", "with space ", "a+b", "tick`", "slash\\")) {
-    result <- Compute(NameSafetyFixture(marker))
-    CheckNameSafetyInference(result, reference)
-    expect_true(all(result$join_audit$Matched))
   }
 })
 
@@ -211,7 +190,7 @@ test_that("raw names and codebook labels survive model and plotting output", {
   }
   # Without display labels, the legacy interaction matrices use raw names in reshaping.
   for (variable in names(fixture$Data)) attr(fixture$Data[[variable]], "label") <- NULL
-  result <- PlotNumInteractionEffectsMatrix(fixture$Data, vars_Names[["x"]], vars_Names[["y"]],
+  result <- PlotInteractionEffectsMatrix(fixture$Data, mode = "coefficients", predictor_vars = vars_Names[["x"]], outcome_vars = vars_Names[["y"]],
     interVar = vars_Names[["w"]], covariates = vars_Names[["z"]])
   expect_true(all(result$Results$Status == "ok"))
   expect_identical(result$Results$Outcome, vars_Names[["y"]])

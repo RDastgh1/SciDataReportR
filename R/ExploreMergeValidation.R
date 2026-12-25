@@ -1,13 +1,12 @@
 #' Explore merge validation results interactively
 #'
-#' Create an interactive HTML dashboard from a `ValidateMerge()` result object.
-#' This function is designed for merge quality-control workflows. It displays a
+#' Create an interactive HTML dashboard from a `Merge_Validate()` result object.
+#' Review the merge using a
 #' traffic-light checks table (with rows/columns/unique-key context folded in
 #' as informational rows), a coverage explorer, an expandable
 #' duplicate-variable conflict explorer, and suggested actions.
 #'
-#' This function is intended for interactive review rather than publication
-#' tables. It returns an HTML object that can be rendered in the RStudio Viewer,
+#' View the interactive HTML report in the RStudio Viewer,
 #' Quarto, R Markdown, Shiny, or saved as HTML. If needed in an interactive
 #' console, wrap the result with `htmltools::browsable()`. The reference page
 #' uses a static preview because pkgdown cannot host the live dashboard.
@@ -15,10 +14,11 @@
 #' @section Dashboard preview:
 #' \if{html}{\figure{ExploreMergeValidation.png}{options: width="1200" alt="Merge validation dashboard showing merge checks, coverage review, and recommended actions"}}
 #'
-#' @param MergeObj A list returned by `ValidateMerge()`.
-#' @param Title Character title shown at the top of the dashboard. Default is
+#' @param Title Deprecated. Use `title`.
+#' @param MergeObj A list returned by `Merge_Validate()`.
+#' @param title Character title shown at the top of the dashboard. Default is
 #'   `"Merge validation explorer"`.
-#' @param TopN Integer number of example variables or records to show in
+#' @param top_n Integer number of example variables or records to show in
 #'   previews and expanded sections. Default is `10`.
 #' @param TableHeight Height in pixels for scrollable reactable tables.
 #'   Default is `350`.
@@ -31,32 +31,55 @@
 #'
 #' @return An `htmltools::tagList()` object containing an interactive dashboard.
 #'
+#' @references
+#' The interactive table uses `reactable::reactable()`.
+#'
+#' Lin G (2025). reactable: Interactive Data Tables for R. R package version
+#' 0.4.5. \doi{10.32614/CRAN.package.reactable}
+#'
 #' @examples
 #' set.seed(1)
 #' left  <- data.frame(id = 1:50, x = rnorm(50))
 #' right <- data.frame(id = 1:50, y = rnorm(50))
 #' merged <- merge(left, right, by = "id")
 #'
-#' validation <- ValidateMerge(left, right, merged, keys = "id")
+#' validation <- Merge_Validate(left, right, merged, keys = "id")
 #'
 #' # Render the interactive dashboard in an HTML report, Shiny app, Viewer,
 #' # or standalone HTML file.
-#' dashboard <- ExploreMergeValidation(validation)
+#' dashboard <- Merge_ExploreValidation(validation)
 #' @export
-ExploreMergeValidation <- function(
+#' @seealso [Merge_Validate()],
+#'   [Merge_SafeMerge()],
+#'   [Merge_PlotValidation()]
+#' @param TopN Deprecated. Use `top_n`.
+Merge_ExploreValidation <- function(
     MergeObj,
-    Title = "Merge validation explorer",
-    TopN = 10,
+    title = "Merge validation explorer",
+    top_n = 10,
     TableHeight = 350,
-    Detail = c("Compact", "Full")
-) {
+    Detail = c("Compact", "Full"),
+    TopN = lifecycle::deprecated(),
+    Title = lifecycle::deprecated()) {
+  if (lifecycle::is_present(Title)) {
+    if (!missing(title)) stop("Supply only one of Title and title.")
+    lifecycle::deprecate_warn("23.0.0", "Merge_ExploreValidation(Title)", "Merge_ExploreValidation(title)")
+    title <- Title
+  }
+  Title <- title
+  if (!missing(TopN)) {
+    if (!missing(top_n)) stop("Supply only one of top_n and TopN.", call. = FALSE)
+    lifecycle::deprecate_warn("23.0.0", "Merge_ExploreValidation(TopN)", "Merge_ExploreValidation(top_n)")
+    top_n <- TopN
+  }
+
 
   # Validate inputs
 
   Detail <- match.arg(Detail)
 
   if (!is.list(MergeObj)) {
-    stop("MergeObj must be a list returned by ValidateMerge().")
+    stop("MergeObj must be a list returned by Merge_Validate().")
   }
 
   required_elements <- c(
@@ -83,7 +106,7 @@ ExploreMergeValidation <- function(
     stop(
       "MergeObj is missing required element(s): ",
       paste(missing_elements, collapse = ", "),
-      ". Please provide an object returned by ValidateMerge()."
+      ". Please provide an object returned by Merge_Validate()."
     )
   }
 
@@ -91,15 +114,15 @@ ExploreMergeValidation <- function(
     stop("Title must be a single character value.")
   }
 
-  if (!is.numeric(TopN) || length(TopN) != 1 || TopN < 1) {
-    stop("TopN must be a single positive number.")
+  if (!is.numeric(top_n) || length(top_n) != 1 || top_n < 1) {
+    stop("top_n must be a single positive number.")
   }
 
   if (!is.numeric(TableHeight) || length(TableHeight) != 1 || TableHeight < 100) {
     stop("TableHeight must be a single numeric value of at least 100.")
   }
 
-  TopN <- as.integer(TopN)
+  top_n <- as.integer(top_n)
   TableHeight <- as.integer(TableHeight)
 
   if (!requireNamespace("reactable", quietly = TRUE)) {
@@ -175,7 +198,7 @@ ExploreMergeValidation <- function(
 
   matching_preview <- if (nrow(MergeObj$IDCoverage$Matching) > 0) {
     MergeObj$IDCoverage$Matching %>%
-      dplyr::slice_head(n = TopN) %>%
+      dplyr::slice_head(n = top_n) %>%
       apply(1, paste, collapse = " | ") %>%
       paste(collapse = "<br>")
   } else {
@@ -184,7 +207,7 @@ ExploreMergeValidation <- function(
 
   left_only_preview <- if (nrow(MergeObj$IDCoverage$LeftOnly) > 0) {
     MergeObj$IDCoverage$LeftOnly %>%
-      dplyr::slice_head(n = TopN) %>%
+      dplyr::slice_head(n = top_n) %>%
       apply(1, paste, collapse = " | ") %>%
       paste(collapse = "<br>")
   } else {
@@ -193,7 +216,7 @@ ExploreMergeValidation <- function(
 
   right_only_preview <- if (nrow(MergeObj$IDCoverage$RightOnly) > 0) {
     MergeObj$IDCoverage$RightOnly %>%
-      dplyr::slice_head(n = TopN) %>%
+      dplyr::slice_head(n = top_n) %>%
       apply(1, paste, collapse = " | ") %>%
       paste(collapse = "<br>")
   } else {
@@ -217,7 +240,7 @@ ExploreMergeValidation <- function(
 
     left_duplicate_preview <- if (nrow(MergeObj$DuplicateKeys$Left) > 0) {
       left_tmp <- MergeObj$DuplicateKeys$Left %>%
-        dplyr::slice_head(n = TopN)
+        dplyr::slice_head(n = top_n)
 
       left_tmp <- left_tmp[
         ,
@@ -234,7 +257,7 @@ ExploreMergeValidation <- function(
 
     right_duplicate_preview <- if (nrow(MergeObj$DuplicateKeys$Right) > 0) {
       right_tmp <- MergeObj$DuplicateKeys$Right %>%
-        dplyr::slice_head(n = TopN)
+        dplyr::slice_head(n = top_n)
 
       right_tmp <- right_tmp[
         ,
@@ -251,7 +274,7 @@ ExploreMergeValidation <- function(
 
     merged_duplicate_preview <- if (nrow(MergeObj$DuplicateKeys$Merged) > 0) {
       merged_tmp <- MergeObj$DuplicateKeys$Merged %>%
-        dplyr::slice_head(n = TopN)
+        dplyr::slice_head(n = top_n)
 
       merged_tmp <- merged_tmp[
         ,
@@ -280,7 +303,7 @@ ExploreMergeValidation <- function(
 
   overlap_preview <- if (nrow(MergeObj$OverlappingVariables) > 0) {
     MergeObj$OverlappingVariables %>%
-      dplyr::slice_head(n = TopN) %>%
+      dplyr::slice_head(n = top_n) %>%
       dplyr::pull(Variable) %>%
       paste(collapse = "<br>")
   } else {
@@ -289,7 +312,7 @@ ExploreMergeValidation <- function(
 
   unresolved_duplicate_preview <- if (nrow(MergeObj$DuplicateVariables) > 0) {
     MergeObj$DuplicateVariables %>%
-      dplyr::slice_head(n = TopN) %>%
+      dplyr::slice_head(n = top_n) %>%
       dplyr::mutate(
         Text = paste0(
           Variable,
@@ -312,7 +335,7 @@ ExploreMergeValidation <- function(
         dplyr::desc(Conflicts),
         Variable
       ) %>%
-      dplyr::slice_head(n = TopN) %>%
+      dplyr::slice_head(n = top_n) %>%
       dplyr::mutate(
         Text = paste0(
           Variable,
@@ -331,7 +354,7 @@ ExploreMergeValidation <- function(
 
   suspicious_preview <- if (nrow(MergeObj$SuspiciousConflicts) > 0) {
     MergeObj$SuspiciousConflicts %>%
-      dplyr::slice_head(n = TopN) %>%
+      dplyr::slice_head(n = top_n) %>%
       dplyr::mutate(
         Text = paste0(
           Variable,
@@ -360,7 +383,7 @@ ExploreMergeValidation <- function(
 
     if (nrow(key_tmp) > 0) {
       key_tmp %>%
-        dplyr::slice_head(n = TopN) %>%
+        dplyr::slice_head(n = top_n) %>%
         dplyr::mutate(
           Text = paste0(
             Key,
@@ -757,7 +780,7 @@ ExploreMergeValidation <- function(
           dplyr::filter(
             Variable == selected_variable
           ) %>%
-          dplyr::slice_head(n = TopN)
+          dplyr::slice_head(n = top_n)
 
         if (nrow(detail_df) == 0) {
           return(
@@ -1025,7 +1048,7 @@ ExploreMergeValidation <- function(
       ),
       htmltools::tags$div(
         class = "sdr-subtitle",
-        "Interactive review of merge integrity from ValidateMerge()."
+        "Interactive review of merge integrity from Merge_Validate()."
       ),
       htmltools::tags$div(
         class = "sdr-section",

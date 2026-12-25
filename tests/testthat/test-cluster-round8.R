@@ -2,16 +2,16 @@ test_that("exported seed defaults and projection methods use one root seed", {
   constructors <- grep("^CreateClusterModel_", getNamespaceExports("SciDataReportR"), value = TRUE)
   for (name in constructors) expect_identical(formals(get(name))$seed, 23492L, info = name)
   for (name in constructors) {
-    method <- getS3method("ProjectCluster", sub("CreateClusterModel_", "Pipeline_", name))
+    method <- getS3method("Cluster_Project", sub("CreateClusterModel_", "Pipeline_", name))
     expect_identical(formals(method)$seed, 23492L)
     # `...` matches the generic; extra arguments still stop
     expect_true("..." %in% names(formals(method)))
   }
-  for (name in c("ScreenSOMGrid", "SelectSOMGrid", "ScreenSOMGridStability",
-      "CompareClusterMethodStability", "ConfirmClusterMethodStability", "ConfirmSOMGridStability",
-      "RefitSOMSensitivity", "CreatePCAObject", "CreateMCAObject", "BuildFeatureWGCNA",
-      "DetectDataAnomalies", "DetectLongitudinalAnomalies", "EvaluateBiomarkerPerformance",
-      "ScreenBiomarkerPerformance", "MultivariableRegressionTable")) {
+  for (name in c("SOM_ScreenGrid", "SOM_SelectGrid", "SOM_ScreenGridStability",
+      "Cluster_CompareMethodStability", "Cluster_ConfirmMethodStability",
+      "SOM_RefitSensitivity", "PCA_CreateObject", "MCA_CreateObject", "BuildFeatureWGCNA",
+      "Anomaly_Detect", "Anomaly_DetectLongitudinal", "Biomarker_EvaluatePerformance",
+      "Biomarker_ScreenPerformance", "MultivariableRegressionTable")) {
     expect_identical(formals(get(name))$seed, 23492L, info = name)
   }
   expect_identical(.ClusterSeeds(23492L, TRUE), list(seed_som = 23492L,
@@ -57,9 +57,9 @@ test_that("models and projections expose unique tables and a cohort snapshot", {
   expect_null(model$Specification$stability$seed)
   expect_null(model$Specification$stability$som_training$initialization_seed)
   expect_identical(model$Specification$stability$som_training$mode, "batch")
-  expect_error(ProjectCluster(model, df_Training[1, ], benchmark_resample = 5L), "unused argument")
+  expect_error(Cluster_Project(model, df_Training[1, ], benchmark_resample = 5L), "unused argument")
   for (size in 1:2) {
-    projected <- suppressMessages(ProjectCluster(model, df_Training[seq_len(size), ], benchmark_resamples = 5L))
+    projected <- suppressMessages(Cluster_Project(model, df_Training[seq_len(size), ], benchmark_resamples = 5L))
     expect_null(projected$ProjectionFit$individual)
     expect_true(all(c("SOM_Node", "SOM_Distance", "NodeCluster", "SOMDist_percentile_train") %in% names(projected$DataWithClusters)))
     snapshot <- projected$ProjectionFit$summary
@@ -71,7 +71,7 @@ test_that("models and projections expose unique tables and a cohort snapshot", {
   }
   df_Incomplete <- df_Training[1:2, ]
   df_Incomplete[,] <- NA_real_
-  projected <- suppressMessages(ProjectCluster(model, df_Incomplete, benchmark_resamples = 5L))
+  projected <- suppressMessages(Cluster_Project(model, df_Incomplete, benchmark_resamples = 5L))
   expect_equal(projected$ProjectionFit$summary$N[1:3], c(2L, 0L, 2L))
   expect_true(all(is.na(projected$DataWithClusters$NoveltyP)))
 })
@@ -79,12 +79,12 @@ test_that("models and projections expose unique tables and a cohort snapshot", {
 test_that("renamed ancillary seeds reach resampling and regression helpers", {
   skip_if_not_installed("pROC")
   df_Input <- data.frame(y = sin(seq_len(60)), x = cos(seq_len(60) / 3))
-  fit <- suppressWarnings(MultivariableRegressionTable(Data = df_Input,
-    OutcomeVars = "y", PredictorVars = "x", Method = "lm", Relabel = FALSE, seed = 17L))
+  fit <- suppressWarnings(MultivariableRegressionTable(data = df_Input,
+    outcome_vars = "y", predictor_vars = "x", Method = "lm", Relabel = FALSE, seed = 17L))
   expect_identical(fit$Metadata$AnalysisSettings$Seed, 17L)
-  first <- suppressMessages(EvaluateBiomarkerPerformance(df_Input, "y", "x",
+  first <- suppressMessages(Biomarker_EvaluatePerformance(df_Input, "y", "x",
     Validation = "cross_validation", CVFolds = 2, CIBootstrapR = 4, Relabel = FALSE, seed = 17L))
-  second <- suppressMessages(EvaluateBiomarkerPerformance(df_Input, "y", "x",
+  second <- suppressMessages(Biomarker_EvaluatePerformance(df_Input, "y", "x",
     Validation = "cross_validation", CVFolds = 2, CIBootstrapR = 4, Relabel = FALSE, seed = 17L))
   expect_identical(first$ValidationPredictions, second$ValidationPredictions)
 })

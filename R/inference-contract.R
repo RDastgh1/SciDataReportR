@@ -32,7 +32,7 @@ ScidrStartInference <- function(function_name, call, frame) {
     if (!'PVar' %in% names(call)) context$PVar <- context$Parent$PVar
     if (!'Pthresh' %in% names(call)) context$Pthresh <- context$Parent$Pthresh
   }
-  if (!'Pthresh' %in% names(call)) {
+  if (!'Pthresh' %in% names(call) && context$Function != 'MakePairwiseHeatmap') {
     for (name in intersect(c('Alpha', 'FDRAlpha', 'label_q', 'adjusted_significance_threshold'), names(call))) {
       context$Pthresh <- ScidrInferenceValue(frame, name, context$Pthresh)
       break
@@ -70,9 +70,8 @@ ScidrPairwiseDisplay <- function(df_Results, scope, star_p, IncludeTrendSymbol) 
     adjust_scope = if (scope == 'none') 'matrix' else scope, method = 'BH')
   context <- ScidrCurrentInference()
   selected <- if (star_p == 'none') rep(NA_real_, nrow(df_Results)) else if (star_p == 'raw') df_Results$PValue else if (context$PVar == 'AdjustedPValue') df_Results$AdjustedPValue else df_Results$PValueFDR
-  df_Results$SignificanceLabel <- .FormatPValueStars(selected, IncludeTrendSymbol = IncludeTrendSymbol)
-  # Conventional star tiers are retained; the requested cutoff controls inclusion.
-  df_Results$SignificanceLabel[is.na(selected) | selected >= context$Pthresh] <- ''
+  df_Results$SignificanceLabel <- ScidrPValueStars(selected, tiers = ScidrStarTiersThree,
+    ns_label = "", na_label = "", IncludeTrendSymbol = IncludeTrendSymbol, Pthresh = context$Pthresh)
   df_Results
 }
 
@@ -171,10 +170,10 @@ ScidrFailRequestedInference <- function(function_name, reason, group_var = NULL)
   ScidrEmptyLegacyInference(function_name)
 }
 
-ScidrRecordInferenceIntervals <- function(model, intervals, standardized_coefficients = NULL) {
+ScidrRecordInferenceIntervals <- function(model, intervals, standardized_coefficients = NULL, mapping = NULL) {
   context <- ScidrCurrentInference()
   if (!is.null(context)) context$Intervals[[length(context$Intervals) + 1L]] <- list(Model = model,
-    Intervals = intervals, StandardizedCoefficients = standardized_coefficients)
+    Intervals = intervals, Mapping = mapping, StandardizedCoefficients = standardized_coefficients)
   invisible(NULL)
 }
 
@@ -259,7 +258,7 @@ ScidrInferencePair <- function(context, frame) {
     value <- ScidrInferenceValue(context$Frame, c('group_var', 'CompVariable', 'TargetVar'))
     if (is.character(value) && length(value) == 1L) predictor <- value
   }
-  if (context$Function %in% c('plotSigAssociations', 'plotSigCorrelations')) {
+  if (context$Function %in% c('PlotSigAssociations', 'PlotSigCorrelations')) {
     df_Pairs <- ScidrInferenceValue(context$Frame, 'SigVarCombos')
     index <- ScidrInferenceValue(context$Frame, 'i')
     if (is.data.frame(df_Pairs) && length(index) == 1L && index <= nrow(df_Pairs)) {
@@ -400,17 +399,17 @@ ScidrEmptyLegacyInference <- function(function_name) {
       RegressionMatrix = data.frame(), VariableImportanceMatrix = data.frame(), Predictions = data.frame(),
       Diagnostics = data.frame(), ModelSummary = data.frame(), Multicollinearity = list(), Plots = list(),
       Results = df_Results, Metadata = list()),
-    DiagnosticLikelihoodRatioTable = list(FormattedTable = table, LargeTable = table, BinaryFormattedTable = NULL,
+    DiagnosticLR_CreateTable = list(FormattedTable = table, LargeTable = table, BinaryFormattedTable = NULL,
       BinaryLargeTable = NULL, Results = df_Results, BinarySummary = tibble::tibble(), Metadata = list()),
-    EvaluateBiomarkerPerformance = list(Models = list(), PerformanceTable = tibble::tibble(), RegressionTable = tibble::tibble(),
+    Biomarker_EvaluatePerformance = list(Models = list(), PerformanceTable = tibble::tibble(), RegressionTable = tibble::tibble(),
       ThresholdTable = tibble::tibble(), RawBiomarkerThreshold = NULL, Predictions = tibble::tibble(), ROCData = tibble::tibble(),
-      CalibrationData = tibble::tibble(), Validation = tibble::tibble(), ValidationPredictions = tibble::tibble(),
+      CalibrationData = tibble::tibble(), Validation = tibble::tibble(), ValidationPredictions = tibble::tibble(), ValidationDetails = tibble::tibble(),
       Plots = list(ROC = NULL, Probability = NULL, Calibration = NULL, CalibrationGrouped = NULL,
         BiomarkerDistribution = NULL, PredictedObserved = NULL, BiomarkerRelationship = NULL, Residuals = NULL),
       Results = df_Results, Metadata = list()),
     PlotBetaProfile = list(Plot = blank, ResultsTable = tibble::tibble(), Results = df_Results, Metadata = list()),
-    ScreenBiomarkerPerformance = list(PerformanceTable = tibble::tibble(), RegressionTable = tibble::tibble(),
-      ThresholdTable = tibble::tibble(), FailureTable = tibble::tibble(), AxisOrder = list(), Evaluations = list(),
+    Biomarker_ScreenPerformance = list(PerformanceTable = tibble::tibble(), RegressionTable = tibble::tibble(),
+      ThresholdTable = tibble::tibble(), FailureTable = tibble::tibble(), Validation = tibble::tibble(), AxisOrder = list(), Evaluations = list(),
       Plots = list(Heatmap = blank, AUC = blank, IncrementalAUC = blank, R2 = blank,
         IncrementalR2 = blank, BiomarkerPanels = list(), ROCFacets = blank), Metadata = list()),
     PlotPointCorrelationsHeatmap = {
@@ -475,11 +474,7 @@ ScidrInferenceAxes <- function(context, frame) {
     vars_Outcomes <- ScidrInferenceValue(frame, 'Var2')
     vars_Predictors <- ScidrInferenceValue(frame, 'Var1')
   }
-  if (context$Function == 'calculate_pathway_results') {
-    vars_Outcomes <- ScidrInferenceValue(frame, c('metabolites', 'metabolite_vars'))
-    vars_Predictors <- ScidrInferenceValue(frame, 'comparison_var')
-  }
-  if (is.null(vars_Predictors) && context$Function %in% c('PlotMiningMatrix', 'PlotNumInteractionEffectsMatrix')) vars_Predictors <- vars_Outcomes
+  if (is.null(vars_Predictors) && context$Function == 'PlotMiningMatrix') vars_Predictors <- vars_Outcomes
   if (is.null(vars_Outcomes) && !is.null(vars_Predictors)) vars_Outcomes <- vars_Predictors
   if (is.null(vars_Outcomes) && context$Function == 'CreateStatisticsTable') vars_Outcomes <- setdiff(names(df_Data), group_var)
   if (context$Function %in% c('PlotPhiHeatmap', 'PlotDirectionalHeatmaps')) {
@@ -514,10 +509,6 @@ ScidrNormalizeInference <- function(data, context, frame) {
     outcome_names <- c('Outcome', 'XVar')
     predictor_names <- c('Predictor', 'YVar')
   }
-  if (context$Function == 'calculate_pathway_results') {
-    outcome_names <- c('Outcome', 'Metabolite')
-    predictor_names <- 'Predictor'
-  }
   if (context$Function %in% c('MakeComparisonTable', 'MakeFacetCatComparisonTable', 'CreateStatisticsTable',
       'MakePairwiseHeatmap', 'PlotPairwiseMiningMatrix', 'Plot2GroupStats', 'PlotPValueComparisons', 'PlotZScore')) {
     outcome_names <- c('Outcome', 'Variable', 'variable')
@@ -545,9 +536,14 @@ ScidrNormalizeInference <- function(data, context, frame) {
   Set('N', c('nPairs', 'n_pairs', 'npairs', 'SampleSize', 'n', 'n.obs'))
   if (all(c('n.obs.1', 'n.obs.2') %in% names(df_Results))) df_Results$N <- df_Results$n.obs.1 + df_Results$n.obs.2
   if (context$Function == 'PlotCorrelationComparisons' && all(c('NComparison', 'NReference') %in% names(df_Results))) df_Results$N <- df_Results$NComparison + df_Results$NReference
-  Set('PValueFDR', c('FDR', 'p.adj', 'p_adj', 'P_adj', 'PAdjusted', 'P_FDR', 'q.value'))
-  method <- ScidrInferenceValue(frame, c('p_adjust_method', 'AdjustMethod', 'adjust_method'), 'fdr')
-  if (!method %in% c('fdr', 'BH')) df_Results$PValueFDR <- NA_real_
+  if (context$Function == 'MakeComparisonTable') {
+    # p_adj here is a model p-value. Only q.value has undergone BH correction.
+    Set('PValueFDR', 'q.value')
+  } else {
+    Set('PValueFDR', c('FDR', 'p.adj', 'p_adj', 'P_adj', 'PAdjusted', 'P_FDR', 'q.value'))
+  }
+  method <- ScidrInferenceValue(frame, c('adjust_method', 'p_adjust_method', 'AdjustMethod'), 'fdr')
+  if (!context$Function %in% c('MakePairwiseHeatmap', 'PlotPairwiseMiningMatrix', 'PlotVolcanoEffects') && !method %in% c('fdr', 'BH')) df_Results$PValueFDR <- NA_real_
   df_Data <- ScidrInferenceData(frame)
   codebook <- ScidrInferenceValue(frame, c('codebook', 'Codebook'))
   display_labels <- if (ncol(df_Data)) ScidrDisplayLabels(df_Data, names(df_Data)) else character()
@@ -596,7 +592,7 @@ ScidrNormalizeInference <- function(data, context, frame) {
   rendered <- vapply(unique_indices, function(i) RenderTerm(df_Results$Term[i], df_Results$PredictorLabel[i]), character(1))
   df_Results$TermLabel[missing_labels] <- rendered[match(keys, unique(keys))]
   Set('EffectType', c('Test', 'test'), NA_character_)
-  if (context$Function == 'DiagnosticLikelihoodRatioTable') {
+  if (context$Function == 'DiagnosticLR_CreateTable') {
     df_Results$EffectType <- rep('Likelihood ratio', nrow(df_Results))
     if (is.null(ScidrInferenceValue(frame, 'stratify_by'))) df_Results$Group <- rep('Pooled', nrow(df_Results))
   }
@@ -651,9 +647,6 @@ ScidrFullRegressionRows <- function(output, context, frame) {
   if (!is.list(output$Models) || !length(output$Models) || !is.data.frame(output$LargeTable)) return(NULL)
   df_Legacy <- output$LargeTable
   if (!all(names(output$Models) %in% unique(df_Legacy$Outcome))) return(NULL)
-  vars_Predictors <- unique(c(ScidrInferenceValue(frame, c('predictor_vars', 'PredictorVars')),
-    ScidrInferenceValue(frame, c('covariates', 'Covars'))))
-  vars_Predictors <- vars_Predictors[order(nchar(vars_Predictors), decreasing = TRUE)]
   CoefficientRows <- function(outcome, coefficients, standard_errors = NULL, outcome_level = NA_character_, reference_level = NA_character_, ratio = TRUE, n = NA_real_) {
     keep <- !startsWith(names(coefficients), '(Intercept)')
     coefficients <- coefficients[keep]
@@ -673,6 +666,18 @@ ScidrFullRegressionRows <- function(output, context, frame) {
     intervals <- Filter(function(item) identical(item$Model, model), context$Intervals)
     df_Outcome <- df_Legacy[df_Legacy$Outcome == outcome, , drop = FALSE]
     n <- if ('SampleSize' %in% names(df_Outcome)) df_Outcome$SampleSize[1] else NA_real_
+    # Never reconstruct coefficients rejected by the fitting stage.
+    if (any(df_Outcome$Converged %in% FALSE)) {
+      df_Outcome$Status <- "failed"
+      df_Outcome$Reason <- if (any(df_Outcome$Aliased %in% TRUE)) {
+        "Rank-deficient model with aliased terms"
+      } else if (inherits(model, "lm") && !inherits(model, "glm")) {
+        "Linear model lacks residual variation or degrees of freedom"
+      } else "Separation or non-convergence"
+      for (field in intersect(names(df_Outcome), c("Estimate", "Effect", "LowerCI", "UpperCI",
+          "PValue", "StandardError", "StandardizedBeta", "FDR"))) df_Outcome[[field]] <- NA_real_
+      return(df_Outcome)
+    }
     if (inherits(model, c('lm', 'glm'))) {
       observation <- list(Object = model, Outcome = outcome, Predictor = NA_character_, N = stats::nobs(model),
         Intervals = if (length(intervals)) intervals[[1]]$Intervals else NULL)
@@ -706,10 +711,8 @@ ScidrFullRegressionRows <- function(output, context, frame) {
       df_Coefficients <- CoefficientRows(outcome, values, outcome_level = 'Higher category', reference_level = 'Lower category', n = n)
     } else return(NULL)
     if (is.null(df_Coefficients)) return(NULL)
-    df_Coefficients$Predictor <- vapply(df_Coefficients$Term, function(term) {
-      for (variable in vars_Predictors) if (startsWith(term, variable) || startsWith(term, paste0('`', variable, '`'))) return(variable)
-      term
-    }, character(1))
+    mapping <- if (length(intervals)) intervals[[1]]$Mapping
+    df_Coefficients$Predictor <- if (length(mapping)) unname(mapping[df_Coefficients$Term]) else df_Coefficients$Term
     if ('OutcomeLevel' %in% names(df_Coefficients) && any(!is.na(df_Coefficients$OutcomeLevel)) && 'OutcomeLevel' %in% names(df_Legacy)) {
       index <- match(paste(df_Coefficients$Outcome, df_Coefficients$Predictor, df_Coefficients$OutcomeLevel), paste(df_Legacy$Outcome, df_Legacy$Predictor, df_Legacy$OutcomeLevel))
     } else index <- match(paste(df_Coefficients$Outcome, df_Coefficients$Predictor), paste(df_Legacy$Outcome, df_Legacy$Predictor))
@@ -735,14 +738,15 @@ ScidrInferenceSource <- function(output, context, frame) {
   # This matrix computes explicit linear-combination rows, including simple
   # slopes; generic model coefficient extraction would discard those rows.
   if (context$Function %in% c('PlotInteractionEffectsMatrix', 'PlotInteractionEffectsContinuous') && is.data.frame(output$Results)) return(output$Results)
+
   if (context$Function == 'MultivariableRegressionTable') {
     if (is.data.frame(output$Results) && nrow(output$Results)) return(output$Results)
     df_Coefficients <- ScidrFullRegressionRows(output, context, frame)
     if (!is.null(df_Coefficients)) return(df_Coefficients)
   }
   if (context$Function == 'MakeComparisonTable' && isTRUE(ScidrInferenceValue(frame, 'overall_mode', FALSE))) return(ScidrEmptyInferenceResults())
-  if (context$Function %in% c('plotSigAssociations', 'plotSigCorrelations')) return(ScidrInferenceValue(frame, 'SigVarCombos', ScidrEmptyInferenceResults()))
-  if (context$Function == 'EvaluateBiomarkerPerformance') {
+  if (context$Function %in% c('PlotSigAssociations', 'PlotSigCorrelations')) return(ScidrInferenceValue(frame, 'SigVarCombos', ScidrEmptyInferenceResults()))
+  if (context$Function == 'Biomarker_EvaluatePerformance') {
     fits <- ScidrInferenceValue(frame, 'fits', list())
     axes <- ScidrInferenceAxes(context, frame)
     df_Rows <- dplyr::bind_rows(lapply(names(fits), function(name) {
@@ -770,12 +774,12 @@ ScidrInferenceSource <- function(output, context, frame) {
     if (nrow(df_Results)) return(df_Results)
     return(ScidrEmptyInferenceResults())
   }
-  if (context$Function %in% c('PlotInteractionEffectsMatrix', 'PlotNumInteractionEffectsMatrix',
-      'PlotCatInteractionEffectsMatrix', 'PlotInteractionEffectsContinuous', 'EvaluateBiomarkerPerformance', 'PlotPartialRegressionScatter')) {
+  if (context$Function %in% c('PlotInteractionEffectsMatrix',
+      'PlotInteractionEffectsContinuous', 'Biomarker_EvaluatePerformance', 'PlotPartialRegressionScatter')) {
     observations <- context$Observations
     if (context$Function == 'PlotPartialRegressionScatter') observations <- tail(observations, 1)
     rows <- dplyr::bind_rows(lapply(observations, ScidrInferenceModelRows))
-    if (context$Function %in% c('PlotInteractionEffectsMatrix', 'PlotNumInteractionEffectsMatrix', 'PlotCatInteractionEffectsMatrix')) rows <- rows[grepl(':', rows$Term, fixed = TRUE), , drop = FALSE]
+    if (context$Function == 'PlotInteractionEffectsMatrix') rows <- rows[grepl(':', rows$Term, fixed = TRUE), , drop = FALSE]
     if (nrow(rows)) return(rows)
   }
   if (is.list(output) && !inherits(output, 'ggplot')) {
@@ -788,6 +792,19 @@ ScidrInferenceSource <- function(output, context, frame) {
     if ('variable' %in% names(df_Table)) df_Table <- df_Table[df_Table$variable %in% names(ScidrInferenceData(frame)), , drop = FALSE]
     if ('.is_main_row' %in% names(df_Table)) df_Table <- df_Table[df_Table$.is_main_row %in% TRUE, , drop = FALSE]
     else if ('row_type' %in% names(df_Table)) df_Table <- df_Table[df_Table$row_type == 'label', , drop = FALSE]
+    if (context$Function == 'MakeComparisonTable' && 'analysis_n' %in% names(df_Table)) {
+      # The displayed standardized effect is never the estimate of the test.
+      df_Table <- df_Table[, setdiff(names(df_Table), c("effect_size", "ES_Method")), drop = FALSE]
+      df_Table$Estimate <- rep(NA_real_, nrow(df_Table))
+      df_Effects <- ScidrInferenceValue(frame, "df_Effects")
+      if (is.data.frame(df_Effects)) {
+        idx <- match(df_Table$variable, df_Effects$variable)
+        for (field in setdiff(names(df_Effects), "variable")) df_Table[[field]] <- df_Effects[[field]][idx]
+      }
+      df_Table$N <- df_Table$analysis_n
+      df_Table$Status <- ifelse(is.finite(df_Table$p.value), 'ok', 'failed')
+      df_Table$Reason <- ifelse(df_Table$Status == 'failed', df_Table$Notes, NA_character_)
+    }
     return(df_Table)
   }
   # Objects retained in the calculation frame precede presentation reshaping.
@@ -795,11 +812,11 @@ ScidrInferenceSource <- function(output, context, frame) {
     value <- ScidrInferenceValue(frame, name)
     if (is.data.frame(value) && any(c('PValue', 'p.value', 'p', 'P', 'p_value', 'pval', 'p_value.x') %in% names(value))) return(value)
   }
-  if (context$Function %in% c('PlotInteractionEffectsMatrix', 'PlotNumInteractionEffectsMatrix',
-      'PlotCatInteractionEffectsMatrix', 'PlotInteractionEffectsContinuous', 'EvaluateBiomarkerPerformance', 'PlotPartialRegressionScatter')) {
+  if (context$Function %in% c('PlotInteractionEffectsMatrix',
+      'PlotInteractionEffectsContinuous', 'Biomarker_EvaluatePerformance', 'PlotPartialRegressionScatter')) {
     rows <- lapply(context$Observations, ScidrInferenceModelRows)
     rows <- dplyr::bind_rows(rows)
-    if (context$Function %in% c('PlotInteractionEffectsMatrix', 'PlotNumInteractionEffectsMatrix', 'PlotCatInteractionEffectsMatrix')) rows <- rows[grepl(':', rows$Term, fixed = TRUE), , drop = FALSE]
+    if (context$Function == 'PlotInteractionEffectsMatrix') rows <- rows[grepl(':', rows$Term, fixed = TRUE), , drop = FALSE]
     if (nrow(rows)) return(rows)
   }
   if (context$Function == 'PlotAssociations' && inherits(output, 'ggplot')) {
@@ -839,8 +856,21 @@ ScidrInferenceSource <- function(output, context, frame) {
 }
 
 ScidrInferenceRequested <- function(context, frame) {
+  if (!is.null(context$RequestedPairs)) return(context$RequestedPairs)
   axes <- context$InputAxes
   if (is.null(axes) || !length(axes$Outcome) || !length(axes$Predictor)) axes <- ScidrInferenceAxes(context, frame)
+  # Deliberately excluded ordinal variables are not failed statistical tests.
+  if (context$Function == "PlotZScore") {
+    axes$Outcome <- ScidrInferenceValue(frame, "Variables", axes$Outcome)
+  }
+  if (context$Function %in% c("PlotChiSqCovar", "PlotAnovaRelationshipsMatrix",
+      "PlotPointCorrelationsHeatmap", "PlotDirectionalHeatmaps") &&
+      identical(ScidrInferenceValue(frame, "ordinal_mode"), "Exclude")) {
+    df_Input <- ScidrInferenceData(frame)
+    vars_Ordinal <- names(df_Input)[vapply(df_Input, .IsOrdinal, logical(1))]
+    axes$Outcome <- setdiff(axes$Outcome, vars_Ordinal)
+    axes$Predictor <- setdiff(axes$Predictor, vars_Ordinal)
+  }
   if (!length(axes$Outcome) || !length(axes$Predictor)) return(tibble::tibble())
   df_Requested <- tidyr::expand_grid(Outcome = axes$Outcome, Predictor = axes$Predictor)
   df_Requested <- df_Requested[df_Requested$Outcome != df_Requested$Predictor, , drop = FALSE]
@@ -853,7 +883,7 @@ ScidrInferenceRequested <- function(context, frame) {
   if (is.data.frame(strata) && 'Stratum' %in% names(strata) && length(ScidrInferenceValue(frame, 'stratify_by'))) df_Requested <- tidyr::crossing(df_Requested, Group = strata$Stratum)
   if (context$Function == 'PlotSplitCorrelationHeatmap' && length(ScidrInferenceValue(frame, 'split_levels'))) df_Requested <- tidyr::crossing(df_Requested, Group = ScidrInferenceValue(frame, 'split_levels'))
   covariates <- ScidrInferenceValue(frame, c('covariates', 'Covariates', 'Covars', 'covars'))
-  if (context$Function %in% c('PlotMiningMatrix', 'PlotPhiHeatmap', 'PlotDirectionalHeatmaps', 'PlotNumInteractionEffectsMatrix', 'PlotCatInteractionEffectsMatrix')) {
+  if (context$Function %in% c('PlotMiningMatrix', 'PlotPhiHeatmap', 'PlotDirectionalHeatmaps', 'PlotInteractionEffectsMatrix')) {
     df_Requested <- df_Requested[!df_Requested$Outcome %in% covariates & !df_Requested$Predictor %in% covariates, , drop = FALSE]
   }
   df_Requested
@@ -896,6 +926,7 @@ ScidrAttachInference <- function(output, results, metadata) {
 ScidrEnrichInference <- function(results, context, frame) {
   df_Data <- ScidrInferenceData(frame)
   covariates <- ScidrInferenceValue(frame, c('covariates', 'Covariates', 'Covars', 'covars'))
+  if (context$Function == 'PlotMiningMatrix') covariates <- NULL
   for (i in seq_len(nrow(results))) {
     key <- paste(results$Outcome[i], results$Predictor[i], sep = '\r')
     observations <- if (exists(key, envir = context$ByPair, inherits = FALSE)) get(key, envir = context$ByPair, inherits = FALSE) else list()
@@ -944,7 +975,7 @@ ScidrInferenceRegistry <- function(results, context) {
     results$ModelComparison <- ifelse(results$TestRole %in% 'Pairwise' & !shared_model, results$Term, '')
     vars_Keys <- c(vars_Keys, 'ModelComparison')
   }
-  if (context$Function %in% c('EvaluateBiomarkerPerformance', 'ScreenBiomarkerPerformance') && 'Model' %in% names(results)) vars_Keys <- c(vars_Keys, 'Model')
+  if (context$Function %in% c('Biomarker_EvaluatePerformance', 'Biomarker_ScreenPerformance') && 'Model' %in% names(results)) vars_Keys <- c(vars_Keys, 'Model')
   df_Models <- dplyr::distinct(results[, c(vars_Keys, 'Status', 'Reason'), drop = FALSE])
   group_keys <- do.call(paste, c(df_Models[vars_Keys], sep = '\r'))
   groups <- split(seq_len(nrow(df_Models)), group_keys)
@@ -1000,6 +1031,10 @@ ScidrInferenceFailureKey <- function(data, function_name) {
 }
 
 ScidrFinishInference <- function(output, context, frame) {
+  if (context$Function %in% c("Plot2GroupStats", "PlotPValueComparisons", "CreateStatisticsTable") &&
+      exists("display_source", envir = frame, inherits = FALSE)) {
+    return(.FinishComparisonDisplay(output, context, frame$display_source))
+  }
   ScidrIndexInference(context)
   source <- ScidrInferenceSource(output, context, frame)
   df_Results <- ScidrNormalizeInference(source, context, frame)
@@ -1043,6 +1078,14 @@ ScidrFinishInference <- function(output, context, frame) {
     index <- match(paste(df_Results$Outcome, df_Results$Term, sep = '\r'), keys)
     ok <- which(!is.na(index) & df_Results$TestRole %in% 'Pairwise')
     df_Results$PValue[ok] <- df_Raw$PValue[index[ok]]
+    # Retain the categorical test details when an htest already supplied the estimate.
+    if (context$Function == "MakeComparisonTable" && "MinExpected" %in% names(df_Raw)) {
+      categorical <- ok[!is.na(df_Raw$MinExpected[index[ok]])]
+      if (length(categorical)) {
+        df_Results$MinExpected[categorical] <- df_Raw$MinExpected[index[categorical]]
+        df_Results$Test[categorical] <- df_Raw$Test[index[categorical]]
+      }
+    }
     df_Results$PValueFDR[ok] <- NA_real_
     df_Missing <- dplyr::anti_join(df_Raw, df_Results[df_Results$TestRole %in% 'Pairwise', , drop = FALSE], by = c('Outcome', 'Term'))
     df_Results <- dplyr::bind_rows(df_Results, df_Missing)
@@ -1062,6 +1105,7 @@ ScidrFinishInference <- function(output, context, frame) {
       df_Data <- ScidrInferenceData(frame)
       df_Missing$N <- vapply(seq_len(nrow(df_Missing)), function(i) {
         variables <- unique(c(df_Missing$Outcome[i], df_Missing$Predictor[i], ScidrInferenceValue(frame, c('covariates', 'Covariates', 'Covars', 'covars'))))
+        if (context$Function == 'PlotMiningMatrix') variables <- c(df_Missing$Outcome[i], df_Missing$Predictor[i])
         if (!all(variables %in% names(df_Data))) return(NA_real_)
         sum(stats::complete.cases(df_Data[, variables, drop = FALSE]))
       }, numeric(1))
@@ -1099,16 +1143,53 @@ ScidrFinishInference <- function(output, context, frame) {
       df_Results$FallbackPValue[index] <- dplyr::coalesce(df_Results$FallbackPValue[index], df_Results$PValue[index])
       for (name in c('Estimate', 'ConfLow', 'ConfHigh', 'PValue', 'PValueFDR')) df_Results[[name]][index] <- NA_real_
       df_Results$Status[index] <- 'failed'
-      df_Results$AdjustmentStatus[index] <- 'unadjusted_fallback'
-      df_Results$Reason[index] <- adjustment_issues$Reason[i]
+      strict_correlation <- context$Function %in% c("PlotCorrelationsHeatmap", "PlotSplitCorrelationHeatmap",
+        "PlotPointCorrelationsHeatmap", "PlotCorrelationComparisons")
+      df_Results$AdjustmentStatus[index] <- if (strict_correlation) "failed" else "unadjusted_fallback"
+      df_Results$Reason[index] <- if (context$Function == "PlotCorrelationComparisons") {
+        paste(df_Results$ComparisonStatus[index], adjustment_issues$Reason[i], sep = ". ")
+      } else adjustment_issues$Reason[i]
     }
   }
   if (context$Function == 'MakeUnivariateRegressionTable' && is.null(ScidrInferenceValue(frame, 'group_var'))) df_Results$Group <- NA_character_
-  df_Results <- ScidrInferenceFDR(df_Results, frame)
+  # The heatmap already computed BH in the requested family, independently
+  # of the displayed correction. Do not regroup these cells by outcome.
+  if (context$Function == "MultivariableRegressionTable" && identical(ScidrInferenceValue(frame, "FDR"), FALSE)) {
+    df_Results$PValueFDR <- rep(NA_real_, nrow(df_Results))
+  } else if (context$Function != "MakePairwiseHeatmap") {
+    df_Results <- ScidrInferenceFDR(df_Results, frame)
+  } else if (!"AdjustedPValue" %in% names(df_Results)) {
+    # Early failure before contrast construction (e.g. all group IDs missing).
+    df_Results$AdjustedPValue <- rep(NA_real_, nrow(df_Results))
+    df_Results$TestRole <- rep("Pairwise", nrow(df_Results))
+    df_Results$ModelStatus <- rep("Failed", nrow(df_Results))
+    df_Results$N <- df_Results$NCompleteModel <- rep(0L, nrow(df_Results))
+  }
+  if (context$Function == "PlotBetaProfile") {
+    method <- ScidrInferenceValue(frame, "adjust_method", "fdr")
+    df_Results$AdjustedPValue <- ComparisonAdjust(df_Results$PValue, method)
+    df_Results$AdjustmentMethod <- rep(method, nrow(df_Results))
+    df_Results$AdjustmentFamily <- rep("Testable predictors", nrow(df_Results))
+  }
+  if (context$Function == "MakeComparisonTable") {
+    df_Results$AdjustedPValue <- df_Results$PValueFDR
+    pairs <- ScidrInferenceValue(frame, "pw_long")
+    if (is.data.frame(pairs) && nrow(pairs)) {
+      idx <- which(df_Results$TestRole == "Pairwise")
+      key <- paste(pairs$variable, pairs$contrast_label, sep = "\r")
+      lookup <- paste(df_Results$Outcome[idx], df_Results$Term[idx], sep = "\r")
+      df_Results$AdjustedPValue[idx] <- pairs$p_val[match(lookup, key)]
+    }
+  }
   p_column <- if (context$PVar %in% c('P', 'p', 'p.value')) 'PValue' else if (context$PVar %in% c('FDR', 'P_adj', 'p_adj')) 'PValueFDR' else context$PVar
   if (!p_column %in% names(df_Results)) stop('Requested PVar is unavailable: ', context$PVar, call. = FALSE)
   df_Results$Significant <- !is.na(df_Results[[p_column]]) & df_Results[[p_column]] < context$Pthresh
-  if (context$Function == 'PlotInteractionEffectsMatrix') {
+  if (context$Function == "MakeComparisonTable" && "TestRole" %in% names(df_Results)) {
+    idx <- which(df_Results$TestRole == "Pairwise")
+    value <- df_Results$AdjustedPValue[idx]
+    df_Results$Significant[idx] <- is.finite(value) & value < context$Pthresh
+  }
+  if (context$Function == 'PlotInteractionEffectsMatrix' && identical(ScidrInferenceValue(frame, 'mode'), 'slopes')) {
     df_Results$Significant <- !is.na(df_Results[[p_column]]) & df_Results[[p_column]] <= context$Pthresh
   }
   df_Failed <- df_Results[df_Results$Status == 'failed', c('Outcome', 'Predictor', 'Group', 'Term', 'N', 'Reason'), drop = FALSE]
@@ -1129,7 +1210,7 @@ ScidrFinishInference <- function(output, context, frame) {
     if (nrow(df_Issues)) {
       df_Issues$Group <- 'Pooled'
       df_Issues$Term <- NA_character_
-      default_stage <- if (context$Function %in% c('plotSigAssociations', 'plotSigCorrelations')) 'plotting' else 'auxiliary'
+      default_stage <- if (context$Function %in% c('PlotSigAssociations', 'PlotSigCorrelations')) 'plotting' else 'auxiliary'
       df_Issues$Stage[df_Issues$Stage == 'estimation'] <- default_stage
       df_Failed <- dplyr::bind_rows(df_Failed, df_Issues[, names(df_Failed), drop = FALSE])
     }
@@ -1262,12 +1343,12 @@ ScidrFinishInference <- function(output, context, frame) {
     SD = double(), Center = double(), N = double(), Scope = character())
   formula_template <- if (length(arguments$interVar)) 'outcome ~ predictor * interVar + covariates' else 'outcome ~ predictor + covariates'
   if (context$Function == 'PlotInteractionEffectsMatrix' && isTRUE(arguments$covariate_interactions)) formula_template <- 'outcome ~ predictor * interVar + covariates * interVar'
-  if (context$Function == 'MakeCoxRegressionTable') formula_template <- 'survival::Surv(time_var, event_var) ~ predictor + covariates'
-  if (context$Function %in% c('PlotCorrelationsHeatmap', 'PlotSplitCorrelationHeatmap', 'PlotCorrelationComparisons', 'calculate_pathway_results')) formula_template <- 'cor(outcome, predictor); residualize both variables on covariates when supplied'
+  if (context$Function == 'Survival_Analyze') formula_template <- 'survival::Surv(time_var, event_var) ~ predictor + covariates'
+  if (context$Function %in% c('PlotCorrelationsHeatmap', 'PlotSplitCorrelationHeatmap', 'PlotCorrelationComparisons')) formula_template <- 'cor(outcome, predictor); residualize both variables on covariates when supplied'
   if (context$Function %in% c('PlotPhiHeatmap', 'PlotDirectionalHeatmaps')) formula_template <-
     'Pearson correlation (binary variables mapped to 0/1); residualize both on supplied covariates; pair-specific complete cases; partial Pearson test df = n - rank(design) - 1; unadjusted binary pairs retain phi chi-square tests'
   if (context$Function == 'PlotBlandAltman') formula_template <- 'difference = Variable1 - Variable2; bias and limits of agreement'
-  if (context$Function == 'DiagnosticLikelihoodRatioTable') formula_template <- 'P(test result | outcome positive) / P(test result | outcome negative), within each stratum'
+  if (context$Function == 'DiagnosticLR_CreateTable') formula_template <- 'P(test result | outcome positive) / P(test result | outcome negative), within each stratum'
   if (context$Function == 'PlotBetaProfile') formula_template <- 'scale(outcome) ~ scale(predictor) + covariates'
   if (context$Function == 'PlotMiningMatrix') formula_template <- 'Mixed-type screening: correlation, ANOVA/Kruskal-Wallis, or chi-square; supplied covariates are excluded from tested axes'
   if (context$Function == 'PlotChiSqCovar') formula_template <- 'chisq.test(outcome, predictor), using observations complete for the tested variables and supplied covariates'
@@ -1287,16 +1368,24 @@ ScidrFinishInference <- function(output, context, frame) {
   family <- paste0('Benjamini-Hochberg adjustment; scope = ', arguments$fdr_scope,
     '. Finite raw p-values only; unavailable requests are excluded. ',
     if (arguments$fdr_scope == 'per_outcome') 'Separate family within each outcome.' else if (arguments$fdr_scope == 'per_predictor') 'Separate family within each predictor.' else 'The returned analysis family is adjusted together.',
-    if (context$Function == 'PlotMiningMatrix') ' Legacy adjustment includes the symmetrized table before display subsetting.' else '',
+    if (context$Function == 'PlotMiningMatrix') ' Only requested orientations enter within-axis adjustment. Matrix adjustment counts each unordered pair once.' else '',
     if (any(c('Split', 'Stratum') %in% names(df_Results))) ' Separate families within each stratum.' else '')
-  if (context$Function == 'PlotInteractionEffectsMatrix') family <- paste0(family, ' Interaction tests and simple-slope tests are adjusted as separate families using the same scope.')
+  if (context$Function == 'PlotInteractionEffectsMatrix' && !identical(ScidrInferenceValue(frame, 'mode'), 'coefficients')) family <- paste0(family, ' Interaction tests and simple-slope tests are adjusted as separate families using the same scope.')
+  if (context$Function == "MultivariableRegressionTable") {
+    family <- if (isTRUE(ScidrInferenceValue(frame, "FDR"))) {
+      "BH across all estimable non-intercept coefficients, including covariates and all outcome contrasts."
+    } else "FDR disabled. PValueFDR is unavailable."
+  }
   if (context$Function == 'MakeUnivariateRegressionTable') family <- if (arguments$fdr_scope == 'none') 'No multiple-comparison adjustment; PValueFDR is unavailable.' else paste0(family, ' Separate families within each Group.')
   if (context$Function == 'PlotDirectionalHeatmaps') family <- paste0(family,
     ' Correlation, phi, and point-biserial blocks retain separate correction families. Mirrored point-biserial cells reuse their original adjusted values.')
-  if ('TestRole' %in% names(df_Results)) family <- paste0(family,
+  if (context$Function == "MakePairwiseHeatmap") {
+    scope <- ScidrInferenceValue(frame, "adjust_scope", "per_variable")
+    family <- .DescribePairwiseAdjustment(if (scope == "none") "matrix" else scope, "fdr")
+  } else if ('TestRole' %in% names(df_Results)) family <- paste0(family,
     ' Omnibus tests and pairwise contrasts are separate families; pairwise BH correction is within each outcome. Legacy non-BH contrast corrections retain their original reporting columns.')
   source_metadata <- NULL
-  if (context$Function %in% c('plotSigAssociations', 'plotSigCorrelations')) {
+  if (context$Function %in% c('PlotSigAssociations', 'PlotSigCorrelations')) {
     source_object <- ScidrInferenceValue(frame, 'Plot')
     source_metadata <- source_object$Metadata
     if (is.list(source_metadata) && !is.null(source_metadata$Arguments)) {
@@ -1315,11 +1404,66 @@ ScidrFinishInference <- function(output, context, frame) {
     Failed = df_Failed, AuxiliaryModels = df_AuxiliaryModels)
   metadata <- existing
   metadata[names(contract)] <- contract
+  if (is.null(metadata$InputRows) && context$Function %in% c("Biomarker_EvaluatePerformance",
+      "Biomarker_ScreenPerformance", "MultivariableRegressionTable")) {
+    source_data <- ScidrInferenceValue(frame, c("data", "Data"))
+    id_var <- ScidrInferenceValue(frame, "id_var")
+    if (is.data.frame(source_data)) {
+      metadata$InputRows <- nrow(source_data)
+      metadata$ExcludedRows <- seq_len(nrow(source_data))
+      if (length(id_var) == 1L && id_var %in% names(source_data)) {
+        metadata$Participants <- length(unique(source_data[[id_var]]))
+      }
+    }
+  }
+  if (context$Function == "MakeComparisonTable") {
+    metadata$InputRows <- context$InputRows
+    metadata$Participants <- context$Participants
+    metadata$ExcludedRows <- context$ExcludedRows
+    metadata$GroupLevels <- ScidrInferenceValue(frame, "lvls_all")
+    pair <- if ("TestRole" %in% names(df_Results)) df_Results$TestRole %in% "Pairwise" else rep(FALSE, nrow(df_Results))
+    n <- is.finite(df_Results$PValue)
+    metadata$Adjustment <- list(Method = "BH", NTests = sum(n & !pair),
+      PairwiseMethod = ScidrInferenceValue(frame, "PairwiseMethod"),
+      PairwiseNTests = table(df_Results$Outcome[pair & n]))
+  }
+  if (context$Function %in% c("MakeComparisonTable", "PlotPairwiseMiningMatrix", "PlotAssociations")) {
+    metadata$Arguments$CatMethod <- ScidrInferenceValue(frame, "CatMethod")
+    metadata$Arguments$fisher_seed <- ScidrInferenceValue(frame, "fisher_seed")
+  }
+  if (context$Function %in% c("MakeComparisonTable", "PlotPairwiseMiningMatrix", "PlotChiSqCovar")) {
+    metadata$Arguments$continuity_correction <- ScidrInferenceValue(frame, "continuity_correction")
+  }
+  if (context$Function %in% c("PlotPairwiseMiningMatrix", "PlotChiSqCovar")) {
+    scope <- ScidrInferenceValue(frame, c("fdr_scope", "adjust_scope"), "matrix")[1L]
+    method <- if (scope == "none") "none" else ScidrInferenceValue(frame, "adjust_method", "BH")[1L]
+    group <- switch(scope, per_outcome = df_Results$Outcome, per_variable = df_Results$Outcome,
+      per_predictor = df_Results$Predictor, per_group = df_Results$Group, rep("Matrix", nrow(df_Results)))
+    ok <- is.finite(df_Results$PValue)
+    metadata$Adjustment <- list(Method = method, Scope = scope, NTests = sum(ok),
+      FamilySizes = table(group[ok]))
+  }
   if (is.list(source_metadata)) metadata$Source <- source_metadata
   if (!is.null(existing$FDRFamily)) metadata$FDRFamilyLegacy <- existing$FDRFamily
   if (length(context$Children)) metadata$Children <- lapply(context$Children, `[[`, 'Metadata')
   if (!is.null(context$Parent)) context$Parent$Children[[length(context$Parent$Children) + 1L]] <- list(Results = df_Results, Metadata = metadata)
   if (context$Function == 'MakeComparisonTable') output <- ScidrStyleComparisonInference(output, df_Results, context, frame)
+  if (context$Function %in% c("PlotCorrelationsHeatmap", "PlotSplitCorrelationHeatmap",
+      "PlotPointCorrelationsHeatmap", "PlotCorrelationComparisons")) {
+    fields <- c("Outcome", "Predictor", "Group", "N", "CovariateDf", "NReference", "NComparison",
+                "CovariateDfReference", "CovariateDfComparison", "Status", "Reason")
+    output$Diagnostics <- df_Results[, intersect(fields, names(df_Results)), drop = FALSE]
+  }
+  if (context$Function %in% c("MakeComparisonTable", "MakePairwiseHeatmap",
+      "MakeUnivariateRegressionTable", "MultivariableRegressionTable", "Survival_Analyze",
+      "MakeFacetCatComparisonTable", "Biomarker_EvaluatePerformance", "Biomarker_ScreenPerformance") &&
+      (!context$Function %in% c("MakeComparisonTable", "MakePairwiseHeatmap") ||
+       !is.null(output[["Diagnostics"]]))) {
+    coverage <- output[["Diagnostics"]]
+    if (is.null(coverage)) coverage <- output[["PerformanceTable"]]
+    output$Diagnostics <- .InferenceDiagnostics(coverage, df_Results, metadata,
+      output[["FailureTable"]], output[["Validation"]])
+  }
   output <- ScidrAttachInference(output, df_Results, metadata)
   # Reporting objects can retain closures over this frame. Do not retain the
   # transient collector, its model objects, or the caller's execution frame.

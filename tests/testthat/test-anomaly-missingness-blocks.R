@@ -29,7 +29,7 @@ test_that("a gap inside a form is a finding and a skipped form is not", {
   df_Data[1:35, c("wbc", "rbc", "hgb", "hct")] <- NA
   df_Data$hgb[100] <- NA
   df_Data$Age[50] <- NA
-  result <- suppressMessages(DetectDataAnomalies(df_Data,
+  result <- suppressMessages(Anomaly_Detect(df_Data,
     c("Age", "wbc", "rbc", "hgb", "hct"), id_var = "ID", methods = "missingness"))
   flagged <- subset(result$CellResults, Flag %in% TRUE)
   expect_equal(nrow(flagged), 1L)
@@ -57,7 +57,7 @@ test_that("a value rule still wins over the group it would otherwise share", {
     wbc = stats::rnorm(n, 7), rbc = stats::rnorm(n, 5), hgb = stats::rnorm(n, 14))
   df_Data$Menopause[df_Data$Sex == "M"] <- NA
   df_Data$Menopause[which(df_Data$Sex == "F")[1:3]] <- NA
-  result <- suppressMessages(DetectDataAnomalies(df_Data,
+  result <- suppressMessages(Anomaly_Detect(df_Data,
     c("Sex", "Menopause", "wbc", "rbc", "hgb"), id_var = "ID", methods = "missingness"))
   flagged <- subset(result$CellResults, Flag %in% TRUE)
   expect_true(all(flagged$Variable == "Menopause"))
@@ -75,8 +75,8 @@ test_that("the page shows the groups and the completeness of every blank column"
   df_Data[1:30, c("a", "b", "c")] <- NA
   df_Data$a[31] <- NA
   df_Data$d[40] <- NA
-  result <- suppressMessages(DetectDataAnomalies(df_Data, c("a", "b", "c", "d"), methods = "missingness"))
-  html <- paste(as.character(ExploreDataAnomalies(result, IncludePlots = FALSE)), collapse = "")
+  result <- suppressMessages(Anomaly_Detect(df_Data, c("a", "b", "c", "d"), methods = "missingness"))
+  html <- paste(as.character(Anomaly_Explore(result, IncludePlots = FALSE)), collapse = "")
   expect_true(grepl("Groups of variables that go missing together", html, fixed = TRUE))
   expect_true(grepl("Records carrying any", html, fixed = TRUE))
   expect_true(grepl("Completeness (", html, fixed = TRUE))
@@ -87,9 +87,9 @@ test_that("the page shows the groups and the completeness of every blank column"
 test_that("block settings are validated", {
   df_Data <- data.frame(x = c(NA, 1:9), y = 1:10)
   for (bad in list(list(min_block_size = 1), list(min_block_events = 1)))
-    expect_error(DetectDataAnomalies(df_Data, methods = "missingness", method_args = list(missingness = bad)), "integer")
-  expect_error(DetectDataAnomalies(df_Data, methods = "missingness",
+    expect_error(Anomaly_Detect(df_Data, methods = "missingness", method_args = list(missingness = bad)), "integer")
+  expect_error(Anomaly_Detect(df_Data, methods = "missingness",
     method_args = list(missingness = list(block_similarity = 0))), "block_similarity")
-  expect_error(DetectDataAnomalies(df_Data, methods = "missingness",
+  expect_error(Anomaly_Detect(df_Data, methods = "missingness",
     method_args = list(missingness = list(max_block_gap = 2))), "max_block_gap")
 })

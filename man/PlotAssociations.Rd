@@ -2,76 +2,119 @@
 % Please edit documentation in R/PlotAssociations.R
 \name{PlotAssociations}
 \alias{PlotAssociations}
-\title{Plot Associations}
+\title{Plot the association between two variables}
 \usage{
 PlotAssociations(
   data,
   Var1,
   Var2,
-  Ordinal = FALSE,
+  Ordinal = NULL,
   IncludeTrendSymbol = FALSE,
   DataFrame = lifecycle::deprecated(),
   Pthresh = 0.05,
-  PVar = "PValue"
+  PVar = "PValue",
+  TreatOrdinalAs = "Categorical",
+  CatMethod = c("auto", "chisq", "fisher"),
+  fisher_seed = 1L,
+  ShowBarTests = FALSE
 )
 }
 \arguments{
-\item{data}{The data frame containing the variables of interest.}
+\item{data}{A data frame with one row per observation.}
 
-\item{Var1}{The name of the first variable.}
+\item{Var1, Var2}{Column names supplied as strings.}
 
-\item{Var2}{The name of the second variable.}
+\item{Ordinal}{Older option for ordered factors. \code{TRUE} treats them as
+groups. \code{FALSE} excludes them and cannot be used if either variable is ordered.}
 
-\item{Ordinal}{Logical, indicating whether ordinal variables should be included.}
-
-\item{IncludeTrendSymbol}{Logical; append a plus sign to a nominal-trend subtitle.}
+\item{IncludeTrendSymbol}{Add a plus sign when the overall p-value is above 0.05 and at most 0.10.}
 
 \item{DataFrame}{\strong{Deprecated} (since 19.15.0). Use \code{data} instead.}
 
 \item{Pthresh}{Significance threshold, default \code{0.05}. An explicitly supplied
 value takes precedence over a legacy significance threshold argument.}
 
-\item{PVar}{P-value column used for significance decisions. Defaults to raw
-\code{"PValue"}; select \code{"PValueFDR"} to use Benjamini-Hochberg adjusted values.
-Explicit legacy p-column names remain accepted. Existing, explicitly named
-FDR plots and adjusted-value columns are retained.
+\item{PVar}{P-values used to determine significance. Use \code{"PValue"} for
+raw p-values or \code{"PValueFDR"} for Benjamini-Hochberg (BH) adjusted p-values.}
 
-Explicit \code{Pthresh} takes precedence over \code{Alpha}, \code{FDRAlpha}, \code{label_q}, or
-\code{adjusted_significance_threshold}. Pairwise \code{star_p = "adjusted"} retains
-its legacy adjustment method unless \code{PVar} is supplied; \code{PVar = "PValueFDR"}
-always selects BH. \code{star_p = "none"} suppresses legacy pairwise stars.
-Stars retain conventional p-value tiers within the requested cutoff.}
+\item{TreatOrdinalAs}{Use \code{"Categorical"} for ordered groups (default) or
+\code{"Continuous"} for their level ranks. Supply only one ordinal option.}
+
+\item{CatMethod}{Use \code{"auto"} to select Fisher's test if any expected count
+is below five and Pearson's chi-squared test otherwise. Use \code{"fisher"}
+or \code{"chisq"} to choose the test. Fisher's test is exact for two-by-two
+tables and uses 10,000 simulations for larger tables.}
+
+\item{fisher_seed}{Local seed for simulated Fisher tests. Use \code{NULL} to use
+the current random number stream.}
+
+\item{ShowBarTests}{Show tests of equal proportions within each bar.}
 }
 \value{
-A ggplot object representing the relationship between the variables.
+A ggplot. Use \code{plot$Results} to extract the statistical result
+and \code{plot$Metadata} to review the analysis settings. For two categorical
+variables, \code{Test} identifies the overall test, \code{MinExpected} is the smallest
+expected count and \code{Estimate} is Cramer's V. The chi-squared test uses
+no continuity correction.
 }
 \description{
-This function generates scatter plots or box plots to visualize the relationship between two variables.
+\code{PlotAssociations()} is a wrapper for three functions in the
+\code{ggstatsplot} package. It chooses the plot and statistical test based
+on the types of variables you select.
+}
+\details{
+\itemize{
+\item \strong{Two continuous variables}. \ifelse{latex}{\code{ggstatsplot::ggscatterstats()}}{\code{\link[ggstatsplot:ggscatterstats]{ggstatsplot::ggscatterstats()}}} plots
+\code{Var1} on the x-axis and \code{Var2} on the y-axis. The subtitle reports
+the Pearson correlation.
+\item \strong{Two categorical variables}. \ifelse{latex}{\code{ggstatsplot::ggbarstats()}}{\code{\link[ggstatsplot:ggbarstats]{ggstatsplot::ggbarstats()}}} shows
+the distribution of \code{Var1} within each level of \code{Var2}. Each bar
+adds up to 100\%. The subtitle tests whether the two variables are
+associated. For example, it compares diagnosis across all genotypes.
+Optional tests above the bars compare proportions within each genotype
+with equal proportions. These answer a different question.
+\item \strong{One categorical and one continuous variable}.
+\ifelse{latex}{\code{ggstatsplot::ggbetweenstats()}}{\code{\link[ggstatsplot:ggbetweenstats]{ggstatsplot::ggbetweenstats()}}} plots the individual observations,
+boxplots and distributions by group. The categorical variable is
+always on the x-axis. The subtitle reports Welch's t-test for two
+groups or Welch's ANOVA for more than two groups.
+}
+
+Use \code{\link[=RevalueData]{RevalueData()}} to attach codebook labels and convert numeric
+group codes to factors. Without a label, the plot uses the column name.
+For two categorical variables, missing values are included as a separate
+level when present. The continuous and mixed plots use complete pairs.
 }
 \section{Statistical results and provenance}{
 
-See \link{inference-results} for the shared \code{Results} and \code{Metadata} contract.
+See \link{inference-results} for the columns in \code{Results} and the model settings in \code{Metadata}.
 }
 
 \examples{
 data(SampleData)
 data(SampleVariableTypes)
 
-Labelled <- RevalueData(SampleData, SampleVariableTypes)$RevaluedData
+df_All <- RevalueData(SampleData, SampleVariableTypes)$RevaluedData
 
-# Two categorical variables (grouped bar chart)
-PlotAssociations(Labelled, "Diagnosis", "Genotype")
+# Percentage of participants in each diagnostic group by APOE genotype
+PlotAssociations(df_All, "Diagnosis", "Genotype")
 
 # Two continuous variables (scatter plot with correlation)
-PlotAssociations(Labelled, "age", "AXL")
+association <- PlotAssociations(df_All, "age", "AXL")
+association
+association$Results
 
 # One continuous and one categorical variable (box/violin plot)
-PlotAssociations(Labelled, "Diagnosis", "AXL")
+PlotAssociations(df_All, "Diagnosis", "AXL")
 }
 \references{
-This function wraps \pkg{ggstatsplot}. Please cite:
-
-Patil, I. (2021). Visualizations with statistical details: The 'ggstatsplot'
-approach. \emph{Journal of Open Source Software}, 6(61), 3167.
+Patil I (2021). Visualizations with statistical details: The
+'ggstatsplot' approach. Journal of Open Source Software, 6(61), 3167.
 \doi{10.21105/joss.03167}
+}
+\seealso{
+\code{\link[=PlotSigAssociations]{PlotSigAssociations()}},
+\code{\link[=PlotPartialRegressionScatter]{PlotPartialRegressionScatter()}},
+\code{\link[=PlotBlandAltman]{PlotBlandAltman()}},
+\code{\link[=PlotCorrelationsHeatmap]{PlotCorrelationsHeatmap()}}
 }

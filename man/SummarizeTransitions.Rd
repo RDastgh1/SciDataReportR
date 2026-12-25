@@ -58,7 +58,7 @@ A list with:
 }
 \description{
 Create participant-level and condition-level summary tables for a binary
-condition observed across repeated visits. This function uses the same
+condition observed across repeated visits. The summary uses the same
 transition logic and data preparation workflow as \code{PlotSwimmerTransitions()}
 so that plotting and summary outputs remain aligned.
 }
@@ -83,28 +83,10 @@ The returned condition-level summary includes:
 }
 \section{Figures}{
 
-\code{condition_summary} is a single row of six counts, which is exactly the
-shape a table reads worst: the numbers are related to each other, and the
-relationship is the point. \code{Plots} renders them so the relationship is
-visible:
-\itemize{
-\item \code{Plots$ConditionCascade} shows the counts as a cascade - the whole
-cohort, the part of it ever affected, the transitions that occurred
-within that part, and how many of those persisted - with each bar
-labelled by its count and its share of the cohort.
-\item \code{Plots$TransitionPatterns} classifies every participant into one
-mutually exclusive longitudinal pattern (never positive, positive
-throughout, developed only, resolved only, developed and resolved) and
-plots the counts. The indicator columns in \code{participant_summary} overlap,
-so this is the view that shows what the cohort is actually made of.
-}
-
-The two agree by construction: the pattern counts sum to
-\code{n_participants}, and everything except "never positive" sums to
-\code{n_ever_positive}.
-
-For the per-participant trajectories behind these counts, use
-\code{\link[=PlotSwimmerTransitions]{PlotSwimmerTransitions()}}, which prepares its data the same way.
+\code{Plots$ConditionCascade} shows counts and percentages of the cohort.
+\code{Plots$TransitionPatterns} assigns each participant to one pattern.
+The indicators in \code{participant_summary} can overlap. For example, a
+participant can develop and subsequently resolve the condition.
 }
 
 \examples{
@@ -159,9 +141,7 @@ transitions <- SummarizeTransitions(
 )
 
 # Six counts in one row
-htmltools::browsable(htmltools::HTML(as.character(
-  FreezeTableHeader(transitions$condition_summary, full_width = TRUE)
-)))
+FreezeTableHeader(transitions$condition_summary, full_width = TRUE)
 
 # The same six numbers as a cascade
 transitions$Plots$ConditionCascade
@@ -170,16 +150,14 @@ transitions$Plots$ConditionCascade
 transitions$Plots$TransitionPatterns
 
 # The participant-level table
-htmltools::browsable(htmltools::HTML(as.character(
-  FreezeTableHeader(
-    dplyr::select(
-      transitions$participant_summary,
-      .plot_id, n_visits, n_positive, pct_positive, ever_positive,
-      developed_condition, resolved_condition
-    ),
-    height = "300px", full_width = TRUE
-  )
-)))
+FreezeTableHeader(
+  dplyr::select(
+    transitions$participant_summary,
+    .plot_id, n_visits, n_positive, pct_positive, ever_positive,
+    developed_condition, resolved_condition
+  ),
+  height = "300px", full_width = TRUE
+)
 }
 }
 \seealso{

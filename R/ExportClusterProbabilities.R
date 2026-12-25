@@ -1,6 +1,9 @@
 #' Export person-level cluster membership weights
 #'
-#' @param object A fitted SciDataReportR clustering model or ProjectCluster result.
+#' @description Extract the membership weights for each participant and cluster. For a
+#' hard assignment, the assigned cluster gets 1 and the others get 0.
+#'
+#' @param object A fitted SciDataReportR clustering model or Cluster_Project result.
 #' @param format wide (default) returns one row per input person; long returns
 #'   one row per mapped person and candidate cluster, in person/cluster order.
 #' @param include Optional columns: id (the saved id_var, otherwise .row_id),
@@ -30,7 +33,10 @@
 #' Here df_Weights is the long export joined to those variables. Posterior
 #' weighting does not itself account for estimation or classification uncertainty.
 #' @export
-ExportClusterProbabilities <- function(object, format = c("wide", "long"),
+#' @seealso [Cluster_PlotMembershipNovelty()],
+#'   [Cluster_PlotNoveltyCalibration()],
+#'   [Cluster_Project()]
+Cluster_ExportProbabilities <- function(object, format = c("wide", "long"),
     include = c("id", "cluster", "fit")) {
   format <- match.arg(format)
   if (!is.character(include) || anyNA(include) || any(!include %in% c("id", "cluster", "fit")))
@@ -38,7 +44,7 @@ ExportClusterProbabilities <- function(object, format = c("wide", "long"),
   people <- object$DataWithClusters
   if (!is.data.frame(people) || !"Cluster" %in% names(people) ||
       !any(grepl("^(Pipeline_|Project_)", class(object))))
-    stop("object must be a fitted clustering model or ProjectCluster result.", call. = FALSE)
+    stop("object must be a fitted clustering model or Cluster_Project result.", call. = FALSE)
   parameters <- object$ProjectionParameters
   som <- if (!is.null(parameters)) parameters$som else !is.null(object$ModelInfo_SOM)
   probabilistic <- if (!is.null(parameters)) parameters$probabilistic else if (som) .SOMAssessesMembership(object) else

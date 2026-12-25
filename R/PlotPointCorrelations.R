@@ -1,9 +1,9 @@
 #' Plot Point-Biserial Correlations Between Binary and Continuous Variables
 #'
 #' Calculates point-biserial correlations (binary vs continuous) with explicit 0/1 coding
-#' where 1 == PositiveLevel from `createBinaryMapping()`, and renders heatmap-style tiles.
+#' where 1 == PositiveLevel from `CreateBinaryMapping()`, and renders heatmap-style tiles.
 #'
-#' @param data A dataframe.
+#' @param data A data frame.
 #' @param CatVars Character vector of binary categorical variables.
 #' @param ContVars Character vector of continuous variables.
 #' @param covariates Optional numeric or categorical covariates. After binary-map
@@ -11,16 +11,20 @@
 #'   [PlotCorrelationsHeatmap()]. Tests use residual degrees of freedom
 #'   `n - rank(design) - 1`, including the intercept in the design rank.
 #'   Complete cases are selected separately for each pair and its covariates.
-#'   Collapsed or unestimable designs follow the general heatmap fallback rules.
+#'   Failed adjustments and pairs with fewer than three observations are unavailable.
 #' @param Relabel Logical; use sjlabelled variable labels for axes.
-#' @param Ordinal Logical; reserved for future use.
-#' @param binary_map Optional mapping as returned by `createBinaryMapping()`.
+#' @param Ordinal Set to TRUE to include ordered factors or FALSE to exclude them.
+#' @param TreatOrdinalAs Keep binary groups in `CatVars` and use ordered level ranks in `ContVars`.
+#'   Options are `"ByRole"`, `"Exclude"`. Supply only one ordinal option.
+#' @param binary_map Optional mapping as returned by `CreateBinaryMapping()`.
 #'   If NULL, a mapping is created internally for `CatVars`.
-#' @return A list with Unadjusted, FDRCorrected, method ("R_pb"), Relabel, Covariates, BinaryMapping.
-#' @param fdr_scope Either `"matrix"` (default) or `"per_outcome"`, passed to
-#'   [ApplyFDRCorrection()]. `"matrix"` corrects across all p-values at once
-#'   (historical behavior). `"per_outcome"` corrects separately within each
-#'   continuous variable: outcomes are the continuous variables (`ContVars`).
+#' @return Check `$BinaryMapping` before interpreting the sign. With no covariates,
+#' a positive point-biserial correlation means the group coded 1 has a higher mean.
+#' Use `$Unadjusted$plot` or `$FDRCorrected$plot` for the heatmap. Review
+#' `$Results`, `$Diagnostics` and `$Metadata` for individual tests.
+#' @param fdr_scope Use `"matrix"` to adjust across all pairs, `"per_outcome"`
+#'   across binary variables within each continuous outcome, or `"per_predictor"`
+#'   across continuous outcomes within each binary variable.
 #' @param cluster_rows,cluster_columns Logical; cluster continuous y-axis rows
 #'   and/or binary x-axis columns using displayed correlation profiles.
 #' @param Data \strong{Deprecated} (since 19.15.0). Use \code{data} instead.
@@ -28,34 +32,38 @@
 #' @examples
 #' data(SampleData)
 #' data(SampleVariableTypes)
+#' df_All <- RevalueData(SampleData, SampleVariableTypes)$RevaluedData
 #'
-#' Labelled <- RevalueData(SampleData, SampleVariableTypes)$RevaluedData
-#'
-#' # CatVars must be binary (exactly two unique non-NA values). These markers
-#' # separate on Diagnosis (Ab_42, tau, p_tau) or on sex (Leptin, PAI_1,
-#' # NT_proBNP), so both rows of the heatmap carry signal in both directions.
-#' result <- PlotPointCorrelationsHeatmap(
-#'   Labelled,
-#'   CatVars = c("Diagnosis", "sex"),
-#'   ContVars = c("Ab_42", "tau", "p_tau", "Leptin", "PAI_1", "NT_proBNP")
+#' fit <- PlotPointCorrelationsHeatmap(
+#'   data = df_All, CatVars = c("Diagnosis", "sex"),
+#'   ContVars = c("Ferritin", "Calbindin", "Cortisol", "Insulin",
+#'                     "Adiponectin", "Leptin", "Fibrinogen", "MMP7"), fdr_scope = "per_predictor"
 #' )
-#'
-#' # Raw p-value point-biserial heatmap
-#' result$Unadjusted$plot
-#'
-#' # FDR-adjusted point-biserial heatmap
-#' result$FDRCorrected$plot
+#' fit$BinaryMapping
+#' fit$FDRCorrected$plot
 #' @param IncludeTrendSymbol Logical; add a plus sign for `0.05 < p <= 0.10`.
 #' @export
 #' @inheritParams inference-results
 #' @section Statistical results and provenance:
-#' See [inference-results] for the shared `Results` and `Metadata` contract.
+#' See [inference-results] for the columns in `Results` and the model settings in `Metadata`.
+#'
+#' @section Reading the plot:
+#' * **Rows** show continuous measurements.
+#' * **Columns** show binary variables.
+#' * **Color** shows the point-biserial correlation. Check which binary level was
+#'   coded as 1.
+#' * **Shape and size** are fixed for the tiles. Stars indicate significance.
+#' * **Missing cells**. A correlation cannot be estimated if a variable is constant
+#'   or too few paired observations remain. Check whether the display hides one
+#'   triangle of a symmetric matrix.
+#' @seealso [PlotDirectionalHeatmaps()],
+#'   [PlotPhiHeatmap()]
 PlotPointCorrelationsHeatmap <- function(data,
     CatVars,
     ContVars,
     covariates = NULL,
     Relabel = TRUE,
-    Ordinal = TRUE,
+    Ordinal = NULL,
     binary_map = NULL,
     fdr_scope = c("matrix", "per_outcome", "per_predictor"),
     cluster_rows = FALSE,
@@ -64,7 +72,10 @@ PlotPointCorrelationsHeatmap <- function(data,
     Data = lifecycle::deprecated(),
     Covariates = lifecycle::deprecated(),
     Pthresh = 0.05,
-    PVar = "PValue") {
+    PVar = "PValue",
+    TreatOrdinalAs = "ByRole") {
+  ordinal_mode <- .OrdinalMode(Ordinal, if (!missing(TreatOrdinalAs)) TreatOrdinalAs,
+    c("ByRole", "Exclude"))
   .scidr_inference <- ScidrStartInference("PlotPointCorrelationsHeatmap", match.call(), environment())
   on.exit({
     if (!is.null(returnValue())) {
@@ -111,6 +122,13 @@ PlotPointCorrelationsHeatmap <- function(data,
   # "undefined columns selected" and never names the offending variable.
   CatVars <- ScidrValidateVariables(Data, CatVars, "CatVars")
   ContVars <- ScidrValidateVariables(Data, ContVars, "ContVars")
+  if (ordinal_mode == "Exclude") {
+    CatVars <- CatVars[!vapply(Data[CatVars], .IsOrdinal, logical(1))]
+    ContVars <- ContVars[!vapply(Data[ContVars], .IsOrdinal, logical(1))]
+  } else {
+    Data <- .ScoreOrdinals(Data, ContVars)
+  }
+  if (!length(CatVars) || !length(ContVars)) return(ScidrEmptyLegacyInference("PlotPointCorrelationsHeatmap"))
   Covariates <- ScidrValidateVariables(Data, Covariates, "covariates")
 
   DataSubset <- Data[c(CatVars, ContVars, Covariates)]
@@ -131,79 +149,30 @@ PlotPointCorrelationsHeatmap <- function(data,
 
   # mapping (reuse if supplied)
   if (is.null(binary_map)) {
-    binary_map <- createBinaryMapping(DataSubset, CatVars)
+    binary_map <- CreateBinaryMapping(DataSubset, CatVars)
   }
 
-  if (length(Covariates)) {
-    df_Coded <- DataSubset
-    for (cat_var in CatVars) {
-      df_Coded[[cat_var]] <- .to01(DataSubset[[cat_var]], cat_var, binary_map)
-    }
-    stat.test <- tidyr::expand_grid(
-      ContinuousVariable = ContVars, CategoricalVariable = CatVars
-    ) %>%
-      dplyr::rowwise() %>%
-      dplyr::mutate(pair = list(ScidrCorrelationPair(
-        data.frame(
-          x = df_Coded[[ContinuousVariable]],
-          y = df_Coded[[CategoricalVariable]],
-          df_Coded[, Covariates, drop = FALSE], check.names = FALSE
-        ),
-        method = "pearson", min_n = 3, eps = 1e-12,
-        yname = ContinuousVariable, xname = CategoricalVariable
-      ))) %>%
-      dplyr::mutate(nPairs = .data$pair$n, correlation = .data$pair$r, p_value = .data$pair$p) %>%
-      dplyr::ungroup() %>%
-      dplyr::select(-dplyr::all_of("pair"))
-  } else {
-  # long format
-  mData <- DataSubset %>%
-    dplyr::mutate(dplyr::across(dplyr::all_of(CatVars),
-                                ~ as.character(haven::zap_labels(.)))) %>%
-    tidyr::pivot_longer(cols = dplyr::all_of(CatVars),
-                        names_to = "CategoricalVariable",
-                        values_to = "CategoricalValue") %>%
-    tidyr::pivot_longer(cols = dplyr::all_of(ContVars),
-                        names_to = "ContinuousVariable",
-                        values_to = "ContinuousValue") %>%
-    dplyr::mutate(
-      ContinuousVariable = as.factor(ContinuousVariable),
-      CategoricalValue   = as.factor(CategoricalValue)
-    ) %>%
-    stats::na.omit()
-
-  # drop degenerate pairs (single level / zero variance)
-  keep_pairs <- mData %>%
-    dplyr::group_by(ContinuousVariable, CategoricalVariable) %>%
-    dplyr::summarise(
-      has_two_levels = length(unique(CategoricalValue)) > 1,
-      var_ok         = stats::var(ContinuousValue) > 0,
-      .groups = "drop"
-    )
-  mData <- mData %>%
-    dplyr::inner_join(keep_pairs %>% dplyr::filter(has_two_levels, var_ok),
-                      by = c("ContinuousVariable","CategoricalVariable"))
-
-  if (!nrow(mData)) return(ScidrEmptyLegacyInference("PlotPointCorrelationsHeatmap"))
-
-  # ---- stats: r_pb & p ----
-  stat.test <- mData %>%
-    dplyr::group_by(ContinuousVariable, CategoricalVariable) %>%
-    dplyr::group_modify(~{
-      df <- .x
-      cat_var <- as.character(.y$CategoricalVariable)
-      x01 <- .to01(df$CategoricalValue, cat_var, binary_map)
-      r <- suppressWarnings(stats::cor(df$ContinuousValue, x01, use = "complete.obs"))
-      p <- suppressWarnings(ScidrObserveInference(stats::cor.test(df$ContinuousValue, x01))$p.value)
-      tibble::tibble(
-        nPairs = sum(stats::complete.cases(df$CategoricalValue, df$ContinuousValue)),
-        correlation = r,
-        p_value = p
-      )
-    }) %>%
-    dplyr::ungroup()
-
+  df_Coded <- DataSubset
+  for (cat_var in CatVars) {
+    df_Coded[[cat_var]] <- .to01(DataSubset[[cat_var]], cat_var, binary_map)
   }
+  stat.test <- tidyr::expand_grid(
+    ContinuousVariable = ContVars, CategoricalVariable = CatVars
+  ) %>%
+    dplyr::rowwise() %>%
+    dplyr::mutate(pair = list(ScidrCorrelationPair(
+      data.frame(
+        x = df_Coded[[ContinuousVariable]],
+        y = df_Coded[[CategoricalVariable]],
+        df_Coded[, Covariates, drop = FALSE], check.names = FALSE
+      ),
+      method = "pearson", min_n = 3, eps = 1e-12,
+      yname = ContinuousVariable, xname = CategoricalVariable
+    ))) %>%
+    dplyr::mutate(nPairs = .data$pair$n, correlation = .data$pair$r, p_value = .data$pair$p,
+                  CovariateDf = .data$pair$k, ConfLow = .data$pair$low, ConfHigh = .data$pair$high, Reason = .data$pair$reason) %>%
+    dplyr::ungroup() %>%
+    dplyr::select(-dplyr::all_of("pair"))
 
   # FDR & stars. For "per_outcome", p-values are grouped by the continuous
   # variable: outcomes are the continuous variables (ContVars), matching the
@@ -214,13 +183,13 @@ PlotPointCorrelationsHeatmap <- function(data,
     outcome_ids = stat.test$ContinuousVariable,
     predictor_ids = stat.test$CategoricalVariable
   )
-  stat.test$`p<.05` <- .FormatPValueStars(
+  stat.test$`p<.05` <- CorrelationStars(
     ScidrInferenceP(stat.test$p_value, stat.test$p.adj),
-    IncludeTrendSymbol = IncludeTrendSymbol
+    threshold = Pthresh, IncludeTrendSymbol = IncludeTrendSymbol
   )
-  stat.test$p.adj.signif <- .FormatPValueStars(
+  stat.test$p.adj.signif <- CorrelationStars(
     stat.test$p.adj,
-    IncludeTrendSymbol = IncludeTrendSymbol
+    threshold = Pthresh, IncludeTrendSymbol = IncludeTrendSymbol
   )
 
   stat.test$test <- "point biserial correlation"
@@ -317,7 +286,7 @@ PlotPointCorrelationsHeatmap <- function(data,
     ggplot2::labs(fill = expression(r[pb]))
 
   # ---- return ----
-  p <- p + ggplot2::labs(subtitle = "Significance: raw p-values (no multiple-comparison correction)")
+  p <- p + ggplot2::labs(subtitle = if (.scidr_inference$PVar == "PValueFDR") ScidrAdjustedSignificanceSubtitle(fdr_scope) else "Significance: raw p-values (no multiple-comparison correction)")
   p_FDR <- p_FDR + ggplot2::labs(subtitle = ScidrAdjustedSignificanceSubtitle(fdr_scope))
 
   M     <- list(PvalTable = stat.test, plot = p)

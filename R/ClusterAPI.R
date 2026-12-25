@@ -183,7 +183,7 @@
   DiagnosticTables <- function(value) {
     if (is.data.frame(value)) return(.ClusterDiagnosticNames(value, c(id_var, object$vars_used, colnames(object$ModelInfo_SOM$som_codes))))
     if (!is.list(value) || inherits(value, c("ggplot", "ggplot2::ggplot", "plotly", "htmlwidget"))) return(value)
-    # structure keeps CompareClusterStructure() names (P_Holm), which its plot/print methods use
+    # structure keeps Cluster_CompareStructure() names (P_Holm), which its plot/print methods use
     for (name in setdiff(names(value), c("plots", "policy", "structure"))) value[name] <- list(DiagnosticTables(value[[name]]))
     value
   }
@@ -344,6 +344,33 @@
 .ClusterRunModel <- function(call, worker, frame) {
   started <- proc.time()[["elapsed"]]
   args <- .ClusterArguments(call, frame)
+  threshold <- intersect(c("pca_variance_threshold", "mca_variance_threshold"), names(formals(worker)))
+  if (length(threshold)) {
+    # do.call() may supply the public function itself as the call head.
+    constructor <- sub("^[.]", "", as.character(substitute(worker)))
+    percent <- threshold == "mca_variance_threshold"
+    for (old in intersect(names(args), c("components", threshold))) {
+      current <- if (old == "components") "n_components" else "variance_threshold"
+      if (current %in% names(args)) stop("Supply only one of ", old, " and ", current, ".")
+      lifecycle::deprecate_warn("23.0.0", paste0(constructor, "(", old, ")"),
+        paste0(constructor, "(", current, ")"),
+        details = if (old == "mca_variance_threshold") "Divide the old percentage by 100.")
+    }
+    if ("n_components" %in% names(args)) names(args)[names(args) == "n_components"] <- "components"
+    .ValidateComponentCount(args$components)
+    if ("variance_threshold" %in% names(args)) {
+      .ValidateProportion(args$variance_threshold, "variance_threshold", FALSE)
+      args[[threshold]] <- args$variance_threshold * if (percent) 100 else 1
+      args$variance_threshold <- NULL
+    }
+  }
+  ordinal_maps <- list()
+  categorical <- identical(worker, .CreateClusterModel_Gower_PAM) ||
+    identical(worker, .CreateClusterModel_MCA_MClust) || identical(worker, .CreateClusterModel_LatentClass)
+  if (!categorical && is.character(args$variables)) {
+    ordinal_maps <- .OrdinalMaps(args$data, args$variables)
+    args$data <- .ApplyOrdinalMaps(args$data, ordinal_maps)
+  }
   som <- identical(worker, .CreateClusterModel_SOM_MClust)
   shared_som <- !som && "seed_som" %in% names(formals(worker))
   if (shared_som) {
@@ -438,6 +465,10 @@
     crossfit_folds, as.integer((as.double(get("seed", frame)) + 2) %% .Machine$integer.max))
   if (identical(out$method, "finalize") && isTRUE(.NativeCalibrationState$enabled))
     out <- .ClusterAttachSynthetic(out)
+  if (length(ordinal_maps)) {
+    out$Specification$OrdinalScores <- ordinal_maps
+    out$DataWithClusters <- .RestoreOrdinalColumns(out$DataWithClusters, get("data", frame), ordinal_maps)
+  }
   out$Specification$timing$fitting_seconds <- unname(proc.time()[["elapsed"]] - started)
   out
 }
@@ -463,6 +494,7 @@
   started <- proc.time()[["elapsed"]]
   Finish <- function(out) {
     out$DataWithClusters <- .ProjectionPersonFit(out$DataWithClusters)
+    out$DataWithClusters <- .RestoreOrdinalColumns(out$DataWithClusters, original, ordinal_maps)
     out$Specification$timing$projection_seconds <- unname(proc.time()[["elapsed"]] - started)
     out
   }
@@ -483,17 +515,29 @@
     message("missing_variables is deprecated in 21.38.0; absent columns are masked automatically.")
   mapping <- get("vars_cluster", frame)
   original <- df_New
-  df_New <- .ClusterMapProjectionColumns(df_New, source$vars_used, mapping)
+  ordinal_maps <- source$Specification$OrdinalScores
+  if (!is.null(source$Specification$OrdinalLevels)) {
+    ordinal_maps <- lapply(source$Specification$OrdinalLevels, .OrdinalRanks)
+  }
+  vars_Input <- source$vars_used
+  if (identical(source$Specification$preprocessing$ZScoreType, "PreZScored") ||
+      identical(source$ProjectionParameters$scaling_type, "PreZScored")) {
+    vars_Input <- source$ZScoreVars %||% source$ProjectionParameters$z_variables
+    if (!is.null(names(mapping)) && all(names(mapping) %in% source$vars_used))
+      names(mapping) <- vars_Input[match(names(mapping), source$vars_used)]
+  }
+  df_New <- .ClusterMapProjectionColumns(df_New, vars_Input, mapping)
+  df_New <- .ApplyOrdinalMaps(df_New, ordinal_maps)
   invalid <- rep(FALSE, nrow(df_New))
-  for (v in intersect(source$vars_used, names(df_New))) if (is.numeric(df_New[[v]]))
+  for (v in intersect(vars_Input, names(df_New))) if (is.numeric(df_New[[v]]))
     invalid <- invalid | is.infinite(df_New[[v]]) | is.nan(df_New[[v]])
-  if (any(invalid)) df_New <- .SOMFiniteData(df_New, source$vars_used)
+  if (any(invalid)) df_New <- .SOMFiniteData(df_New, vars_Input)
   min_observed <- get("min_observed", frame)
   if (length(min_observed) != 1L || !is.numeric(min_observed) || !is.finite(min_observed) || min_observed < 0 || min_observed > 1)
     stop("min_observed must be a proportion between zero and one.", call. = FALSE)
-  mask <- setdiff(source$vars_used, names(df_New))
+  mask <- source$vars_used[!vars_Input %in% names(df_New)]
   mask <- .ClusterValidateMask(source$vars_used, mask)
-  if (length(mask) || anyNA(df_New[, intersect(source$vars_used, names(df_New)), drop = FALSE])) {
+  if (length(mask) || anyNA(df_New[, intersect(vars_Input, names(df_New)), drop = FALSE])) {
     out <- .ClusterPatternProjection(source, df_New,
       call, worker, frame, min_observed, original, invalid)
     if (!is.null(mapping)) out$Specification$projection$vars_cluster <- mapping

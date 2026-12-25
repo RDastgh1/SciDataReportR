@@ -9,39 +9,24 @@ format:
     toc: true
     toc-depth: 2
 execute:
-  eval: false
+  eval: true
+  output: false
+  cache: false
   echo: true
   warning: false
   message: false
 ---
 
-SciDataReportR helps researchers turn labelled scientific and clinical data into reproducible exploratory analyses, statistical comparisons, scientific visualizations, and report-ready outputs.
+Load `SampleData` and its codebook to compare biomarkers by diagnosis.
+Which measurements differ between groups? Are the same markers associated
+with age? There are 333 participants, 127 biomarkers and one row per person.
 
-This article is adapted from the SciDataReportR R/Medicine workflow narrative. It follows the common path from a raw researcher-native data frame to metadata-aware reporting and reusable analysis outputs.
-
-The examples use the current workflow-oriented function names. Older names such as [`CreatePCATable()`](../reference/CreatePCAObject.html), [`CreateZScorePlot()`](../reference/PlotZScore.html), and [`Make_DataDictionary()`](../reference/MakeDataDictionary.html) remain available as compatibility aliases.
-
-## Why this workflow matters
-
-Scientific and clinical datasets often contain many variables, labels, recoding rules, caveats, missing values, and potential relationships. Before formal statistical modeling, researchers need to understand the structure of the data, identify quality issues, inspect distributions, screen associations, and decide whether covariates or dimensionality reduction are needed.
-
-SciDataReportR organizes that work into repeatable steps:
-
-1. Import data and create metadata.
-2. Recode and relabel variables.
-3. Profile missingness and distributions.
-4. Create summary and comparison tables.
-5. Screen associations across variable families.
-6. Build dimensionality reduction or projection workflows.
-7. Save reproducible, report-ready outputs.
-
-## Load data
-
-Most SciDataReportR workflows start with a data frame and, when available, a variable-type table or codebook.
+## Load the data and codebook
 
 ```{r}
 #| label: LoadPackages
 library(SciDataReportR)
+library(dplyr)
 ```
 
 ```{r}
@@ -50,190 +35,584 @@ data("SampleData")
 data("SampleVariableTypes")
 
 df_Raw <- SampleData
-VariableTypes <- SampleVariableTypes
+df_VariableTypes <- SampleVariableTypes
 ```
 
 ::: callout-note
-The examples use the raw `SampleData` dataset and its shipped `SampleVariableTypes` codebook. The raw `age` variable contains `999` as a sentinel for missing data; `RevalueData()` uses the codebook to convert those values to `NA` before any summaries, plots, or models are created.
+`SampleData` and its codebook, `SampleVariableTypes`, come with SciDataReportR.
+The data were modified for teaching. See `?SampleData` for the original
+study and the changes made to the data.
 :::
-
-For a project dataset, the starting point might look like this:
-
-```{r}
-#| label: ProjectDataExample
-#| eval: false
-df_Clinical <- readr::read_csv(here::here("data", "clinical_data.csv"))
-VariableTypes_Clinical <- readr::read_csv(
-  here::here("data", "variable_types.csv")
-)
-```
-
-## Create variable metadata
-
-Variable type templates make the analysis plan explicit. They help distinguish continuous, categorical, binary, ordinal, outcome, covariate, and feature variables before plotting or testing.
-
-```{r}
-#| label: CreateVariableMetadata
-VariableTypes_Template <- CreateVariableTypesTemplate(df_Raw)
-```
-
-`CreateVariableTypesTemplate()` is useful when a dataset does not yet have a codebook. For the remaining examples, use the shipped `SampleVariableTypes` object because it already contains the labels, recodes, and missing-value rules for `SampleData`.
-
-Data dictionaries summarize the available variables and make the dataset easier to review with collaborators.
-
-```{r}
-#| label: ReviewDataDictionary
-df_DataDictionary <- MakeDataDictionary(df_Raw)
-FormattedDataDictionary(df_Raw)
-```
-
-## Recode and relabel data
-
-When a variable-type table contains recoding or label information, use it to produce an analysis-ready data frame while preserving scientific meaning.
 
 ```{r}
 #| label: RevalueSampleData
-df_Revalued <- RevalueData(df_Raw, VariableTypes)$RevaluedData
+df_Revalued <- RevalueData(df_Raw, df_VariableTypes)$RevaluedData
 ```
 
-## Inspect missingness
+### What’s in the codebook?
 
-Missing data patterns are one of the first bottlenecks in scientific analysis. They affect which variables are interpretable, which models are feasible, and whether downstream comparisons are biased.
+Keep `von_Willebrand_Factor` as the column name and use “von Willebrand
+factor” on a figure. More importantly, flag 999 as a missing age before
+calculating a mean. Both instructions belong in the codebook.
 
 ```{r}
-#| label: PlotMissingness
-PlotMissingData(df_Revalued, Relabel = TRUE)
+#| label: CodebookExcerpt
+#| output: true
+#| column: page
+df_VariableTypes %>%
+  filter(Variable %in% c("age", "sex", "von_Willebrand_Factor", "VCAM_1")) %>%
+  select(Variable, Label, Type, Recode, Code, MissingCode, Category, Subcategory) %>%
+  gt::gt() %>%
+  gt::sub_missing(missing_text = "")
 ```
 
-## Create report-ready summaries
+- `Variable` matches the column name. `Label` is the text that appears
+  in the tables and figures.
+- `Type` tells `RevalueData()` how to treat the variable. Sex came in as
+  numbers. `Recode` tells the function to use `Code` to convert 0 and 1
+  to the corresponding categories.
+- `MissingCode` is specific to the variable. Eleven people have 999
+  entered for age. Only their ages change to `NA`. Their other
+  measurements are still available.
+- `Category` and `Subcategory` let you select related variables. Add
+  columns that are useful for the study. Here `Include` flags a smaller
+  panel and `MarkerGroup` groups related biomarkers for the PCA plot.
+  Use flags such as `Include` and `Exclude` explicitly when selecting variables.
 
-Table 1 style summaries help reviewers and collaborators understand the cohort before detailed analyses.
+### If you don’t have a codebook
+
+`Codebook_CreateTemplate()` gives you a starting point. You can try
+this with `df_Raw` from above or with your own data. Save the template
+directly to Excel so the study team can edit it. The argument is called
+`CSVFileName`, but a filename ending in `.xlsx` tells the function to
+write an Excel workbook using `openxlsx`.
 
 ```{r}
-#| label: CreateTableOne
-MakeTable1(df_Revalued, TreatOrdinalAs = "Continuous")
+#| label: CreateExcelCodebook
+#| eval: false
+fn_Codebook <- here::here("StudyCodebook.xlsx")
+
+if (!file.exists(fn_Codebook)) {
+  Codebook_CreateTemplate(df_Raw, CSVFileName = fn_Codebook)
+}
 ```
 
-Continuous and categorical profiling functions help researchers inspect variable distributions without hand-building repeated plots.
+Open the workbook and check the suggested types. For example, find the
+`age` row and enter `999` under `MissingCode`. For `sex`, enter `yes`
+under `Recode` and `0 = Female; 1 = Male` under `Code`. Fill in the
+labels and categories and add any columns you need, like `Subcategory`.
+Save the workbook. The file check above prevents the next run from
+overwriting those edits.
+
+Load the edited workbook with the data at the top of the analysis file.
+
+```{r}
+#| label: ReadEditedCodebook
+#| eval: false
+data("SampleData")
+df_Raw <- SampleData
+df_VariableTypes <- readxl::read_excel(here::here("StudyCodebook.xlsx"))
+df_Revalued <- RevalueData(df_Raw, df_VariableTypes)$RevaluedData
+```
+
+### Which biomarkers are in the panel?
+
+The rest of this example uses the supplied `SampleVariableTypes`.
+Filtering on `Lab Measures` gives you all 127 biomarker names.
+
+```{r}
+#| label: SelectLabMeasures
+vars_Biomarkers <- df_VariableTypes %>%
+  filter(Category == "Lab Measures") %>%
+  arrange(Subcategory, Label) %>%
+  pull(Variable)
+
+stopifnot(!anyDuplicated(vars_Biomarkers),
+          all(vars_Biomarkers %in% names(df_Revalued)))
+```
+
+When the next export includes three more biomarkers, add them to the
+codebook once. Every plot that uses `vars_Biomarkers` will pick them up.
+Hardcoded lists can easily get out of sync. The check above also flags
+duplicate names and measurements that are missing from the export.
+
+For the smaller tables and plots, use the five proteins marked for
+inclusion in the codebook.
+
+```{r}
+#| label: SelectProteinPanel
+vars_Panel <- df_VariableTypes %>%
+  filter(Subcategory == "Protein", Include == 1) %>%
+  pull(Variable)
+```
+
+### Share the data dictionary with collaborators
+
+Include the dictionary in the report so collaborators can check a
+variable’s definition, see the categories and look up missing counts
+without opening R. Build it from the recoded data. Scroll down to age
+and check the maximum and the number missing. What would those values
+have been if 999 had been left in?
+
+```{r}
+#| label: ShareDataDictionary
+#| output: true
+#| column: screen
+Codebook_FormattedDictionary(df_Revalued) %>%
+  gt::tab_options(container.height = gt::px(420), container.overflow.y = "auto")
+```
+
+## Review the data {#review-the-data}
+
+### What’s missing?
+
+Check the whole panel, then plot only the biomarkers with missing
+measurements. This leaves out 114 rows with no missing values.
+
+```{r}
+#| label: OverallMissingness
+#| fig-alt: "Missing values for the 13 biomarkers with incomplete data, across 333 participants."
+#| output: true
+#| column: page
+#| fig-width: 10
+has_missing <- vapply(df_Revalued[vars_Biomarkers], anyNA, logical(1))
+PlotMissingData(df_Revalued, variables = vars_Biomarkers[has_missing])
+```
+
+Each of these 13 biomarkers is missing for 100 participants. Are they
+the same 100 people? Only two participants have measurements for all 127
+biomarkers. Dropping incomplete rows here would leave just two people
+for every analysis, even those that use a single biomarker.
+
+### How are the measurements distributed?
 
 ```{r}
 #| label: ProfileDistributions
-vars_Continuous <- getNumVars(df_Revalued, Ordinal = FALSE)
-vars_Categorical <- getCatVars(df_Revalued)
-
-CreateSummaryTable(df_Revalued, vars_Continuous, Relabel = TRUE)
-PlotContinuousDistributions(df_Revalued, vars_Continuous[1:12], ncol = 3)
-PlotCategoricalDistributions(df_Revalued, vars_Categorical)
+#| fig-alt: "Distributions of the five proteins marked for inclusion in the codebook."
+#| output: true
+PlotContinuousDistributions(df_Revalued, variables = vars_Panel, ncol = 2)
 ```
-
-## Screen associations
-
-SciDataReportR supports both focused plots and matrix-style screening. This helps researchers identify relationships, candidate covariates, and patterns that may need dimensionality reduction.
 
 ```{r}
-#| label: PlotFocusedAssociations
-PlotAssociations(df_Revalued, "age", "Adiponectin")
-PlotAssociations(df_Revalued, "Diagnosis", "Ab_42")
+#| label: ClinicalDistributions
+#| fig-alt: "Frequencies of the observed diagnosis and sex categories."
+#| output: true
+PlotCategoricalDistributions(df_Revalued, c("Diagnosis", "sex"))
 ```
 
-Correlation heatmaps return structured objects that can be reused downstream.
+## Does amyloid beta 42 differ by diagnosis? {#group-differences}
 
-```{r}
-#| label: PlotCorrelationHeatmap
-correlation_result <- PlotCorrelationsHeatmap(
-  df_Revalued,
-  xVars = vars_Continuous[1:5],
-  yVars = vars_Continuous[20:40],
-  method = "pearson",
-  covars = NULL,
-  Relabel = TRUE,
-  Ordinal = FALSE
-)
+`MakeComparisonTable()` wraps Daniel Sjoberg and colleagues’
+[gtsummary](https://www.danieldsjoberg.com/gtsummary/) package.
+It selects tests based on the variables and number of groups. The same
+call can include effect sizes and **adjust for covariates** such as age
+or sex. `gtsummary::as_gt()` displays the result as a `gt` table.
 
-correlation_result$Unadjusted$plot
-```
-
-The output of `PlotCorrelationsHeatmap()` can be passed to `add_r_and_stars()`, and the returned plot can use `geom_starcaption()` to explain significance stars.
-
-```{r}
-#| label: AnnotateCorrelationHeatmap
-add_r_and_stars(correlation_result) + geom_starcaption()
-```
-
-## Compare groups
-
-Group comparisons are a central part of clinical and life science reporting. `MakeComparisonTable()` provides report-ready summaries with optional covariates, effect sizes, and pairwise contrasts.
+Start with the observed group means for the five proteins.
 
 ```{r}
 #| label: CompareDiagnosisGroups
+#| output: true
+#| column: page
 MakeComparisonTable(
-  DataFrame = df_Revalued,
-  CompVariable = "Diagnosis",
-  Variables = c("age", "tau", "p_tau"),
-  AddEffectSize = TRUE
+  data = df_Revalued, group_var = "Diagnosis",
+  variables = vars_Panel, AddEffectSize = TRUE
+) %>%
+  gtsummary::as_gt()
+```
+
+Mean amyloid beta 42 is lower in the impaired group (11.27) than in
+controls (12.80). The difference is about 1.10 pooled standard deviations.
+The table shows the absolute effect size, so check the means for direction.
+
+To compare groups at the same age, add `covariates = "age"`. The test
+changes to an adjusted model. The table still shows the observed means.
+Of the 233 people with an amyloid beta 42 measurement, seven are missing
+age, leaving 226 for that model.
+
+For an unadjusted comparison of ranks, set `Parametric = FALSE`. With
+two groups this gives a Wilcoxon rank-sum test and a rank-biserial effect
+size. See [Which test does the table use?](MakeComparisonTable.html#test-selection)
+for the full set of choices.
+
+### How much do the groups overlap?
+
+```{r}
+#| label: AmyloidByDiagnosis
+#| output: true
+#| fig-alt: "Amyloid beta 42 values for 166 controls and 67 participants with impairment."
+PlotSplitViolin(df_Revalued, Var = "Ab_42", group_var = "Diagnosis")
+```
+
+The distributions overlap. A difference between group means doesn’t
+tell you how accurately a single value identifies someone’s diagnosis.
+
+## Which measurements are correlated? {#age-associations}
+
+Compare the five proteins with age and phosphorylated tau. Each cell
+uses participants with both measurements. A missing age doesn’t prevent
+someone from contributing to a correlation between two biomarkers.
+
+```{r}
+#| label: CompareBiomarkerCorrelations
+#| output: true
+#| fig-alt: "Correlations of five proteins with age and phosphorylated tau."
+#| fig-width: 9
+#| column: page
+correlations <- PlotCorrelationsHeatmap(
+  data = df_Revalued, predictor_vars = vars_Panel,
+  outcome_vars = c("age", "p_tau"), method = "pearson",
+  fdr_scope = "matrix"
+)
+correlations$FDRCorrected$plot
+```
+
+### How closely do amyloid beta 42 and phosphorylated tau track together?
+
+The correlation is −0.23 across 233 participants. Higher amyloid beta 42
+tends to go with lower phosphorylated tau, but there’s considerable
+scatter. Check whether a few observations account for the pattern.
+
+```{r}
+#| label: AmyloidTauAssociation
+#| output: true
+#| fig-alt: "Amyloid beta 42 and phosphorylated tau show a weak negative correlation."
+PlotAssociations(df_Revalued, Var1 = "Ab_42", Var2 = "p_tau")
+```
+
+`PlotAssociations()` wraps Indrajeet Patil’s
+[ggstatsplot](https://indrajeetpatil.github.io/ggstatsplot/) functions.
+With two continuous variables it returns a scatterplot and a Pearson
+correlation. The p-value on this plot is for this pair. The matrix
+adjusts for all ten comparisons.
+
+## All 127 biomarkers {#biomarker-profiles}
+
+### Where are the group differences?
+
+With 127 biomarkers, a table makes it hard to see where the largest
+differences are. `PlotZScore()` puts the measurements on a common scale.
+Color identifies the type of biomarker. The positions of the two points
+show the size and direction of the difference.
+
+```{r}
+#| label: AllGroupMeans
+#| fig-alt: "Mean Z-scores and standard errors by diagnosis for all 127 biomarkers, colored by subcategory."
+#| output: true
+#| column: page
+#| fig-width: 10
+#| fig-height: 6
+p_Zscore <- PlotZScore(
+  df_Revalued, TargetVar = "Diagnosis", variables = vars_Biomarkers,
+  VariableCategories = df_VariableTypes, CategoryColumn = "Subcategory",
+  RemoveXAxisLabels = TRUE, sort = FALSE, SigFDR_YCoord = 1.75
+) +
+  ggplot2::labs(shape = "Diagnosis") +
+  ggplot2::theme(panel.grid.major.x = ggplot2::element_blank())
+p_Zscore
+```
+
+Each biomarker has two points. Circles are controls and triangles are
+the impaired group. Zero is the mean for everyone with that measurement.
+If the triangle is above the circle, the impaired group has the higher
+mean. The distance between them is in standard deviations of the full
+sample. The bars are standard errors.
+
+Blue stars mark raw p-values below 0.05. Green stars mark p-values below
+0.05 after Benjamini-Hochberg adjustment across all 127 biomarkers.
+The tests use the original measurements. The earlier table only included
+five biomarkers. A different set of comparisons changes the adjustment.
+
+### Make the figure interactive
+
+There’s no room for 127 readable labels across the bottom of the plot.
+Set `RemoveXAxisLabels = TRUE` and pass the plot to `plotly::ggplotly()`.
+Hover over a point for the label, group, sample size and mean. Look for
+amyloid beta 42 in the protein group and compare the triangle with the circle.
+
+```{r}
+#| label: InteractiveZScores
+#| output: true
+#| column: page
+#| fig-height: 5
+plotly::ggplotly(p_Zscore, tooltip = "text") %>%
+  plotly::layout(showlegend = FALSE, hovermode = "closest")
+```
+
+### Which biomarkers are associated with age?
+
+Keep the colors and order the same. `PlotBetaProfile()` fits a separate
+regression for each biomarker, with age as the outcome and sex as a
+covariate.
+
+```{r}
+#| label: AllAgeModels
+#| fig-alt: "Standardized regression coefficients and 95% confidence intervals for age, adjusted for sex."
+#| output: true
+#| column: page
+#| fig-width: 10
+#| fig-height: 6
+beta_profile <- PlotBetaProfile(
+  df_Revalued, predictor_vars = vars_Biomarkers,
+  outcome_var = "age", covariates = "sex",
+  VariableCategories = df_VariableTypes, CategoryColumn = "Subcategory",
+  Sort = "original", RemoveXAxisLabels = TRUE
+)
+p_Beta <- beta_profile$Plot +
+  ggplot2::theme(panel.grid.major.x = ggplot2::element_blank())
+p_Beta
+```
+
+A positive coefficient means that higher values of that biomarker
+are associated with older age after accounting for sex. Both variables
+are standardized. The bars here are 95% confidence intervals. Hover over
+the estimates below to check how many participants contributed to each
+model.
+
+```{r}
+#| label: InteractiveAgeModels
+#| output: true
+#| column: page
+#| fig-height: 5
+plotly::ggplotly(p_Beta, tooltip = "text") %>%
+  plotly::layout(showlegend = FALSE, hovermode = "closest")
+```
+
+## What do the biomarkers have in common? {#optional-analysis-with-pca}
+
+Principal component analysis (PCA) summarizes variation across correlated
+biomarkers. Using the 114 biomarkers measured in all 333 participants
+keeps everyone in the analysis without imputing missing measurements.
+
+```{r}
+#| label: CompletePanel
+complete <- vapply(df_Revalued[vars_Biomarkers],
+  function(x) all(is.finite(x)) && sd(x) > 0, logical(1))
+vars_Complete <- vars_Biomarkers[complete]
+```
+
+How much does that choice matter? If you require a measurement for
+every one of the 127 biomarkers, only two participants have complete data.
+Using the 114 complete biomarkers keeps all 333 participants. It also
+leaves out amyloid beta 42. This PCA can’t tell you which component it
+would have loaded on.
+
+### How many components should you keep?
+
+`PCA_CreateObject()` uses William Revelle’s `psych::principal()` by default.
+The biomarkers are standardized so that the units of measurement don’t
+determine which ones contribute the most. The codebook supplies the
+group for each marker. `match()` puts those groups in the same order
+as the variables going into the PCA.
+
+```{r}
+#| label: FitBiomarkerPCA
+index <- match(vars_Complete, df_VariableTypes$Variable)
+stopifnot(!anyDuplicated(df_VariableTypes$Variable), !anyNA(index),
+          !anyNA(df_VariableTypes$MarkerGroup[index]))
+
+PCA <- PCA_CreateObject(
+  df_Revalued, variables = vars_Complete,
+  VariableCategories = df_VariableTypes$MarkerGroup[index],
+  variance_threshold = 0.85, rotate = "varimax"
 )
 ```
 
-For high-dimensional group signals, z-score plots provide a compact visual summary across many variables.
+```{r}
+#| label: ScreePlot
+#| output: true
+#| fig-alt: "The cumulative variance reaches the dashed 85% line at component 39."
+PCA$p_scree +
+  ggplot2::scale_x_discrete(breaks = paste0("PC", c(1, 20, 39, 60, 80, 100, 114))) +
+  ggplot2::scale_y_continuous(labels = scales::label_percent()) +
+  ggplot2::labs(x = "Component before rotation", y = "Variance explained")
+```
+
+Each bar shows how much variance one component explains before rotation.
+Follow the line to see how much the components explain together. The first
+two account for 40.5%. It takes **39 components to reach 85%**. That’s
+the default cutoff. There’s no reason to expect 39 distinct biological
+processes in this sample.
+
+### Why rotate the components?
+
+Take apolipoprotein A-2. Before rotation it loads on both PC1 (0.55)
+and PC2 (0.69). If you’re trying to figure out which other biomarkers
+it tracks with, where do you start?
+
+Varimax rotates the axes so that the loadings on each component tend
+to be more distinct. The axes remain perpendicular, and the 39 components
+still account for 85.4% of the variance. Apolipoprotein A-2 now has a
+loading of 0.92 on RC2 and close to zero on RC1.
+
+Try it with the same participants and biomarkers. How many markers have
+a loading of at least 0.40 in absolute value on more than one component?
 
 ```{r}
-#| label: PlotGroupZScores
-vars_LabMeasures <- vars_Continuous[10:60]
+#| label: CompareRotations
+#| output: true
+unrotated <- PCA_CreateObject(df_Revalued, variables = vars_Complete,
+                               variance_threshold = 0.85, rotate = "none")
+CountCrossLoadings <- function(fit) {
+  loadings <- as.matrix(fit$LoadingTable[fit$ScoreNames])
+  sum(rowSums(abs(loadings) >= 0.40) > 1)
+}
+c(Unrotated = CountCrossLoadings(unrotated), Varimax = CountCrossLoadings(PCA))
+```
 
-PlotZScore(
-  df_Revalued,
-  TargetVar = "Diagnosis",
-  Variables = vars_LabMeasures,
-  sort = FALSE
+The count drops from 42 to 26. The cutoff is just a way to describe
+what changed. The figure below includes every loading.
+
+### Which biomarkers contribute to each component? {#loadings}
+
+Read down RC2. The dots on the left use the seven marker groups in the
+codebook. Several lipoproteins have large positive loadings. Now find
+vitronectin and apolipoprotein E. Vitronectin also loads strongly on
+RC2, and apolipoprotein E loads more strongly on RC1. Calling RC2
+“lipoproteins” would miss both details.
+
+```{r}
+#| label: LoadingPlot
+#| output: true
+#| column: page
+#| fig-width: 12
+#| fig-height: 23
+#| fig-alt: "All 114 biomarker rows and 39 rotated components. Orange indicates positive loadings and navy indicates negative loadings. Dots identify marker groups."
+PCA$LoadingHeatmap +
+  ggplot2::guides(color = ggplot2::guide_legend(ncol = 3))
+```
+
+Read across a row to see whether a biomarker loads on several components.
+For exact values, use `PCA$LoadingTable`. The columns follow the fitted
+order, so the component numbers can appear out of sequence after rotation.
+
+### How much do the diagnostic groups overlap? {#scores}
+
+Each point is one person. Rotate the plot and hover over a point to
+see age and sex. Diagnosis determines the colors. Only the biomarker
+measurements went into the PCA. A 3D plot shows three components at a
+time. Change `component_indices` to look at a different combination.
+
+```{r}
+#| label: ScoresPlot
+#| output: true
+PCA_Plot(PCA, component_indices = c("RC1", "RC2", "RC3"),
+         Var = "Diagnosis", ColorType = "factor", HoverVars = c("age", "sex"))
+```
+
+### Are the components associated with diagnosis, age or sex?
+
+`PCA$CombinedData` contains all 131 original columns and 39 scores in
+the same row order. There’s no need to merge the scores back in.
+`PCA$ScoreNames` identifies the columns to use in the next analysis.
+
+```{r}
+#| label: InspectBiomarkerScores
+#| output: true
+df_Scored <- PCA$CombinedData
+vars_Components <- PCA$ScoreNames
+dim(df_Scored)
+vars_Components
+```
+
+Add the score labels to the codebook. Use the component names from the
+fit so that RC14 still reads “Biomarker component 14” even when it’s
+the fourth column.
+
+```{r}
+#| label: LabelComponents
+df_VariableTypes <- Codebook_AddVariable(
+  df_VariableTypes, VariableName = vars_Components,
+  VariableLabel = paste("Biomarker component", sub("^RC", "", vars_Components)),
+  VariableType = "Double", VariableCategory = "PCA", WarnNewValues = FALSE
 )
+df_Components <- df_VariableTypes %>%
+  filter(Variable %in% vars_Components)
+df_Scored <- RevalueData(df_Scored, df_Components)$RevaluedData
 ```
 
-## Build reusable dimensionality reduction workflows
-
-PCA workflows can produce scree plots, loading summaries, and reusable projection objects. This is useful when a cohort-level transformation should be applied to future datasets.
+`PlotMiningMatrix()` uses correlations for age and one-way ANOVA for
+diagnosis and sex. The Benjamini–Hochberg adjustment covers all 117 tests.
 
 ```{r}
-#| label: CreatePCAObject
-pca_object <- CreatePCAObject(
-  df_Revalued,
-  vars_LabMeasures,
-  minThresh = 0.75,
-  scale = TRUE,
-  center = TRUE
+#| label: ComponentAssociations
+#| output: true
+#| column: page
+#| fig-width: 8
+#| fig-height: 11
+#| fig-alt: "Associations with all 39 components. Component 15 has the largest difference by diagnosis."
+component_matrix <- PlotMiningMatrix(
+  df_Scored, predictor_vars = vars_Components,
+  outcome_vars = c("Diagnosis", "age", "sex"),
+  fdr_scope = "matrix", PVar = "PValueFDR"
 )
-
-pca_object$p_scree
-pca_object$Lollipop
+component_matrix$Unadjusted$plot
 ```
 
-Projection functions make the fit/apply split explicit:
+`Unadjusted` means the models have no covariates. The symbols use
+p-values adjusted for multiple testing. Compare colors within the
+diagnosis column. The largest group difference is on RC15, a component
+you couldn’t see in the 3D plot. Which group has higher scores?
 
 ```{r}
-#| label: ProjectPCAExample
-#| eval: false
-projected_scores <- ProjectPCA(new_data, pca_object)
+#| label: ComponentByDiagnosis
+#| output: true
+#| fig-alt: "Component 15 scores overlap, with a higher mean in controls."
+PlotSplitViolin(df_Scored, Var = "RC15", group_var = "Diagnosis")
 ```
+
+The mean is 0.17 in controls and −0.46 in the impaired group. Look back
+at RC15. Matrix metalloproteinase 2 has the largest absolute loading
+(0.59). It also loads on RC1. A difference in RC15 doesn’t isolate the
+effect of that one protein. The sign of a component can flip, so always
+read the scores and loadings from the same fit together.
+
+### When is projection useful? {#projection}
+
+For repeated visits, `PCA_Project()` lets you score follow-up measurements
+using the components defined at baseline. Another use is to define the
+components in controls and see where the other participants fall. In
+either case, check that the biomarkers, units and preprocessing match.
+
+## UMAP of biomarker measurements {#biomarker-umap}
+
+UMAP places participants with similar biomarker profiles near one
+another. The fit uses `uwot` with all 333 participants and the same 114
+biomarkers. Look at local neighborhoods. The axes don’t represent
+percentages of variance. `PlotEmbedding()` uses the two fitted coordinates
+and the codebook label for the grouping variable.
+
+```{r}
+#| label: BiomarkerUMAP
+#| output: true
+#| fig-alt: "UMAP of 333 participants using 114 biomarkers, colored by diagnosis."
+embedding <- UMAP_CreateObject(df_Revalued, variables = vars_Complete)
+PlotEmbedding(embedding, group_var = "Diagnosis")
+```
+
+## Keep the original measurements and their Z-scores {#other-scores}
+
+To put measurements on the same scale and keep each one separate, use
+`ZScore_CreateObject()`. The original values and the new Z-scores are
+already together in `CombinedData`.
+
+```{r}
+#| label: StandardizedMeasurements
+#| output: true
+z_obj <- ZScore_CreateObject(df_Revalued, variables = vars_Panel)
+df_Standardized <- z_obj$CombinedData
+head(df_Standardized[c("Diagnosis", "Ab_42", "Z_Ab_42")])
+```
+
+For more examples, see [Comparing groups](MakeComparisonTable.html),
+[Biomarker correlations](PlotCorrelationsHeatmap.html) and
+[Screening associations](PlotMiningMatrix.html).
 
 ## Reproducibility
 
-SciDataReportR workflows are designed to make repeated analysis steps visible and reusable. For reports, include session information and preserve the variable-type table, codebook, and any fit objects used for projections.
-
 ```{r}
 #| label: Reproducibility
+#| output: true
 # save.image(here::here("results", "getting-started.RData"))
 print(sessionInfo())
 ```
-
-## Next steps
-
-Use the reference index by workflow family:
-
-- Data setup, metadata, and codebooks.
-- Preprocessing and data quality.
-- Statistical comparison workflows.
-- Association, regression, and interaction workflows.
-- Visualization functions.
-- Dimensionality reduction, projection, and clustering.
-- Longitudinal and temporal workflows.
-
-Future article additions should expand this starter flow into focused workflows for codebook harmonization, visualization galleries, PCA/projection, SOM projection, normative T-scores, and longitudinal transitions.

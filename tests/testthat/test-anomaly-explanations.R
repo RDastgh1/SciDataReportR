@@ -2,7 +2,7 @@ ExplanationFixture <- function(...) {
   set.seed(42)
   df_Data <- data.frame(x=rnorm(40), y=rnorm(40), Category=rep(c("A","B"),20), Date=as.Date("2020-01-01")+seq_len(40), Constant=1)
   df_Data$y[1] <- 12
-  DetectDataAnomalies(df_Data, methods="isolation", seed=27,
+  Anomaly_Detect(df_Data, methods="isolation", seed=27,
     method_args=list(isolation=list(ntrees=20,nthreads=1)), ...)
 }
 
@@ -13,7 +13,7 @@ test_that("explanations reconstruct scores, preserve RNG and match the backend a
   result <- ExplanationFixture(explanation_args=args)
   before <- .Random.seed
   original <- result$ReviewData
-  result2 <- DetectDataAnomalies(as.data.frame(original[setdiff(names(original),".Row")]),methods="isolation",seed=27,
+  result2 <- Anomaly_Detect(as.data.frame(original[setdiff(names(original),".Row")]),methods="isolation",seed=27,
     method_args=list(isolation=list(ntrees=20,nthreads=1)),explanation_args=args)
   expect_identical(.Random.seed,before)
   expect_equal(result$FeatureContributions,result2$FeatureContributions)
@@ -61,22 +61,22 @@ test_that("contribution workbooks protect a separate explanation fingerprint and
   skip_if_not_installed("fastshap")
   skip_if_not_installed("openxlsx")
   result <- ExplanationFixture(explanation_args=list(method="shap",top_n=1,nsim=4,repeats=2))
-  queue <- CreateAnomalyReviewQueue(result,top_n=1)
+  queue <- Anomaly_CreateReviewQueue(result,top_n=1)
   original <- queue
   meta <- ScidrReviewExplanationMeta(queue)
   expect_null(names(meta[[1]]$values[[1]]$Observed))
   expect_type(meta[[1]]$values[[1]]$Observed,"character")
   file <- tempfile(fileext=".xlsx")
   on.exit(unlink(file),add=TRUE)
-  ExportAnomalyReviewQueue(queue,file, layout = "full")
+  Anomaly_ExportReviewQueue(queue,file, layout = "full")
   expect_true("Contributions" %in% openxlsx::getSheetNames(file))
-  expect_identical(ImportAnomalyReviewDecisions(queue,file),queue)
+  expect_identical(Anomaly_ImportReviewDecisions(queue,file),queue)
   EditReviewWorkbook(file,function(d) {d[[ScidrReviewHeaders("Contribution")]][1] <- "999";d},"Contributions")
-  expect_error(ImportAnomalyReviewDecisions(queue,file),"Contributions.*changed")
-  ExportAnomalyReviewQueue(queue,file,overwrite=TRUE, layout = "full")
+  expect_error(Anomaly_ImportReviewDecisions(queue,file),"Contributions.*changed")
+  Anomaly_ExportReviewQueue(queue,file,overwrite=TRUE, layout = "full")
   wb <- openxlsx::loadWorkbook(file);openxlsx::removeWorksheet(wb,"Contributions");openxlsx::saveWorkbook(wb,file,overwrite=TRUE)
   EditReviewWorkbook(file,function(d) d[setdiff(names(d),"ExplanationFingerprint")],"Manifest")
-  expect_identical(ImportAnomalyReviewDecisions(queue,file),queue)
+  expect_identical(Anomaly_ImportReviewDecisions(queue,file),queue)
   expect_identical(queue,original)
   changed <- queue;changed$Sources$Analysis$FeatureContributions$Contribution[1] <- 999
   expect_silent(ScidrReviewValidate(changed))
@@ -94,7 +94,7 @@ test_that("stratum backgrounds, missing inputs and original date classes are ret
   df_Data$x[2] <- NA
   df_Data[1,c("x","y","Category","Date")] <- NA
   before <- df_Data
-  result <- DetectDataAnomalies(df_Data,id_var="ID",stratify_by="Group",methods="isolation",
+  result <- Anomaly_Detect(df_Data,id_var="ID",stratify_by="Group",methods="isolation",
     method_args=list(isolation=list(ntrees=20,nthreads=1)),explanation_args=list(method="shap",rows=c(1,2,22),nsim=4,repeats=2))
   expect_identical(df_Data,before)
   expect_identical(result$ReviewData$Date,df_Data$Date)
@@ -114,7 +114,7 @@ test_that("unrevalued tibbles retain nonsyntactic feature names in explanations"
   set.seed(11)
   df_Raw <- tibble::tibble(`measurement x`=rnorm(30),`measurement y`=rnorm(30),`response group`=rep(c("A","B"),15))
   before <- df_Raw
-  result <- DetectDataAnomalies(df_Raw,methods="isolation",method_args=list(isolation=list(ntrees=20,nthreads=1)),
+  result <- Anomaly_Detect(df_Raw,methods="isolation",method_args=list(isolation=list(ntrees=20,nthreads=1)),
     explanation_args=list(method="shap",top_n=1,nsim=4,repeats=2))
   expect_equal(sum(result$ExplanationSummary$Status=="Explained"),1)
   expect_setequal(result$FeatureContributions$Variable,names(df_Raw))

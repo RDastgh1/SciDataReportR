@@ -100,7 +100,7 @@ test_that("retired projection thresholds error and retired controls warn", {
   model <- SOMOutputFixture()
   data <- EmbeddedAB("Projection")
   for (argument in c("far_distance_quantile", "high_dist_quantile", "low_prob_threshold")) {
-    expect_error(do.call(ProjectCluster, c(list(model, data), stats::setNames(list(.9), argument))),
+    expect_error(do.call(Cluster_Project, c(list(model, data), stats::setNames(list(.9), argument))),
       argument)
   }
   expect_error(.ClusterMethod("explore"), "arg")
@@ -143,9 +143,9 @@ test_that("Gaussian soft assignment is normalized and retained for projection", 
   fits <- gaussian$ModelInfo_MClust$fit_table
   selected <- paste0("model_", fits$Model, "_class_", fits$Classes) == gaussian$ModelInfo_MClust$best_fit_name
   expect_equal(fits$BoundaryPct[selected], mean(gaussian$DataWithClusters$Flag_BoundaryParticipant))
-  projection <- suppressWarnings(suppressMessages(ProjectCluster(gaussian,
+  projection <- suppressWarnings(suppressMessages(Cluster_Project(gaussian,
     EmbeddedAB("Projection"))))
-  z_projected <- ProjectZScore(EmbeddedAB("Projection"), c("A", "B"),
+  z_projected <- ZScore_Project(EmbeddedAB("Projection"), c("A", "B"),
     parameters = gaussian$ZScoreObject, ParameterInputType = "ZScoreObj", names_prefix = "Z_")$ZScores
   expected <- .SOMSoftProjection(as.matrix(z_projected), gaussian$ModelInfo_SOM$som_codes,
     gaussian$ModelFit$node, soft_kernel = "gaussian",

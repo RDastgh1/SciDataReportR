@@ -61,7 +61,7 @@ test_that("significance boundaries, fixed sizes and legends agree", {
       df_Table <- res$Unadjusted$PvalTable
       selected <- if (p_var == "PValue") df_Table$p else df_Table$p_adj
       bands <- ifelse(selected <= 0.001, "***", ifelse(selected <= 0.01, "**",
-        ifelse(selected <= 0.05, "*", ifelse(trend & selected <= 0.10, "+", "ns"))))
+        ifelse(selected < 0.05, "*", ifelse(trend & selected > 0.05 & selected <= 0.10, "+", "ns"))))
       expect_equal(as.character(df_Table$stars), bands)
       sizes <- c("ns" = 2, "+" = 2.7, "*" = 3.5, "**" = 4, "***" = 6)
       shapes <- c("ns" = 16, "+" = 3, "*" = 17, "**" = 15, "***" = 18)
@@ -74,7 +74,7 @@ test_that("significance boundaries, fixed sizes and legends agree", {
       expect_equal(scale$get_limits(), enabled)
       expect_equal(unname(scale$guide$params$override.aes$size), unname(sizes[enabled]))
       expect_equal(unname(scale$get_labels())[1],
-                   if (trend) "ns (p > 0.10)" else "ns (p > 0.05)")
+                   if (trend) "ns (p = 0.05 or p > 0.10)" else "ns (p >= 0.05)")
       p_Single <- res$Unadjusted$plot
       p_Single$data <- p_Single$data[7, ]
       single <- ggplot2::ggplot_build(p_Single)
@@ -104,6 +104,50 @@ test_that("all mixed-type requested pairs are tested under both settings", {
       expect_true(is.finite(single$Unadjusted$PvalTable$p))
     }
   }
+})
+
+test_that("ANOVA keeps full precision when BH adjustment puts a result near 0.05", {
+  # With two tests, rounding 0.02499 to 0.025 would change the decision.
+  residuals <- -5:5
+  shift <- stats::qt(1 - 0.02499 / 2, df = 20) * stats::sd(residuals) * sqrt(2 / 11)
+  df_Test <- data.frame(
+    group = gl(2, 11),
+    marker = c(residuals, residuals + shift),
+    other = c(residuals, residuals + 1)
+  )
+  vars_Markers <- c("marker", "other")
+  raw <- vapply(df_Test[vars_Markers], function(y) {
+    stats::t.test(y ~ df_Test$group, var.equal = TRUE)$p.value
+  }, numeric(1))
+  adjusted <- stats::p.adjust(raw, "BH")
+  expect_equal(unname(adjusted["marker"]), 0.04998, tolerance = 1e-12)
+
+  anova <- PlotAnovaRelationshipsMatrix(df_Test, "group", vars_Markers, PVar = "PValueFDR")
+  mining <- PlotMiningMatrix(df_Test, "group", vars_Markers, PVar = "PValueFDR")
+  for (df_Results in list(anova$Results, mining$Results)) {
+    marker <- ifelse(df_Results$Outcome == "group", df_Results$Predictor, df_Results$Outcome)
+    expect_setequal(marker, vars_Markers)
+    expect_equal(df_Results$PValue, unname(raw[marker]), tolerance = 1e-12)
+    expect_equal(df_Results$PValueFDR, unname(adjusted[marker]), tolerance = 1e-12)
+    expect_equal(df_Results$Significant, marker == "marker")
+  }
+  df_Points <- mining$Unadjusted$plot$data
+  expect_equal(as.character(df_Points$stars[df_Points$YVar == "marker"]), "*")
+})
+
+test_that("ANCOVA tests the group after covariates using the same complete cases", {
+  df_Test <- MiningTestData()
+  df_Test$age <- df_Test$age + 5 * as.numeric(df_Test$race)
+  df_Test$y1 <- df_Test$y1 + 0.3 * df_Test$age
+  df_Test$age[1] <- NA_real_
+  df_Test$y1[2] <- NA_real_
+  df_Complete <- stats::na.omit(df_Test)
+  reduced <- stats::lm(y1 ~ age + sex, data = df_Complete)
+  full <- stats::lm(y1 ~ race + age + sex, data = df_Complete)
+  expected <- stats::anova(reduced, full)
+  result <- PlotAnovaRelationshipsMatrix(df_Test, "race", "y1", covariates = c("age", "sex"))
+  expect_equal(result$Results$PValue, expected[["Pr(>F)"]][2], tolerance = 1e-12)
+  expect_equal(result$Unadjusted$PvalTable$F, expected$F[2], tolerance = 1e-12)
 })
 
 test_that("Kruskal eta squared uses pairwise complete n and observed levels", {

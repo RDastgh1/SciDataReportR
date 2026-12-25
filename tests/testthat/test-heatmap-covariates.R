@@ -17,7 +17,7 @@ HeatmapCovariateData <- function() {
 test_that("adjusted binary correlations match independent residual inference", {
   df_Test <- HeatmapCovariateData()
   vars_Covariates <- c("age years", "site")
-  df_Map <- createBinaryMapping(df_Test, c("g", "h"))
+  df_Map <- CreateBinaryMapping(df_Test, c("g", "h"))
   df_Coded <- df_Test
   for (variable in c("g", "h")) {
     df_Coded[[variable]] <- as.integer(df_Test[[variable]] == df_Map$PositiveLevel[df_Map$Variable == variable])

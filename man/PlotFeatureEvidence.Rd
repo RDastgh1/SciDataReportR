@@ -27,5 +27,17 @@ A list containing Plot, Links, Summary and Unmatched. No evidence
 weights or biological significance thresholds are assigned.
 }
 \description{
-Connect features to typed evidence in a two-column plot
+Show which pathways, modules or other terms are linked to each feature. A
+line indicates membership in a set.
+}
+\examples{
+df_Links <- data.frame(Variable = c("IL6", "CRP", "IL6"),
+  Term = c("Inflammation", "Inflammation", "Module 1"),
+  Type = c("Pathway", "Pathway", "Module"))
+fit <- PlotFeatureEvidence(df_Links, "Variable", "Term", "Type")
+fit$Plot
+}
+\seealso{
+\code{\link[=CreateFeatureEvidenceObj]{CreateFeatureEvidenceObj()}},
+\code{\link[=FeatureSet_AnnotateSignatures]{FeatureSet_AnnotateSignatures()}}
 }

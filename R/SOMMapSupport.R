@@ -9,7 +9,7 @@
 #'
 #'   This k- and model-informed sizing is no longer used by
 #'   [CreateClusterModel_SOM_MClust()], which now chooses the grid from the map
-#'   alone with [ScreenSOMGrid()]. Parameter support is still reported in the
+#'   alone with [SOM_ScreenGrid()]. Parameter support is still reported in the
 #'   fit table, where candidates with fewer nodes than parameters are marked
 #'   ineligible.
 #'
@@ -25,7 +25,7 @@
 #'   `"over-parameterized"` at the recommended automatic map size.
 #' @examples
 #' SOMMapSupport(n = 4330, p = 11, k_range = 2:8, models = 1:3)
-#' @export
+#' @noRd
 SOMMapSupport <- function(n, p, k_range, models,
     model_min_nodes_per_variable = 3) {
   if (!is.numeric(n) || length(n) != 1L || !is.finite(n) || n < 1) {

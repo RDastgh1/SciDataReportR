@@ -14,21 +14,14 @@ vignette: >
   %\VignetteEncoding{UTF-8}
 ---
 
-## Overview
+Which biomarkers differ by diagnosis, and how precise are the estimates?
+Start with the fitted models from
+[the regression example](MakeUnivariateRegressionTable.html).
+Pass the result directly to `PlotForestFromTable()` to keep the labels and
+confidence limits from the table.
 
-`PlotForestFromTable()` visualizes the estimates and confidence intervals from a `MakeUnivariateRegressionTable()` object. It plots from the tidy `Results` dataframe that `MakeUnivariateRegressionTable()` returns, and it also accepts that dataframe directly, so you can filter or reorder results before plotting.
-
-The default layout is:
-
-* facets = outcomes
-* rows = predictors or predictor levels
-* x-axis = regression estimate
-
-Use `Flip = TRUE` when it is easier to read outcomes as rows and predictors as facets.
-
-::: {.callout-note}
-`PlotForestFromTable()` was previously named `plotForestFromTable()`. The old name still works as a backwards-compatible synonym, so existing scripts continue to run.
-:::
+Each panel represents one outcome. The rows identify the predictors or
+factor levels. Use `Flip = TRUE` to put the outcomes on the rows instead.
 
 ## Load packages
 
@@ -77,7 +70,7 @@ Reg_Obj_Outcomes <- MakeUnivariateRegressionTable(
   data = df_Revalued,
   outcome_vars = vars_Outcomes,
   predictor_vars = vars_Predictors,
-  Standardize = TRUE
+  standardize = TRUE
 )
 ```
 
@@ -92,7 +85,10 @@ The default plot keeps outcomes as facets and terms as rows.
 PlotForestFromTable(Reg_Obj_Outcomes)
 ```
 
-Black points indicate `p < 0.05`; grey points are not significant. The dashed vertical line is the null value for linear estimates.
+The dashed line is at zero. Find the age row and read across the four
+outcomes. The points are standardized coefficients. The horizontal
+lines show how precisely each model estimates the association. A wide
+interval spanning zero can include both positive and negative effects.
 
 ## Plot from the Results dataframe
 
@@ -133,7 +129,7 @@ Reg_Obj_Predictors <- MakeUnivariateRegressionTable(
   data = df_Revalued,
   outcome_vars = "Sortilin",
   predictor_vars = c("Diagnosis", "age", "Calbindin", "Ferritin", "MMP7"),
-  Standardize = TRUE
+  standardize = TRUE
 )
 ```
 
@@ -163,7 +159,7 @@ Reg_Obj_Logistic <- MakeUnivariateRegressionTable(
   data = df_Revalued,
   outcome_vars = "Diagnosis",
   predictor_vars = c("age", "Calbindin", "Ferritin", "MMP7"),
-  Standardize = TRUE
+  standardize = TRUE
 )
 
 Reg_Obj_Logistic$FormattedTable
@@ -179,7 +175,10 @@ Reg_Obj_Logistic$Metadata$Outcomes
 PlotForestFromTable(Reg_Obj_Logistic)
 ```
 
-For logistic models, check the event level in `Metadata$Outcomes` before interpreting odds ratios. Mixed linear and logistic forest plots can be visually convenient, but they combine different effect scales.
+The reference line for odds ratios is 1. Here the event is impairment.
+For a one standard deviation increase in age the odds ratio was 0.93
+(95% CI 0.73 to 1.18). Check `Metadata$Outcomes` before interpreting the
+direction if the outcome levels have been recoded.
 
 ## Reproducibility
 

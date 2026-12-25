@@ -66,7 +66,7 @@ test_that("hard and soft modes share the fit but select their own participant as
     expect_identical(models[[1]]$DataWithClusters$Cluster_Soft, individual$Cluster_Soft)
     expect_identical(models[[1]]$DataWithClusters$Cluster_Hard, individual$Cluster_Hard)
 
-    projected <- suppressWarnings(ProjectCluster(model, df_Training))
+    projected <- suppressWarnings(Cluster_Project(model, df_Training))
     expect_identical(projected$DataWithClusters$Cluster, selected)
     expect_identical(projected$DataWithClusters$Cluster, selected)
     expect_identical(projected$DataWithClusters$Flag_NodeDisagreement,
@@ -85,14 +85,14 @@ test_that("hard and soft modes share the fit but select their own participant as
   boundary_model$ModelFit$node$Cluster[first_node] <- 1L
   df_Projection <- df_Training[1:2, ]
   df_Projection[2, paste0("Var", 1:6)] <- NA_real_
-  projected <- suppressWarnings(ProjectCluster(boundary_model, df_Projection))
+  projected <- suppressWarnings(Cluster_Project(boundary_model, df_Projection))
   individual <- projected$DataWithClusters
   expect_identical(individual$Cluster_Hard, c(1L, NA_integer_))
   expect_identical(individual$Cluster_Soft, c(2L, NA_integer_))
   expect_identical(individual$Cluster, individual$Cluster_Soft)
   expect_identical(individual$Flag_NodeDisagreement, c(TRUE, NA))
   boundary_model$Specification$projection$assignment <- "hard"
-  projected <- suppressWarnings(ProjectCluster(boundary_model, df_Projection))
+  projected <- suppressWarnings(Cluster_Project(boundary_model, df_Projection))
   expect_identical(projected$DataWithClusters$Cluster, individual$Cluster_Hard)
   expect_identical(projected$DataWithClusters$Flag_NodeDisagreement, c(FALSE, NA))
 })

@@ -5,7 +5,7 @@ ReviewQueueFixture <- function(with_id = FALSE) {
   attr(df_Data$Visit, "label") <- "Assessment date"
   attr(df_Data$ID, "label") <- "Study identifier"
   attr(df_Data$Site, "label") <- "Assessment site"
-  DetectDataAnomalies(df_Data, names(df_Data), id_var = if (with_id) "ID" else NULL, methods = "dates")
+  Anomaly_Detect(df_Data, names(df_Data), id_var = if (with_id) "ID" else NULL, methods = "dates")
 }
 
 EditReviewWorkbook <- function(file, transform, sheet = "Review") {

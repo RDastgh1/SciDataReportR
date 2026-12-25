@@ -2,7 +2,7 @@
 % Please edit documentation in R/use_EDATemplate.R
 \name{use_EDATemplate}
 \alias{use_EDATemplate}
-\title{Use the EDATemplate Quarto Template}
+\title{Create a Quarto report for exploratory data analysis}
 \usage{
 use_EDATemplate(filename = "Reports/EDA_Report.qmd")
 }
@@ -15,5 +15,18 @@ Invisibly returns \code{filename} after copying the template. Called
 for its side effect of creating the report file.
 }
 \description{
-Copies the EDATemplate template to the working directory.
+Start with a CSV or Excel file in Data/Raw and an edited codebook in
+Data/Clean. Set \code{codebook: null} in the YAML for manual recoding.
+Set \code{id} to exclude participant IDs, \code{group} to compare groups, and
+\code{run_pca: true} after choosing the continuous measures.
+Missing folders are created. Existing files are never overwritten.
+}
+\examples{
+\donttest{
+use_EDATemplate(filename = tempfile(fileext = ".qmd"))
+}
+}
+\seealso{
+\code{\link[=CreateProjectFolders]{CreateProjectFolders()}},
+\code{\link[=use_GetStartedScript]{use_GetStartedScript()}}
 }

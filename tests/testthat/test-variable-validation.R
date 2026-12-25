@@ -57,10 +57,10 @@ test_that("matrix family rejects unknown variables with one message", {
       df_Test, outcome_vars = c("age", "NOPE"), predictor_vars = "AXL"),
     PlotDirectionalHeatmaps = function() PlotDirectionalHeatmaps(
       df_Test, variables = c("age", "NOPE")),
-    PlotNumInteractionEffectsMatrix = function() PlotNumInteractionEffectsMatrix(
+    NumCoefficientMatrix = function() PlotInteractionEffectsMatrix(mode = "coefficients",
       df_Test, predictor_vars = c("AXL", "NOPE"), outcome_vars = "age",
       interVar = "Cortisol"),
-    PlotCatInteractionEffectsMatrix = function() PlotCatInteractionEffectsMatrix(
+    CatCoefficientMatrix = function() PlotInteractionEffectsMatrix(mode = "coefficients",
       df_Test, predictor_vars = c("AXL", "NOPE"), outcome_vars = "age",
       interVar = "sex")
   )
@@ -88,7 +88,7 @@ test_that("matrix family rejects unknown covariates rather than silently unadjus
       df_Test, CatVars = "sex", ContVars = "age", covariates = "NOPE"),
     PlotMiningMatrix = function() PlotMiningMatrix(
       df_Test, outcome_vars = "age", predictor_vars = "AXL", covariates = "NOPE"),
-    PlotNumInteractionEffectsMatrix = function() PlotNumInteractionEffectsMatrix(
+    NumCoefficientMatrix = function() PlotInteractionEffectsMatrix(mode = "coefficients",
       df_Test, predictor_vars = "AXL", outcome_vars = "age",
       interVar = "Cortisol", covariates = "NOPE")
   )
@@ -125,10 +125,14 @@ test_that("valid variables and covariates are unaffected", {
     PlotDirectionalHeatmaps(df_Test, variables = Vars)$Unadjusted$plot, "ggplot")
 })
 
-test_that("PlotDirectionalHeatmaps appends covariates without moving legacy formals", {
+test_that("PlotDirectionalHeatmaps appends TreatOrdinalAs without moving earlier arguments", {
   # yVars used to sit in formal slot 3, so PlotDirectionalHeatmaps(df, vars, TRUE)
   # bound TRUE to yVars instead of Relabel.
   Formals <- names(formals(PlotDirectionalHeatmaps))
-  expect_equal(Formals[1:3], c("data", "variables", "Relabel"))
-  expect_equal(tail(Formals, 4), c("Data", "xVars", "yVars", "covariates"))
+  expect_identical(Formals, c(
+    "data", "variables", "Relabel", "Ordinal", "fdr_scope", "cluster_rows",
+    "cluster_columns", "triangle", "IncludeTrendSymbol", "Pthresh", "PVar",
+    "predictor_vars", "outcome_vars", "Data", "xVars", "yVars", "covariates",
+    "TreatOrdinalAs"
+  ))
 })

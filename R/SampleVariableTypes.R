@@ -2,7 +2,7 @@
 #'
 #' An example of a modified VariableTypes file to be used to Revalue SampleData.
 #'
-#' @format A data frame with 11 columns and 138 rows:
+#' @format A data frame with 12 columns and 138 rows:
 #' \describe{
 #'   \item{Variable}{Variable name, as listed in column name of data file.}
 #'   \item{Label}{Variable label, as desired in tables and figures.}
@@ -15,25 +15,19 @@
 #'   \item{Subcategory}{Optional additional categories for the variable.}
 #'   \item{Include}{Optional for filtering: whether or not this variable should be included.}
 #'   \item{MissingCode}{Optional: if a value should be considered NA.}
+#'   \item{MarkerGroup}{Broad group for coloring biomarker plots. Missing for non-lab variables.}
 #' }
 #' @details
-#' This is what an edited codebook looks like in practice. It began as the
-#' output of [CreateVariableTypesTemplate()] run on [SampleData], and was then
-#' filled in by hand: labels written for the columns that needed them, `sex`
-#' marked for recoding with its `Code` mapping, a missing code recorded where
-#' one applies, and `Category` / `Subcategory` / `Include` used to group
-#' variables for later selection.
-#'
-#' Most rows are left mostly blank, and that is normal. Of 138 variables only a
-#' handful carry a recode or a missing code; the rest simply need a readable
-#' label. A codebook is a place to record the exceptions, not a form to
-#' complete.
-#'
-#' Passing it with [SampleData] to [RevalueData()] is the first step of nearly
-#' every example in this package.
+#' Use [RevalueData()] to apply the labels, variable types, recoding rules
+#' and missing-value codes to [SampleData]. Use `Category`, `Subcategory`
+#' and `Include` to select variables for analysis.
+#' The PCA example uses `MarkerGroup` to keep the legend short. The
+#' 19 lab subcategories map to seven groups before fitting the PCA. For
+#' example, receptors and adhesion molecules share a color, but you can
+#' still select just the receptors using `Subcategory`.
 #'
 #' @seealso [SampleData] for the data it describes,
-#'   [CreateVariableTypesTemplate()] to generate one for your own data, and
+#'   [Codebook_CreateTemplate()] to generate one for your own data, and
 #'   [RevalueData()] to apply it.
 #'
 #' @source Exported from CreateVariableTypes(SampleData, "SampleData.csv") and modified in Excel.
@@ -42,29 +36,26 @@
 #'
 #' dim(SampleVariableTypes)
 #' table(SampleVariableTypes$Type)
+#' table(SampleVariableTypes$MarkerGroup)
 #'
 #' \donttest{
-#' # The whole codebook: one row per variable in SampleData
-#' htmltools::browsable(htmltools::HTML(as.character(
-#'   FreezeTableHeader(
-#'     SampleVariableTypes,
-#'     height = "420px", full_width = TRUE
-#'   )
-#' )))
+#' # Check which codebook entries are in SampleData.
+#' FreezeTableHeader(
+#'   SampleVariableTypes,
+#'   height = "420px", full_width = TRUE
+#' )
 #'
 #' # Only the rows carrying an instruction
 #' rows_WithRules <- !is.na(SampleVariableTypes$Code) |
 #'   (!is.na(SampleVariableTypes$MissingCode) & SampleVariableTypes$MissingCode != "")
 #'
-#' htmltools::browsable(htmltools::HTML(as.character(
-#'   FreezeTableHeader(
-#'     SampleVariableTypes[
-#'       rows_WithRules,
-#'       c("Variable", "Label", "Type", "Recode", "Code", "MissingCode")
-#'     ],
-#'     full_width = TRUE
-#'   )
-#' )))
+#' FreezeTableHeader(
+#'   SampleVariableTypes[
+#'     rows_WithRules,
+#'     c("Variable", "Label", "Type", "Recode", "Code", "MissingCode")
+#'   ],
+#'   full_width = TRUE
+#' )
 #'
 #' # The grouping columns define variable sets
 #' vars_Labs <- SampleVariableTypes$Variable[

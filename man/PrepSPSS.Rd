@@ -65,3 +65,19 @@ labels to fit (marking them with \code{"..."}), de-duplicates factor levels that
 collide after truncation, and records every truncation in a label map so no
 information is silently lost.
 }
+\examples{
+df_Study <- data.frame("Visit date" = as.Date("2024-01-01") + 0:2,
+  "Pulse (bpm)" = c(72, 81, 75), check.names = FALSE)
+PrepSPSS(df_Study, return = "map")
+}
+\references{
+\code{haven::write_sav()} writes the SPSS file.
+
+Wickham H, Miller E, Smith D (2026). haven: Import and Export 'SPSS',
+'Stata' and 'SAS' Files. R package version 2.6.0.
+\doi{10.32614/CRAN.package.haven}
+}
+\seealso{
+\code{\link[=ReadSciData]{ReadSciData()}},
+\code{\link[=RevalueData]{RevalueData()}}
+}

@@ -29,19 +29,37 @@ jobs:
 
       - uses: r-lib/actions/setup-r@v2
 
+      - name: Select optional packages for CI
+        id: ci
+        run: Rscript tools/ci-dependencies.R
+
       - uses: r-lib/actions/setup-r-dependencies@v2
         with:
-          extra-packages: any::pkgdown, local::.
+          dependencies: '"hard"'
+          install-quarto: 'true'
+          extra-packages: |
+            any::pkgdown
+            local::.
+            ${{ steps.ci.outputs.optional }}
           needs: website
 
       - name: Build site
         run: pkgdown::build_site_github_pages(new_process = FALSE, install = FALSE)
         shell: Rscript {0}
 
+      - name: Check reference pages, examples and gallery links
+        run: |
+          Rscript tools/build-reference-site.R --repair
+          Rscript tools/check-site.R
+          test -f docs/.nojekyll
+
       - name: Deploy to GitHub pages 🚀
         if: github.event_name != 'pull_request'
         uses: JamesIves/github-pages-deploy-action@d92aa235d04922e8f08b40ce78cc5442fcfbfa2f # v4.8.0
         with:
-          clean: false
+          clean: true
+          clean-exclude: |
+            CNAME
+            .well-known
           branch: gh-pages
           folder: docs

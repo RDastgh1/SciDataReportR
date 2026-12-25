@@ -8,7 +8,7 @@
 }
 \arguments{
 \item{x}{A \code{feature_differential_abundance} object, as returned by
-\code{\link[=AnalyzeFeatureDifferentialAbundance]{AnalyzeFeatureDifferentialAbundance()}}.}
+\code{\link[=DifferentialAbundance_Analyze]{DifferentialAbundance_Analyze()}}.}
 
 \item{...}{Unused.}
 }
@@ -16,5 +16,21 @@
 \code{x}, invisibly.
 }
 \description{
-Print a feature differential abundance object
+Display a summary of the fitted differential abundance analysis. Use
+\code{ResultsTable} to work with the individual feature estimates.
+}
+\examples{
+\donttest{
+set.seed(3)
+df_Panel <- data.frame(Group = rep(c("Case", "Control"), each = 20),
+  matrix(rnorm(800), nrow = 40))
+df_Panel$X1 <- df_Panel$X1 + 2 * (df_Panel$Group == "Case")
+fit <- DifferentialAbundance_Analyze(df_Panel, paste0("X", 1:20),
+  "Group", reference = "Control")
+print(fit)
+}
+}
+\seealso{
+\code{\link[=DifferentialAbundance_Analyze]{DifferentialAbundance_Analyze()}},
+\code{\link[=PlotVolcanoEffects]{PlotVolcanoEffects()}}
 }

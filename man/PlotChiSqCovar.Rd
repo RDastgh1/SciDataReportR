@@ -2,7 +2,7 @@
 % Please edit documentation in R/PlotChiSqCovar.R
 \name{PlotChiSqCovar}
 \alias{PlotChiSqCovar}
-\title{Plot Chi-Square Tests for Categorical Associations (optionally stratified by covariates)}
+\title{Compare categorical variables using chi-squared tests}
 \usage{
 PlotChiSqCovar(
   data,
@@ -10,7 +10,7 @@ PlotChiSqCovar(
   outcome_vars,
   covariates = NULL,
   Relabel = TRUE,
-  Ordinal = TRUE,
+  Ordinal = NULL,
   min_n = 4,
   Data = lifecycle::deprecated(),
   xVars = lifecycle::deprecated(),
@@ -19,7 +19,9 @@ PlotChiSqCovar(
   IncludeTrendSymbol = FALSE,
   covars = lifecycle::deprecated(),
   Pthresh = 0.05,
-  PVar = "PValue"
+  PVar = "PValue",
+  TreatOrdinalAs = "Categorical",
+  continuity_correction = TRUE
 )
 }
 \arguments{
@@ -27,13 +29,15 @@ PlotChiSqCovar(
 
 \item{predictor_vars}{Character vector of x-axis categorical variables.}
 
-\item{outcome_vars}{Character vector of y-axis categorical variables. If NULL, uses xVars.}
+\item{outcome_vars}{Names of categorical variables on the y-axis. Pass \code{NULL}
+explicitly to reuse \code{predictor_vars}.}
 
-\item{covariates}{Optional character vector of covariate variables used for stratification (not adjustment).}
+\item{covariates}{Optional categorical columns required to be nonmissing.
+These columns restrict the sample. They do not stratify or adjust the test.}
 
 \item{Relabel}{Logical; whether to use variable labels (sjlabelled) in the plot.}
 
-\item{Ordinal}{Logical; included for backward compatibility (currently unused here).}
+\item{Ordinal}{Set to TRUE to include ordered factors or FALSE to exclude them.}
 
 \item{min_n}{Minimum number of complete observations required for a tested association.}
 
@@ -43,10 +47,9 @@ PlotChiSqCovar(
 
 \item{yVars}{\strong{Deprecated} (since 19.15.0). Use \code{outcome_vars} instead.}
 
-\item{fdr_scope}{Either \code{"matrix"} (default) or \code{"per_outcome"}, passed to
-\code{\link[=ApplyFDRCorrection]{ApplyFDRCorrection()}}. \code{"matrix"} corrects across all p-values at once
-(historical behavior). \code{"per_outcome"} corrects separately within each
-outcome: outcomes are the y-axis variables (\code{outcome_vars}).}
+\item{fdr_scope}{Use \code{"matrix"} across all tests, \code{"per_outcome"} across
+predictors for each y-axis outcome, or \code{"per_predictor"} across outcomes for
+each x-axis predictor.}
 
 \item{IncludeTrendSymbol}{Logical; add a plus sign for \verb{0.05 < p <= 0.10}.}
 
@@ -55,16 +58,15 @@ outcome: outcomes are the y-axis variables (\code{outcome_vars}).}
 \item{Pthresh}{Significance threshold, default \code{0.05}. An explicitly supplied
 value takes precedence over a legacy significance threshold argument.}
 
-\item{PVar}{P-value column used for significance decisions. Defaults to raw
-\code{"PValue"}; select \code{"PValueFDR"} to use Benjamini-Hochberg adjusted values.
-Explicit legacy p-column names remain accepted. Existing, explicitly named
-FDR plots and adjusted-value columns are retained.
+\item{PVar}{P-values used to determine significance. Use \code{"PValue"} for
+raw p-values or \code{"PValueFDR"} for Benjamini-Hochberg (BH) adjusted p-values.}
 
-Explicit \code{Pthresh} takes precedence over \code{Alpha}, \code{FDRAlpha}, \code{label_q}, or
-\code{adjusted_significance_threshold}. Pairwise \code{star_p = "adjusted"} retains
-its legacy adjustment method unless \code{PVar} is supplied; \code{PVar = "PValueFDR"}
-always selects BH. \code{star_p = "none"} suppresses legacy pairwise stars.
-Stars retain conventional p-value tiers within the requested cutoff.}
+\item{TreatOrdinalAs}{Compare counts across levels. The chi-squared test does not test for an ordered trend.
+Options are \code{"Categorical"}, \code{"Exclude"}. Supply only one ordinal option.}
+
+\item{continuity_correction}{Apply Yates' correction to two-by-two
+chi-squared p-values (default \code{TRUE}). This does not affect Cramer's V
+or Fisher's exact test. Use the same setting when comparing functions.}
 }
 \value{
 A list with:
@@ -72,17 +74,20 @@ A list with:
 \item{pvaltable}{wide table of unadjusted p-values}
 \item{p_FDR}{ggplot for FDR-adjusted p-values}
 \item{pvaltable_FDR}{wide table of FDR-adjusted p-values}
-\item{details}{long table with diagnostics (n, warnings, strata info)}
+\item{Results}{One row per requested pair with the sample size, p-value,
+Cramer's V and the smallest expected cell count (\code{MinExpected}) for tested pairs.}
 }
 \description{
-Conducts Chi-square tests between sets of categorical variables and visualizes the results.
-NOTE: Chi-square tests do not natively "adjust" for covariates. If \code{covars} are provided,
-this function can (optionally) run tests \emph{within strata} (each combination of covariate levels),
-and combine p-values across strata (Fisher's method) for a single summary p-value per pair.
-If you need true covariate adjustment, use regression-based models (logistic/multinomial).
+Test whether the distribution of one categorical variable differs across
+levels of another. The plot shows Cramer's V for each pair.
 }
 \details{
-Categorical input safeguards apply to categorical \code{predictor_vars}, \code{outcome_vars}, and stratification \code{covariates}.
+For example, to compare diagnosis by sex, each participant contributes
+to one cell of the diagnosis by sex table. If you include study site in
+\code{covariates}, participants missing site are excluded. The test still
+pools the sites. Use a regression model to adjust for study site.
+
+Categorical input safeguards apply to categorical \code{predictor_vars}, \code{outcome_vars}, and \code{covariates}.
 Numeric columns are converted locally to factors, with a warning, only when
 all observed values are finite whole-number codes and there are at most 10
 distinct non-missing values. Other numeric inputs error: explicitly convert
@@ -95,36 +100,49 @@ and existing restrictions on the required number of groups still apply.
 }
 \section{Statistical results and provenance}{
 
-See \link{inference-results} for the shared \code{Results} and \code{Metadata} contract.
+See \link{inference-results} for the columns in \code{Results} and the model settings in \code{Metadata}.
+}
+
+\section{Interpreting the test}{
+
+P-values use \ifelse{latex}{\code{stats::chisq.test()}}{\code{\link[stats:chisq.test]{stats::chisq.test()}}} with the selected continuity correction
+for two-by-two tables. Cramer's V uses the uncorrected Pearson statistic
+for the same complete observations. If expected counts are small, the
+chi-squared approximation may be inaccurate. Review \code{Results$MinExpected}
+and consider Fisher's exact test for sparse tables.
+}
+
+\section{Reading the plot}{
+
+\itemize{
+\item \strong{Rows} show categorical outcomes.
+\item \strong{Columns} show categorical predictors.
+\item \strong{Color} shows Cramer's V, the strength of association.
+\item \strong{Shape and size} indicate the significance category. Size increases with minus
+log10 of the p-value up to 5.
+\item \strong{Missing cells}. Self-comparisons are omitted. Check the contingency table if
+a test is unavailable.
+}
 }
 
 \examples{
-data(SampleData)
-data(SampleVariableTypes)
-
-Labelled <- RevalueData(SampleData, SampleVariableTypes)$RevaluedData
-
-# Derive a few more categorical variables so the matrix has off-diagonal
-# structure to read; self-associations are dropped.
-Labelled$APOE4 <- ifelse(
-  grepl("E4", as.character(Labelled$Genotype)), "Carrier", "Non-carrier")
-Labelled$AgeGroup <- cut(
-  Labelled$age, breaks = c(-Inf, 65, 80, Inf),
-  labels = c("<65", "65-79", "80+"))
-Labelled$TauTertile <- cut(
-  Labelled$tau,
-  breaks = stats::quantile(Labelled$tau, c(0, 1 / 3, 2 / 3, 1), na.rm = TRUE),
-  labels = c("Low", "Middle", "High"), include.lowest = TRUE)
-
-result <- PlotChiSqCovar(
-  Labelled,
-  predictor_vars = c("Diagnosis", "sex", "APOE4"),
-  outcome_vars = c("Genotype", "AgeGroup", "TauTertile")
+# Compare recorded symptoms across sites and treatment groups
+set.seed(12)
+df_Study <- data.frame(
+  Site = factor(rep(c("East", "West", "North"), each = 120)),
+  Treatment = factor(rep(c("Active", "Placebo"), 180))
 )
-
-# Raw p-value associations
-result$p
-
-# FDR-adjusted associations
-result$p_FDR
+df_Study$Fatigue <- factor(rbinom(360, 1, 0.4))
+df_Study$Headache <- factor(rbinom(360, 1, 0.25))
+df_Study$Nausea <- factor(rbinom(360, 1, ifelse(df_Study$Treatment == "Active", 0.5, 0.2)))
+fit <- PlotChiSqCovar(
+  data = df_Study, predictor_vars = c("Site", "Treatment"),
+  outcome_vars = c("Fatigue", "Headache", "Nausea")
+)
+fit$p_FDR
+fit$pvaltable
+}
+\seealso{
+\code{\link[=PlotAnovaRelationshipsMatrix]{PlotAnovaRelationshipsMatrix()}},
+\code{\link[=PlotMiningMatrix]{PlotMiningMatrix()}}
 }

@@ -1,15 +1,19 @@
 #' Plot a spider chart across continuous and binary variables
 #'
-#' This function summarizes a set of variables and displays them on a spider
+#' Summarize the selected variables on a spider
 #' chart. Continuous variables are plotted as mean z-scores by default using
-#' `CreateZScoreObject()`, while binary variables are plotted as percentages. It can
+#' `ZScore_CreateObject()`, while binary variables are plotted as percentages. It can
 #' overlay groups on one spider chart or facet by group, optionally fill the
 #' polygons, relabel spokes using variable labels, wrap long labels, reorder
 #' variables to visually emphasize between-group differences, and optionally
 #' return an interactive radar chart using plotly.
 #'
+#' @param Palette Deprecated. Use `palette`.
+#' @param PointSize Deprecated. Use `point_size`.
+#' @param PlotTitle Deprecated. Use `plot_title`.
 #' @param data A data frame.
 #' @param variables Character vector of variable names to plot.
+#'   Ordered measurements with more than two observed levels use level ranks (1, 2, 3, ...).
 #' @param group_var Optional grouping variable name. If NULL, one overall
 #'   summary profile is plotted.
 #' @param Relabel Logical; if TRUE, use variable labels when available.
@@ -28,15 +32,15 @@
 #' @param BinaryPositiveValue Optional positive value to use for non-factor
 #'   binary variables. Defaults to `1`. For factor variables, the second factor
 #'   level is used.
-#' @param Palette Optional character name of an `hcl.colors()` palette. When
+#' @param palette Optional character name of an `hcl.colors()` palette. When
 #'   `NULL` (the default), the SciDataReportR palette is used. Passing a name
 #'   such as `"Dark 3"` still works exactly as before.
 #' @param LineSize Numeric line width for the static ggplot version.
-#' @param PointSize Numeric point size for the static ggplot version.
+#' @param point_size Numeric point size for the static ggplot version.
 #' @param ShowPoints Logical; if TRUE, show points at each spoke in the static
 #'   ggplot version.
 #' @param LegendTitle Optional legend title. Defaults to `GroupVariable`.
-#' @param PlotTitle Optional plot title.
+#' @param plot_title Optional plot title.
 #' @param Subtitle Optional plot subtitle.
 #' @param Caption Optional plot caption.
 #' @param AxisLabelSize Numeric axis text size for spoke labels in the static
@@ -71,23 +75,27 @@
 #' @param GroupVariable \strong{Deprecated} (since 19.15.0). Use \code{group_var} instead.
 #' @param TooltipDigits \strong{Deprecated} (since 19.15.0). Use \code{tooltip_digits} instead.
 #' @param MakeInteractive \strong{Deprecated} (since 19.15.0). Use \code{interactive} instead.
+#'
+#' @references
+#' The interactive chart uses `plotly::plot_ly()`.
+#'
+#' Sievert C (2020). Interactive Web-Based Data Visualization with R,
+#' plotly, and shiny. Chapman and Hall/CRC. ISBN 9781138331457.
+#' \doi{10.1201/9780429447273}
+#'
 #' @examples
 #' data(SampleData)
 #' data(SampleVariableTypes)
 #'
-#' Labelled <- RevalueData(SampleData, SampleVariableTypes)$RevaluedData
+#' df_All <- RevalueData(SampleData, SampleVariableTypes)$RevaluedData
 #'
-#' vars_biomarkers <- c(
-#'   "Ab_42", "p_tau", "tau", "GRO_alpha", "MMP10", "MMP7", "TRAIL_R3"
-#' )
-#' categories_biomarkers <- c(
-#'   "Neurodegeneration", "Neurodegeneration", "Neurodegeneration",
-#'   "Inflammation", "Inflammation", "Matrix remodeling", "TNF signaling"
-#' )
+#' vars_biomarkers <- c("tau", "p_tau", "IL_16", "Vitronectin", "Ab_42", "Creatine_Kinase_MB")
+#' index <- match(vars_biomarkers, SampleVariableTypes$Variable)
+#' categories_biomarkers <- SampleVariableTypes$Subcategory[index]
 #'
 #' # Input order preserves the supplied clinical/domain sequence.
 #' PlotSpiderChart(
-#'   data = Labelled,
+#'   data = df_All,
 #'   variables = vars_biomarkers,
 #'   group_var = "Diagnosis",
 #'   VariableOrder = "input"
@@ -95,7 +103,7 @@
 #'
 #' # Discrimination puts the largest between-group differences next to each other.
 #' PlotSpiderChart(
-#'   data = Labelled,
+#'   data = df_All,
 #'   variables = vars_biomarkers,
 #'   group_var = "Diagnosis",
 #'   VariableOrder = "discrimination"
@@ -103,7 +111,7 @@
 #'
 #' # Hierarchical order groups biomarkers with similar Diagnosis profiles.
 #' PlotSpiderChart(
-#'   data = Labelled,
+#'   data = df_All,
 #'   variables = vars_biomarkers,
 #'   group_var = "Diagnosis",
 #'   VariableOrder = "hierarchical"
@@ -111,7 +119,7 @@
 #'
 #' # Greedy order places consecutive spokes with maximally different profiles.
 #' PlotSpiderChart(
-#'   data = Labelled,
+#'   data = df_All,
 #'   variables = vars_biomarkers,
 #'   group_var = "Diagnosis",
 #'   VariableOrder = "greedy"
@@ -120,7 +128,7 @@
 #' # Category/discrimination order keeps domains together, then ranks the
 #' # biomarkers within each domain by their between-group difference.
 #' PlotSpiderChart(
-#'   data = Labelled,
+#'   data = df_All,
 #'   variables = vars_biomarkers,
 #'   group_var = "Diagnosis",
 #'   VariableOrder = "category_discrimination",
@@ -129,7 +137,7 @@
 #'
 #' # Interactive (plotly) version of the category-aware chart.
 #' PlotSpiderChart(
-#'   data = Labelled,
+#'   data = df_All,
 #'   variables = vars_biomarkers,
 #'   group_var = "Diagnosis",
 #'   VariableOrder = "category_discrimination",
@@ -148,6 +156,7 @@
 #' Entirely missing or unsupported columns error. Caller data are unchanged,
 #' and existing restrictions on the required number of groups still apply.
 #' @export
+#' @seealso [PlotGroupHeatmap()]
 PlotSpiderChart <- function(data,
     variables,
     group_var = NULL,
@@ -160,12 +169,12 @@ PlotSpiderChart <- function(data,
     VariableOrder = "input",
     VariableCategories = NULL,
     BinaryPositiveValue = 1,
-    Palette = NULL,
+    palette = NULL,
     LineSize = 1,
-    PointSize = 2,
+    point_size = 2,
     ShowPoints = FALSE,
     LegendTitle = NULL,
-    PlotTitle = NULL,
+    plot_title = NULL,
     Subtitle = NULL,
     Caption = NULL,
     AxisLabelSize = 12,
@@ -188,7 +197,28 @@ PlotSpiderChart <- function(data,
     Variables = lifecycle::deprecated(),
     GroupVariable = lifecycle::deprecated(),
     TooltipDigits = lifecycle::deprecated(),
-    MakeInteractive = lifecycle::deprecated()) {
+    MakeInteractive = lifecycle::deprecated(),
+    Palette = lifecycle::deprecated(),
+    PointSize = lifecycle::deprecated(),
+    PlotTitle = lifecycle::deprecated()) {
+  if (lifecycle::is_present(Palette)) {
+    if (!missing(palette)) stop("Supply only one of Palette and palette.")
+    lifecycle::deprecate_warn("23.0.0", "PlotSpiderChart(Palette)", "PlotSpiderChart(palette)")
+    palette <- Palette
+  }
+  Palette <- palette
+  if (lifecycle::is_present(PointSize)) {
+    if (!missing(point_size)) stop("Supply only one of PointSize and point_size.")
+    lifecycle::deprecate_warn("23.0.0", "PlotSpiderChart(PointSize)", "PlotSpiderChart(point_size)")
+    point_size <- PointSize
+  }
+  PointSize <- point_size
+  if (lifecycle::is_present(PlotTitle)) {
+    if (!missing(plot_title)) stop("Supply only one of PlotTitle and plot_title.")
+    lifecycle::deprecate_warn("23.0.0", "PlotSpiderChart(PlotTitle)", "PlotSpiderChart(plot_title)")
+    plot_title <- PlotTitle
+  }
+  PlotTitle <- plot_title
   # Deprecated argument shims (SciDataReportR 19.15.0)
   if (lifecycle::is_present(Data)) {
     lifecycle::deprecate_warn("19.15.0", "PlotSpiderChart(Data)", "PlotSpiderChart(data)")
@@ -251,6 +281,7 @@ PlotSpiderChart <- function(data,
     stop("GroupVariable must be a column in Data.")
   }
 
+  Data <- .ScoreOrdinals(Data, setdiff(Variables, GetBinaryVars(Data)))
   if (!is.null(VariableCategories) && length(VariableCategories) != length(Variables)) {
     stop("VariableCategories must be NULL or the same length as Variables.")
   }
@@ -432,7 +463,7 @@ PlotSpiderChart <- function(data,
 
   if (length(ContinuousVars) > 0 && ContinuousScaling == "zscore") {
     ZResult <- tryCatch(
-      CreateZScoreObject(
+      ZScore_CreateObject(
         data = PlotData,
         variables = ContinuousVars,
         names_prefix = "Z_",
@@ -446,8 +477,8 @@ PlotSpiderChart <- function(data,
 
     if (is.null(ZResult)) {
       stop(
-        "CreateZScoreObject() call failed inside PlotSpiderChart(). ",
-        "Please check the current CreateZScoreObject() argument names in SciDataReportR."
+        "ZScore_CreateObject() call failed inside PlotSpiderChart(). ",
+        "Please check the current ZScore_CreateObject() argument names in SciDataReportR."
       )
     }
 
@@ -461,12 +492,12 @@ PlotSpiderChart <- function(data,
       PlotData <- ZResult$Data
     } else {
       stop(
-        "CreateZScoreObject() returned an object format that PlotSpiderChart() does not recognize."
+        "ZScore_CreateObject() returned an object format that PlotSpiderChart() does not recognize."
       )
     }
 
     # Reminder for future package work:
-    # CreateZScoreObject() currently uses mean centering and SD scaling.
+    # ZScore_CreateObject() currently uses mean centering and SD scaling.
     # If you later add robust scaling there, update this function so the
     # 'median' option can optionally use median centering and robust scaling.
   }
@@ -503,7 +534,7 @@ PlotSpiderChart <- function(data,
       SummaryVar <- CurrentVar
 
       if (ContinuousScaling == "zscore") {
-        SummaryVar <- paste0("Z_", CurrentVar)
+        SummaryVar <- ZResult$ScoreNames[match(CurrentVar, ZResult$Parameters$Variable)]
       }
 
       if (ContinuousScaling == "minmax") {
@@ -764,7 +795,7 @@ PlotSpiderChart <- function(data,
       TypeTable$SpokeLabel[match(FinalVariables, TypeTable$Variable)]
     })
 
-    p_int <- plotly::plot_ly()
+    p_int <- plotly::plot_ly(height = InteractiveHeight, width = InteractiveWidth)
 
     for (CurrentGroup in GroupLevels) {
       GroupData <- PlotlyData %>%

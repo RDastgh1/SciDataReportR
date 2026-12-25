@@ -135,7 +135,7 @@ ScidrReviewCodebook <- function(object, codebook = NULL) {
       different <- which(selected & (is.na(actual) | actual != requested))
       if (length(different)) resolved$Diagnostics <- dplyr::bind_rows(resolved$Diagnostics, tibble::tibble(
         Issue = "temporal_declarations_not_applied", Detail = paste0(paste(codebook$Variable[different], collapse = ", "),
-          ": codebook temporal declarations do not change saved models in a review view. Rerun DetectDataAnomalies() to apply them.")))
+          ": codebook temporal declarations do not change saved models in a review view. Rerun Anomaly_Detect() to apply them.")))
     }
     catalogs[[analysis]] <- resolved$Variables
     if (nrow(resolved$Diagnostics)) {

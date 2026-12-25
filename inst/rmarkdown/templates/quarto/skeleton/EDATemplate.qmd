@@ -1,5 +1,5 @@
 ---
-title: "Exploratory EDA"
+title: "Exploratory data analysis"
 author: "Raha Dastgheyb"
 title-block-banner: true
 date: "last-modified"
@@ -7,214 +7,226 @@ format:
   html:
     embed-resources: true
     toc: true
+    toc-location: left
     smooth-scroll: true
     theme: zephyr
 execute:
   echo: false
   message: false
   warning: false
-code-fold: true
+  cache: false
+params:
+  data_file: "StudyData.csv"
+  codebook: "VariableTypes.csv"
+  id: null
+  group: null
+  run_pca: false
 ---
 
-```{r LoadPackages}
+```{r}
+#| label: LoadPackages
 #| include: false
-library(readxl)
-library(readr)
-library(ggplot2)
-library(tidyverse)
-library(gtsummary)
 library(SciDataReportR)
 library(here)
+library(dplyr)
+library(readr)
+library(readxl)
+library(ggplot2)
+library(gtsummary)
 ```
 
-
-
-```{r LoadData}
+```{r}
+#| label: LoadData
 #| include: false
-
-DataFile <- "sasp.csv" ## Replace this with the name of your data file
-
-VariableTypesFile <- "VariableTypes_RD_2024_03_05.csv" ## Replace this with the name of your VariableTypes file.  If you don't have one, then prior to generating this report run the CreateVariableTypesTemplate() function which you can then edit in excel 
-  
-AllData <- read_csv(here("Data", "Raw", DataFile ))
-VariableTypes<- read_csv(here("Data", "Raw", VariableTypesFile ))
-# Revalue the data based on the variable types file to adjust categorical values, missing values, labels, etc.
-
-Data_Revalued <- RevalueData(AllData, VariableTypes)
-## Check the warnings on Data_Revalued to make sure it matches
-df_All <- Data_Revalued$RevaluedData
-
-
-
+ReadStudyFile <- function(path) {
+  if (!file.exists(path)) stop("File not found at ", path)
+  switch(tolower(tools::file_ext(path)),
+    csv = readr::read_csv(path, show_col_types = FALSE),
+    xlsx = readxl::read_xlsx(path),
+    stop("Use a CSV or XLSX file."))
+}
+fn_Data <- here::here("Data", "Raw", params$data_file)
+fn_VarTypes <- if (!is.null(params$codebook)) here::here("Data", "Clean", params$codebook)
+df_Raw <- ReadStudyFile(fn_Data)
+VariableTypes <- if (!is.null(fn_VarTypes)) ReadStudyFile(fn_VarTypes)
 ```
 
 ::: callout-note
-## Files Used
+The data file being used is `r fn_Data`
 
-Data File: `r DataFile`
-
-Codebook: `r VariableTypesFile`
+The codebook being used is `r if (is.null(fn_VarTypes)) "none (manual recoding)" else fn_VarTypes`
 :::
 
-```{r FilterData}
-#| fig-width: 8
-#| include: true
+```{r}
+#| label: RecodeData
+if (!is.null(VariableTypes)) {
+  recoded <- RevalueData(df_Raw, VariableTypes)
+  df_All <- recoded$RevaluedData
+  print(recoded$warninglist)
+  print(recoded$not_in_data)
+} else {
+  # TODO: Recode missing values and categorical variables for this dataset.
+  df_All <- df_Raw
+}
+```
 
-VariableTypes <- VariableTypes %>% filter(Exclude !=1 | is.na(Exclude)) # only focus on variable you are not excluding
+## Check participant IDs and variables
 
-## Make sure Variable Types ONLY includes variables
+```{r}
+#| label: CheckData
+if (!all(c(params$id, params$group) %in% names(df_All))) stop("Check the ID and group column names.")
+if (!is.null(params$id)) {
+  ids <- df_All[[params$id]]
+  missing_id <- is.na(ids) | !nzchar(trimws(as.character(ids)))
+  print(data.frame(Records = nrow(df_All), MissingIDs = sum(missing_id),
+    RepeatedIDs = sum(duplicated(ids[!missing_id]))))
+}
+if (!is.null(VariableTypes)) {
+  review <- Codebook_Update(df_All, VariableTypes, RemoveMissing = FALSE)
+  print(review$NewVariables)
+  print(review$NotExistingVariables)
+  print(review$MismatchedLabels)
+  VariableTypes <- review$UpdatedCodebook
+}
+```
 
-vars_Continuous <- getNumVars(df_All)
-vars_Categorical <- getCatVars(df_All)
-vars_All <- VariableTypes$Variable
+If a second dataset is needed, check the matching IDs and the number of rows before using the merged data.
 
-## For the purposes of this example, we are limiting the number of variables. You do not need to do this with your own data
-if(length(vars_Continuous)>15){vars_Continuous <- vars_Continuous[1:15]}
-if(length(vars_Categorical)>15){vars_Categorical <- vars_Categorical[1:15]}
-if(length(vars_All)>15){vars_All <- vars_All[1:15]}
-##Sample Code to get lists of over variables from codebook
+```{r}
+#| label: ReviewMerge
+#| eval: false
+#| echo: true
+df_Labs <- ReadStudyFile(here::here("Data", "Raw", "Labs.csv"))
+merge_review <- Merge_SafeMerge(df_All, df_Labs, by = params$id, name = "Lab results",
+  harmonize_keys = FALSE, expected_relationship = "one-to-one")
+merge_review$summary
+merge_review$validation$Diagnostics
+```
+
+```{r}
+#| label: AnalysisControls
+vars_Included <- setdiff(names(df_All), params$id)
+if (!is.null(VariableTypes) && "Exclude" %in% names(VariableTypes)) {
+  excluded <- tolower(as.character(VariableTypes$Exclude)) %in% c("1", "true", "yes")
+  vars_Included <- setdiff(vars_Included, VariableTypes$Variable[excluded])
+}
 # vars_Table1 <- VariableTypes %>% filter(Table1 ==1) %>% pull(Variable)
+vars_All <- head(vars_Included, 15)
+vars_Continuous <- head(intersect(GetNumVars(df_All), vars_Included), 15)
+vars_Categorical <- head(intersect(GetCatVars(df_All), vars_Included), 15)
+vars_Continuous <- Filter(function(v) {
+  x <- df_All[[v]]
+  length(unique(x[is.finite(x)])) > 1L
+}, vars_Continuous)
+vars_Categorical <- Filter(function(v) any(!is.na(df_All[[v]])), vars_Categorical)
 ```
 
+## Missing data
 
-# Codebook
-
-```{r Codebook}
-#| fig-width: 8
-#| fig-height: 8
-#| column: screen
-
-
-FormattedDataDictionary(df_All %>% select(all_of(vars_All))) %>% gt::tab_options(container.height = 900)
-
-```
-
-# Data Exploration
-
-## Distributions of Continuous Variables
-
-```{r ContinuousDistributions}
-#| fig-width: 8
-#| fig-height: 10
-#| column: screen
-
-
-CreateSummaryTable(df_All, vars_Continuous)
-
-
-PlotContinuousDistributions(df_All, Variables = vars_Continuous)
-
-
-```
-
-## Distributions of Categorical Variables
-
-```{r CategoricalDistributions}
-#| fig-width: 8
-#| fig-height: 10
-
-
-
-PlotCategoricalDistributions(df_All, vars_Categorical)
-
-
-```
-
-## MissingData
-
-```{r MissingData}
+```{r}
+#| label: MissingData
 #| fig-width: 8
 #| fig-height: 7
-#| column: screen
-
-PlotMissingData(df_All%>% select(all_of(vars_All)))
-
-  
+if (length(vars_All)) PlotMissingData(df_All[vars_All])
 ```
 
-## Table 1
+## Distributions
 
-```{r Table1}
-
-
-
-MakeTable1(df_All %>% select(all_of(vars_All))) %>% as_gt() %>% gt::tab_options(container.height = 900)
-
-  
+```{r}
+#| label: ContinuousSummary
+if (length(vars_Continuous)) CreateSummaryTable(df_All, vars_Continuous)
 ```
 
-## Exploratory Associations
-
-FDR adjusted
-
-```{r ExploratoryAssociations}
-#| fig-width: 10
-#| fig-height: 5
-#| column: screen
-
-PM<- PlotMiningMatrix(df_All, vars_All, vars_All)
-p<- PM$FDRCorrected$plot
-
-p 
-
-## if you want it interactive in a scrollbox:
-#plotly::ggplotly(p, width = 1600, height = 1000)
-  
-  
-```
-
-# Dimension Reduction
-
-## Scree Plot
-
-```{r PCAScree}
-#| fig-width: 10
-#| fig-height: 4
-#| column: screen
-
-PCAObj <- CreatePCATable(df_All, vars_Continuous)
-PCAObj$p_scree
-```
-
-## Lollipop
-
-```{r PCALollipop}
-#| fig-width: 10
-#| fig-height: 4
-#| column: screen
-
-PCAObj$Lollipop
-```
-
-## PCA Associations
-
-Correlations for now, but can be any of the options
-
-```{r PCAAssociations}
+```{r}
+#| label: ContinuousDistributions
 #| fig-width: 8
-#| fig-height: 5
-#| column: screen
-
-#extract component names
-vars_PCA <- PCAObj$Scores %>% colnames()
-
-# Create Vizualizations
-
-PCACorrObj <- PlotCorrelationsHeatmap(PCAObj$CombinedData, vars_PCA, vars_Continuous)
-
-PCACorrObj$Unadjusted$plot
+#| fig-height: 8
+if (length(vars_Continuous)) {
+  print(PlotContinuousDistributions(df_All, variables = vars_Continuous))
+}
 ```
-# Version Info For Reproducibility
 
-```{r PrintAndSave, warning = FALSE,  include=TRUE,cache=FALSE, fig.width = 10, fig.height = 26}
+```{r}
+#| label: CategoricalDistributions
+if (length(vars_Categorical)) PlotCategoricalDistributions(df_All, vars_Categorical)
+```
 
-filename<- paste0( "Step1_EDA_", format(Sys.time(), "%Y-%m-%d %I-%p"), ".RData") # Change this to change the filename
+## Participant characteristics
 
-### Uncomment this section to save the RData file
+```{r}
+#| label: TableOne
+if (length(vars_All)) MakeTable1(df_All, variables = vars_All) %>% as_gt()
+```
+
+## Correlations
+
+```{r}
+#| label: Correlations
+#| fig-width: 9
+if (length(vars_Continuous) >= 2L) {
+  correlations <- PlotCorrelationsHeatmap(df_All, vars_Continuous, vars_Continuous, triangle = "upper")
+  p <- correlations$Unadjusted$plot
+  print(p)
+  #plotly::ggplotly(p, width = 1600, height = 1000)
+}
+```
+
+## Data dictionary
+
+```{r}
+#| label: Codebook
+if (!is.null(VariableTypes) && length(vars_All)) Codebook_FormattedDictionary(df_All[vars_All])
+```
+
+## Group comparisons
+
+```{r}
+#| label: CompareGroups
+vars_Measures <- setdiff(vars_Continuous, params$group)
+if (!is.null(params$group) && length(vars_Measures)) {
+  comparison <- MakeComparisonTable(df_All, params$group, vars_Measures, AddEffectSize = TRUE)
+  comparison
+} else {
+  cat("No group comparison requested or no continuous outcomes available.")
+}
+```
+
+```{r}
+#| label: GroupDiagnostics
+if (!is.null(params$group) && length(vars_Measures)) {
+  print(comparison$Diagnostics)
+  print(PlotPValueComparisons(comparison, PVar = "PValueFDR"))
+}
+```
+
+## Principal component analysis
+
+```{r}
+#| label: PrincipalComponents
+vars_PCA <- vars_Measures
+if (isTRUE(params$run_pca) && length(vars_PCA) >= 2L) {
+  PCA <- PCA_CreateObject(df_All, variables = vars_PCA, Mode = "classic")
+  print(PCA$p_scree)
+  print(PCA$Lollipop)
+  df_All <- PCA$CombinedData
+  if (!is.null(VariableTypes)) {
+    review <- Codebook_Update(df_All, VariableTypes, RemoveMissing = FALSE)
+    VariableTypes <- review$UpdatedCodebook
+    VariableTypes$Category[VariableTypes$Variable %in% PCA$ScoreNames] <- "Principal components"
+    print(review$NewVariables)
+    print(review$NotExistingVariables)
+  }
+} else {
+  cat("PCA was skipped. Select at least two measures and set run_pca to true to include it.")
+}
+```
+
+## Reproducibility
+
+```{r}
+#| label: Reproducibility
+filename <- paste0("EDA_", format(Sys.time(), "%Y-%m-%d %I-%p"), ".RData")
 # save.image(file = paste0(here("Data", "Clean"),"/", filename))
 # print(paste("For future reference, the analyzed data shown here has been saved as", filename))
-
-
 print(sessionInfo())
- 
 ```

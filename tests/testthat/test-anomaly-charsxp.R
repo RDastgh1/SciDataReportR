@@ -48,18 +48,18 @@ test_that("a backend condition value R cannot touch still renders a queue and a 
     Sex = rep(c("Female", "Male"), each = n / 2),
     Measure = c(stats::rnorm(n / 2, 10, 1), stats::rnorm(n / 2, 30, 1)))
   df_Data$Measure[1] <- 30
-  result <- DetectDataAnomalies(df_Data, c("Sex", "Measure"), id_var = "ID", methods = "conditional")
+  result <- Anomaly_Detect(df_Data, c("Sex", "Measure"), id_var = "ID", methods = "conditional")
   rows <- which(vapply(result$CellResults$Conditions, length, integer(1)) > 0L)
   skip_if(!length(rows), "the backend reported no conditions for this fixture")
   # Poison one stored condition the way the backend did, then confirm the queue
   # and the page are built rather than aborting on the whole run.
   result$CellResults$Conditions[[rows[1]]][[1]]$value_comp <- MakeCharsxp("Female")
-  queue <- CreateAnomalyReviewQueue(result)
+  queue <- Anomaly_CreateReviewQueue(result)
   poisoned <- queue$Evidence$Conditions[vapply(queue$Evidence$Conditions, length, integer(1)) > 0L]
   expect_true(any(vapply(poisoned, function(conditions)
     any(vapply(conditions, function(condition) identical(condition$value_comp, "Female"), logical(1))), logical(1))))
   expect_true(all(vapply(queue$Evidence$Conditions, function(conditions)
     all(vapply(conditions, function(condition) typeof(condition$value_comp) != "char", logical(1))), logical(1))))
-  html <- as.character(ExploreDataAnomalies(result))
+  html <- as.character(Anomaly_Explore(result))
   expect_true(any(grepl("Female", html, fixed = TRUE)))
 })

@@ -3,9 +3,9 @@ test_that("every pipeline names absent columns and supports cohort masking", {
     model <- MaskedTestModel(pipeline)
     df_New <- MaskedTestInputs(pipeline, "Projection")
     variable <- names(df_New)[1L]
-    expect_warning(suppressMessages(ProjectCluster(model, df_New[-1L])), variable, fixed = TRUE, info = pipeline)
-    expect_message(suppressWarnings(ProjectCluster(model, df_New[-1L], missing_variables = "error")), "deprecated")
-    prepared <- suppressWarnings(suppressMessages(PrepareMaskedProjection(model, variable)))
+    expect_warning(suppressMessages(Cluster_Project(model, df_New[-1L])), variable, fixed = TRUE, info = pipeline)
+    expect_message(suppressWarnings(Cluster_Project(model, df_New[-1L], missing_variables = "error")), "deprecated")
+    prepared <- suppressWarnings(suppressMessages(Cluster_PrepareMask(model, variable)))
     projected <- MaskedTestProject(prepared, df_New[-1L], missing_variables = "mask")
     expect_identical(projected$Specification$projection$masked_variables, variable, info = pipeline)
     labels <- unique(model$DataWithClusters$Cluster)
@@ -15,7 +15,7 @@ test_that("every pipeline names absent columns and supports cohort masking", {
     expect_true(projected$ProjectionFit$mask_check$overall$MeanARI <= 1, info = pipeline)
     expect_true("Flag_UnreliableCluster" %in% names(projected$DataWithClusters))
     if (grepl("^SOM", pipeline)) {
-      explanation <- ExplainSOMAssignment(projected, row = 1L)
+      explanation <- SOM_ExplainAssignment(projected, row = 1L)
       expect_identical(explanation$settings$observed_variables, setdiff(model$vars_used, variable))
     }
     df_Missing <- df_New[1:2, -1L, drop = FALSE]
@@ -54,9 +54,9 @@ test_that("Gaussian masking equals the marginal posterior for all covariance mod
 
 test_that("prepared caches reuse calibration and survive serialization", {
   model <- MaskedTestModel("KMeans")
-  prepared <- suppressMessages(PrepareMaskedProjection(model, "Var1"))
+  prepared <- suppressMessages(Cluster_PrepareMask(model, "Var1"))
   reference <- prepared$MaskedProjectionCache
-  expect_message(again <- PrepareMaskedProjection(prepared, "Var1"), NA)
+  expect_message(again <- Cluster_PrepareMask(prepared, "Var1"), NA)
   expect_identical(again$MaskedProjectionCache, reference)
   path <- tempfile(fileext = ".rds")
   on.exit(unlink(path))
@@ -73,8 +73,8 @@ test_that("guards and unmasked projection preserve the original reference and RN
   for (pipeline in MaskedTestPipelines) {
     model <- MaskedTestModel(pipeline)
     df_New <- MaskedTestInputs(pipeline, "Projection")
-    expect_error(ProjectCluster(model, df_New[FALSE], missing_variables = "mask"), "every training variable")
-    expect_warning(PrepareMaskedProjection(model, head(model$vars_used, floor(length(model$vars_used) / 2) + 1L)), "More than half")
+    expect_error(Cluster_Project(model, df_New[FALSE], missing_variables = "mask"), "every training variable")
+    expect_warning(Cluster_PrepareMask(model, head(model$vars_used, floor(length(model$vars_used) / 2) + 1L)), "More than half")
     slot <- if (grepl("^SOM", pipeline)) "ModelInfo_SOM" else .ClusterNativeInfo(model)
     before <- model[[slot]]$ProjectionReference
     set.seed(671L)
@@ -99,13 +99,13 @@ test_that("guards and unmasked projection preserve the original reference and RN
 
 test_that("redundant SOM markers remain recoverable and novel tails are calibrated", {
   model <- ProjectionTestModel()
-  prepared <- suppressMessages(PrepareMaskedProjection(model, "Var1"))
+  prepared <- suppressMessages(Cluster_PrepareMask(model, "Var1"))
   result <- MaskedTestProject(prepared, EmbeddedTestData("Projection")[-1L],
     missing_variables = "mask", mask_recovery_threshold = .65)
   expect_gt(result$ProjectionFit$mask_check$overall$MeanARI, .7)
   expect_false(any(result$DataWithClusters$Flag_UnreliableCluster, na.rm = TRUE))
   expect_lt(mean(result$DataWithClusters$NoveltyP <= .01, na.rm = TRUE), .05)
-  expect_s3_class(PlotMaskRecovery(result), "ggplot")
+  expect_s3_class(Cluster_PlotMaskRecovery(result), "ggplot")
 })
 
 test_that("a defining marker loss flags an unreliable cluster", {
@@ -118,7 +118,7 @@ test_that("a defining marker loss flags an unreliable cluster", {
   df_Training$Var3 <- df_Training$Var2
   model <- suppressMessages(CreateClusterModel_KMeans(df_Training, names(df_Training),
     method = "finalize", final_k = 4L, Scaling = "None"))
-  result <- suppressWarnings(suppressMessages(ProjectCluster(model, df_Training[-1L], missing_variables = "mask")))
+  result <- suppressWarnings(suppressMessages(Cluster_Project(model, df_Training[-1L], missing_variables = "mask")))
   expect_true(any(!result$ProjectionFit$mask_check$by_cluster$Recovered))
   expect_true(any(result$DataWithClusters$Flag_UnreliableCluster, na.rm = TRUE))
 })
@@ -128,14 +128,14 @@ test_that("automatic and explicit Gaussian bandwidth policies are respected", {
   model$Specification$projection$soft_kernel <- "gaussian"
   model$Specification$projection$soft_bandwidth <- 12
   model$Specification$projection$bandwidth_source <- "auto"
-  automatic <- suppressMessages(PrepareMaskedProjection(model, "Var1"))
+  automatic <- suppressMessages(Cluster_PrepareMask(model, "Var1"))
   cache <- automatic$MaskedProjectionCache[[1L]]
   expect_equal(cache$parameters$settings$soft_bandwidth,
     stats::median(cache$reference$values), tolerance = .02)
-  explicit <- PrepareMaskedProjection(model, "Var1", gaussian_bandwidth = "stored")
+  explicit <- Cluster_PrepareMask(model, "Var1", gaussian_bandwidth = "stored")
   expect_equal(explicit$MaskedProjectionCache[[1L]]$parameters$settings$soft_bandwidth, 12)
   model$Specification$projection$bandwidth_source <- NULL
-  expect_error(PrepareMaskedProjection(model, "Var1"), "provenance is unknown")
+  expect_error(Cluster_PrepareMask(model, "Var1"), "provenance is unknown")
 })
 
 test_that("legacy models reconstruct folds only once and retain unmasked results", {
@@ -150,9 +150,9 @@ test_that("legacy models reconstruct folds only once and retain unmasked results
     df_New <- MaskedTestInputs(pipeline, "Projection")
     expect_identical(MaskedTestProject(legacy, df_New)$DataWithClusters,
       MaskedTestProject(model, df_New)$DataWithClusters)
-    prepared <- suppressMessages(suppressWarnings(PrepareMaskedProjection(legacy, model$vars_used[1L])))
+    prepared <- suppressMessages(suppressWarnings(Cluster_PrepareMask(legacy, model$vars_used[1L])))
     expect_identical(prepared$MaskedProjectionCache[[1L]]$calibration_source, "synthetic")
-    expect_message(PrepareMaskedProjection(prepared, model$vars_used[2L]), NA)
+    expect_message(Cluster_PrepareMask(prepared, model$vars_used[2L]), NA)
     projected <- MaskedTestProject(prepared, df_New[-1L], missing_variables = "mask")
     expect_true(is.finite(projected$ProjectionFit$mask_check$overall$MeanARI))
   }

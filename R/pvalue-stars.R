@@ -1,11 +1,7 @@
 # Canonical significance-star formatting for the whole package.
 #
-# Thresholds are INCLUSIVE upper bounds: p <= 0.05 is "*". This matches
-# rstatix::add_significance(), which PlotPhiHeatmap(),
-# PlotPointCorrelationsHeatmap() and PlotAnovaRelationshipsMatrix() already use,
-# so a p-value of exactly 0.05 or 0.001 now earns the same number of stars
-# everywhere. Before 20.24.0 the package carried six separate implementations
-# and they disagreed at the boundary.
+# Tier upper bounds are inclusive. Supplying Pthresh also requires p < Pthresh
+# for a star, matching the inference results even at a custom cutoff.
 #
 # `tiers` is a named numeric vector of upper bounds; names are the labels. The
 # default four-tier scale is rstatix's. Pass a three-tier vector for plots that
@@ -14,7 +10,8 @@ ScidrPValueStars <- function(p,
     tiers = c("****" = 0.0001, "***" = 0.001, "**" = 0.01, "*" = 0.05),
     ns_label = "ns",
     na_label = NA_character_,
-    IncludeTrendSymbol = FALSE) {
+    IncludeTrendSymbol = FALSE,
+    Pthresh = NULL) {
   if (!is.logical(IncludeTrendSymbol) || length(IncludeTrendSymbol) != 1 ||
       is.na(IncludeTrendSymbol)) {
     stop("IncludeTrendSymbol must be TRUE or FALSE.", call. = FALSE)
@@ -32,6 +29,12 @@ ScidrPValueStars <- function(p,
     out[!is.na(p) & p > significance_threshold & p <= 0.10] <- "+"
   }
 
+  # Inference plots use the same strict cutoff as Results$Significant.
+  if (!is.null(Pthresh)) {
+    hits <- is.finite(p) & p < Pthresh
+    out[hits & p > max(tiers)] <- "*"
+    out[!hits & out != "+"] <- ns_label
+  }
   out[is.na(p)] <- na_label
   out
 }

@@ -1,5 +1,9 @@
 # Export-only helpers. Training rows and support memberships stay local to export.
 .ClusterExportTraining <- function(parameters, data) {
+  if (parameters$som && identical(parameters$scaling_type, "PreZScored")) {
+    for (v in setdiff(parameters$variables, names(data)))
+      data[[v]] <- data[[parameters$z_variables[match(v, parameters$variables)]]]
+  }
   vars_Numeric <- parameters$variables[vapply(data[, parameters$variables, drop = FALSE], is.numeric, logical(1))]
   raw <- as.matrix(data[, vars_Numeric, drop = FALSE])
   z <- if (length(vars_Numeric)) .ClusterObservedMatrix(parameters, data, vars_Numeric) else raw

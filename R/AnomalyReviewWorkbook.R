@@ -31,7 +31,7 @@ ScidrReviewCheckDecisions <- function(df_Decisions) {
 }
 
 ScidrReviewValidate <- function(object) {
-  if (!inherits(object, "AnomalyReviewQueue") || !all(c("Issues", "Evidence", "Summary", "Metadata", "Sources", "Diagnostics") %in% names(object))) stop("Provide an AnomalyReviewQueue from CreateAnomalyReviewQueue().")
+  if (!inherits(object, "AnomalyReviewQueue") || !all(c("Issues", "Evidence", "Summary", "Metadata", "Sources", "Diagnostics") %in% names(object))) stop("Provide an AnomalyReviewQueue from Anomaly_CreateReviewQueue().")
   if (!identical(object$Metadata$FormatVersion, "1")) stop("Unsupported review queue format version.")
   if (!all(ScidrReviewFields() %in% names(object$Issues)) || anyNA(object$Issues$IssueID) || anyDuplicated(object$Issues$IssueID)) stop("Invalid queue issue IDs or review columns.")
   if (!identical(names(object$Sources), names(object$Metadata$Snapshots))) stop("Queue snapshot manifest is invalid.")
@@ -100,7 +100,7 @@ ScidrReviewReadme <- function(object) {
     "Enter Reviewed on as YYYY-MM-DD. Original midnight-only date values display without fractional seconds; original timestamps/time zones remain in the R source object.",
     "Evidence links each issue to methods, conditions, counts and limits. Different date pairs remain distinct. Agreement is not independent confirmation. Variable keys are visible alongside labels. Tracking IDs, original backend explanations and structured evidence are hidden columns; unhide them to inspect without editing. Conditional pattern means unusual within a learned comparison group, not a clinical rule or confirmed error.",
     "Coverage by analysis and method is listed below. Zero flags without a cutoff is not proof of normality.",
-    "Use ImportAnomalyReviewDecisions(queue, file). Keep all columns; you may sort rows and remove issue rows to return a subset. Original evidence and the hidden snapshot manifest must remain unchanged.",
+    "Use Anomaly_ImportReviewDecisions(queue, file). Keep all columns; you may sort rows and remove issue rows to return a subset. Original evidence and the hidden snapshot manifest must remain unchanged.",
     "Blank imported reviewer fields leave existing decisions unchanged. Explicit Unreviewed resets status. Omitted issue rows keep their decisions.",
     "Conditional detection currently exposes at most one finding per record. Diagnostics are coverage information, not correction instructions. The workbook is not encrypted or a security audit signature."),
   stringsAsFactors = FALSE)
@@ -122,7 +122,7 @@ ScidrReviewReadme <- function(object) {
 #' The optional Contributions sheet has a separately validated explanation fingerprint.
 #' Original values and evidence are read-only by convention and verified on import;
 #' yellow review columns are editable. No source data are changed.
-#' @param ReviewObj An AnomalyReviewQueue from [CreateAnomalyReviewQueue()].
+#' @param ReviewObj An AnomalyReviewQueue from [Anomaly_CreateReviewQueue()].
 #' @param file Destination .xlsx path in an existing directory.
 #' @param overwrite Allow replacement of an existing workbook? Default FALSE.
 #' @param layout `"compact"` (the default) or `"full"`. Compact is built for
@@ -132,11 +132,11 @@ ScidrReviewReadme <- function(object) {
 #'   editable decision fields. A column empty for every finding is dropped, and
 #'   the codebook category is dropped unless a codebook assigned a category to
 #'   at least one screened column -- supply `codebook` to
-#'   [DetectDataAnomalies()] or [CreateAnomalyReviewQueue()] to sort and filter
+#'   [Anomaly_Detect()] or [Anomaly_CreateReviewQueue()] to sort and filter
 #'   the sheet by category. The long
 #'   explanations, the Evidence sheet and the snapshot manifest are **not
 #'   written**, so a compact workbook cannot be read back by
-#'   [ImportAnomalyReviewDecisions()] -- it is a deliverable, not a round trip.
+#'   [Anomaly_ImportReviewDecisions()] -- it is a deliverable, not a round trip.
 #'   Use `"full"` when decisions must be imported: every sheet, every column,
 #'   cells wrapped over as many lines as their text needs.
 #' @return The destination path, invisibly. Requires optional openxlsx and jsonlite.
@@ -145,7 +145,18 @@ ScidrReviewReadme <- function(object) {
 #'   leading zeros and prevent automatic date/number reinterpretation. The workbook
 #'   is not encrypted. Keep the R queue object for importing decisions.
 #' @export
-ExportAnomalyReviewQueue <- function(ReviewObj, file, overwrite = FALSE,
+#' @seealso [Anomaly_CreateReviewQueue()],
+#'   [Anomaly_ImportReviewDecisions()]
+#' @examples
+#' \donttest{
+#' df_Visits <- data.frame(Date = as.Date("2024-01-01") + 1:40)
+#' df_Visits$Date[1] <- as.Date("2099-01-01")
+#' fit <- Anomaly_Detect(df_Visits, "Date", methods = "dates")
+#' queue <- Anomaly_CreateReviewQueue(fit)
+#' fn_Review <- tempfile(fileext = ".xlsx")
+#' Anomaly_ExportReviewQueue(queue, fn_Review, layout = "full")
+#' }
+Anomaly_ExportReviewQueue <- function(ReviewObj, file, overwrite = FALSE,
     layout = c("compact", "full")) {
   layout <- match.arg(layout)
   compact <- identical(layout, "compact")
@@ -267,7 +278,7 @@ ExportAnomalyReviewQueue <- function(ReviewObj, file, overwrite = FALSE,
 #'
 #' Validate a review workbook and copy only editable review fields into a queue.
 #' Original source data and detection evidence are never changed.
-#' @inheritParams ExportAnomalyReviewQueue
+#' @inheritParams Anomaly_ExportReviewQueue
 #' @return An updated AnomalyReviewQueue. The input object is unchanged. Omitted
 #'   issues and blank reviewer cells preserve existing decisions; an explicit
 #'   Unreviewed resets status. ReviewedOn must be a valid YYYY-MM-DD string.
@@ -278,7 +289,22 @@ ExportAnomalyReviewQueue <- function(ReviewObj, file, overwrite = FALSE,
 #'   fingerprint and contents. Older four-sheet workbooks remain supported.
 #'   This checks accidental mismatches, not malicious tampering.
 #' @export
-ImportAnomalyReviewDecisions <- function(ReviewObj, file) {
+#' @param file Path to the review workbook exported with `layout = "full"`.
+#' @seealso [Anomaly_ExportReviewQueue()],
+#'   [Anomaly_CreateReviewQueue()]
+#' @examples
+#' \donttest{
+#' df_Visits <- data.frame(Date = as.Date("2024-01-01") + 1:40)
+#' df_Visits$Date[1] <- as.Date("2099-01-01")
+#' fit <- Anomaly_Detect(df_Visits, "Date", methods = "dates")
+#' queue <- Anomaly_CreateReviewQueue(fit)
+#' fn_Review <- tempfile(fileext = ".xlsx")
+#' Anomaly_ExportReviewQueue(queue, fn_Review, layout = "full")
+#' # After reviewing the workbook, import it into the same queue
+#' reviewed <- Anomaly_ImportReviewDecisions(queue, fn_Review)
+#' reviewed$Issues
+#' }
+Anomaly_ImportReviewDecisions <- function(ReviewObj, file) {
   ScidrReviewRequire("openxlsx")
   ScidrReviewRequire("jsonlite")
   ScidrReviewValidate(ReviewObj)
@@ -396,12 +422,12 @@ ImportAnomalyReviewDecisions <- function(ReviewObj, file) {
 
 #' Summarize collaborator review decisions
 #'
-#' Report what reviewers decided, after [ImportAnomalyReviewDecisions()] has
+#' Report what reviewers decided, after [Anomaly_ImportReviewDecisions()] has
 #' copied a returned workbook into a queue. Read-only: source data is never
 #' modified and no corrections are applied, so acting on the decisions remains
 #' the analyst's judgement.
 #' @param ReviewObj An `AnomalyReviewQueue`, normally one returned by
-#'   [ImportAnomalyReviewDecisions()].
+#'   [Anomaly_ImportReviewDecisions()].
 #' @param by Grouping for the counts: `status` (default), `variable`,
 #'   `analysis`, `priority`, or `reviewer`.
 #' @return A list with `Counts` (a tibble of issue counts by the requested
@@ -410,15 +436,15 @@ ImportAnomalyReviewDecisions <- function(ReviewObj, file) {
 #'   value, reviewer and notes), and `Progress` (issues reviewed, outstanding
 #'   and the reviewed fraction). Unreviewed issues are counted, never dropped.
 #' @family data anomalies
-#' @seealso [ImportAnomalyReviewDecisions()], [CreateAnomalyReviewQueue()]
+#' @seealso [Anomaly_ImportReviewDecisions()], [Anomaly_CreateReviewQueue()]
 #' @examples
 #' set.seed(24)
 #' df_Example <- data.frame(ID = 1:60, Visit = as.Date("2024-01-01") + c(0:58, 900))
-#' result <- DetectDataAnomalies(df_Example, "Visit", id_var = "ID", methods = "dates")
-#' queue <- CreateAnomalyReviewQueue(result)
-#' SummarizeAnomalyDecisions(queue)$Progress
+#' result <- Anomaly_Detect(df_Example, "Visit", id_var = "ID", methods = "dates")
+#' queue <- Anomaly_CreateReviewQueue(result)
+#' Anomaly_SummarizeDecisions(queue)$Progress
 #' @export
-SummarizeAnomalyDecisions <- function(ReviewObj, by = c("status", "variable", "analysis", "priority", "reviewer")) {
+Anomaly_SummarizeDecisions <- function(ReviewObj, by = c("status", "variable", "analysis", "priority", "reviewer")) {
   if (!inherits(ReviewObj, "AnomalyReviewQueue")) stop("ReviewObj must be an AnomalyReviewQueue.", call. = FALSE)
   by <- match.arg(by)
   df_Issues <- ReviewObj$Issues

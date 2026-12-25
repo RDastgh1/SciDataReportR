@@ -3,13 +3,19 @@
 #' Perform principal component analysis (PCA) on specified variables and return
 #' reusable PCA results, scores, loading tables, combined data, and plots.
 #'
-#' The default `"classic"` mode preserves the original `psych::principal()`
-#' workflow for compatibility with existing SciDataReportR analyses. The
-#' optional `"omics"` mode is designed for high-dimensional data such as
-#' proteomics, metabolomics, flow cytometry, FACS, transcriptomics, and other
-#' settings where the number of variables may be large relative to the number
-#' of participants.
+#' @section Choosing a PCA method:
+#' The default uses William Revelle's `psych::principal()`. It keeps enough
+#' components to account for at least 85% of the variance before rotation.
+#' Varimax redistributes this variance across orthogonal axes. This can make
+#' it easier to see which measurements load together. Use `rotate = "none"`
+#' to keep the axes in decreasing order of variance.
 #'
+#' Compare `LoadingHeatmap` and `Lollipop` to see the same loadings by
+#' variable and component. The heatmap works well for larger panels.
+#' `CombinedData` includes the original columns and the scores identified
+#' by `ScoreNames`. Use [PCA_Project()] to score another cohort.
+#'
+#' @details
 #' Missing data are not imputed by default. With the default
 #' `MissingDataStrategy = "complete_cases"`, PCA is fit using only rows that
 #' are complete across the final PCA variables, and rows with missing PCA inputs
@@ -22,24 +28,27 @@
 #' zero or undefined standard deviation after preprocessing are dropped
 #' automatically with a warning so PCA can continue without manual preprocessing.
 #'
+#' @param SuppressWarnings Deprecated. Use `suppress_warnings`.
 #' @param data A data frame containing the variables for PCA.
-#' @param VarsToReduce Character vector of raw variable names to include in PCA.
+#' @param VarsToReduce Deprecated. Use `variables`.
+#' @param variables Character vector of raw variable names to include in PCA.
 #' @param VariableCategories Optional vector used to color variables in the
-#'   lollipop loading plot. If supplied, it should be the same length and order
-#'   as `VarsToReduce`.
+#'   lollipop plot and mark rows in the loading heatmap. If supplied, it should be the same length and order
+#'   as `variables`.
 #' @param Relabel Logical. If `TRUE`, variable labels are used in output tables
 #'   and plots when available. If `FALSE`, raw variable names are used. Default
 #'   is `TRUE`.
-#' @param minThresh Numeric threshold for cumulative variance used to select the
-#'   number of components when `numComponents = NULL`. Default is `0.85`.
+#' @param variance_threshold Numeric threshold for cumulative variance used to select the
+#'   number of components when `n_components = NULL`. Default is `0.85`.
 #' @param scale Logical. If `TRUE`, variables are scaled by their standard
 #'   deviation before PCA. Default is `TRUE`.
 #' @param center Logical. If `TRUE`, variables are centered before PCA. Default
 #'   is `TRUE`.
-#' @param Ordinal Logical. Placeholder retained for backward compatibility.
-#'   Currently not used inside this function.
-#' @param numComponents Optional integer number of components to retain. If
-#'   `NULL`, the number is selected using `minThresh`.
+#' @param Ordinal Set to TRUE to include ordered factors or FALSE to exclude them.
+#' @param TreatOrdinalAs Use ordered level ranks. The fitted object stores these scores for [PCA_Project()].
+#'   Options are `"Continuous"`, `"Exclude"`. Supply only one ordinal option.
+#' @param n_components Optional integer number of components to retain. If
+#'   `NULL`, the number is selected using `variance_threshold`.
 #' @param Mode Character. Either `"classic"` or `"omics"`. `"classic"` preserves
 #'   the original `psych::principal()` behavior. `"omics"` uses capped PCA logic
 #'   for higher-dimensional data.
@@ -48,12 +57,12 @@
 #' @param rotate Character. Rotation method. Options are `"varimax"` and
 #'   `"none"`. Default is `"varimax"`.
 #' @param maxComponents Integer. Maximum number of final components to retain in
-#'   `"omics"` mode when `numComponents = NULL`. Default is `20`.
+#'   `"omics"` mode when `n_components = NULL`. Default is `20`.
 #' @param maxScreeComponents Integer. Maximum number of components used to
 #'   estimate and plot the scree curve in `"omics"` mode. Default is `20`.
 #' @param VarianceFilter Optional numeric value for variance filtering before
 #'   PCA in `"omics"` mode. If `VarianceFilterMethod = "top_n"`, keeps the top
-#'   `VarianceFilter` most variable variables. If
+#'   `VarianceFilter` measurements with the largest variances. If
 #'   `VarianceFilterMethod = "variance_quantile"`, keeps variables with
 #'   variance at or above the specified quantile.
 #' @param VarianceFilterMethod Character. Either `"top_n"` or
@@ -81,7 +90,7 @@
 #'   instead. If supplied, it sets `ImputeMethod` and uses
 #'   `MissingDataStrategy = "impute"` unless `MissingDataStrategy` was
 #'   explicitly set.
-#' @param SuppressWarnings Logical. If `TRUE`, suppresses PCA-specific warning
+#' @param suppress_warnings Logical. If `TRUE`, suppresses PCA-specific warning
 #'   messages from this function. Default is `FALSE`.
 #'
 #' @return A list with the following elements:
@@ -90,13 +99,15 @@
 #'   \item{pcaresults}{The PCA result object. In `"classic"` mode this is a
 #'   `psych::principal()` result after `psych::fa.sort()`. In `"omics"` mode
 #'   with `"prcomp"` or `"irlba"`, this is a harmonized list containing loadings,
-#'   scores, scoring weights (matching ProjectPCA), variance information,
+#'   scores, scoring weights (matching PCA_Project), variance information,
 #'   backend, mode, and rotation.}
 #'   \item{LoadingTable}{A data frame of component loadings with raw variable
 #'   names, labels, and duplicate-safe plot labels.}
 #'   \item{Scores}{A data frame of component scores aligned to the original row
 #'   order of `Data`. Rows not used for PCA scoring receive `NA` scores.}
 #'   \item{CombinedData}{The original input data with component scores appended.}
+#'   \item{LoadingHeatmap}{A ggplot of all retained loadings. Color indicates
+#'   direction and magnitude. Optional dots show variable categories.}
 #'   \item{Lollipop}{A ggplot lollipop loading plot.}
 #'   \item{ScaleParams}{A list containing centering and scaling parameters.}
 #'   \item{VarsUsed}{Character vector of variables actually used in PCA after
@@ -112,67 +123,66 @@
 #'   \item{Scale}{Logical flag indicating whether scaling was used.}
 #' }
 #'
+#' @references
+#' PCA uses `psych::principal()`, `stats::prcomp()` or
+#' `irlba::prcomp_irlba()`, depending on the selected backend. Random forest
+#' imputation uses `missRanger`.
+#'
+#' Revelle W (2026). psych: Procedures for Psychological, Psychometric, and
+#' Personality Research. Northwestern University, Evanston, Illinois. R
+#' package version 2.6.4. \doi{10.32614/CRAN.package.psych}
+#'
+#' Baglama J, Reichel L, Lewis B (2026). irlba: Fast Truncated Singular
+#' Value Decomposition and Principal Components Analysis for Large Dense and
+#' Sparse Matrices. R package version 2.3.7.
+#' \doi{10.32614/CRAN.package.irlba}
+#'
+#' Mayer M (2024). missRanger: Fast Imputation of Missing Values. R package
+#' version 2.6.1. \doi{10.32614/CRAN.package.missRanger}
+#'
+#' R Core Team (2026). R: A Language and Environment for Statistical
+#' Computing. R Foundation for Statistical Computing, Vienna, Austria.
+#'
 #' @examples
-#' PCA <- CreatePCAObject(
-#'   data = mtcars,
-#'   VarsToReduce = names(mtcars),
-#'   numComponents = 3
-#' )
+#' # Do the ten lipoproteins all vary together?
+#' data(SampleData)
+#' data(SampleVariableTypes)
+#' df_All <- RevalueData(SampleData, SampleVariableTypes)$RevaluedData
+#' vars_Lipids <- subset(SampleVariableTypes, Subcategory == "Lipoprotein")$Variable
+#' PCA <- PCA_CreateObject(df_All, variables = vars_Lipids, rotate = "varimax")
 #'
-#' PCA_imputed <- CreatePCAObject(
-#'   data = mtcars,
-#'   VarsToReduce = names(mtcars),
-#'   numComponents = 3,
-#'   MissingDataStrategy = "impute",
-#'   ImputeMethod = "median",
-#'   MaxMissingForImputation = 0.20
-#' )
-#'
-#' PCA_raw_names <- CreatePCAObject(
-#'   data = mtcars,
-#'   VarsToReduce = names(mtcars),
-#'   Relabel = FALSE,
-#'   numComponents = 3
-#' )
-#'
-#' PCA_omics <- CreatePCAObject(
-#'   data = mtcars,
-#'   VarsToReduce = names(mtcars),
-#'   Mode = "omics",
-#'   backend = "prcomp",
-#'   maxComponents = 5,
-#'   maxScreeComponents = 5
-#' )
-#'
-#' # Display the scree plot from the returned object
+#' # Read across each row. Which lipoproteins have a large loading on RC1?
+#' # Compare apolipoprotein E with apolipoprotein A-1.
 #' PCA$p_scree
-#'
-#' # Lollipop-style loading plot of the component loadings
+#' PCA$LoadingHeatmap
 #' PCA$Lollipop
+#' PCA$LoadingTable[c("Labels", PCA$ScoreNames)]
 #'
-#' # Color the lollipop loadings by a variable grouping
-#' PCA_grouped <- CreatePCAObject(
-#'   data = mtcars,
-#'   VarsToReduce = names(mtcars),
-#'   VariableCategories = c("Performance", "Performance", "Size", "Performance",
-#'                          "Drivetrain", "Size", "Performance", "Config",
-#'                          "Config", "Drivetrain", "Config"),
-#'   numComponents = 3
-#' )
-#' PCA_grouped$Lollipop
+#' # Each row still represents the same participant.
+#' head(PCA$CombinedData[c("Diagnosis", PCA$ScoreNames)])
 #'
 #' @param Data \strong{Deprecated} (since 19.15.0). Use \code{data} instead.
 #' @param seed Random seed for imputation, default 23492L.
+#' @param ReturnCombinedData If TRUE, append scores to the original data in input order.
+#'   Excluded rows retain NA scores. Existing columns are preserved. New names
+#'   receive suffixes such as `_2` on conflict. See `ScoreNames` for the final names.
+#'   FALSE leaves `CombinedData` NULL and keeps the scores and fitted model.
 #' @export
-CreatePCAObject <- function(data,
-    VarsToReduce,
+#' @seealso [FeatureSet_AnnotateSignatures()],
+#'   [FeatureSet_AnalyzeORA()],
+#'   [MCA_CreateObject()],
+#'   [CreateClusterModel_MCA_MClust()]
+#' @param minThresh Deprecated. Use `variance_threshold`.
+#' @param numComponents Deprecated. Use `n_components`.
+PCA_CreateObject <- function(data,
+    variables,
     VariableCategories = NULL,
     Relabel = TRUE,
-    minThresh = 0.85,
+    variance_threshold = 0.85,
     scale = TRUE,
     center = TRUE,
-    Ordinal = FALSE,
-    numComponents = NULL,
+    Ordinal = NULL,
+    n_components = NULL,
     Mode = c("classic", "omics"),
     backend = c("psych", "prcomp", "irlba"),
     rotate = c("varimax", "none"),
@@ -186,13 +196,44 @@ CreatePCAObject <- function(data,
     ImputeMethod = c("missRanger", "median"),
     MaxMissingForImputation = 0.2,
     ImputeRowsWithAllMissing = FALSE,
-    SuppressWarnings = FALSE,
+    suppress_warnings = FALSE,
     imputeMethod = lifecycle::deprecated(),
     seed = 23492L,
-    Data = lifecycle::deprecated()) {
+    Data = lifecycle::deprecated(), ReturnCombinedData = TRUE,
+    VarsToReduce = lifecycle::deprecated(),
+    minThresh = lifecycle::deprecated(),
+    numComponents = lifecycle::deprecated(),
+    TreatOrdinalAs = "Continuous",
+    SuppressWarnings = lifecycle::deprecated()) {
+  if (lifecycle::is_present(SuppressWarnings)) {
+    if (!missing(suppress_warnings)) stop("Supply only one of SuppressWarnings and suppress_warnings.")
+    lifecycle::deprecate_warn("23.0.0", "PCA_CreateObject(SuppressWarnings)", "PCA_CreateObject(suppress_warnings)")
+    suppress_warnings <- SuppressWarnings
+  }
+  SuppressWarnings <- suppress_warnings
+  if (!missing(minThresh)) {
+    if (!missing(variance_threshold)) stop("Supply only one of variance_threshold and minThresh.", call. = FALSE)
+    lifecycle::deprecate_warn("23.0.0", "PCA_CreateObject(minThresh)", "PCA_CreateObject(variance_threshold)")
+    variance_threshold <- minThresh
+  }
+  .ValidateProportion(variance_threshold, "variance_threshold", allow_zero = FALSE)
+  if (!missing(numComponents)) {
+    if (!missing(n_components)) stop("Supply only one of n_components and numComponents.", call. = FALSE)
+    lifecycle::deprecate_warn("23.0.0", "PCA_CreateObject(numComponents)", "PCA_CreateObject(n_components)")
+    n_components <- numComponents
+  }
+  .ValidateComponentCount(n_components)
+
+  if (lifecycle::is_present(VarsToReduce)) {
+    if (!missing(variables)) stop("Supply only one of variables and VarsToReduce.")
+    lifecycle::deprecate_warn("23.0.0", "PCA_CreateObject(VarsToReduce)", "PCA_CreateObject(variables)")
+    variables <- VarsToReduce
+  }
+  ordinal_mode <- .OrdinalMode(Ordinal, if (!missing(TreatOrdinalAs)) TreatOrdinalAs,
+    c("Continuous", "Exclude"))
   # Deprecated argument shims (SciDataReportR 19.15.0)
   if (lifecycle::is_present(Data)) {
-    lifecycle::deprecate_warn("19.15.0", "CreatePCAObject(Data)", "CreatePCAObject(data)")
+    lifecycle::deprecate_warn("19.15.0", "PCA_CreateObject(Data)", "PCA_CreateObject(data)")
     data <- Data
   }
   if (!missing(data)) Data <- data
@@ -202,13 +243,17 @@ CreatePCAObject <- function(data,
 
   Mode <- match.arg(Mode)
   backend <- match.arg(backend)
+  if (Mode == "classic" && backend != "psych") {
+    if (!SuppressWarnings) warning("Classic PCA uses psych. Set Mode = 'omics' to use ", backend, ".")
+    backend <- "psych"
+  }
   rotate <- match.arg(rotate)
   VarianceFilterMethod <- match.arg(VarianceFilterMethod)
   MissingDataStrategy <- match.arg(MissingDataStrategy)
 
   if (lifecycle::is_present(imputeMethod)) {
     lifecycle::deprecate_warn(
-      "19.15.0", "CreatePCAObject(imputeMethod)", "CreatePCAObject(ImputeMethod)",
+      "19.15.0", "PCA_CreateObject(imputeMethod)", "PCA_CreateObject(ImputeMethod)",
       details = paste0(
         "Because imputeMethod was supplied, MissingDataStrategy is set to ",
         "'impute' unless MissingDataStrategy was explicitly provided."
@@ -240,8 +285,8 @@ CreatePCAObject <- function(data,
     stop("Data must be a data frame.")
   }
 
-  if (!is.character(VarsToReduce) || length(VarsToReduce) == 0) {
-    stop("VarsToReduce must be a non-empty character vector of variable names.")
+  if (!is.character(variables) || length(variables) == 0) {
+    stop("variables must be a non-empty character vector of variable names.")
   }
 
   if (!is.logical(Relabel) || length(Relabel) != 1) {
@@ -264,35 +309,22 @@ CreatePCAObject <- function(data,
     stop("MaxMissingForImputation must be a single numeric value between 0 and 1.")
   }
 
-  if (!is.null(numComponents)) {
-    if (!is.numeric(numComponents) || length(numComponents) != 1 || numComponents < 1) {
-      stop("numComponents must be NULL or a single positive number.")
-    }
-
-    numComponents <- as.integer(numComponents)
-  }
-
-  if (!is.numeric(minThresh) || length(minThresh) != 1 || minThresh <= 0 || minThresh > 1) {
-    stop("minThresh must be a single numeric value greater than 0 and less than or equal to 1.")
-  }
-
-
   # Validate inputs
 
-  missing_vars <- setdiff(VarsToReduce, colnames(Data))
+  missing_vars <- setdiff(variables, colnames(Data))
 
   if (length(missing_vars) > 0) {
     stop(
-      "Some VarsToReduce are missing from Data: ",
+      "Some variables are missing from Data: ",
       paste(missing_vars, collapse = ", ")
     )
   }
 
-  if (!is.null(VariableCategories) && length(VariableCategories) != length(VarsToReduce)) {
+  if (!is.null(VariableCategories) && length(VariableCategories) != length(variables)) {
     stop(
-      "VariableCategories must be NULL or the same length as VarsToReduce. ",
+      "VariableCategories must be NULL or the same length as variables. ",
       "Received ", length(VariableCategories), " categories for ",
-      length(VarsToReduce), " variables."
+      length(variables), " variables."
     )
   }
 
@@ -322,21 +354,28 @@ CreatePCAObject <- function(data,
 
   # Prepare data
 
-  VarsOriginal <- VarsToReduce
+  VarsOriginal <- variables
   VariableCategoryTable <- NULL
 
   if (!is.null(VariableCategories)) {
     VariableCategoryTable <- data.frame(
-      Variable = VarsToReduce,
+      Variable = variables,
       Category = as.character(VariableCategories),
       stringsAsFactors = FALSE
     )
   }
 
-  DataSubset <- Data[VarsToReduce]
+  ordinal_maps <- .OrdinalMaps(Data, variables)
+  if (ordinal_mode == "Exclude" && length(ordinal_maps)) {
+    keep <- !variables %in% names(ordinal_maps)
+    variables <- variables[keep]
+    if (!length(variables)) stop("No variables remain after excluding ordered factors.")
+    if (!is.null(VariableCategories)) VariableCategories <- VariableCategories[keep]
+  }
+  DataSubset <- .ApplyOrdinalMaps(Data[variables], ordinal_maps)
 
   is_num <- vapply(DataSubset, is.numeric, logical(1))
-  dropped_non_numeric <- VarsToReduce[!is_num]
+  dropped_non_numeric <- variables[!is_num]
 
   if (length(dropped_non_numeric) > 0) {
     if (!SuppressWarnings) {
@@ -346,20 +385,20 @@ CreatePCAObject <- function(data,
       )
     }
 
-    VarsToReduce <- VarsToReduce[is_num]
-    DataSubset <- DataSubset[VarsToReduce]
+    variables <- variables[is_num]
+    DataSubset <- DataSubset[variables]
   }
 
-  if (length(VarsToReduce) < 2) {
-    stop("At least 2 numeric VarsToReduce are required for PCA.")
+  if (length(variables) < 2) {
+    stop("At least 2 numeric variables are required for PCA.")
   }
 
   if (Mode == "classic" &&
-      length(VarsToReduce) > nrow(DataSubset) &&
+      length(variables) > nrow(DataSubset) &&
       !SuppressWarnings) {
     warning(
       "Detected high-dimensional PCA setting: ",
-      length(VarsToReduce), " variables and ", nrow(DataSubset), " rows. ",
+      length(variables), " variables and ", nrow(DataSubset), " rows. ",
       "Classic mode preserves the original psych::principal() behavior, but ",
       "Mode = 'omics' may be much faster and more stable."
     )
@@ -450,13 +489,13 @@ CreatePCAObject <- function(data,
         dplyr::pull(Variable)
     }
 
-    dropped_by_variance_filter <- setdiff(VarsToReduce, VarsKeep)
+    dropped_by_variance_filter <- setdiff(variables, VarsKeep)
 
     DataSubset <- DataSubset[VarsKeep]
-    VarsToReduce <- VarsKeep
+    variables <- VarsKeep
   }
 
-  if (length(VarsToReduce) < 2) {
+  if (length(variables) < 2) {
     stop("Fewer than 2 PCA variables remain after variance filtering.")
   }
 
@@ -590,7 +629,7 @@ CreatePCAObject <- function(data,
     stop(
       "Fewer than 2 rows are available for PCA after missing-data handling. ",
       "Consider using MissingDataStrategy = 'impute', increasing MaxMissingForImputation, ",
-      "or reducing VarsToReduce."
+      "or reducing variables."
     )
   }
 
@@ -623,12 +662,12 @@ CreatePCAObject <- function(data,
       )
     }
 
-    VarsToReduce <- setdiff(VarsToReduce, zero_sd_vars)
-    DataSubset <- DataSubset[, VarsToReduce, drop = FALSE]
-    DataForPCA <- DataForPCA[, VarsToReduce, drop = FALSE]
+    variables <- setdiff(variables, zero_sd_vars)
+    DataSubset <- DataSubset[, variables, drop = FALSE]
+    DataForPCA <- DataForPCA[, variables, drop = FALSE]
   }
 
-  if (length(VarsToReduce) < 2) {
+  if (length(variables) < 2) {
     stop("Fewer than 2 valid PCA variables remain after preprocessing.")
   }
 
@@ -645,21 +684,21 @@ CreatePCAObject <- function(data,
     scale_sds <- attr(DataSubset_scaled, "scaled:scale")
 
     if (is.null(scale_means)) {
-      scale_means <- rep(0, length(VarsToReduce))
-      names(scale_means) <- VarsToReduce
+      scale_means <- rep(0, length(variables))
+      names(scale_means) <- variables
     }
 
     if (is.null(scale_sds)) {
-      scale_sds <- rep(1, length(VarsToReduce))
-      names(scale_sds) <- VarsToReduce
+      scale_sds <- rep(1, length(variables))
+      names(scale_sds) <- variables
     }
   } else {
     DataSubset_scaled <- as.matrix(DataForPCA)
 
-    scale_means <- rep(0, length(VarsToReduce))
-    scale_sds <- rep(1, length(VarsToReduce))
-    names(scale_means) <- VarsToReduce
-    names(scale_sds) <- VarsToReduce
+    scale_means <- rep(0, length(variables))
+    scale_sds <- rep(1, length(variables))
+    names(scale_means) <- variables
+    names(scale_sds) <- variables
   }
 
   post_scale_bad_vars <- names(scale_sds)[scale_sds == 0 | is.na(scale_sds)]
@@ -673,7 +712,7 @@ CreatePCAObject <- function(data,
 
   DataSubset_scaled <- as.matrix(DataSubset_scaled)
 
-  n_vars <- length(VarsToReduce)
+  n_vars <- length(variables)
 
   # Run PCA
 
@@ -687,16 +726,16 @@ CreatePCAObject <- function(data,
 
     Vaccounted <- as.data.frame(t(fit1$Vaccounted))
 
-    if (is.null(numComponents)) {
-      nc_candidates <- which(Vaccounted$`Cumulative Proportion` > minThresh)
+    if (is.null(n_components)) {
+      nc_candidates <- which(Vaccounted[["Cumulative Var"]] >= variance_threshold)
 
       if (length(nc_candidates) == 0) {
-        nc <- ncol(Vaccounted)
+        nc <- nrow(Vaccounted)
       } else {
         nc <- min(nc_candidates)
       }
     } else {
-      nc <- min(numComponents, n_vars)
+      nc <- min(n_components, n_vars)
     }
 
     Vaccounted$Component <- factor(
@@ -712,13 +751,13 @@ CreatePCAObject <- function(data,
         ggplot2::aes(y = `Cumulative Var`, group = 1)
       ) +
       ggplot2::geom_point(
-        ggplot2::aes(y = `Cumulative Proportion`)
+        ggplot2::aes(y = `Cumulative Var`)
       ) +
       ggplot2::geom_col(
         ggplot2::aes(y = `Proportion Var`)
       ) +
       ggplot2::geom_hline(
-        ggplot2::aes(yintercept = minThresh),
+        ggplot2::aes(yintercept = variance_threshold),
         linetype = "dashed"
       ) +
       ggplot2::theme_bw()
@@ -747,6 +786,7 @@ CreatePCAObject <- function(data,
       ncol(DataSubset_scaled)
     )
 
+    if (backend == "irlba") max_possible_components <- min(max_possible_components, n_vars - 1L)
     scree_n <- min(
       maxScreeComponents,
       max_possible_components
@@ -791,8 +831,10 @@ CreatePCAObject <- function(data,
     }
 
     if (backend %in% c("irlba", "prcomp")) {
-      eigen_values <- fit_scree$sdev^2
-      proportion_var <- eigen_values / sum(eigen_values)
+      # Truncated fits omit the remaining singular values.
+      total_variance <- sum(DataSubset_scaled^2) / (nrow(DataSubset_scaled) - 1)
+      eigen_values <- fit_scree$sdev[seq_len(scree_n)]^2
+      proportion_var <- eigen_values / total_variance
       cumulative_var <- cumsum(proportion_var)
 
       Vaccounted <- data.frame(
@@ -824,19 +866,19 @@ CreatePCAObject <- function(data,
         ggplot2::aes(y = `Cumulative Var`, group = 1)
       ) +
       ggplot2::geom_point(
-        ggplot2::aes(y = `Cumulative Proportion`)
+        ggplot2::aes(y = `Cumulative Var`)
       ) +
       ggplot2::geom_col(
         ggplot2::aes(y = `Proportion Var`)
       ) +
       ggplot2::geom_hline(
-        ggplot2::aes(yintercept = minThresh),
+        ggplot2::aes(yintercept = variance_threshold),
         linetype = "dashed"
       ) +
       ggplot2::theme_bw()
 
-    if (is.null(numComponents)) {
-      nc_candidates <- which(Vaccounted$`Cumulative Proportion` > minThresh)
+    if (is.null(n_components)) {
+      nc_candidates <- which(Vaccounted[["Cumulative Var"]] >= variance_threshold)
 
       if (length(nc_candidates) == 0) {
         nc_from_thresh <- min(maxComponents, scree_n)
@@ -846,7 +888,7 @@ CreatePCAObject <- function(data,
 
       nc <- min(nc_from_thresh, maxComponents, scree_n)
     } else {
-      nc <- min(numComponents, scree_n)
+      nc <- min(n_components, scree_n)
     }
 
     if (backend == "irlba") {
@@ -895,11 +937,13 @@ CreatePCAObject <- function(data,
       )
 
       colnames(loadings_raw) <- paste0("RC", seq_len(ncol(loadings_raw)))
-      rownames(loadings_raw) <- VarsToReduce
+      rownames(loadings_raw) <- variables
 
       scores_raw <- fit_raw$x
       colnames(scores_raw) <- paste0("RC", seq_len(ncol(scores_raw)))
 
+      # A single component has no second axis to rotate.
+      if (nc == 1L) rotate <- "none"
       if (rotate == "varimax") {
         rotated <- stats::varimax(loadings_raw)
 
@@ -911,7 +955,7 @@ CreatePCAObject <- function(data,
       }
 
       sort_index <- apply(abs(loadings_final), 2, max)
-      component_order <- order(sort_index, decreasing = TRUE)
+      component_order <- if (rotate == "none") seq_len(nc) else order(sort_index, decreasing = TRUE)
 
       loadings_final <- loadings_final[, component_order, drop = FALSE]
       scores_final <- scores_final[, component_order, drop = FALSE]
@@ -936,7 +980,8 @@ CreatePCAObject <- function(data,
       scores <- scores_final
 
       rotated_ss <- colSums(unclass(loadings_final)^2)
-      rotated_prop <- rotated_ss / sum(rotated_ss)
+      rotated_prop <- rotated_ss / total_variance
+      retained_prop <- rotated_ss / sum(rotated_ss)
 
       fit <- list(
         values = fit_raw$sdev^2,
@@ -948,8 +993,8 @@ CreatePCAObject <- function(data,
           `SS loadings` = rotated_ss,
           `Proportion Var` = rotated_prop,
           `Cumulative Var` = cumsum(rotated_prop),
-          `Proportion Explained` = rotated_prop,
-          `Cumulative Proportion` = cumsum(rotated_prop)
+          `Proportion Explained` = retained_prop,
+          `Cumulative Proportion` = cumsum(retained_prop)
         ),
         rotation = rotate,
         backend = backend,
@@ -1008,11 +1053,16 @@ CreatePCAObject <- function(data,
 
   Scores[rows_used_for_pca, rc_score_cols] <- ScoresUsedRows
 
-  CombinedData <- cbind(Data, Scores)
+  output <- .ScoreOutput(data, Scores, ReturnCombinedData)
+  Scores <- output$Scores
 
   # psych names unrotated components PC1, PC2, ... and rotated components
   # RC1, RC2, .... Both are valid PCA loading columns.
   rc_cols <- names(LoadingTable)[grepl("^(PC|RC)[0-9]+$", names(LoadingTable))]
+  if (setequal(rc_score_cols, rc_cols)) {
+    names(LoadingTable)[match(rc_score_cols, names(LoadingTable))] <- output$ScoreNames
+    rc_cols <- output$ScoreNames
+  }
   if (!length(rc_cols)) {
     stop("PCA loading table contains no component-loading columns.")
   }
@@ -1121,6 +1171,32 @@ CreatePCAObject <- function(data,
       .SciDataColourScale()
   }
 
+  # Keep the same labels, row order and component order in both views.
+  loading_heatmap <- ggplot2::ggplot(
+    meltedLoading, ggplot2::aes(x = .data$name, y = .data$PlotLabel)
+  ) +
+    ggplot2::geom_tile(ggplot2::aes(fill = .data$value)) +
+    ggplot2::scale_fill_gradient2(
+      name = "Loading", limits = c(-1, 1), oob = scales::squish,
+      low = SciDataPalette()[["Navy"]], mid = "white", high = SciDataPalette()[["Orange"]]
+    ) +
+    ggplot2::scale_x_discrete(position = "top", expand = ggplot2::expansion(add = c(1.6, 0.5))) +
+    ggplot2::labs(x = NULL, y = NULL) +
+    ggplot2::theme_minimal() +
+    ggplot2::theme(
+      panel.grid = ggplot2::element_blank(),
+      axis.text.x = ggplot2::element_text(angle = 90, hjust = 0),
+      legend.position = "bottom", legend.box = "vertical"
+    )
+  if (!is.null(VariableCategoryTable)) {
+    loading_heatmap <- loading_heatmap +
+      ggplot2::geom_point(
+        data = meltedLoading[!duplicated(meltedLoading$Variable), ],
+        ggplot2::aes(color = .data$Category), x = 0, size = 2.5
+      ) +
+      .SciDataColourScale(name = NULL)
+  }
+
   ScaleParams <- list(
     means = scale_means,
     sds = scale_sds,
@@ -1129,13 +1205,14 @@ CreatePCAObject <- function(data,
   )
 
   Preprocessing <- list(
+    OrdinalScores = ordinal_maps[intersect(names(ordinal_maps), variables)],
     OriginalVariables = VarsOriginal,
     DroppedNonNumeric = dropped_non_numeric,
     DroppedByVarianceFilter = dropped_by_variance_filter,
     DroppedZeroVariance = zero_sd_vars,
-    FinalVariablesUsed = VarsToReduce,
+    FinalVariablesUsed = variables,
     NumOriginalVariables = length(VarsOriginal),
-    NumFinalVariables = length(VarsToReduce),
+    NumFinalVariables = length(variables),
     VariableMissingness = variable_missingness,
     ParticipantMissingness = participant_missingness,
     ParticipantMissingnessFinalVars = participant_missingness_final_vars,
@@ -1168,25 +1245,25 @@ CreatePCAObject <- function(data,
     pcaresults = fit,
     LoadingTable = LoadingTable,
     Scores = Scores,
-    CombinedData = CombinedData,
+    ScoreNames = output$ScoreNames,
+    CombinedData = output$CombinedData,
+    Diagnostics = .ScoreDiagnostics(Scores, Preprocessing),
     Lollipop = p,
     ScaleParams = ScaleParams,
-    VarsUsed = VarsToReduce,
+    VarsUsed = variables,
     VarianceTable = VarianceTable,
     Preprocessing = Preprocessing,
     Mode = Mode,
     Backend = backend,
     Center = center,
-    Scale = scale
+    Scale = scale,
+    LoadingHeatmap = loading_heatmap
   ))
 }
 
-#' @description `CreatePCATable()` has been superseded by
-#'   `CreatePCAObject()`. It remains available as a backwards-compatible alias
-#'   and returns the same reusable PCA object.
-#' @rdname CreatePCAObject
-#' @param ... Arguments passed to [CreatePCAObject()].
+#' @noRd
 #' @export
 CreatePCATable <- function(...) {
-  CreatePCAObject(...)
+  lifecycle::deprecate_soft("22.0.0", "CreatePCATable()", "PCA_CreateObject()")
+  PCA_CreateObject(...)
 }

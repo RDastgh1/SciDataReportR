@@ -1,31 +1,35 @@
-#' SOM + latent profile clustering pipeline (with AHP and distance baselines)
+#' Cluster self-organizing map nodes using Gaussian mixtures
 #'
-#' @description
-#' End-to-end pipeline to:
-#' - Standardize variables using SciDataReportR::CreateZScoreObject() or a supplied
-#'   Z-score object.
-#' - Fit a Self-Organizing Map (SOM; kohonen) on complete cases.
-#' - Generate aweSOM visualizations (Circular, Line, Cloud) with optional
-#'   relabeling using variable labels from the original data frame.
-#' - Cluster the SOM node prototypes (each node's representative profile)
-#'   with Gaussian mixtures (tidyLPA's mclust backend).
-#' - In \code{method = "exploratory"}, fit a grid of models and select a
-#'   recommended solution with a composite index: AHP-weighted z-scores of
-#'   AIC, BIC, entropy and, when stability is run, reproducibility.
-#' - In \code{method = "finalize"}, fit a user-specified model and number
-#'   of profiles.
-#' - Map node-level clusters and posterior probabilities back to individuals.
-#' - Store training variable summaries used later to quantify whether projected
-#'   cohorts fall outside the original training range.
+#' @description Fit a self-organizing map (SOM), then group its nodes using a Gaussian mixture
+#'   model on the node profiles.
 #'
-#' This supports a train once, project many clinical phenotyping workflow: learn
-#' phenotype structure in a training cohort, then project new cohorts into the
-#' fixed phenotype space without reclustering.
+#' @section Data requirements:
+#' Name ordered factors explicitly in `variables` to include them. The model uses
+#' their level ranks and applies the same ranks to new participants.
 #'
-#' Ideal use: correlated continuous clinical or biomarker measures where a
-#' topology-preserving map is clinically informative before model-based profiles.
+#' Use one row per participant and numeric columns on comparable scales. Check the
+#'   number of complete rows available to train the map.
 #'
-#' Missing data:
+#' @section Choosing the number of clusters:
+#' Use `method = "exploratory"` to compare cluster counts in `k_range` and covariance
+#'   structures in `models`. Use `method = "finalize"` with `final_k` and `final_model`
+#'   to fit the selected solution.
+#'
+#' @section Evaluating cluster quality:
+#' Compare information criteria, posterior probabilities and participant counts.
+#'   Check how many nodes support each group. Use `stability_resamples` to assess how
+#'   often the groups recur in subsamples.
+#'
+#' @section Assigning new participants:
+#' Pass the fitted model and the new data to [Cluster_Project()]. Find each
+#'   participant’s best-matching node on the training map and use its saved cluster
+#'   assignment.
+#'
+#' @section Limitations:
+#' Participants mapped to the same node share its hard assignment. Node-level
+#'   probabilities can hide differences within a node.
+#'
+#' @details Missing data
 #' - SOM and clustering are fit only on rows with complete Z-scores.
 #' - The returned \code{DataWithClusters} has exactly the original rows and
 #'   columns plus canonical-cluster and hard/soft confidence columns; rows not
@@ -36,9 +40,9 @@
 #'
 #' Z-score behavior:
 #' - \code{ZScoreType = "Center and Scale"/"Center Only"/"Scale Only"} computes
-#'   Z-scores from \code{df} via \code{CreateZScoreObject()}.
+#'   Z-scores from \code{df} via \code{ZScore_CreateObject()}.
 #' - \code{ZScoreType = "ZScoreObj"} projects Z-scores using an external
-#'   \code{ZScoreObj} via \code{ProjectZScore()}.
+#'   \code{ZScoreObj} via \code{ZScore_Project()}.
 #' - \code{ZScoreType = "PreZScored"} uses existing Z-score columns in \code{df}
 #'   as-is and does not re-zscore.
 #'
@@ -46,7 +50,7 @@
 #'   clustering.
 #' @param variables Optional character vector of variable names. If NULL,
 #'   numeric variables are auto-detected using
-#'   \code{SciDataReportR::getNumVars(df, Ordinal = FALSE)}. In
+#'   \code{SciDataReportR::GetNumVars(df, Ordinal = FALSE)}. In
 #'   \code{ZScoreType = "PreZScored"}, this can also be NULL if you supply
 #'   \code{ZScoreVars} or if Z-score columns can be auto-detected by prefix.
 #' @param method One of \code{"exploratory"} (default) or \code{"finalize"}.
@@ -78,11 +82,11 @@
 #'     \item \code{"ZScoreObj"} (use an existing ZScore object)
 #'     \item \code{"PreZScored"} (use existing Z-score columns in df as-is)
 #'   }
-#' @param ZScoreObject Optional ZScoreObj (from \code{CreateZScoreObject()} or
-#'   \code{ProjectZScore()}) to use when \code{ZScoreType = "ZScoreObj"}.
+#' @param ZScoreObject Optional ZScoreObj (from \code{ZScore_CreateObject()} or
+#'   \code{ZScore_Project()}) to use when \code{ZScoreType = "ZScoreObj"}.
 #' @param som_xdim,som_ydim Optional integers for SOM grid dimensions. If NULL
 #'   (and no \code{map_from}), the grid is chosen from the map alone by
-#'   [ScreenSOMGrid()] before any mixture is fitted, so no value of k and no
+#'   [SOM_ScreenGrid()] before any mixture is fitted, so no value of k and no
 #'   covariance model influences it: a floor of 3 nodes per clustering
 #'   variable and a ceiling from sparse nodes, measurement noise and the node
 #'   cap. The nominal 30-nodes-per-variable cap is raised to include the target;
@@ -178,8 +182,8 @@
 #'   consistency ratio warns above 0.10. Reproducibility requires positive
 #'   stability_resamples.
 #' @param structure_control List controlling the marker-structure reference
-#'   stored at finalize for [ProjectCluster()]'s structure test and
-#'   [CompareClusterStructure()]: `enabled` (default `TRUE`), `method`
+#'   stored at finalize for [Cluster_Project()]'s structure test and
+#'   [Cluster_CompareStructure()]: `enabled` (default `TRUE`), `method`
 #'   (`"spearman"`), `n_splits` (no-shift splits, 200), `probs` (0.95) and
 #'   `seed`. Stored in `ModelInfo_SOM$ProjectionReference$structure`.
 #' @param crossfit_folds Balanced distance-calibration folds (default 5). Must be
@@ -194,7 +198,7 @@
 #'   NoveltyP is a cross-fitted empirical novelty p-value (conformal-style):
 #'   projected people use the final full-data map, unlike held-out references.
 #'   Split-conformal finite-sample validity is not guaranteed; calibration is
-#'   empirical. See [CheckNoveltyCalibration()].
+#'   empirical. See [Cluster_PlotNoveltyCalibration()].
 #' @param stability_type `subsample` (default), `seed`, or both. Seed refits
 #'   retain every participant, vary SOM and mixture seeds from seed_stability,
 #'   and keep the grid fixed. With both types, AHP reproducibility is the mean
@@ -238,7 +242,7 @@
 #' other selected nodes receive zero weight. Thus an exact codebook match
 #' uses that node's mixture posterior, or the mean posterior of selected
 #' zero-distance nodes if several match. Assignment ties select the first
-#' numbered component. See [ProjectCluster()] for empirical novelty limits.
+#' numbered component. See [Cluster_Project()] for empirical novelty limits.
 #'
 #' `ModelInfo_MClust$fit_table` uses the fit indices returned by tidyLPA's
 #' mclust backend. AIC, AWE, BIC, CAIC, CLC, KIC, and SABIC are
@@ -262,7 +266,7 @@
 #' and `ClusterSizes` lists the candidate's participant cluster sizes under
 #' the model's `assignment` rule, largest first. `ModelName` (EEI, VVI, EEE,
 #' VVV) and `ModelLabel` describe the covariance model.
-#' [ClusterModelSelectionTable()] formats the decision columns for reports.
+#' [Cluster_ModelSelectionTable()] formats the decision columns for reports.
 #' `MinProfileNodeN` and `MaxProfileNodeN` are integer SOM-node counts in the
 #' smallest and largest profile; the corresponding `*Proportion` fields divide
 #' those counts by the total number of SOM nodes. `BLRTStatistic` and
@@ -324,7 +328,7 @@
 #' assignment uses the best-matching node's Mclust class. Soft assignment uses
 #' normalized inverse-squared distance weights to the nearest node prototypes
 #' to combine their Mclust posterior probabilities;
-#' [ExplainSOMAssignment()] shows this calculation for chosen participants. `SoftEntropy` is the
+#' [SOM_ExplainAssignment()] shows this calculation for chosen participants. `SoftEntropy` is the
 #' normalized entropy of that participant-level probability vector
 #' (entropy divided by \code{log(k)}) and `SoftMargin` is the largest minus
 #' second-largest probability. `NodeProb_*` columns describe a SOM node's Mclus
@@ -446,14 +450,14 @@
 #'       top candidate and rank of the current recommendation. `BoundaryPct` in
 #'       the fit table is the share of complete boundary participants (0--1).
 #'     \item \code{fit_plot}: the candidate review drawn by
-#'           [PlotClusterFitReview()]: AIC, BIC, entropy and boundary % against
+#'           [Cluster_PlotFitReview()]: AIC, BIC, entropy and boundary % against
 #'           k by model family, plus mean ARI across refits when stability is
 #'           run and the BLRT p-value when bootstraps are requested. The
 #'           recommendation remains in the table and ineligible candidates are
 #'           marked.
 #'     \item \code{ModelInfo_SOM}: list with \code{som_model},
 #'           \code{som_codes}, \code{som_grid}, \code{som_grid_info},
-#'           \code{grid_screen} (the [ScreenSOMGrid()] result when the grid was
+#'           \code{grid_screen} (the [SOM_ScreenGrid()] result when the grid was
 #'           chosen automatically, otherwise NULL), \code{training_variable_summary},
 #'           \code{SOMFit} (distance diagnostics, baselines, and per-cluster
 #'           flags), \code{plots} (aweSOM plots)
@@ -468,14 +472,34 @@
 #'           \code{Flag_BorderNode}, TRUE when a neighbouring node on the map
 #'           belongs to another cluster), and probability plots.
 #'           Person-level mapping and probabilities are in DataWithClusters.
-#'           [PlotSOMMap()] draws the node table on the map.
+#'           [SOM_PlotMap()] draws the node table on the map.
 #'   }
 #'
 #' @references
+#' `kohonen::supersom()` fits the map. `tidyLPA::estimate_profiles()` fits
+#' the mixture models with `mclust`. The interactive map plots use `aweSOM`.
+#'
+#' Wehrens R, Kruisselbrink J (2018). Flexible Self-Organizing Maps in
+#' kohonen 3.0. Journal of Statistical Software, 87(7), 1-18.
+#' \doi{10.18637/jss.v087.i07}
+#'
+#' Boelaert J, Ollion E, Sodoge J (2022). aweSOM: Interactive
+#' Self-Organizing Maps. R package version 1.3.
+#' \doi{10.32614/CRAN.package.aweSOM}
+#'
+#' Rosenberg J, Beymer P, Anderson D, Van Lissa C, Schmidt J (2018).
+#' tidyLPA: An R Package to Easily Carry Out Latent Profile Analysis (LPA)
+#' Using Open-Source or Commercial Software. Journal of Open Source
+#' Software, 3(30), 978. \doi{10.21105/joss.00978}
+#'
+#' Scrucca L, Fraley C, Murphy TB, Raftery AE (2023). Model-Based
+#' Clustering, Classification, and Density Estimation Using mclust in R.
+#' Chapman and Hall/CRC. ISBN 978-1032234953. \doi{10.1201/9781003277965}
+#'
 #' Saaty TL. \emph{The Analytic Hierarchy Process}. McGraw-Hill, 1980.
 #' Kohonen T. Self-organized formation of topologically correct feature maps.
 #' \emph{Biological Cybernetics}. 1982;43:59-69. Scrucca L, Fop M, Murphy TB,
-#' Raftery AE. mclust 5. \emph{J Stat Softw}. 2016;71(11):1-29.
+#' Raftery AE. mclust 5. \emph{J Stat Softw}. 2016;71(4):1-29. \doi{10.18637/jss.v071.i04}
 #' Celeux G, Soromenho G. An entropy criterion for assessing the number of
 #' clusters in a mixture model. \emph{J Classification}. 1996;13:195-212.
 #' Cavanaugh JE. A large-sample model selection criterion based on Kullback's
@@ -545,64 +569,6 @@
 #' cannot fit a map. Projection has no minimum cohort size, but cohort tests,
 #' ranges and groups are uninformative for very small cohorts.
 #'
-#' @examples
-#' \donttest{
-#' data("SimulatedPhenotypeData")
-#' df_Training <- dplyr::filter(SimulatedPhenotypeData, .data$Cohort == "Training")
-#' vars_Numeric <- paste0("Var", 1:12)
-#'
-#' # Example-only display helper (not exported by SciDataReportR): round the
-#' # numeric columns and add a frozen header.
-#' ShowFitTable <- function(x, height = "320px") {
-#'   x <- dplyr::mutate(
-#'     dplyr::as_tibble(x),
-#'     dplyr::across(dplyr::where(is.numeric), \(v) round(v, 3))
-#'   )
-#'   htmltools::browsable(htmltools::HTML(as.character(
-#'     FreezeTableHeader(x, height = height, full_width = TRUE)
-#'   )))
-#' }
-#'
-#' # Exploratory mode: every combination of k and model family. Model 2 is
-#' # omitted here because it is the slowest to fit and, on this data, reaches
-#' # the fit timeout at every k without contributing a candidate.
-#' review <- CreateClusterModel_SOM_MClust(
-#'   data = df_Training,
-#'   variables = vars_Numeric,
-#'   method = "exploratory",
-#'   k_range = 2:5,
-#'   models = c(1, 3),
-#'   som_xdim = 5,
-#'   som_ydim = 5,
-#'   stability_resamples = 2,
-#'   seed = 20260805,
-#'   Relabel = FALSE,
-#'   model_min_nodes_per_cluster = NULL
-#' )
-#'
-#' # Every candidate solution
-#' ShowFitTable(review$ModelInfo_MClust$fit_table)
-#'
-#' # Status, runtime, warnings, and errors for every attempted fit
-#' ShowFitTable(
-#'   review$ModelInfo_MClust$diagnostics$lpa_fit_diagnostics,
-#'   height = "260px"
-#' )
-#'
-#' review$ModelInfo_MClust$AHP$recommendation
-#' ShowFitTable(review$Stability$summary, height = "260px")
-#' review$plots$fit_plot
-#' review$plots$fit_plot
-#'
-#' # Refit the chosen solution to get the projectable model
-#' model <- CreateClusterModel_SOM_MClust(
-#'   data = df_Training, variables = vars_Numeric, method = "finalize",
-#'   final_k = 4, final_model = 1, som_xdim = 5, som_ydim = 5,
-#'   stability_resamples = 2, Relabel = FALSE,
-#'   model_min_nodes_per_cluster = NULL
-#' )
-#' ShowFitTable(model$ModelInfo_MClust$fit_table, height = "160px")
-#' }
 #' @param seed Integer root seed (default 23492L), saved only in
 #'   Specification$seed. Derived SOM, mixture, cross-fit and stability seeds
 #'   are stored only in Specification$seeds: seed, seed - 841100, seed + 2,
@@ -617,7 +583,7 @@
 #'   disables it. mixture_weighted_starts is the number of seeded random starts
 #'   for occupancy-weighted mixtures; the highest log-likelihood fit is kept.
 #'   The resolved list is stored in Specification$mixture_control.
-#' @section Round 10 output names and types:
+#' @section Output names and types:
 #' Training DataWithClusters keeps SOM_Distance_CrossFit (held-out fold-map
 #' distance) and SOM_Distance_Training (in-sample full-map distance), without
 #' the SOM_Distance duplicate. Projection SOM_Distance is distance to the frozen
@@ -659,6 +625,9 @@
 #'   MeanMembershipProb and MinClusterMeanMembershipProb summarize each complete
 #'   person's blended probability for their reported cluster, including hard assignment.
 #' @export
+#' @seealso [Cluster_Project()],
+#'   [Cluster_CompareModels()],
+#'   [Cluster_CompareMethodStability()]
 CreateClusterModel_SOM_MClust <- function (data, variables = NULL, method = c("exploratory", "finalize"), k_range = 2:10, models = c(1,
     2, 3, 6), final_k = NULL, final_model = NULL, ClusterVariableName = "Cluster", ZScoreType = c("Center and Scale",
     "Center Only", "Scale Only", "ZScoreObj", "PreZScored"), ZScoreObject = NULL, som_xdim = NULL, som_ydim = NULL,
@@ -1040,7 +1009,7 @@ CreateClusterModel_SOM_MClust <- function (data, variables = NULL, method = c("e
   } else {
 
     if (is.null(variables)) {
-      variables <- SciDataReportR::getNumVars(df, Ordinal = FALSE)
+      variables <- SciDataReportR::GetNumVars(df, Ordinal = FALSE)
     }
 
     missing_vars <- setdiff(variables, names(df))
@@ -1085,7 +1054,7 @@ CreateClusterModel_SOM_MClust <- function (data, variables = NULL, method = c("e
     som_neigh <- as.character(source_grid$neighbourhood.fct)
     seed_som <- map_from$Specification$seeds$seed_som
   } else if (method == "finalize" && is.null(som_xdim) && is.null(som_ydim)) {
-    message("No grid size or map_from supplied: the grid is chosen by the map-only screen (ScreenSOMGrid()). ",
+    message("No grid size or map_from supplied: the grid is chosen by the map-only screen (SOM_ScreenGrid()). ",
       "It does not depend on final_k or final_model, so the same data and seed give the same grid as exploration; ",
       "supply map_from to reuse the exploratory map design exactly.")
   }
@@ -1146,7 +1115,7 @@ CreateClusterModel_SOM_MClust <- function (data, variables = NULL, method = c("e
       stop("ZScoreType = 'ZScoreObj' requires a valid ZScoreObj.")
     }
 
-    z_res <- SciDataReportR::ProjectZScore(
+    z_res <- SciDataReportR::ZScore_Project(
       data                 = df_scidr,
       variables          = vars_used,
       parameters         = ZScoreObject,
@@ -1171,7 +1140,7 @@ CreateClusterModel_SOM_MClust <- function (data, variables = NULL, method = c("e
     center_flag <- ZScoreType %in% c("Center and Scale", "Center Only")
     scale_flag  <- ZScoreType %in% c("Center and Scale", "Scale Only")
 
-    ZScoreObject_used <- SciDataReportR::CreateZScoreObject(
+    ZScoreObject_used <- SciDataReportR::ZScore_CreateObject(
       data           = df_scidr,
       variables    = vars_used,
       names_prefix = "Z_",
@@ -1259,7 +1228,7 @@ CreateClusterModel_SOM_MClust <- function (data, variables = NULL, method = c("e
   }
 
   ## Grid size is chosen from the map alone, before any mixture is fitted: no k and no covariance
-  ## model enters the choice (ScreenSOMGrid()). The screen's first seed refit is the same map as
+  ## model enters the choice (SOM_ScreenGrid()). The screen's first seed refit is the same map as
   ## FitSOMForGrid() trains below with seed_som.
   sizing_iterations <- 1L
   grid_screen <- NULL
@@ -1982,10 +1951,7 @@ CreateClusterModel_SOM_MClust <- function (data, variables = NULL, method = c("e
               if (subsample_result$ZScoreType == "PreZScored") {
                 z_projection <- df_projection[, z_vars, drop = FALSE]
               } else {
-                z_projection <- SciDataReportR::ProjectZScore(
-                  data = df_projection, variables = subsample_result$vars_used,
-                  parameters = subsample_result$ZScoreObject,
-                  ParameterInputType = "ZScoreObj", names_prefix = "Z_")$ZScores[, z_vars, drop = FALSE]
+                z_projection <- .SOMProjectedZScores(subsample_result, df_projection)
               }
               projected_complete <- stats::complete.cases(z_projection)
               projected_cluster <- rep(NA_integer_, nrow(df_projection))
@@ -2653,10 +2619,10 @@ CreateClusterModel_SOM_MClust <- function (data, variables = NULL, method = c("e
     # Fit plot ---------------------------------------------------------------
 
     # One review figure for every route to it: this is what
-    # PlotClusterFitReview(model) draws.
+    # Cluster_PlotFitReview(model) draws.
     fit_table <- .ClusterMixtureTable(fit_table)
     ahp_best_row <- .ClusterMixtureTable(ahp_best_row)
-    fit_plot <- PlotClusterFitReview(fit_table)
+    fit_plot <- Cluster_PlotFitReview(fit_table)
 
     # Node-level cluster and posteriors --------------------------------------
 
@@ -2929,7 +2895,7 @@ CreateClusterModel_SOM_MClust <- function (data, variables = NULL, method = c("e
   )
 
   ProjectionReference$distance_reference <- .ClusterMetadataAliases(ProjectionReference$distance_reference)
-  # Marker-relationship (network) reference for ProjectCluster()'s structure test
+  # Marker-relationship (network) reference for Cluster_Project()'s structure test
   if (.compute_crossfit) {
     ProjectionReference$structure <- .StructureReference(zmat, individual_tbl$Cluster[complete_rows],
       utils::modifyList(list(seed = seed_crossfit), structure_control))
@@ -3156,24 +3122,21 @@ CreateClusterModel_SOM_MClust <- function (data, variables = NULL, method = c("e
   out
 }
 
-#' @description Readable SOM + Mclust workflow wrapper for
-#'   [CreateClusterModel_SOM_MClust()].
-#' @rdname CreateClusterModel_SOM_MClust
-#' @param ... Arguments passed to [CreateClusterModel_SOM_MClust()].
+#' @noRd
 #' @export
 Pipeline_SOM_MClust <- function(...) {
+  lifecycle::deprecate_soft("22.0.0", "Pipeline_SOM_MClust()", "CreateClusterModel_SOM_MClust()")
   CreateClusterModel_SOM_MClust(...)
 }
 
-#' @description Compatibility wrapper for [Pipeline_SOM_MClust()].
-#' @rdname CreateClusterModel_SOM_MClust
+#' @noRd
 #' @export
 Pipeline_SOMClust <- function(...) {
-  Pipeline_SOM_MClust(...)
+  lifecycle::deprecate_soft("22.0.0", "Pipeline_SOMClust()", "CreateClusterModel_SOM_MClust()")
+  CreateClusterModel_SOM_MClust(...)
 }
 
-#' @description Deprecated alias for [CreateClusterModel_SOM_MClust()].
-#' @rdname CreateClusterModel_SOM_MClust
+#' @noRd
 #' @export
 CreateSOMClusterModel <- function(...) {
   lifecycle::deprecate_warn("20.25.0", "CreateSOMClusterModel()",

@@ -23,3 +23,7 @@ The stored ggplot heatmap.
 
 \code{plot()} is superseded by \code{x$plots$Heatmap}.
 }
+\seealso{
+\code{\link[=Cluster_CompareStructure]{Cluster_CompareStructure()}},
+\code{\link[=Cluster_CompareModels]{Cluster_CompareModels()}}
+}

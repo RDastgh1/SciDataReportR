@@ -25,7 +25,7 @@ test_that("person tables retain IDs, input order and unmapped residual rows", {
   expect_true("InMixtureFit" %in% names(model$ModelFit$node))
   df_Projection <- EmbeddedTestData("Projection", c("ParticipantID", paste0("Var", 1:3)))[1:5, ]
   df_Projection$Var2[2] <- NA_real_
-  result <- suppressMessages(suppressWarnings(ProjectCluster(model, df_Projection, benchmark_resamples = 5L)))
+  result <- suppressMessages(suppressWarnings(Cluster_Project(model, df_Projection, benchmark_resamples = 5L)))
   for (df_Table in list(result$DataWithClusters, result$DataWithClusters, result$ProjectionFit$residuals)) {
     expect_equal(nrow(df_Table), nrow(df_Projection))
     expect_identical(df_Table$ParticipantID, df_Projection$ParticipantID)
@@ -44,7 +44,7 @@ test_that("zero mapped people, singletons and two-person projections are support
   model <- ProjectionTestModel()
   df_Projection <- EmbeddedTestData("Projection")[1:2, , drop = FALSE]
   for (n in 1:2) {
-    result <- suppressMessages(suppressWarnings(ProjectCluster(model, df_Projection[seq_len(n), ], benchmark_resamples = 10L)))
+    result <- suppressMessages(suppressWarnings(Cluster_Project(model, df_Projection[seq_len(n), ], benchmark_resamples = 10L)))
     for (df_Table in list(result$ProjectionFit$cohort_shift, result$ProjectionFit$groups$neighbourhood_tests,
         result$ProjectionFit$groups$groups, result$ProjectionFit$groups$overall_excess)) {
       numeric <- df_Table[vapply(df_Table, is.numeric, logical(1))]
@@ -54,7 +54,7 @@ test_that("zero mapped people, singletons and two-person projections are support
   }
   df_Projection[,] <- NA_real_
   for (n in 0:2) {
-    expect_message(result <- ProjectCluster(model, df_Projection[seq_len(n), ], benchmark_resamples = 5L), "No projected people")
+    expect_message(result <- Cluster_Project(model, df_Projection[seq_len(n), ], benchmark_resamples = 5L), "No projected people")
     expect_equal(nrow(result$DataWithClusters), n)
     expect_equal(nrow(result$ProjectionFit$residuals), n)
     expect_true(all(as.character(result$DataWithClusters$FitClass) == "Not mapped (incomplete data)"))
@@ -69,7 +69,7 @@ test_that("non-finite clustering values are warned about and never mapped", {
   model <- ProjectionTestModel()
   df_Projection <- EmbeddedTestData("Projection")[1:4, ]
   df_Projection$Var1[1:3] <- c(Inf, -Inf, NaN)
-  expect_warning(result <- suppressMessages(ProjectCluster(model, df_Projection, benchmark_resamples = 5L)), "Non-finite clustering values.*Var1")
+  expect_warning(result <- suppressMessages(Cluster_Project(model, df_Projection, benchmark_resamples = 5L)), "Non-finite clustering values.*Var1")
   expect_true(all(is.na(result$DataWithClusters$SOM_Node[1:3])))
   expect_false(is.na(result$DataWithClusters$SOM_Node[4]))
   df_Training <- EmbeddedTestData()
@@ -85,7 +85,7 @@ test_that("non-finite clustering values are warned about and never mapped", {
 
 test_that("node and person probabilities use one unambiguous schema", {
   model <- ProjectionTestModel()
-  result <- suppressMessages(suppressWarnings(ProjectCluster(model, EmbeddedTestData("Projection"), benchmark_resamples = 5L)))
+  result <- suppressMessages(suppressWarnings(Cluster_Project(model, EmbeddedTestData("Projection"), benchmark_resamples = 5L)))
   for (df_Table in list(model$DataWithClusters, model$DataWithClusters,
       result$DataWithClusters, result$DataWithClusters)) {
     expect_false(any(grepl("^prob_[0-9]+$", names(df_Table))))

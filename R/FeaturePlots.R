@@ -1,7 +1,11 @@
 #' Plot a clustered feature-expression heatmap
 #'
+#' @description Compare measurement patterns across samples. Hierarchical clustering
+#' places samples and features with similar profiles next to each other.
+#'
 #' @param data Wide sample-by-feature data frame.
 #' @param variables Feature columns.
+#'   Ordered factors selected here use level ranks (1, 2, 3, ...).
 #' @param scale_rows Whether to z-score each feature across samples. (The name
 #'   follows the heatmap convention in which features are the scaled features.)
 #'   Features with no variance are shown as zero.
@@ -11,9 +15,30 @@
 #'
 #' @return A ggplot heatmap with samples and features in hierarchical-clustering
 #'   order.
+#' @examples
+#' data(SampleData)
+#' data(SampleVariableTypes)
+#' df_All <- RevalueData(SampleData, SampleVariableTypes)$RevaluedData
+#' vars_Biomarkers <- c("Ferritin", "Calbindin", "Cortisol", "Insulin",
+#'                     "Adiponectin", "Leptin", "Fibrinogen", "MMP7")
+#'
+#' df_Complete <- stats::na.omit(df_All[vars_Biomarkers])
+#' PlotFeatureHeatmap(head(df_Complete, 20), vars_Biomarkers, codebook = SampleVariableTypes)
+
 #' @export
+#'
+#' @section Reading the plot:
+#' * **Rows** show samples.
+#' * **Columns** show features.
+#' * **Color** shows the measurement standardized across samples by default.
+#' * **Shape and size** are fixed for the tiles.
+#' * **Missing cells**. Complete measurements are required. A constant feature is
+#'   displayed as zero after scaling.
+#' @seealso [PlotFeatureGroupComparisons()],
+#'   [PlotGroupBoxplot()]
 PlotFeatureHeatmap <- function(data, variables, scale_rows = TRUE, codebook = NULL, sample_id = NULL) {
   if (!is.data.frame(data) || !all(variables %in% names(data))) stop("`variables` must name columns in `data`.", call. = FALSE)
+  data <- .ScoreOrdinals(data, variables)
   ValidateFeatureMatrix(data, variables)
   matrix <- as.matrix(data[variables])
   if (anyNA(matrix)) stop("Heatmaps require complete features; address missingness first.", call. = FALSE)
@@ -42,30 +67,79 @@ PlotFeatureHeatmap <- function(data, variables, scale_rows = TRUE, codebook = NU
 
 #' Plot feature group comparisons
 #'
+#' @description Compare the distribution of each measurement across groups. Each panel
+#' shows one feature and each point represents one observation.
+#' Features with the same label stay in separate panels. If labels repeat,
+#' check the variable names in the warning and update the codebook.
+#'
 #' @param data Wide sample-by-feature data frame.
 #' @param variables Feature columns.
+#'   Ordered factors selected here use level ranks (1, 2, 3, ...).
 #' @param group_var Grouping column.
 #' @param codebook Optional codebook.
 #'
 #' @return A faceted ggplot.
+#' @examples
+#' data(SampleData)
+#' data(SampleVariableTypes)
+#' df_All <- RevalueData(SampleData, SampleVariableTypes)$RevaluedData
+#' vars_Biomarkers <- c("Ferritin", "Calbindin", "Cortisol", "Insulin",
+#'                     "Adiponectin", "Leptin", "Fibrinogen", "MMP7")
+#'
+#' PlotFeatureGroupComparisons(
+#'   df_All, vars_Biomarkers, group_var = "Diagnosis", codebook = SampleVariableTypes
+#' )
+
 #' @export
+#' @seealso [PlotFeatureHeatmap()],
+#'   [PlotGroupBoxplot()]
 PlotFeatureGroupComparisons <- function(data, variables, group_var, codebook = NULL) {
   if (!group_var %in% names(data)) stop("`group_var` is not available in `data`.", call. = FALSE)
+  data <- .ScoreOrdinals(data, variables)
   ValidateFeatureMatrix(data, variables)
   df_long <- tidyr::pivot_longer(data[c(group_var, variables)], cols = dplyr::all_of(variables), names_to = "Variable", values_to = "Value")
-  df_long$Label <- vapply(df_long$Variable, FeatureDisplayLabel, character(1), data = data, codebook = codebook)
-  ggplot2::ggplot(df_long, ggplot2::aes(x = .data[[group_var]], y = .data$Value, fill = .data[[group_var]])) + ggplot2::geom_boxplot(outlier.alpha = 0.3) + ggplot2::geom_jitter(width = 0.1, alpha = 0.35) + ggplot2::facet_wrap(~Label, scales = "free_y") + ggplot2::theme_bw() + ggplot2::labs(x = FeatureDisplayLabel(group_var, data, codebook)) + ggplot2::theme(legend.position = "none")
+  labels <- vapply(variables, FeatureDisplayLabel, character(1), data = data, codebook = codebook)
+  names(labels) <- variables
+  repeated <- duplicated(labels) | duplicated(labels, fromLast = TRUE)
+  if (any(repeated)) {
+    warning("These features share display labels and are shown in separate panels: ",
+      paste(variables[repeated], collapse = ", "), call. = FALSE)
+  }
+  df_long$Label <- unname(labels[df_long$Variable])
+  ggplot2::ggplot(df_long, ggplot2::aes(x = .data[[group_var]], y = .data$Value, fill = .data[[group_var]])) +
+    ggplot2::geom_boxplot(outlier.alpha = 0.3) +
+    ggplot2::geom_jitter(width = 0.1, alpha = 0.35) +
+    ggplot2::facet_wrap(~Variable, scales = "free_y", labeller = ggplot2::as_labeller(labels)) +
+    ggplot2::theme_bw() +
+    ggplot2::labs(x = FeatureDisplayLabel(group_var, data, codebook)) +
+    ggplot2::theme(legend.position = "none")
 }
 
 #' Plot repeated feature measurements or a sampling schedule
+#'
+#' @description Plot individual measurements over time. Use `PlotSamplingSchedule()` to
+#' check when each participant contributed samples.
 #' @param data One row per sample.
 #' @param variables Numeric features to display in separate panels.
+#'   Ordered factors selected here use level ranks (1, 2, 3, ...).
 #' @param id_var,time_var Participant and time column names.
 #' @param group_var Optional group column.
 #' @param codebook Optional Variable and Label table.
 #' @return A trajectory ggplot or a list of sampling and density plots.
 #' @export
+#' @seealso [FitLongitudinalMixedModels()],
+#'   [InterpolateLongitudinalData()]
+#' @examples
+#' df_Visits <- expand.grid(ID = 1:12, Visit = 0:3)
+#' # Simulate different starting values, trends and visit-to-visit variation.
+#' baseline <- rnorm(12, 72, 6)
+#' trend <- rnorm(12, 0, 2)
+#' df_Visits$Pulse <- round(baseline[df_Visits$ID] +
+#'   trend[df_Visits$ID] * df_Visits$Visit + rnorm(nrow(df_Visits), sd = 3))
+#' PlotSamplingSchedule(df_Visits, "ID", "Visit")
+#' PlotFeatureTrajectories(df_Visits, "Pulse", "ID", "Visit")
 PlotFeatureTrajectories <- function(data, variables, id_var, time_var, group_var = NULL, codebook = NULL) {
+  data <- .ScoreOrdinals(data, variables)
   ValidateFeatureMatrix(data, variables)
   if (!all(c(id_var, time_var, group_var) %in% names(data)) || anyNA(data[[id_var]]))
     stop("Check participant, time and group columns.")

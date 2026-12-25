@@ -1,8 +1,16 @@
 #' Multivariable regression table
 #'
-#' Fit one multivariable regression model per outcome and return a stable,
-#' label-aware regression object for downstream tables, diagnostics, and plots.
+#' Fit each outcome with all selected predictors and covariates together. Use the
+#' compact table for reporting and the coefficient table to inspect individual
+#' factor contrasts.
 #'
+#' With amyloid beta 42 as the outcome and age and diagnosis as predictors,
+#' the age coefficient compares people with the same diagnosis.
+#' [MakeUnivariateRegressionTable()] fits age and diagnosis in separate
+#' models unless you explicitly include one as a covariate. Set `standardize`
+#' explicitly in both calls when comparing coefficients.
+#'
+#' @param Standardize Deprecated. Use `standardize`.
 #' @param data Data frame containing outcomes, predictors, and covariates.
 #' @param outcome_vars Character vector of outcome variable names.
 #' @param predictor_vars Character vector of predictor variable names.
@@ -11,25 +19,32 @@
 #'   (`"ridge"`, `"lasso"`, `"elasticnet"`) they are exempted from the penalty
 #'   (`penalty.factor = 0`), so they are never shrunk or selected out of the
 #'   model.
-#' @param Standardize Logical. If `TRUE`, ordinary models are fit on
-#'   standardized continuous variables for the primary estimate. Standardized
-#'   coefficients are always calculated separately regardless of this setting.
+#' @param standardize Defaults to `TRUE`. Set `standardize = FALSE` to report
+#'   effects in the original continuous-variable units. Check the coefficient scale
+#'   and reference levels before interpreting the model.
 #' @param Relabel Logical. If `TRUE`, use variable labels from `sjlabelled`
 #'   when available.
 #' @param TreatOrdinalAs How ordinal outcomes and predictors are handled.
 #' @param FDR Logical. If `TRUE`, calculate FDR-adjusted p-values for ordinary
-#'   regression terms.
+#'   regression terms. BH covers all estimable non-intercept coefficients across
+#'   outcomes, including covariates. Compact tables show the first coefficient
+#'   per predictor (`Coefficient`), not a joint factor test. See `Results` for all contrasts.
 #' @param FDRAlpha Legacy significance-threshold alias, retained in metadata.
 #'   An explicitly supplied `Pthresh` takes precedence; `PVar` selects the p-value source.
 #' @param Method Regression method. One of `"lm"`, `"ridge"`, `"lasso"`, or
 #'   `"elasticnet"`.
+#' @param id_var Optional participant ID column. For penalized regression all
+#'   visits from the same participant stay in one tuning fold. Check `Fold`
+#'   in `Metadata$AnalysisSettings$Tuning` for the assignment in model row order.
+#'   This changes fold assignment only. Imputation still precedes tuning.
 #' @param CVFolds Number of cross-validation folds for penalized models.
 #' @param Lambda Lambda selection rule for penalized models. One of
 #'   `"lambda.min"` or `"lambda.1se"`.
 #' @param seed Random seed used for deterministic cross-validation folds.
-#' @param MissingDataStrategy Missing-data handling strategy. The default,
-#'   `"drop_sparse_impute"`, drops sparse predictors and covariates, then
-#'   imputes remaining predictor missingness.
+#' @param MissingDataStrategy Default `"complete_cases"` retains requested terms
+#'   and removes incomplete rows per outcome. Review exclusions for selection bias.
+#'   `"drop_sparse_impute"` restores the previous default. Single imputation
+#'   can bias adjusted effects and understates uncertainty in the missing values.
 #' @param MaxMissingPredictor Maximum allowed missingness proportion for
 #'   predictors and covariates before they are dropped by sparse-drop
 #'   strategies. Default is `0.30`.
@@ -50,55 +65,49 @@
 #'   `"binary_subset"` must have exactly two level names here, ordered as
 #'   reference then event.
 #'
-#' @return A named list with stable components: `Models`, `FormattedTable`,
-#'   `LargeTable`, `RegressionMatrix`, `VariableImportanceMatrix`,
-#'   `Predictions`, `Diagnostics`, `ModelSummary`, `Multicollinearity`,
-#'   `Plots`, and `Metadata`. `FormattedTable` is a report-facing `gt` table
-#'   grouped by outcome, matching the style of
-#'   [MakeUnivariateRegressionTable()]: predictor rows only, a combined
-#'   `Estimate (95% CI)` cell, and bold significant p-values. `LargeTable` is a
-#'   data frame holding the full per-term detail (including covariate rows) for
-#'   programmatic use, plus an `Aliased` flag marking perfectly collinear terms
-#'   the model dropped. `ModelSummary` reports per-outcome `Converged`,
-#'   `SeparationDetected`, and `AliasedTermCount`. For ordinary (`"lm"`)
-#'   logistic fits, quasi-complete separation is detected (fitted probabilities
-#'   pinned at 0/1, exploded standardized coefficients, or non-convergence); the
-#'   affected model's estimates are blanked (`NA`) and `Converged` is set to
-#'   `FALSE` so unreliable coefficients do not propagate into tables or plots.
-#'   `ModelSummary` also carries an omnibus model test per outcome
-#'   (`ModelStat`, `ModelStatType`, `ModelPValue`): an F-test for linear models
-#'   and a likelihood-ratio test for logistic models (`NA` for penalized fits,
-#'   which have no valid classical omnibus test). `Plots` contains ggplot
-#'   objects built from the stored result tables and predictions without
-#'   refitting models; the coefficient heatmap uses robust, clamped fill limits
-#'   so a single extreme value cannot dominate the scale, and each outcome
-#'   column is annotated at the top with its omnibus p-value (ordinary models)
-#'   or cross-validated deviance explained (penalized models) to discourage
-#'   interpreting coefficients from a model that is not significant overall.
+#' @return `fit$Results` contains the coefficient-level results. `fit$LargeTable`
+#' shows one coefficient per predictor and outcome contrast, including covariates.
+#' Check `Coefficient` to see which factor contrast is displayed.
+#' `fit$FormattedTable` reports predictors only.
 #'
-#'   Multi-category outcomes add explicit `OutcomeLevel`, `ReferenceLevel`,
-#'   `Contrast`, `ComparisonLabel`, and `OutcomeMode` fields. Unordered factors
-#'   use nominal multinomial models by default. Ordered factors use
-#'   proportional-odds models; their odds ratios describe movement toward a
-#'   higher category, conditional on the predictors. One-vs-rest models are
-#'   available for level-specific scientific questions, but their overlapping
-#'   comparisons should be interpreted with multiplicity in mind. Binary
-#'   subsets change both the analysis population and estimand. The resolved
-#'   strategy, reference, engine, class counts, and concise scientific advice
-#'   are recorded under `Metadata$Outcomes` and `Metadata$ModelingAdvice`.
+#' For ordinary models, BH includes the estimable non-intercept coefficients across
+#' outcomes, including covariates. Check `$ModelSummary` and `$Diagnostics` for
+#' failed fits. The other components are `$Models`, `$RegressionMatrix`,
+#' `$VariableImportanceMatrix`, `$Predictions`, `$Multicollinearity`, `$Plots` and
+#' `$Metadata`.
 #' @param Data \strong{Deprecated} (since 19.15.0). Use \code{data} instead.
 #' @param OutcomeVars \strong{Deprecated} (since 19.15.0). Use \code{outcome_vars} instead.
 #' @param PredictorVars \strong{Deprecated} (since 19.15.0). Use \code{predictor_vars} instead.
 #' @param Covars \strong{Deprecated} (since 19.15.0). Use \code{covariates} instead.
+#'
+#' @references
+#' Unpenalized models use `stats::lm()`, `stats::glm()`, `nnet::multinom()`
+#' or `MASS::polr()`. Penalized models use `glmnet` or `ordinalNet`.
+#'
+#' R Core Team (2026). R: A Language and Environment for Statistical
+#' Computing. R Foundation for Statistical Computing, Vienna, Austria.
+#'
+#' Venables WN, Ripley BD (2002). Modern Applied Statistics with S, Fourth
+#' edition. Springer, New York. ISBN 0-387-95457-0.
+#' \doi{10.1007/978-0-387-21706-2}
+#'
+#' Friedman J, Hastie T, Tibshirani R (2010). Regularization Paths for
+#' Generalized Linear Models via Coordinate Descent. Journal of Statistical
+#' Software, 33(1), 1-22. \doi{10.18637/jss.v033.i01}
+#'
+#' Wurm MJ, Rathouz PJ, Hanlon BM (2021). Regularized Ordinal Regression and
+#' the ordinalNet R Package. Journal of Statistical Software, 99(6), 1-42.
+#' \doi{10.18637/jss.v099.i06}
+#'
 #' @examples
 #' \donttest{
 #' data(SampleData)
 #' data(SampleVariableTypes)
 #'
-#' Labelled <- RevalueData(SampleData, SampleVariableTypes)$RevaluedData
+#' df_All <- RevalueData(SampleData, SampleVariableTypes)$RevaluedData
 #'
 #' result <- MultivariableRegressionTable(
-#'   Labelled,
+#'   df_All,
 #'   outcome_vars = "AXL",
 #'   predictor_vars = c("Adiponectin", "Alpha_1_Antitrypsin", "Alpha_2_Macroglobulin"),
 #'   covariates = "age"
@@ -110,10 +119,10 @@
 #' }
 #'
 #' # Nominal outcome: each non-reference level versus the named reference.
-#' ExampleData <- Labelled
-#' ExampleData$Race <- factor(rep(c("Asian", "Black", "White"), length.out = nrow(ExampleData)))
+#' df_Example <- df_All
+#' df_Example$Race <- factor(rep(c("Asian", "Black", "White"), length.out = nrow(df_Example)))
 #' nominal_result <- MultivariableRegressionTable(
-#'   ExampleData,
+#'   df_Example,
 #'   outcome_vars = "Race",
 #'   predictor_vars = c("Adiponectin", "Alpha_1_Antitrypsin"),
 #'   Method = "lasso",
@@ -121,12 +130,12 @@
 #' )
 #'
 #' # Ordered outcome: one proportional-odds effect per predictor.
-#' ExampleData$Severity <- ordered(
-#'   rep(c("Mild", "Moderate", "Severe"), length.out = nrow(ExampleData)),
+#' df_Example$Severity <- ordered(
+#'   rep(c("Mild", "Moderate", "Severe"), length.out = nrow(df_Example)),
 #'   levels = c("Mild", "Moderate", "Severe")
 #' )
 #' ordinal_result <- MultivariableRegressionTable(
-#'   ExampleData,
+#'   df_Example,
 #'   outcome_vars = "Severity",
 #'   predictor_vars = c("Adiponectin", "Alpha_1_Antitrypsin"),
 #'   Method = "lm"
@@ -136,12 +145,15 @@
 #' @export
 #' @inheritParams inference-results
 #' @section Statistical results and provenance:
-#' See [inference-results] for the shared `Results` and `Metadata` contract.
+#' See [inference-results] for the columns in `Results` and the model settings in `Metadata`.
+#' @seealso [MakeUnivariateRegressionTable()],
+#'   [PlotBetaProfile()],
+#'   [PlotForestFromTable()]
 MultivariableRegressionTable <- function(data,
     outcome_vars,
     predictor_vars,
     covariates = NULL,
-    Standardize = TRUE,
+    standardize = TRUE,
     Relabel = TRUE,
     TreatOrdinalAs = "Categorical",
     FDR = TRUE,
@@ -151,7 +163,7 @@ MultivariableRegressionTable <- function(data,
     CVFolds = 10,
     Lambda = c("lambda.min", "lambda.1se"),
     seed = 23492L,
-    MissingDataStrategy = c("drop_sparse_impute", "impute", "complete_cases", "drop_sparse_complete_cases"),
+    MissingDataStrategy = c("complete_cases", "drop_sparse_impute", "impute", "drop_sparse_complete_cases"),
     MaxMissingPredictor = 0.3,
     ImputeMethod = c("median_mode"),
     MinCompleteCases = NULL,
@@ -163,7 +175,14 @@ MultivariableRegressionTable <- function(data,
     PredictorVars = lifecycle::deprecated(),
     Covars = lifecycle::deprecated(),
     Pthresh = 0.05,
-    PVar = "PValue") {
+    PVar = "PValue",
+    Standardize = lifecycle::deprecated(), id_var = NULL) {
+  if (lifecycle::is_present(Standardize)) {
+    if (!missing(standardize)) stop("Supply only one of Standardize and standardize.")
+    lifecycle::deprecate_warn("23.0.0", "MultivariableRegressionTable(Standardize)", "MultivariableRegressionTable(standardize)")
+    standardize <- Standardize
+  }
+  Standardize <- standardize
   .scidr_inference <- ScidrStartInference("MultivariableRegressionTable", match.call(), environment())
   on.exit({
     if (!is.null(returnValue())) {
@@ -227,19 +246,24 @@ MultivariableRegressionTable <- function(data,
   if (!is.null(Covars) && !is.character(Covars)) {
     stop("Covars must be NULL or a character vector.")
   }
+  ids <- .ResamplingIDs(Data, id_var)
+  .CheckModelRoles(OutcomeVars, PredictorVars, Covars, id_var)
   if (!is.logical(Standardize) || length(Standardize) != 1) {
     stop("Standardize must be TRUE or FALSE.")
   }
   if (!is.logical(Relabel) || length(Relabel) != 1) {
     stop("Relabel must be TRUE or FALSE.")
   }
-  if (!is.logical(FDR) || length(FDR) != 1) {
+  if (!is.logical(FDR) || length(FDR) != 1 || is.na(FDR)) {
     stop("FDR must be TRUE or FALSE.")
+  }
+  if (!FDR && PVar == "PValueFDR" && is.null(.scidr_inference$Parent)) {
+    stop("PValueFDR requires FDR = TRUE.", call. = FALSE)
   }
   if (!is.numeric(FDRAlpha) || length(FDRAlpha) != 1 || is.na(FDRAlpha) || FDRAlpha <= 0 || FDRAlpha >= 1) {
     stop("FDRAlpha must be a single numeric value between 0 and 1.")
   }
-  if (!is.numeric(CVFolds) || length(CVFolds) != 1 || is.na(CVFolds) || CVFolds < 2) {
+  if (!is.numeric(CVFolds) || length(CVFolds) != 1 || !is.finite(CVFolds) || CVFolds != floor(CVFolds) || CVFolds < 2) {
     stop("CVFolds must be a single numeric value of at least 2.")
   }
   if (!is.numeric(seed) || length(seed) != 1 || is.na(seed)) {
@@ -319,7 +343,7 @@ MultivariableRegressionTable <- function(data,
       MinCompleteCases = MinCompleteCases,
       outcome_modes = outcome_modes,
       reference_levels = reference_levels,
-      binary_subsets = binary_subsets
+      id_var = id_var, binary_subsets = binary_subsets
     ))
   }
 
@@ -361,12 +385,14 @@ MultivariableRegressionTable <- function(data,
   prediction_tables <- list()
   diagnostics_tables <- list()
   missing_tables <- list()
+  included <- rep(FALSE, nrow(Data))
   tuning_list <- list()
 
   for (outcome_index in seq_along(OutcomeVars)) {
     outcome <- OutcomeVars[[outcome_index]]
     tryCatch({
     outcome_family <- outcome_families[[outcome]]
+    if (outcome_family == "linear") RegressionWarnBinary(Data[[outcome]], outcome)
     missing_info <- ScidrPrepareRegressionModelData(
       Data = Data,
       outcome = outcome,
@@ -426,7 +452,7 @@ MultivariableRegressionTable <- function(data,
         method = Method,
         cv_folds = CVFolds,
         lambda_choice = Lambda,
-        seed = seed + outcome_index
+        seed = seed + outcome_index, ids = ids[complete_rows]
       )
     }
 
@@ -477,6 +503,7 @@ MultivariableRegressionTable <- function(data,
 
     model_list[[outcome]] <- fit_result$Model
     large_tables[[outcome]] <- fit_result$TermTable
+    included <- included | complete_rows
     prediction_tables[[outcome]] <- predictions
     diagnostics_tables[[outcome]] <- diagnostics
     missing_tables[[outcome]] <- data.frame(
@@ -501,17 +528,14 @@ MultivariableRegressionTable <- function(data,
   if (!length(large_tables)) return(ScidrEmptyLegacyInference("MultivariableRegressionTable"))
   large_table <- dplyr::bind_rows(large_tables)
   large_table <- ScidrAnnotateTableDefaults(large_table)
-  if (Method == "lm" && FDR) {
-    adjust_rows <- !is.na(large_table$PValue)
-    large_table$FDR <- NA_real_
-    large_table$FDR[adjust_rows] <- stats::p.adjust(large_table$PValue[adjust_rows], method = "fdr")
-  } else {
-    large_table$FDR <- NA_real_
-  }
+  df_Full <- ScidrFullRegressionRows(
+    list(Models = model_list, LargeTable = large_table), .scidr_inference, environment()
+  )
+  large_table <- ScidrRegressionDisplayRows(large_table, df_Full, FDR)
 
   star_source <- if (PVar == "PValueFDR") large_table$FDR else large_table$PValue
   large_table$Stars <- ScidrPValueStars(
-    star_source,
+    star_source, Pthresh = Pthresh,
     IncludeTrendSymbol = IncludeTrendSymbol
   )
   large_table$HoverText <- ScidrRegressionHoverText(large_table)
@@ -551,7 +575,8 @@ MultivariableRegressionTable <- function(data,
   model_summary$MaximumCorrelation <- multicollinearity$MaximumCorrelation
 
   metadata <- list(
-    AnalysisSettings = list(
+    ExcludedRows = which(!included), InputRows = nrow(Data), Participants = if (is.null(id_var)) NA_integer_ else length(unique(Data[[id_var]])),
+    AnalysisSettings = list(IDVariable = id_var,
       RegressionMethod = Method,
       OutcomeVars = OutcomeVars,
       PredictorVars = PredictorVars,
@@ -609,7 +634,8 @@ MultivariableRegressionTable <- function(data,
     ModelSummary = as.data.frame(model_summary),
     Multicollinearity = multicollinearity,
     Plots = plots,
-    Metadata = metadata
+    Metadata = metadata,
+    Results = df_Full
   ))
 }
 
@@ -657,7 +683,7 @@ ScidrMulticategoryRegressionDispatch <- function(Data,
                                                   MinCompleteCases,
                                                   outcome_modes,
                                                   reference_levels,
-                                                  binary_subsets) {
+                                                  binary_subsets, id_var = NULL) {
   pieces <- list()
   outcome_metadata <- list()
   skipped <- character(0)
@@ -703,7 +729,7 @@ ScidrMulticategoryRegressionDispatch <- function(Data,
         outcome_vars = outcome,
         predictor_vars = PredictorVars,
         covariates = Covars,
-        Standardize = Standardize,
+        standardize = Standardize,
         Relabel = Relabel,
         FDR = FALSE,
         FDRAlpha = FDRAlpha,
@@ -715,7 +741,7 @@ ScidrMulticategoryRegressionDispatch <- function(Data,
         MaxMissingPredictor = MaxMissingPredictor,
         ImputeMethod = ImputeMethod,
         MinCompleteCases = MinCompleteCases,
-        outcome_modes = "auto"
+        outcome_modes = "auto", id_var = id_var
       )
       if (mode == "binary") {
         event <- retained_levels[[2]]
@@ -748,12 +774,12 @@ ScidrMulticategoryRegressionDispatch <- function(Data,
       df_subset[[outcome]] <- factor(as.character(x), levels = subset_levels)
       piece <- MultivariableRegressionTable(
         data = df_subset, outcome_vars = outcome, predictor_vars = PredictorVars,
-        covariates = Covars, Standardize = Standardize, Relabel = Relabel,
+        covariates = Covars, standardize = Standardize, Relabel = Relabel,
         FDR = FALSE, FDRAlpha = FDRAlpha, Method = Method, CVFolds = CVFolds,
         Lambda = Lambda, seed = seed + outcome_index,
         MissingDataStrategy = MissingDataStrategy, MaxMissingPredictor = MaxMissingPredictor,
         ImputeMethod = ImputeMethod, MinCompleteCases = MinCompleteCases,
-        outcome_modes = "auto"
+        outcome_modes = "auto", id_var = id_var
       )
       comparison <- paste0(subset_levels[[2]], " vs ", subset_levels[[1]])
       piece <- ScidrAnnotateRegressionPiece(piece, outcome, mode, subset_levels[[2]], subset_levels[[1]],
@@ -774,12 +800,12 @@ ScidrMulticategoryRegressionDispatch <- function(Data,
         df_binary[[outcome]] <- ifelse(is.na(x), NA, as.character(x) == level)
         piece <- MultivariableRegressionTable(
           data = df_binary, outcome_vars = outcome, predictor_vars = PredictorVars,
-          covariates = Covars, Standardize = Standardize, Relabel = Relabel,
+          covariates = Covars, standardize = Standardize, Relabel = Relabel,
           FDR = FALSE, FDRAlpha = FDRAlpha, Method = Method, CVFolds = CVFolds,
           Lambda = Lambda, seed = seed + outcome_index + level_index,
           MissingDataStrategy = MissingDataStrategy, MaxMissingPredictor = MaxMissingPredictor,
           ImputeMethod = ImputeMethod, MinCompleteCases = MinCompleteCases,
-          outcome_modes = "auto"
+          outcome_modes = "auto", id_var = id_var
         )
         piece <- ScidrAnnotateRegressionPiece(piece, outcome, mode, level, "All other levels",
           paste0(level, " vs all others"), ScidrRegressionLabels(Data, outcome, Relabel)[[outcome]])
@@ -799,7 +825,7 @@ ScidrMulticategoryRegressionDispatch <- function(Data,
       CVFolds = CVFolds, Lambda = Lambda, seed = seed + outcome_index,
       MissingDataStrategy = MissingDataStrategy, MaxMissingPredictor = MaxMissingPredictor,
       ImputeMethod = ImputeMethod, MinCompleteCases = MinCompleteCases,
-      mode = mode, reference = reference
+      mode = mode, reference = reference, id_var = id_var
     )
     pieces[[outcome]] <- piece
     outcome_metadata[[outcome]] <- ScidrOutcomeMetadata(
@@ -857,7 +883,7 @@ ScidrFitMulticategoryOutcome <- function(Data,
                                          ImputeMethod,
                                          MinCompleteCases,
                                          mode,
-                                         reference) {
+                                         reference, id_var = NULL) {
   model_terms <- unique(c(PredictorVars, Covars))
   missingness <- ScidrPredictorMissingnessSummary(Data, model_terms)
   dropped <- if (MissingDataStrategy %in% c("drop_sparse_impute", "drop_sparse_complete_cases")) {
@@ -903,13 +929,13 @@ ScidrFitMulticategoryOutcome <- function(Data,
       ScidrFitOrdinaryMultinomial(df_model, outcome, retained_terms, PredictorVars, Standardize, reference)
     } else {
       ScidrFitPenalizedMultinomial(df_model, outcome, retained_terms, PredictorVars,
-        Method, CVFolds, Lambda, seed, reference)
+        Method, CVFolds, Lambda, seed, reference, .ResamplingIDs(Data, id_var)[missing_info$ModelRows])
     }
   } else if (Method == "lm") {
     ScidrFitOrdinaryOrdinal(df_model, outcome, retained_terms, PredictorVars, Standardize)
   } else {
     ScidrFitPenalizedOrdinal(df_model, outcome, retained_terms, PredictorVars,
-      Method, CVFolds, Lambda, seed)
+      Method, CVFolds, Lambda, seed, .ResamplingIDs(Data, id_var)[missing_info$ModelRows])
   }
 
   label_lookup <- ScidrRegressionLabels(Data, unique(c(outcome, retained_terms)), Relabel)
@@ -982,7 +1008,8 @@ ScidrFitMulticategoryOutcome <- function(Data,
   )
   multicollinearity <- ScidrRegressionMulticollinearity(Data, retained_terms)
   metadata <- list(
-    AnalysisSettings = list(
+    ExcludedRows = which(!missing_info$ModelRows), InputRows = nrow(Data), Participants = if (is.null(id_var)) NA_integer_ else length(unique(Data[[id_var]])),
+    AnalysisSettings = list(IDVariable = id_var,
       RegressionMethod = Method, OutcomeVars = outcome, PredictorVars = PredictorVars,
       Covars = Covars, Standardize = Standardize, FDR = FALSE, CVFolds = CVFolds,
       Lambda = Lambda, seed = seed, MissingDataStrategy = MissingDataStrategy,
@@ -1076,19 +1103,25 @@ ScidrFitOrdinaryMultinomial <- function(df_model, outcome, model_terms, predicto
     ScidrObserveInference(nnet::multinom(formula, data = data, trace = FALSE, Hess = TRUE)),
     warning = function(w) { warnings_vec <<- c(warnings_vec, conditionMessage(w)); invokeRestart("muffleWarning") }
   )
+  design <- stats::model.matrix(formula, fit_data)
+  if (qr(design)$rank < ncol(design)) stop("Rank-deficient categorical regression")
   model <- fit_model(fit_data)
   std_model <- fit_model(std_data)
+  if (model$convergence != 0 || std_model$convergence != 0) {
+    stop("Categorical regression did not converge")
+  }
   model_summary <- summary(model)
   std_summary <- summary(std_model)
   coefs <- model_summary$coefficients
   ses <- model_summary$standard.errors
   std_coefs <- std_summary$coefficients
-  ScidrRecordInferenceIntervals(model, NULL, std_coefs)
+  mapping <- ScidrCoefficientMap(design, model_terms)
+  ScidrRecordInferenceIntervals(model, NULL, std_coefs, mapping)
   classes <- rownames(coefs)
   rows <- list()
   for (class in classes) {
     for (term in model_terms) {
-      coef_name <- ScidrMatchingCoefficientName(colnames(coefs), term)
+      coef_name <- ScidrMatchingCoefficientName(mapping, term)
       estimate <- if (!is.na(coef_name)) coefs[class, coef_name] else NA_real_
       se <- if (!is.na(coef_name)) ses[class, coef_name] else NA_real_
       std_estimate <- if (!is.na(coef_name)) std_coefs[class, coef_name] else NA_real_
@@ -1123,13 +1156,19 @@ ScidrFitOrdinaryOrdinal <- function(df_model, outcome, model_terms, predictor_va
     ScidrObserveInference(MASS::polr(formula, data = data, Hess = TRUE, method = "logistic")),
     warning = function(w) { warnings_vec <<- c(warnings_vec, conditionMessage(w)); invokeRestart("muffleWarning") }
   )
+  design <- stats::model.matrix(formula, fit_data)
+  if (qr(design)$rank < ncol(design)) stop("Rank-deficient categorical regression")
   model <- fit_model(fit_data)
   std_model <- fit_model(std_data)
+  if (model$convergence != 0 || std_model$convergence != 0) {
+    stop("Categorical regression did not converge")
+  }
   coef_table <- coef(summary(model))
   std_coefs <- stats::coef(std_model)
-  ScidrRecordInferenceIntervals(model, NULL, std_coefs)
+  mapping <- ScidrCoefficientMap(design, model_terms)
+  ScidrRecordInferenceIntervals(model, NULL, std_coefs, mapping)
   rows <- lapply(model_terms, function(term) {
-    coef_name <- ScidrMatchingCoefficientName(rownames(coef_table), term)
+    coef_name <- ScidrMatchingCoefficientName(mapping, term)
     estimate <- if (!is.na(coef_name)) coef_table[coef_name, "Value"] else NA_real_
     se <- if (!is.na(coef_name)) coef_table[coef_name, "Std. Error"] else NA_real_
     std_estimate <- if (!is.na(coef_name)) std_coefs[[coef_name]] else NA_real_
@@ -1155,7 +1194,7 @@ ScidrFitOrdinaryOrdinal <- function(df_model, outcome, model_terms, predictor_va
 }
 
 ScidrFitPenalizedMultinomial <- function(df_model, outcome, model_terms, predictor_vars,
-                                         method, cv_folds, lambda_choice, seed, reference) {
+                                         method, cv_folds, lambda_choice, seed, reference, ids = NULL) {
   if (!requireNamespace("glmnet", quietly = TRUE)) stop("Package 'glmnet' is required for penalized multinomial regression.")
   mm <- ScidrModelMatrixInfo(df_model, model_terms)
   x <- mm$X
@@ -1165,8 +1204,8 @@ ScidrFitPenalizedMultinomial <- function(df_model, outcome, model_terms, predict
   penalty_factor <- ifelse(mm$ColumnTerms %in% covariates, 0, 1)
   names(penalty_factor) <- colnames(x)
   alpha_grid <- if (method == "ridge") 0 else if (method == "lasso") 1 else seq(0, 1, 0.1)
-  set.seed(seed)
-  foldid <- sample(rep(seq_len(cv_folds), length.out = nrow(df_model)))
+  foldid <- .ResamplingFolds(ids, nrow(df_model), cv_folds, seed,
+    if (!is.null(ids) && is.factor(df_model[[outcome]])) df_model[[outcome]])
   fits <- list()
   std_fits <- list()
   errors <- data.frame(Alpha = numeric(), LambdaMin = numeric(), Lambda1SE = numeric(), CVMMin = numeric())
@@ -1190,6 +1229,8 @@ ScidrFitPenalizedMultinomial <- function(df_model, outcome, model_terms, predict
   selected_lambda <- if (lambda_choice == "lambda.min") fit$lambda.min else fit$lambda.1se
   coefs <- stats::coef(fit, s = selected_lambda)
   std_coefs <- stats::coef(std_fit, s = selected_lambda)
+  mapping <- stats::setNames(mm$ColumnTerms, colnames(mm$X))
+  ScidrRecordInferenceIntervals(fit, NULL, mapping = mapping)
   classes <- names(coefs)
   rows <- list()
   for (class in setdiff(classes, reference)) {
@@ -1198,7 +1239,7 @@ ScidrFitPenalizedMultinomial <- function(df_model, outcome, model_terms, predict
     class_std <- as.matrix(std_coefs[[class]])[, 1]
     ref_std <- as.matrix(std_coefs[[reference]])[, 1]
     for (term in model_terms) {
-      coef_name <- ScidrMatchingCoefficientName(names(class_coef), term)
+      coef_name <- ScidrMatchingCoefficientName(mapping, term)
       estimate <- if (!is.na(coef_name)) class_coef[[coef_name]] - ref_coef[[coef_name]] else 0
       std_estimate <- if (!is.na(coef_name)) class_std[[coef_name]] - ref_std[[coef_name]] else 0
       rows[[paste(class, term, sep = "::")]] <- ScidrMulticategoryTermRow(
@@ -1216,6 +1257,7 @@ ScidrFitPenalizedMultinomial <- function(df_model, outcome, model_terms, predict
     AIC = NA_real_, BIC = NA_real_,
     DevianceExplained = tryCatch(max(fit$glmnet.fit$dev.ratio, na.rm = TRUE), error = function(e) NA_real_),
     Tuning = list(
+      Fold = foldid,
       AlphaGrid = alpha_grid, CrossValidationErrors = errors, BestAlpha = best_alpha,
       BestLambda = selected_lambda, PenaltyFactors = penalty_factor,
       UnpenalizedTerms = covariates, TypeMultinomial = "grouped"
@@ -1224,7 +1266,7 @@ ScidrFitPenalizedMultinomial <- function(df_model, outcome, model_terms, predict
 }
 
 ScidrFitPenalizedOrdinal <- function(df_model, outcome, model_terms, predictor_vars,
-                                     method, cv_folds, lambda_choice, seed) {
+                                     method, cv_folds, lambda_choice, seed, ids = NULL) {
   if (!requireNamespace("ordinalNet", quietly = TRUE)) {
     stop(
       "Package 'ordinalNet' is required for penalized proportional-odds regression. ",
@@ -1240,9 +1282,9 @@ ScidrFitPenalizedOrdinal <- function(df_model, outcome, model_terms, predictor_v
   penalty_factor <- ifelse(mm$ColumnTerms %in% covariates, 0, 1)
   names(penalty_factor) <- colnames(x)
   alpha_grid <- if (method == "ridge") 0 else if (method == "lasso") 1 else seq(0, 1, 0.1)
-  set.seed(seed)
-  fold_id <- sample(rep(seq_len(cv_folds), length.out = nrow(df_model)))
-  folds <- split(seq_len(nrow(df_model)), fold_id)
+  foldid <- .ResamplingFolds(ids, nrow(df_model), cv_folds, seed,
+    if (!is.null(ids) && is.factor(df_model[[outcome]])) df_model[[outcome]])
+  folds <- split(seq_len(nrow(df_model)), foldid)
   tuning <- list()
   tuning_rows <- list()
   for (alpha in alpha_grid) {
@@ -1293,9 +1335,10 @@ ScidrFitPenalizedOrdinal <- function(df_model, outcome, model_terms, predictor_v
   )
   coef_values <- stats::coef(model, whichLambda = selected_index)
   std_values <- stats::coef(std_model, whichLambda = selected_index)
-  ScidrRecordInferenceIntervals(model, NULL, std_values)
+  mapping <- stats::setNames(mm$ColumnTerms, colnames(mm$X))
+  ScidrRecordInferenceIntervals(model, NULL, std_values, mapping)
   rows <- lapply(model_terms, function(term) {
-    coef_name <- ScidrMatchingCoefficientName(names(coef_values), term)
+    coef_name <- ScidrMatchingCoefficientName(mapping, term)
     estimate <- if (!is.na(coef_name)) unname(coef_values[[coef_name]]) else 0
     std_estimate <- if (!is.na(coef_name) && coef_name %in% names(std_values)) unname(std_values[[coef_name]]) else 0
     ScidrMulticategoryTermRow(
@@ -1311,6 +1354,7 @@ ScidrFitPenalizedOrdinal <- function(df_model, outcome, model_terms, predictor_v
     AIC = NA_real_, BIC = NA_real_,
     DevianceExplained = alpha_table$MeanDevianceExplained[[selected_row]],
     Tuning = list(
+      Fold = foldid,
       AlphaGrid = alpha_grid, CrossValidationErrors = cv_table, BestAlpha = best_alpha,
       BestLambda = selected_lambda, BestLambdaIndex = selected_index,
       PenaltyFactors = penalty_factor, UnpenalizedTerms = covariates,
@@ -1452,14 +1496,8 @@ ScidrCombineRegressionPieces <- function(pieces, FDR, FDRAlpha) {
   outcome_levels <- unique(large_table$Outcome)
   large_table$OutcomeIndex <- match(large_table$Outcome, outcome_levels)
   large_table$ComparisonIndex <- match(large_table$ComparisonLabel, comparison_levels)
-  if (FDR) {
-    adjust_rows <- !is.na(large_table$PValue)
-    large_table$FDR <- NA_real_
-    large_table$FDR[adjust_rows] <- stats::p.adjust(large_table$PValue[adjust_rows], method = "fdr")
-  } else {
-    large_table$FDR <- NA_real_
-  }
-  large_table$Stars <- ScidrPValueStars(ScidrInferenceP(large_table$PValue, large_table$FDR))
+  large_table <- ScidrRegressionDisplayRows(large_table, df_Results, FDR)
+  large_table$Stars <- ScidrPValueStars(ScidrInferenceP(large_table$PValue, large_table$FDR), Pthresh = context$Pthresh)
   large_table$HoverText <- ScidrRegressionHoverText(large_table)
   reporting_rows <- large_table$Predictor %in% unique(unlist(lapply(pieces, function(x) x$Metadata$AnalysisSettings$PredictorVars)))
   regression_cols <- c(
@@ -1483,6 +1521,11 @@ ScidrCombineRegressionPieces <- function(pieces, FDR, FDRAlpha) {
   model_summary$ComparisonIndex <- match(model_summary$ComparisonLabel, comparison_levels)
   plots <- ScidrRegressionPlots(regression_matrix, importance_matrix, predictions, model_summary)
   metadata_first <- pieces[[1]]$Metadata
+  metadata_first$ExcludedRows <- Reduce(intersect, lapply(pieces, function(x) x$Metadata$ExcludedRows))
+  if (length(pieces) > 1L) {
+    tuning <- lapply(pieces, function(piece) piece$Metadata$AnalysisSettings$Tuning)
+    metadata_first$AnalysisSettings$Tuning <- lapply(tuning, function(x) if (length(x) == 1L) x[[1L]] else x)
+  }
   metadata_first$AnalysisSettings$FDR <- FDR
   metadata_first$AnalysisSettings$FDRAlpha <- FDRAlpha
   list(
@@ -1528,10 +1571,15 @@ ScidrMultivariableGtTable <- function(reporting, formatted = TRUE) {
   }
 
   # Reporting uses the same explicit p-value selection as the results and plots.
-  sig_source <- ScidrInferenceP(reporting$PValue, reporting$FDR)
   context <- ScidrCurrentInference()
+  sig_source <- if (identical(context$PVar, "PValueFDR")) reporting$FDR else reporting$PValue
   p_threshold <- if (is.null(context)) 0.05 else context$Pthresh
 
+  if ("Coefficient" %in% names(reporting)) {
+    suffix <- substring(reporting$Coefficient, nchar(ScidrQuoteFormulaNames(reporting$Predictor)) + 1L)
+    show <- !is.na(suffix) & nzchar(suffix)
+    reporting$PredictorLabel[show] <- paste0(reporting$PredictorLabel[show], " (", suffix[show], ")")
+  }
   table_data <- reporting %>%
     dplyr::mutate(
       Significant = !is.na(sig_source) & sig_source < p_threshold,
@@ -1549,9 +1597,9 @@ ScidrMultivariableGtTable <- function(reporting, formatted = TRUE) {
         )
       ),
       P = dplyr::case_when(
-        is.na(.data$PValue) ~ NA_character_,
-        .data$PValue < 0.001 ~ "<0.001",
-        TRUE ~ formatC(.data$PValue, digits = 2, format = "fg")
+        is.na(sig_source) ~ NA_character_,
+        sig_source < 0.001 ~ "<0.001",
+        TRUE ~ formatC(sig_source, digits = 2, format = "fg")
       )
     )
 
@@ -1574,7 +1622,7 @@ ScidrMultivariableGtTable <- function(reporting, formatted = TRUE) {
         EffectType = "Effect",
         SampleSize = "N",
         Estimate_CI = "Estimate (95% CI)",
-        P = "p-value"
+        P = if (identical(context$PVar, "PValueFDR")) "BH-adjusted p-value" else "p-value"
       ) %>%
       gt::cols_hide(columns = "Significant") %>%
       gt::sub_missing(columns = c("Estimate_CI", "P"), missing_text = "") %>%
@@ -1687,6 +1735,10 @@ ScidrPrepareRegressionModelData <- function(Data,
         imputed_variables <- c(imputed_variables, term)
       }
     }
+    if (length(imputed_variables)) {
+      warning("Single imputation for ", outcome, " can bias adjusted effects and confidence intervals. ",
+              "Review sensitivity to missingness in ", paste(imputed_variables, collapse = ", "), call. = FALSE)
+    }
     model_rows <- rep(FALSE, nrow(Data))
     model_rows[which(outcome_nonmissing_rows)] <- TRUE
   } else {
@@ -1751,7 +1803,8 @@ ScidrPrepareBinaryOutcome <- function(x, outcome) {
   if (is.logical(x)) {
     return(list(Value = as.integer(x), Levels = c("FALSE", "TRUE")))
   }
-  x <- as.factor(x)
+  x <- droplevels(as.factor(x))
+  if (nlevels(x) == 1L) stop("Outcome ", outcome, " has only one level after missing-data handling.")
   if (length(levels(x)) != 2) {
     stop("Outcome ", outcome, " must have exactly two levels for logistic regression.")
   }
@@ -1831,8 +1884,11 @@ ScidrFitOrdinaryRegression <- function(df_model,
   names(coef_table)[1:min(4, ncol(coef_table))] <- c("Estimate", "StandardError", "TestStatistic", "PValue")[1:min(4, ncol(coef_table))]
 
   std_coef <- stats::coef(standardized_model)
-  ci <- tryCatch(stats::confint(model), error = function(e) NULL)
-  ScidrRecordInferenceIntervals(model, ci, std_coef)
+  problem <- RegressionFitProblem(model)
+  if (!is.null(problem)) warnings_vec <- c(warnings_vec, problem)
+  ci <- if (is.null(problem)) tryCatch(stats::confint(model), error = function(e) NULL)
+  mapping <- ScidrCoefficientMap(stats::model.matrix(model), model_terms)
+  ScidrRecordInferenceIntervals(model, ci, std_coef, mapping)
   base_model <- if (outcome_family == "linear") {
     ScidrObserveInference(stats::lm(ScidrRegressionFormula(character(0), outcome), data = fit_data))
   } else {
@@ -1861,16 +1917,7 @@ ScidrFitOrdinaryRegression <- function(df_model,
   # numeric outputs rather than let them poison downstream tables and plots.
   separation_detected <- FALSE
   if (outcome_family == "logistic") {
-    fitted_probs <- stats::fitted(model)
-    extreme_fitted <- any(fitted_probs < 1e-5 | fitted_probs > 1 - 1e-5, na.rm = TRUE)
-    std_slopes <- std_coef[names(std_coef) != "(Intercept)"]
-    huge_coef <- any(abs(std_slopes) > 10, na.rm = TRUE)
-    warn_sep <- any(grepl(
-      "fitted probabilities numerically 0 or 1|did not converge",
-      warnings_vec,
-      ignore.case = TRUE
-    ))
-    separation_detected <- extreme_fitted || huge_coef || warn_sep || !isTRUE(model$converged)
+    separation_detected <- !is.null(problem) && grepl("separation|converge", problem)
     if (separation_detected) {
       warnings_vec <- c(
         warnings_vec,
@@ -1882,15 +1929,11 @@ ScidrFitOrdinaryRegression <- function(df_model,
       )
     }
   }
-  converged <- if (outcome_family == "logistic") {
-    isTRUE(model$converged) && !separation_detected
-  } else {
-    TRUE
-  }
+  converged <- is.null(problem)
 
   rows <- lapply(model_terms, function(term) {
-    row_name <- ScidrMatchingCoefficientName(coef_table$Term, term)
-    is_aliased <- any(startsWith(aliased_terms, term))
+    row_name <- ScidrMatchingCoefficientName(mapping, term)
+    is_aliased <- any(mapping[aliased_terms] %in% term)
     estimate <- if (!is.na(row_name)) coef_table$Estimate[coef_table$Term == row_name][1] else NA_real_
     p_value <- if (!is.na(row_name)) coef_table$PValue[coef_table$Term == row_name][1] else NA_real_
     se <- if (!is.na(row_name)) coef_table$StandardError[coef_table$Term == row_name][1] else NA_real_
@@ -1902,7 +1945,7 @@ ScidrFitOrdinaryRegression <- function(df_model,
     # A separated logistic fit yields no trustworthy estimates for any term, so
     # blank the whole model's inferential outputs rather than plot noise (and
     # skip the reduced-model refit that would only add more separation warnings).
-    if (separation_detected) {
+    if (!is.null(problem)) {
       estimate <- NA_real_
       p_value <- NA_real_
       se <- NA_real_
@@ -1961,7 +2004,7 @@ ScidrFitPenalizedRegression <- function(df_model,
                                         method,
                                         cv_folds,
                                         lambda_choice,
-                                        seed) {
+                                        seed, ids = NULL) {
   model_formula <- ScidrRegressionFormula(model_terms)
   x_full <- stats::model.matrix(model_formula, data = df_model)
   column_terms <- attr(x_full, "assign")[-1]
@@ -1981,8 +2024,8 @@ ScidrFitPenalizedRegression <- function(df_model,
   penalty_factor <- ifelse(term_labels[column_terms] %in% covariate_terms, 0, 1)
   names(penalty_factor) <- colnames(x_raw)
 
-  set.seed(seed)
-  foldid <- sample(rep(seq_len(cv_folds), length.out = nrow(df_model)))
+  foldid <- .ResamplingFolds(ids, nrow(df_model), cv_folds, seed,
+    if (!is.null(ids) && outcome_family == "logistic") y)
 
   warnings_vec <- character(0)
   cv_fits <- list()
@@ -2042,14 +2085,14 @@ ScidrFitPenalizedRegression <- function(df_model,
   coef_values <- coef_mat[, 1]
   std_coef_mat <- as.matrix(stats::coef(cv_std_fit, s = selected_lambda))
   std_coef_values <- std_coef_mat[, 1]
-  ScidrRecordInferenceIntervals(cv_fit, NULL, std_coef_values)
+  mapping <- ScidrCoefficientMap(x_full, model_terms)
+  ScidrRecordInferenceIntervals(cv_fit, NULL, std_coef_values, mapping)
   linear_predictor <- as.numeric(stats::predict(cv_fit, newx = x_raw, s = selected_lambda, type = "link"))
   predicted_response <- as.numeric(stats::predict(cv_fit, newx = x_raw, s = selected_lambda, type = "response"))
   retained <- names(coef_values)[names(coef_values) != "(Intercept)" & abs(coef_values) > 0]
 
   rows <- lapply(model_terms, function(term) {
-    coef_names <- names(coef_values)
-    row_name <- ScidrMatchingCoefficientName(coef_names, term)
+    row_name <- ScidrMatchingCoefficientName(mapping, term)
     estimate <- if (!is.na(row_name)) unname(coef_values[[row_name]]) else 0
     std_estimate <- if (!is.na(row_name) && row_name %in% names(std_coef_values)) unname(std_coef_values[[row_name]]) else 0
     data.frame(
@@ -2087,6 +2130,7 @@ ScidrFitPenalizedRegression <- function(df_model,
     AliasedTerms = character(0),
     Converged = TRUE,
     Tuning = list(
+      Fold = foldid,
       AlphaGrid = alpha_grid,
       CrossValidationErrors = cv_errors,
       BestAlpha = best_alpha,
@@ -2106,18 +2150,27 @@ ScidrFitPenalizedRegression <- function(df_model,
   )
 }
 
-ScidrMatchingCoefficientName <- function(coef_names, term) {
-  quoted_term <- ScidrQuoteFormulaNames(term)
-  candidates <- coef_names[
-    coef_names %in% c(term, quoted_term) |
-      startsWith(coef_names, term) |
-      startsWith(coef_names, quoted_term)
-  ]
-  candidates <- setdiff(candidates, "(Intercept)")
-  if (length(candidates) == 0) {
-    return(NA_character_)
-  }
-  candidates[[1]]
+ScidrCoefficientMap <- function(design, model_terms) {
+  if (anyDuplicated(colnames(design))) stop("Duplicate coefficient names in model matrix.")
+  stats::setNames(c(NA_character_, model_terms)[attr(design, "assign") + 1L], colnames(design))
+}
+
+ScidrMatchingCoefficientName <- function(mapping, term) {
+  names(mapping)[match(term, mapping)]
+}
+
+ScidrRegressionDisplayRows <- function(df_Display, df_Full, calculate_fdr) {
+  df_Display$FDR <- NA_real_
+  if (is.null(df_Full) || !nrow(df_Full)) return(df_Display)
+  # The compact table shows the first design column for each term. Match
+  # within each outcome contrast before selecting from the full BH family.
+  keys <- intersect(c("Outcome", "OutcomeLevel", "Predictor"), intersect(names(df_Display), names(df_Full)))
+  df_Index <- df_Full[keys]
+  df_Index$Index <- seq_len(nrow(df_Index))
+  index <- dplyr::left_join(df_Display[keys], df_Index[!duplicated(df_Index[keys]), ], by = keys)$Index
+  if ("Term" %in% names(df_Full)) df_Display$Coefficient <- df_Full$Term[index]
+  if (calculate_fdr) df_Display$FDR <- ComparisonAdjust(df_Full$PValue, "BH")[index]
+  df_Display
 }
 
 ScidrOrdinaryVariableImportance <- function(model, base_model, term, outcome_family) {
@@ -2253,7 +2306,7 @@ ScidrRegressionDiagnostics <- function(fit_result,
     base$BIC <- stats::BIC(fit_result$Model)
     # Omnibus F-test for the whole model.
     fstat <- model_summary$fstatistic
-    if (!is.null(fstat)) {
+    if (base$Converged && !is.null(fstat)) {
       base$ModelStat <- unname(fstat[1])
       base$ModelStatType <- "F"
       base$ModelPValue <- stats::pf(fstat[1], fstat[2], fstat[3], lower.tail = FALSE)
@@ -2280,13 +2333,13 @@ ScidrRegressionDiagnostics <- function(fit_result,
     base$McFaddenR2 <- 1 - as.numeric(stats::logLik(fit_result$Model)) / as.numeric(stats::logLik(null_model))
     base$AIC <- stats::AIC(fit_result$Model)
     base$BIC <- stats::BIC(fit_result$Model)
-    base$Converged <- isTRUE(fit_result$Model$converged) && !isTRUE(fit_result$SeparationDetected)
+    base$Converged <- isTRUE(fit_result$Converged)
     # Omnibus likelihood-ratio test of the full model against the null. Suppress
     # for separated fits, where the deviance drop is an artefact, not evidence.
     model_obj <- fit_result$Model
     lr_chisq <- model_obj$null.deviance - model_obj$deviance
     lr_df <- model_obj$df.null - model_obj$df.residual
-    if (!isTRUE(fit_result$SeparationDetected) && is.finite(lr_chisq) && lr_df > 0) {
+    if (base$Converged && is.finite(lr_chisq) && lr_df > 0) {
       base$ModelStat <- lr_chisq
       base$ModelStatType <- "LR chi-square"
       base$ModelPValue <- stats::pchisq(lr_chisq, lr_df, lower.tail = FALSE)

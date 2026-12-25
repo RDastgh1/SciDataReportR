@@ -44,11 +44,14 @@
 .ClusterPatternProjection <- function(model, data, call, worker, frame, min_observed, original, invalid = rep(FALSE, nrow(data))) {
   if (is.null(.ClusterGetSynthetic(model)) && is.null(model$ProjectionParameters)) model <- .ClusterAttachSynthetic(model)
   parameters <- .ClusterProjectionParameters(model)
-  .ClusterValidateProjectionTypes(parameters, data)
   vars_Used <- parameters$variables
-  absent <- setdiff(vars_Used, names(data))
+  df_Input <- data
+  if (parameters$som && identical(parameters$scaling_type, "PreZScored"))
+    df_Input <- .ClusterMapProjectionColumns(data, vars_Used, parameters$z_variables)
+  .ClusterValidateProjectionTypes(parameters, df_Input)
+  absent <- setdiff(vars_Used, names(df_Input))
   missing <- matrix(TRUE, nrow(data), length(vars_Used), dimnames = list(NULL, vars_Used))
-  for (v in intersect(vars_Used, names(data))) missing[, v] <- is.na(data[[v]])
+  for (v in intersect(vars_Used, names(df_Input))) missing[, v] <- is.na(df_Input[[v]])
   masks <- lapply(seq_len(nrow(data)), function(i) vars_Used[missing[i, ]])
   keys <- vapply(masks, .ClusterMaskKey, character(1))
   if (!nrow(data)) keys <- character()
@@ -96,7 +99,7 @@
         args$object <- model; args$data <- data[rows, , drop = FALSE]
         old_depth <- .ClusterProjectionState$depth
         .ClusterProjectionState$depth <- 0L
-        piece <- tryCatch(do.call(ProjectCluster, args), finally = .ClusterProjectionState$depth <- old_depth)
+        piece <- tryCatch(do.call(Cluster_Project, args), finally = .ClusterProjectionState$depth <- old_depth)
       } else piece <- ProjectPattern(rows, mask)
       template <- template %||% piece
       separation <- separation %||% piece$ProjectionFit$plots$separation_map
@@ -328,15 +331,24 @@
           Value = "unavailable", N = NA_integer_, OutOf = 0L, Note = "In-sample screen unavailable without training rows."))
     }
   }
-  if (length(absent)) warning("Missing training variables: ", paste0(absent, " (", parameters$labels[absent], ")", collapse = ", "),
-    "; overall mean ARI ", sprintf("%.3f", mean_ari), "; clusters below mask_recovery_threshold: ",
-    paste(unique(unlist(lapply(checks, function(x) x$by_cluster$Cluster[!x$by_cluster$Recovered]))), collapse = ", "),
-    ". See ProjectionFit$mask_check.", call. = FALSE)
+  if (length(absent)) {
+    recovery <- check$by_cluster
+    failed <- unique(recovery$Cluster[recovery$Recovered %in% FALSE])
+    below <- if (length(failed)) paste(failed, collapse = ", ") else if (
+      any(recovery$Recovered %in% TRUE)) "none" else "not assessed"
+    warning("Missing training variables: ", paste0(absent, " (", parameters$labels[absent], ")", collapse = ", "),
+      "; overall mean ARI ", if (is.finite(mean_ari)) sprintf("%.3f", mean_ari) else "unavailable",
+      "; clusters below mask_recovery_threshold: ", below,
+      if (is.null(check)) ". See ProjectionFit$missingness$patterns." else ". See ProjectionFit$mask_check.",
+      call. = FALSE)
+  }
   template
 }
 
 .ClusterMissingStructure <- function(model, parameters, data, observed, clusters, n_perm, seed) {
   unavailable <- function(reason) list(variables = observed, verdict = reason, policy = list(inference = "unavailable"))
+  if (!is.null(model$ProjectionParameters) || is.null(model$DataWithClusters))
+    return(.StructureTrainingUnavailable())
   if (length(observed) < 2L || nrow(data) < 4L) return(unavailable("Structure not assessable: insufficient observed variables or people."))
   x <- .ClusterObservedMatrix(parameters, data, observed)
   x <- x[rowSums(is.finite(x)) >= 2L, , drop = FALSE]
@@ -347,15 +359,8 @@
     result$N <- as.integer(nrow(x))
     return(result)
   }
-  full <- is.null(model$ProjectionParameters) && !is.null(model$DataWithClusters)
-  if (full) {
-    z <- .ClusterObservedMatrix(parameters, model$DataWithClusters[!is.na(model$DataWithClusters$Cluster), , drop = FALSE], observed)
-    source <- "training_rows"
-  } else {
-    cohort <- .SimulateReference(model)
-    z <- .ClusterObservedMatrix(parameters, cohort$data, observed)
-    source <- "synthetic"
-  }
+  source <- "training_rows"
+  z <- .ClusterObservedMatrix(parameters, model$DataWithClusters[!is.na(model$DataWithClusters$Cluster), , drop = FALSE], observed)
   reference <- .StructureReference(z, rep(1L, nrow(z)), list())
   result <- .StructureCompare(z, x, n_perm = n_perm, delta = reference$no_shift$delta %||% 0, seed = seed)
   result$variables <- observed

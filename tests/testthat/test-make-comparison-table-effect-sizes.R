@@ -204,12 +204,8 @@ test_that("multi-group nonparametric reports rank f and retains categorical effe
   expect_identical(got_outcome$ES_Method, "Cohen's f on ranks")
   expect_identical(got_category$ES_Method, "Cramer's V")
   tab <- table(df_Test$category, df_Test$group)
-  expected_v <- if (requireNamespace("DescTools", quietly = TRUE)) {
-    as.numeric(DescTools::CramerV(tab, method = "bias.corrected"))
-  } else {
-    sqrt(as.numeric(stats::chisq.test(tab, correct = FALSE)$statistic) /
-      (sum(tab) * (min(dim(tab)) - 1)))
-  }
+  expected_v <- sqrt(as.numeric(stats::chisq.test(tab, correct = FALSE)$statistic) /
+    (sum(tab) * (min(dim(tab)) - 1)))
   expect_equal(got_category$effect_size, expected_v)
 })
 
@@ -305,7 +301,7 @@ test_that("caption and methods footnote describe the selected analysis", {
   expect_false(grepl("adjusted for", caption_unadjusted, fixed = TRUE))
   expect_false(grepl("Pairwise", caption_unadjusted, fixed = TRUE))
   expect_false(grepl("auto", caption_unadjusted, fixed = TRUE))
-  expect_match(note_unadjusted, "chi-square or Fisher's exact", fixed = TRUE)
+  expect_match(note_unadjusted, "chi-square or Fisher test, selected from expected counts", fixed = TRUE)
 
   expect_match(caption_adjusted, "p-values adjusted for Age (years)", fixed = TRUE)
   expect_match(caption_adjusted, "holm-adjusted within outcome", fixed = TRUE)

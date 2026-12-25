@@ -29,9 +29,10 @@ check:
 devtools::check(vignettes = TRUE, args = "--timings")
 ```
 
-This intentionally builds the package vignettes and asks `R CMD check` to
-re-build their outputs. The clustering vignette is computationally substantial,
-so this check is expected to take longer than the routine workflow.
+This builds the vignettes and asks `R CMD check` to rebuild their outputs.
+Before publishing, run `Rscript tools/check-site.R` after building the site.
+The Pages workflow checks the reference pages, article links and gallery
+before deploying to `gh-pages`.
 
 When running from a macOS terminal rather than RStudio, make sure
 `rmarkdown` can find Pandoc before the full check. For the Quarto installation

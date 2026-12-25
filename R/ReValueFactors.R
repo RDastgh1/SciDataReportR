@@ -1,15 +1,25 @@
-#' Revalue Factors
+#' Recode values as factors
 #'
-#' This function revalues factor variables in a dataset according to the specifications provided in a codebook.
+#' Recode selected columns and convert them to factors. Values absent from
+#' the mapping retain their original text.
 #'
-#' @param data The dataset to be revalued.
-#' @param codebook A data frame containing information about the variables and how they should be revalued.
-#'                 It should have columns: Variable (variable names), Recode (yes/no for recoding),
-#'                 and Code (the revalue codes separated by "=" and ","). DO NOT USE COMMAS ANYWHERE ELSE IN THIS COLUMN.
+#' @param data Data frame to recode.
+#' @param codebook Data frame with `Variable`, `Recode` and `Code`. Use
+#'   `Recode = "yes"` and separate mappings with commas, e.g., `0=No,1=Yes`.
+#'   [RevalueData()] uses semicolons by default.
+#'
 #' @return The revalued dataset.
 #' @param DatatoRevalue \strong{Deprecated} (since 19.15.0). Use \code{data} instead.
 #' @param VarTypes \strong{Deprecated} (since 19.15.0). Use \code{codebook} instead.
-#' @export
+#' @examples
+#' df_Raw <- data.frame(response = c(0, 1, 1, NA))
+#' df_Codebook <- data.frame(
+#'   Variable = "response", Recode = "yes", Code = "0=No,1=Yes"
+#' )
+#' df_Recoded <- ReValueFactors(df_Raw, df_Codebook)
+#' table(df_Recoded$response, useNA = "always")
+#'
+#' @noRd
 ReValueFactors <- function(data,
     codebook,
     DatatoRevalue = lifecycle::deprecated(),

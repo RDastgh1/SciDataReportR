@@ -61,19 +61,19 @@ test_that("declarations include typed duration defaults and warn on ambiguous hm
   df_Data <- data.frame(t = hms::as_hms(1:30), d = as.difftime(1:30, units = "mins"), x = seq_len(30))
   # Ambiguous hms warns and continues: the column is compared as plain seconds
   # rather than blocking the whole analysis.
-  expect_warning(Ambiguous <- DetectDataAnomalies(df_Data, methods = "dates"),
+  expect_warning(Ambiguous <- Anomaly_Detect(df_Data, methods = "dates"),
     "Ambiguous hms columns compared as plain seconds")
   expect_setequal(Ambiguous$Metadata$Variables, names(df_Data))
   expect_false("t" %in% Ambiguous$Metadata$TimeConversions$Variable)
-  result <- DetectDataAnomalies(df_Data, methods = "dates", time_types = c(t = "clock"))
+  result <- Anomaly_Detect(df_Data, methods = "dates", time_types = c(t = "clock"))
   expect_setequal(result$Metadata$Variables, names(df_Data))
   expect_equal(result$Metadata$TimeConversions$TimeType, c("clock", "duration"))
   expect_equal(result$Metadata$TimeConversions$Source, c("override", "difftime class"))
   expect_true(all(result$Results$Status == "not applicable"))
-  expect_error(DetectDataAnomalies(df_Data, time_types = c(t = "time")), "clock or duration")
-  expect_error(DetectDataAnomalies(df_Data, time_types = c(unknown = "clock")), "existing columns")
+  expect_error(Anomaly_Detect(df_Data, time_types = c(t = "time")), "clock or duration")
+  expect_error(Anomaly_Detect(df_Data, time_types = c(unknown = "clock")), "existing columns")
   declared <- RevalueData(df_Data, data.frame(Variable = "t", Type = "duration"))$RevaluedData
-  detected <- DetectDataAnomalies(declared, methods = "dates")
+  detected <- Anomaly_Detect(declared, methods = "dates")
   expect_equal(detected$Metadata$TimeConversions$TimeType, c("duration", "duration"))
 })
 
@@ -102,7 +102,7 @@ test_that("native models evaluate temporal inputs and preserve originals and RNG
   original <- fixture$Data
   before <- .Random.seed
   for (method in c("conditional", "isolation", "local", "distance", "cellwise")) {
-    result <- DetectDataAnomalies(fixture$Data, codebook = fixture$Codebook, methods = method,
+    result <- Anomaly_Detect(fixture$Data, codebook = fixture$Codebook, methods = method,
       method_args = if (method == "isolation") list(isolation = list(ntrees = 20)) else list(),
       explanation_args = if (method == "isolation") list(rows = c(1, 150)) else list())
     expect_true(all(result$Results$Status == "evaluated"))
@@ -119,7 +119,7 @@ test_that("native models evaluate temporal inputs and preserve originals and RNG
         expect_true(any(lengths(clock$NativeComponents) > 0))
       }
     }
-    queue <- CreateAnomalyReviewQueue(result, top_n = 2)
+    queue <- Anomaly_CreateReviewQueue(result, top_n = 2)
     if (nrow(queue$Issues)) {
       narratives <- ScidrReviewNarratives(queue)
       expect_false(any(grepl("Recorded clock time.*above.*boundary", narratives$Issues$WhyFlagged)))
@@ -131,7 +131,7 @@ test_that("sensitivity replaces complete clocks and matches native predictions",
   skip_if_not_installed("isotree")
   skip_if_not_installed("hms")
   fixture <- TemporalDataFixture()
-  result <- DetectDataAnomalies(fixture$Data, codebook = fixture$Codebook, methods = "isolation", seed = 27,
+  result <- Anomaly_Detect(fixture$Data, codebook = fixture$Codebook, methods = "isolation", seed = 27,
     method_args = list(isolation = list(ntrees = 20)), explanation_args = list(rows = 150))
   metadata <- result$ExplanationMetadata$Strata[[1]]
   df_Source <- fixture$Data[metadata$SourceVariables]
@@ -153,7 +153,7 @@ test_that("SHAP explains source clocks through the exact encoded prediction wrap
   skip_if_not_installed("isotree")
   skip_if_not_installed("fastshap")
   fixture <- TemporalDataFixture()
-  result <- DetectDataAnomalies(fixture$Data, codebook = fixture$Codebook, methods = "isolation", seed = 27,
+  result <- Anomaly_Detect(fixture$Data, codebook = fixture$Codebook, methods = "isolation", seed = 27,
     method_args = list(isolation = list(ntrees = 20)), explanation_args = list(method = "shap", rows = 150, nsim = 4, repeats = 2))
   metadata <- result$ExplanationMetadata$Strata[[1]]
   df_Source <- fixture$Data[metadata$SourceVariables]
@@ -177,12 +177,12 @@ test_that("invalid clocks are diagnosed rather than wrapped and parsing failures
   skip_if_not_installed("isotree")
   df_Data <- data.frame(clock = hms::as_hms(c(49*3600, seq_len(39)*100)), duration = as.difftime(seq_len(40), units = "secs"))
   before <- df_Data
-  result <- DetectDataAnomalies(df_Data, methods = "isolation", time_types = c(clock = "clock"), method_args = list(isolation = list(ntrees = 20)))
+  result <- Anomaly_Detect(df_Data, methods = "isolation", time_types = c(clock = "clock"), method_args = list(isolation = list(ntrees = 20)))
   expect_true("invalid_temporal_value" %in% result$Diagnostics$Issue)
   expect_identical(result$ReviewData$clock, before$clock)
   expect_identical(df_Data, before)
   expect_equal(result$Diagnostics$Rows[[which(result$Diagnostics$Issue == "invalid_temporal_value")]], 1L)
-  parsed <- DetectDataAnomalies(data.frame(clock = c("oops", "00:10"), x = c(1, 2)), methods = "dates",
+  parsed <- Anomaly_Detect(data.frame(clock = c("oops", "00:10"), x = c(1, 2)), methods = "dates",
     time_types = c(clock = "clock"), time_formats = c(clock = "HM"))
   expect_equal(parsed$Metadata$TimeConversions$Status, "Partially available")
   expect_equal(parsed$Metadata$TimeConversions$UnavailableRows[[1]], 1L)
@@ -197,13 +197,13 @@ test_that("clock regions and temporal workbook evidence are readable and protect
   expect_equal(nrow(region$Intervals), 2L)
   expect_match(region$Text, "00:00:00", fixed = TRUE)
   fixture <- TemporalDataFixture()
-  result <- DetectDataAnomalies(fixture$Data, methods = "isolation", codebook = fixture$Codebook,
+  result <- Anomaly_Detect(fixture$Data, methods = "isolation", codebook = fixture$Codebook,
     method_args = list(isolation = list(ntrees = 20)), explanation_args = list(top_n = 2))
-  queue <- CreateAnomalyReviewQueue(result, top_n = 2)
+  queue <- Anomaly_CreateReviewQueue(result, top_n = 2)
   file <- tempfile(fileext = ".xlsx")
   on.exit(unlink(file), add = TRUE)
-  ExportAnomalyReviewQueue(queue, file, layout = "full")
-  expect_identical(ImportAnomalyReviewDecisions(queue, file), queue)
+  Anomaly_ExportReviewQueue(queue, file, layout = "full")
+  expect_identical(Anomaly_ImportReviewDecisions(queue, file), queue)
   plot <- ScidrReviewPlotSources(queue)[[1]]
   expect_true(plot$clocks$clock)
   expect_true(plot$numeric$duration)
@@ -211,7 +211,7 @@ test_that("clock regions and temporal workbook evidence are readable and protect
   expect_equal(unlist(plot$values$duration), as.numeric(fixture$Data$duration))
   expect_match(ScidrReviewPlotJS(), "barpolar", fixed = TRUE)
   raw <- queue
-  ExploreDataAnomalies(queue, codebook = transform(fixture$Codebook, Type = "duration"), IncludePlots = FALSE)
+  Anomaly_Explore(queue, codebook = transform(fixture$Codebook, Type = "duration"), IncludePlots = FALSE)
   expect_identical(queue, raw)
 })
 
@@ -224,7 +224,7 @@ test_that("strata, duplicate labels and constant clock coordinates retain source
     duration = as.difftime(rnorm(60), units = "days"))
   codebook <- data.frame(Variable = c("clock", "fixed", "duration"), Type = c("clock", "clock", "duration"),
     Label = rep("Same label", 3), Category = c("Timing", "Timing", "Task"))
-  result <- DetectDataAnomalies(df_Data, methods = "isolation", id_var = "ID", stratify_by = "site", codebook = codebook,
+  result <- Anomaly_Detect(df_Data, methods = "isolation", id_var = "ID", stratify_by = "site", codebook = codebook,
     method_args = list(isolation = list(ntrees = 20)), explanation_args = list(rows = c(1, 31)))
   expect_true(all(result$Results$Status == "evaluated"))
   expect_false("fixed" %in% result$FeatureSensitivity$Variable)
@@ -246,9 +246,9 @@ test_that("explicit numeric units reproduce typed temporal native scores", {
   raw$duration <- as.numeric(raw$duration) / 60
   book <- fixture$Codebook
   book$TimeUnit <- c("hours", "mins")
-  typed <- DetectDataAnomalies(fixture$Data, methods = "isolation", codebook = fixture$Codebook,
+  typed <- Anomaly_Detect(fixture$Data, methods = "isolation", codebook = fixture$Codebook,
     method_args = list(isolation = list(ntrees = 20)), explain_isolation = FALSE)
-  numeric <- DetectDataAnomalies(raw, methods = "isolation", codebook = book,
+  numeric <- Anomaly_Detect(raw, methods = "isolation", codebook = book,
     method_args = list(isolation = list(ntrees = 20)), explain_isolation = FALSE)
   expect_equal(typed$Results$Score, numeric$Results$Score, tolerance = 1e-12)
   expect_identical(numeric$ReviewData$clock, raw$clock)
@@ -258,11 +258,11 @@ test_that("explicit numeric units reproduce typed temporal native scores", {
 test_that("temporal model semantics bind snapshots while legacy identity stays unchanged", {
   skip_if_not_installed("hms")
   df_Data <- data.frame(t = hms::as_hms(seq_len(30)))
-  clock <- DetectDataAnomalies(df_Data, methods = "dates", time_types = c(t = "clock"))
-  duration <- DetectDataAnomalies(df_Data, methods = "dates", time_types = c(t = "duration"))
+  clock <- Anomaly_Detect(df_Data, methods = "dates", time_types = c(t = "clock"))
+  duration <- Anomaly_Detect(df_Data, methods = "dates", time_types = c(t = "duration"))
   expect_identical(clock$Results, duration$Results)
   expect_false(identical(ScidrReviewSnapshot(clock), ScidrReviewSnapshot(duration)))
-  plain <- DetectDataAnomalies(data.frame(x = 1:30), methods = "dates")
+  plain <- Anomaly_Detect(data.frame(x = 1:30), methods = "dates")
   old <- ScidrReviewHash(list(ReviewData = plain$ReviewData, Results = plain$Results, CellResults = plain$CellResults,
     DateResults = plain$DateResults, IntervalResults = plain$IntervalResults, Variables = plain$Metadata$Variables,
     Methods = plain$Metadata$Methods, Thresholds = plain$Metadata$Thresholds))
@@ -276,7 +276,7 @@ test_that("temporal inputs coexist with retained dates and timestamps", {
   df_Data <- fixture$Data[1:40, ]
   df_Data$visit <- as.Date("2020-01-01") + seq_len(40)
   df_Data$stamp <- as.POSIXct("2020-01-01 12:00:00", tz = "America/New_York") + seq_len(40) * 86400
-  result <- DetectDataAnomalies(df_Data, methods = "isolation", codebook = fixture$Codebook, seed = 27,
+  result <- Anomaly_Detect(df_Data, methods = "isolation", codebook = fixture$Codebook, seed = 27,
     method_args = list(isolation = list(ntrees = 20)), explanation_args = list(rows = 1))
   metadata <- result$ExplanationMetadata$Strata[[1]]
   df_Source <- df_Data[metadata$SourceVariables]
@@ -304,7 +304,7 @@ test_that("an undeclared hms column is compared as seconds instead of stopping t
   df_Data$elapsed <- hms::as_hms(seconds)
 
   Run <- function(...) suppressWarnings(suppressMessages(
-    DetectDataAnomalies(df_Data, id_var = "ID", methods = c("conditional", "isolation"), ...)))
+    Anomaly_Detect(df_Data, id_var = "ID", methods = c("conditional", "isolation"), ...)))
   result <- Run()
 
   # The regression: outliertree and isotree reject an hms column outright, which
@@ -318,7 +318,7 @@ test_that("an undeclared hms column is compared as seconds instead of stopping t
   df_Numeric <- df_Data
   df_Numeric$elapsed <- as.numeric(seconds)
   numeric_result <- suppressWarnings(suppressMessages(
-    DetectDataAnomalies(df_Numeric, id_var = "ID", methods = c("conditional", "isolation"))))
+    Anomaly_Detect(df_Numeric, id_var = "ID", methods = c("conditional", "isolation"))))
   expect_identical(result$Results$Flag, numeric_result$Results$Flag)
 
   # The conversion is recorded where a reader can see it, and names the fix.
@@ -336,7 +336,7 @@ test_that("an undeclared hms column is compared as seconds instead of stopping t
   }
 
   # The displayed value is still the original time, not the seconds the model saw.
-  queue <- suppressMessages(CreateAnomalyReviewQueue(result))
+  queue <- suppressMessages(Anomaly_CreateReviewQueue(result))
   observed <- queue$Evidence$Observed[queue$Evidence$Variable == "elapsed"]
   observed <- observed[!is.na(observed) & nzchar(observed)]
   if (length(observed)) expect_match(observed, "^[0-9]+:[0-9]{2}:[0-9]{2}$", all = TRUE)

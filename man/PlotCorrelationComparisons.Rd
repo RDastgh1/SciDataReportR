@@ -97,16 +97,8 @@ and Results remain complete.}
 \item{Pthresh}{Significance threshold, default \code{0.05}. An explicitly supplied
 value takes precedence over a legacy significance threshold argument.}
 
-\item{PVar}{P-value column used for significance decisions. Defaults to raw
-\code{"PValue"}; select \code{"PValueFDR"} to use Benjamini-Hochberg adjusted values.
-Explicit legacy p-column names remain accepted. Existing, explicitly named
-FDR plots and adjusted-value columns are retained.
-
-Explicit \code{Pthresh} takes precedence over \code{Alpha}, \code{FDRAlpha}, \code{label_q}, or
-\code{adjusted_significance_threshold}. Pairwise \code{star_p = "adjusted"} retains
-its legacy adjustment method unless \code{PVar} is supplied; \code{PVar = "PValueFDR"}
-always selects BH. \code{star_p = "none"} suppresses legacy pairwise stars.
-Stars retain conventional p-value tiers within the requested cutoff.}
+\item{PVar}{P-values used to determine significance. Use \code{"PValue"} for
+raw p-values or \code{"PValueFDR"} for Benjamini-Hochberg (BH) adjusted p-values.}
 }
 \value{
 A list containing:
@@ -125,23 +117,19 @@ inferential approximation used.}
 }
 }
 \description{
-Computes correlations or partial correlations separately within two
-independent groups, compares corresponding correlations, and visualizes
-the between-group difference as a heatmap. Tile color represents
-\code{DeltaR = r_comparison - r_reference}, significance stars represent the
-statistical test comparing the two correlations, and striped tiles indicate
-correlations with opposite signs between groups.
+Compare the same correlation in two independent groups. \code{DeltaR} is the
+comparison group correlation minus the reference group correlation. A positive
+value means the correlation is more positive in the comparison group. Check
+\code{TestAvailable} and \code{ComparisonStatus} before reporting a p-value. Stripes mark
+a change of sign.
 }
 \details{
-Correlations are calculated using \code{\link[=PlotCorrelationsHeatmap]{PlotCorrelationsHeatmap()}} so variable
-handling, covariate adjustment, ordinal handling, labels, and missing-data
-behavior remain consistent with the SciDataReportR correlation workflow.
-
 Pearson correlations without covariates use the usual independent-samples
 Fisher-z comparison. Spearman and residualized partial-correlation
 comparisons use an approximate Fisher-z calculation; inspect
 \code{Results$InferenceStatus} or \code{Metadata$InferenceStatus} before interpreting
-those p-values.
+those p-values. Perfect correlations retain the descriptive difference
+but the Fisher test is unavailable. Inspect \code{Diagnostics} for failures.
 
 When \code{comparison_group} and \code{reference_group} are both omitted for a
 two-level factor, the first factor level is used as the reference group and
@@ -162,25 +150,76 @@ and existing restrictions on the required number of groups still apply.
 }
 \section{Statistical results and provenance}{
 
-See \link{inference-results} for the shared \code{Results} and \code{Metadata} contract.
+See \link{inference-results} for the columns in \code{Results} and the model settings in \code{Metadata}.
+}
+
+\section{Reading the plot}{
+
+\itemize{
+\item \strong{Rows} show predictors.
+\item \strong{Columns} show outcomes.
+\item \strong{Color} shows the comparison group correlation minus the reference group
+correlation.
+\item \strong{Shape and size} are fixed for the tiles. Symbols refer to the difference
+between correlations.
+\item \strong{Missing cells}. Check \code{ComparisonStatus} when either group has too few
+observations or a constant variable.
+}
 }
 
 \examples{
+library(dplyr)
+
+data(SampleData)
+data(SampleVariableTypes)
+df_All <- RevalueData(SampleData, SampleVariableTypes)$RevaluedData
+
+vars_Biomarkers <- c("Ferritin", "Calbindin", "Cortisol", "Insulin",
+                     "Adiponectin", "Leptin", "Fibrinogen", "MMP7")
+fit <- PlotCorrelationComparisons(
+  data = df_All, predictor_vars = vars_Biomarkers,
+  outcome_vars = vars_Biomarkers, group_var = "Diagnosis",
+  triangle = "upper",
+  reference_group = "Control", comparison_group = "Impaired"
+)
+fit$FDRCorrected$plot
+fit$Results \%>\%
+  dplyr::select(Predictor, Outcome, DeltaR, PValue, TestAvailable, ComparisonStatus) \%>\%
+  head()
+
 data(SampleData)
 
-# If Sex is a factor with levels c("Male", "Female"),
+# If sex is a factor with levels c("Male", "Female"),
 # Male is automatically the reference and Female the comparison.
 #
 # res <- PlotCorrelationComparisons(
-#   data = SampleData,
+#   data = df_All,
 #   predictor_vars = c("age", "AXL", "Ferritin", "IL_6"),
 #   outcome_vars = c("Cortisol", "Insulin"),
-#   group_var = "Sex",
-#   covariates = "education",
+#   group_var = "sex",
+#   covariates = "Diagnosis",
 #   method = "spearman",
-#   triangle = "upper"
+#   triangle = "full"
 # )
 #
 # res$FDRCorrected$plot
+}
+\references{
+Patterned tiles use \code{ggpattern}. Interactive plots use \code{ggiraph} or
+\code{plotly}.
 
+Mike FC, Davis T, ggplot2 authors (2026). ggpattern: 'ggplot2' Pattern
+Geoms. R package version 1.3.1. \doi{10.32614/CRAN.package.ggpattern}
+
+Gohel D, Skintzos P (2026). ggiraph: Make 'ggplot2' Graphics Interactive.
+R package version 0.9.6. \doi{10.32614/CRAN.package.ggiraph}
+
+Sievert C (2020). Interactive Web-Based Data Visualization with R,
+plotly, and shiny. Chapman and Hall/CRC. ISBN 9781138331457.
+\doi{10.1201/9780429447273}
+}
+\seealso{
+\code{\link[=PlotCorrelationsHeatmap]{PlotCorrelationsHeatmap()}},
+\code{\link[=PlotSplitCorrelationHeatmap]{PlotSplitCorrelationHeatmap()}},
+\code{\link[=PlotSigCorrelations]{PlotSigCorrelations()}}
 }

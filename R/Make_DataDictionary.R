@@ -1,6 +1,6 @@
 #' Create a data dictionary for a data frame
 #'
-#' This function generates a stable data dictionary for a data frame using
+#' Generate a stable data dictionary for a data frame using
 #' `codebook::skim_codebook()`. It is designed to work even when skim output
 #' omits type-specific summary columns, such as numeric summaries for data
 #' frames without numeric variables.
@@ -9,29 +9,37 @@
 #' @param digits Number of decimals to display for numeric variables.
 #'
 #' @return A data frame with one row per variable and stable summary columns.
+#'
+#' @references
+#' Arslan RC (2019). How to automatically document data with the codebook
+#' package to facilitate data re-use. Advances in Methods and Practices in
+#' Psychological Science, 2(2), 169-187. \doi{10.1177/2515245919838783}
+#'
 #' @examples
 #' df <- tibble::tibble(
 #'   group = factor(c("A", "B", "A")),
 #'   status = c("yes", "no", "yes")
 #' )
 #' if (requireNamespace("codebook", quietly = TRUE)) {
-#'   MakeDataDictionary(df)
+#'   Codebook_MakeDictionary(df)
 #' }
 #' @param DataFrame \strong{Deprecated} (since 19.15.0). Use \code{data} instead.
 #' @param numdecimals \strong{Deprecated} (since 19.15.0). Use \code{digits} instead.
 #' @export
-MakeDataDictionary <- function(data,
+#' @seealso [Codebook_FormattedDictionary()],
+#'   [Codebook_CreateTemplate()]
+Codebook_MakeDictionary <- function(data,
     digits = 2,
     DataFrame = lifecycle::deprecated(),
     numdecimals = lifecycle::deprecated()) {
   # Deprecated argument shims (SciDataReportR 19.15.0)
   if (lifecycle::is_present(DataFrame)) {
-    lifecycle::deprecate_warn("19.15.0", "MakeDataDictionary(DataFrame)", "MakeDataDictionary(data)")
+    lifecycle::deprecate_warn("19.15.0", "Codebook_MakeDictionary(DataFrame)", "Codebook_MakeDictionary(data)")
     data <- DataFrame
   }
   if (!missing(data)) DataFrame <- data
   if (lifecycle::is_present(numdecimals)) {
-    lifecycle::deprecate_warn("19.15.0", "MakeDataDictionary(numdecimals)", "MakeDataDictionary(digits)")
+    lifecycle::deprecate_warn("19.15.0", "Codebook_MakeDictionary(numdecimals)", "Codebook_MakeDictionary(digits)")
     digits <- numdecimals
   }
   numdecimals <- digits
@@ -141,12 +149,9 @@ MakeDataDictionary <- function(data,
   CB
 }
 
-#' @description `Make_DataDictionary()` has been superseded by
-#'   `MakeDataDictionary()`. It remains available as a backwards-compatible
-#'   alias and returns the same data dictionary.
-#' @rdname MakeDataDictionary
-#' @param ... Arguments passed to [MakeDataDictionary()].
+#' @noRd
 #' @export
 Make_DataDictionary <- function(...) {
-  MakeDataDictionary(...)
+  lifecycle::deprecate_soft("22.0.0", "Make_DataDictionary()", "Codebook_MakeDictionary()")
+  Codebook_MakeDictionary(...)
 }

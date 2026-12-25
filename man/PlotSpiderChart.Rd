@@ -17,12 +17,12 @@ PlotSpiderChart(
   VariableOrder = "input",
   VariableCategories = NULL,
   BinaryPositiveValue = 1,
-  Palette = NULL,
+  palette = NULL,
   LineSize = 1,
-  PointSize = 2,
+  point_size = 2,
   ShowPoints = FALSE,
   LegendTitle = NULL,
-  PlotTitle = NULL,
+  plot_title = NULL,
   Subtitle = NULL,
   Caption = NULL,
   AxisLabelSize = 12,
@@ -45,13 +45,17 @@ PlotSpiderChart(
   Variables = lifecycle::deprecated(),
   GroupVariable = lifecycle::deprecated(),
   TooltipDigits = lifecycle::deprecated(),
-  MakeInteractive = lifecycle::deprecated()
+  MakeInteractive = lifecycle::deprecated(),
+  Palette = lifecycle::deprecated(),
+  PointSize = lifecycle::deprecated(),
+  PlotTitle = lifecycle::deprecated()
 )
 }
 \arguments{
 \item{data}{A data frame.}
 
-\item{variables}{Character vector of variable names to plot.}
+\item{variables}{Character vector of variable names to plot.
+Ordered measurements with more than two observed levels use level ranks (1, 2, 3, ...).}
 
 \item{group_var}{Optional grouping variable name. If NULL, one overall
 summary profile is plotted.}
@@ -81,20 +85,20 @@ instead of overlaying all groups on one spider chart. Ignored when
 binary variables. Defaults to \code{1}. For factor variables, the second factor
 level is used.}
 
-\item{Palette}{Optional character name of an \code{hcl.colors()} palette. When
+\item{palette}{Optional character name of an \code{hcl.colors()} palette. When
 \code{NULL} (the default), the SciDataReportR palette is used. Passing a name
 such as \code{"Dark 3"} still works exactly as before.}
 
 \item{LineSize}{Numeric line width for the static ggplot version.}
 
-\item{PointSize}{Numeric point size for the static ggplot version.}
+\item{point_size}{Numeric point size for the static ggplot version.}
 
 \item{ShowPoints}{Logical; if TRUE, show points at each spoke in the static
 ggplot version.}
 
 \item{LegendTitle}{Optional legend title. Defaults to \code{GroupVariable}.}
 
-\item{PlotTitle}{Optional plot title.}
+\item{plot_title}{Optional plot title.}
 
 \item{Subtitle}{Optional plot subtitle.}
 
@@ -149,15 +153,21 @@ axis. If NULL, auto-detected from the summarized values.}
 \item{TooltipDigits}{\strong{Deprecated} (since 19.15.0). Use \code{tooltip_digits} instead.}
 
 \item{MakeInteractive}{\strong{Deprecated} (since 19.15.0). Use \code{interactive} instead.}
+
+\item{Palette}{Deprecated. Use \code{palette}.}
+
+\item{PointSize}{Deprecated. Use \code{point_size}.}
+
+\item{PlotTitle}{Deprecated. Use \code{plot_title}.}
 }
 \value{
 A ggplot object when \code{interactive = FALSE}, otherwise a plotly
 htmlwidget.
 }
 \description{
-This function summarizes a set of variables and displays them on a spider
+Summarize the selected variables on a spider
 chart. Continuous variables are plotted as mean z-scores by default using
-\code{CreateZScoreObject()}, while binary variables are plotted as percentages. It can
+\code{ZScore_CreateObject()}, while binary variables are plotted as percentages. It can
 overlay groups on one spider chart or facet by group, optionally fill the
 polygons, relabel spokes using variable labels, wrap long labels, reorder
 variables to visually emphasize between-group differences, and optionally
@@ -179,19 +189,15 @@ and existing restrictions on the required number of groups still apply.
 data(SampleData)
 data(SampleVariableTypes)
 
-Labelled <- RevalueData(SampleData, SampleVariableTypes)$RevaluedData
+df_All <- RevalueData(SampleData, SampleVariableTypes)$RevaluedData
 
-vars_biomarkers <- c(
-  "Ab_42", "p_tau", "tau", "GRO_alpha", "MMP10", "MMP7", "TRAIL_R3"
-)
-categories_biomarkers <- c(
-  "Neurodegeneration", "Neurodegeneration", "Neurodegeneration",
-  "Inflammation", "Inflammation", "Matrix remodeling", "TNF signaling"
-)
+vars_biomarkers <- c("tau", "p_tau", "IL_16", "Vitronectin", "Ab_42", "Creatine_Kinase_MB")
+index <- match(vars_biomarkers, SampleVariableTypes$Variable)
+categories_biomarkers <- SampleVariableTypes$Subcategory[index]
 
 # Input order preserves the supplied clinical/domain sequence.
 PlotSpiderChart(
-  data = Labelled,
+  data = df_All,
   variables = vars_biomarkers,
   group_var = "Diagnosis",
   VariableOrder = "input"
@@ -199,7 +205,7 @@ PlotSpiderChart(
 
 # Discrimination puts the largest between-group differences next to each other.
 PlotSpiderChart(
-  data = Labelled,
+  data = df_All,
   variables = vars_biomarkers,
   group_var = "Diagnosis",
   VariableOrder = "discrimination"
@@ -207,7 +213,7 @@ PlotSpiderChart(
 
 # Hierarchical order groups biomarkers with similar Diagnosis profiles.
 PlotSpiderChart(
-  data = Labelled,
+  data = df_All,
   variables = vars_biomarkers,
   group_var = "Diagnosis",
   VariableOrder = "hierarchical"
@@ -215,7 +221,7 @@ PlotSpiderChart(
 
 # Greedy order places consecutive spokes with maximally different profiles.
 PlotSpiderChart(
-  data = Labelled,
+  data = df_All,
   variables = vars_biomarkers,
   group_var = "Diagnosis",
   VariableOrder = "greedy"
@@ -224,7 +230,7 @@ PlotSpiderChart(
 # Category/discrimination order keeps domains together, then ranks the
 # biomarkers within each domain by their between-group difference.
 PlotSpiderChart(
-  data = Labelled,
+  data = df_All,
   variables = vars_biomarkers,
   group_var = "Diagnosis",
   VariableOrder = "category_discrimination",
@@ -233,11 +239,21 @@ PlotSpiderChart(
 
 # Interactive (plotly) version of the category-aware chart.
 PlotSpiderChart(
-  data = Labelled,
+  data = df_All,
   variables = vars_biomarkers,
   group_var = "Diagnosis",
   VariableOrder = "category_discrimination",
   VariableCategories = categories_biomarkers,
   interactive = TRUE
 )
+}
+\references{
+The interactive chart uses \code{plotly::plot_ly()}.
+
+Sievert C (2020). Interactive Web-Based Data Visualization with R,
+plotly, and shiny. Chapman and Hall/CRC. ISBN 9781138331457.
+\doi{10.1201/9780429447273}
+}
+\seealso{
+\code{\link[=PlotGroupHeatmap]{PlotGroupHeatmap()}}
 }

@@ -9,8 +9,8 @@ CreateSummaryTable(
   variables = NULL,
   digits = 2,
   Relabel = TRUE,
-  Ordinal = lifecycle::deprecated(),
-  TreatOrdinalAs = "Categorical",
+  Ordinal = NULL,
+  TreatOrdinalAs = "Continuous",
   ScrollBoxHeight = "700px",
   Data = lifecycle::deprecated(),
   Variables = lifecycle::deprecated(),
@@ -18,7 +18,8 @@ CreateSummaryTable(
   Output = c("html", "data"),
   SkewnessThreshold = 10,
   KurtosisThreshold = 10,
-  MissingThreshold = 70
+  MissingThreshold = lifecycle::deprecated(),
+  max_missing = 0.3
 )
 }
 \arguments{
@@ -30,8 +31,7 @@ CreateSummaryTable(
 
 \item{Relabel}{Logical, indicating whether to use variable labels as column headers.}
 
-\item{Ordinal}{Deprecated logical compatibility option; use
-\code{TreatOrdinalAs} instead.}
+\item{Ordinal}{TRUE uses \code{TreatOrdinalAs = "Continuous"}. FALSE excludes ordered factors.}
 
 \item{TreatOrdinalAs}{How ordinal variables are handled. This numeric
 descriptive table accepts \code{"Continuous"} or \code{"Exclude"}.}
@@ -49,36 +49,46 @@ descriptive table accepts \code{"Continuous"} or \code{"Exclude"}.}
 \item{SkewnessThreshold, KurtosisThreshold}{Absolute values above these thresholds are flagged.
 Kurtosis is excess kurtosis from \code{summarytools::descr()}, with 0 as the normal reference.}
 
-\item{MissingThreshold}{Valid percentages below this value are flagged.}
+\item{MissingThreshold}{Deprecated. Use \code{max_missing} (proportion missing). The old value is the percentage valid.}
+
+\item{max_missing}{Flag a variable when the proportion missing exceeds this value.
+For example, 0.30 flags more than 30\% missing. Rounding does not affect the flag.}
 }
 \value{
 A formatted HTML table, or a base data frame with one row per variable,
 rounded statistics, display labels, and logical diagnostic flags.
 }
 \description{
-Generate a descriptive summary table for specified variables in a dataset.
+Summarize numeric variables and flag potential problems with missingness or
+distribution shape. Use the default HTML table in a report or set \code{Output = "data"} to filter the statistics and flags in R.
 }
 \examples{
-\donttest{
+library(dplyr)
+
 data(SampleData)
 data(SampleVariableTypes)
-
-df_Labelled <- RevalueData(SampleData, SampleVariableTypes)$RevaluedData
-
-# Distribution diagnostics for six biomarkers
-summary_table <- CreateSummaryTable(
-  data = df_Labelled,
-  variables = c("AXL", "Adiponectin", "Ferritin", "MMP7", "tau", "p_tau"),
-  digits = 2,
-  ScrollBoxHeight = "320px"
-)
+df_All <- RevalueData(SampleData, SampleVariableTypes)$RevaluedData
 
 df_Summary <- CreateSummaryTable(
-  data = df_Labelled, variables = c("AXL", "Ferritin"), Output = "data"
+  data = df_All, variables = c("AXL", "Adiponectin", "tau"),
+  Output = "data"
 )
+df_Summary \%>\% dplyr::select(Variable, N, PctValid, FlagMissing)
 
-# `browsable()` is what renders the HTML on this page; printing suffices
-# in Quarto or R Markdown
-htmltools::browsable(htmltools::HTML(as.character(summary_table)))
 }
+\references{
+\code{summarytools::descr()} calculates the descriptive statistics.
+\code{kableExtra} formats the HTML table.
+
+Comtois D (2026). summarytools: Tools to Quickly and Neatly Summarize
+Data. R package version 1.1.5. \doi{10.32614/CRAN.package.summarytools}
+
+Zhu H (2024). kableExtra: Construct Complex Table with 'kable' and Pipe
+Syntax. R package version 1.4.0. \doi{10.32614/CRAN.package.kableExtra}
+}
+\seealso{
+\code{\link[=CreateStatisticsTable]{CreateStatisticsTable()}},
+\code{\link[=MakeTable1]{MakeTable1()}},
+\code{\link[=MakeComparisonTable]{MakeComparisonTable()}},
+\code{\link[=PlotCategoricalDistributions]{PlotCategoricalDistributions()}}
 }

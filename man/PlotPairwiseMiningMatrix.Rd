@@ -11,7 +11,7 @@ PlotPairwiseMiningMatrix(
   Referent,
   covariates = NULL,
   adjust_scope = c("per_group", "per_variable", "matrix", "none"),
-  p_adjust_method = c("fdr", "bonferroni", "holm", "none"),
+  adjust_method = c("fdr", "bonferroni", "holm", "none"),
   star_p = c("raw", "adjusted", "none"),
   adjusted_outline = FALSE,
   adjusted_significance_threshold = 0.05,
@@ -25,7 +25,12 @@ PlotPairwiseMiningMatrix(
   row_label_width = 58,
   IncludeTrendSymbol = FALSE,
   Pthresh = 0.05,
-  PVar = "PValue"
+  PVar = "PValue",
+  TreatOrdinalAs = "Categorical",
+  p_adjust_method = lifecycle::deprecated(),
+  continuity_correction = TRUE,
+  CatMethod = c("auto", "chisq", "fisher"),
+  fisher_seed = 1L
 )
 }
 \arguments{
@@ -43,10 +48,12 @@ contrasts use these covariates; Cramer's V screening remains unadjusted.}
 \item{adjust_scope}{Multiple-comparison correction scope: \code{"per_group"},
 \code{"per_variable"}, \code{"matrix"}, or \code{"none"}.}
 
-\item{p_adjust_method}{Method passed to \code{\link[stats:p.adjust]{stats::p.adjust()}}.}
+\item{adjust_method}{Method passed to \ifelse{latex}{\code{stats::p.adjust()}}{\code{\link[stats:p.adjust]{stats::p.adjust()}}}.}
 
-\item{star_p}{Which p-values drive cell stars: \code{"raw"}, \code{"adjusted"}, or
-\code{"none"}.}
+\item{star_p}{Defaults to \code{"raw"} even though the default adjustment method is
+\code{"fdr"}. Choose \code{"adjusted"} for corrected stars or \code{"none"} to hide stars.
+Omit \code{PVar} when hiding stars because an explicit \code{PVar} overrides \code{star_p}
+here.}
 
 \item{adjusted_outline}{Logical; outline cells significant after adjustment.}
 
@@ -73,16 +80,25 @@ plotting limits for the continuous and categorical magnitude matrices.}
 \item{Pthresh}{Significance threshold, default \code{0.05}. An explicitly supplied
 value takes precedence over a legacy significance threshold argument.}
 
-\item{PVar}{P-value column used for significance decisions. Defaults to raw
-\code{"PValue"}; select \code{"PValueFDR"} to use Benjamini-Hochberg adjusted values.
-Explicit legacy p-column names remain accepted. Existing, explicitly named
-FDR plots and adjusted-value columns are retained.
+\item{PVar}{Choose \code{"PValue"} for raw values, \code{"PValueFDR"} for BH, or
+\code{"AdjustedPValue"} for the method selected by \code{adjust_method}. Without an
+explicit \code{PVar}, \code{star_p} selects the source.}
 
-Explicit \code{Pthresh} takes precedence over \code{Alpha}, \code{FDRAlpha}, \code{label_q}, or
-\code{adjusted_significance_threshold}. Pairwise \code{star_p = "adjusted"} retains
-its legacy adjustment method unless \code{PVar} is supplied; \code{PVar = "PValueFDR"}
-always selects BH. \code{star_p = "none"} suppresses legacy pairwise stars.
-Stars retain conventional p-value tiers within the requested cutoff.}
+\item{TreatOrdinalAs}{Use ordered groups by default or \code{"Continuous"} to analyze level ranks.}
+
+\item{p_adjust_method}{Deprecated. Use \code{adjust_method}.}
+
+\item{continuity_correction}{Apply Yates' correction to two-by-two
+chi-squared p-values (default \code{TRUE}). This does not affect Cramer's V
+or Fisher's exact test. Use the same setting when comparing functions.}
+
+\item{CatMethod}{Use \code{"auto"} to select Fisher's test if any expected count
+is below five and Pearson's chi-squared test otherwise. Use \code{"fisher"}
+or \code{"chisq"} to choose the test. Fisher's test is exact for two-by-two
+tables and uses 10,000 simulations for larger tables.}
+
+\item{fisher_seed}{Local seed for simulated Fisher tests. Use \code{NULL} to use
+the current random number stream.}
 }
 \value{
 An object of class \code{"SciDataReportRPairwiseMiningMatrix"} with
@@ -92,17 +108,21 @@ referent-SD mean differences and \code{Plots$Categorical} displays pairwise
 Cramer's V. Both use an independent pale-gray-to-navy magnitude scale.
 }
 \description{
-Builds referent-centred phenotype screening matrices that show the magnitude
-of pairwise separation only. Signed continuous contrasts and category-level
-prevalence contrasts are retained in returned audit objects for follow-up,
-but are deliberately not displayed in the mining matrices.
+Screen continuous and categorical variables against a referent group. Color
+shows magnitude. The continuous panel uses absolute differences on the referent
+scale. The categorical panel uses Cramér’s V. Covariates apply only to
+continuous comparisons. For these models, \code{N} counts all observations used
+in the fit. \code{NGroup} and \code{NReferent} count the two groups in each contrast
+after excluding missing outcomes and covariates.
 }
 \details{
 The required Referent determines the phenotype comparison columns.
 Continuous cells are absolute \code{Group - Referent} contrasts in reference-SD
 units. Categorical cells are pairwise Cramer's V values from contingency
-tables, one row per variable. These metrics intentionally have separate
-legends and should not be compared as interchangeable effect sizes.
+tables, one row per variable. Check \code{Test} and \code{MinExpected} in \code{Results}
+for each comparison. Cramer's V uses the uncorrected Pearson
+statistic. For a two-by-two chi-squared test, the p-value uses Yates' continuity
+correction by default. Each panel has its own legend because the units differ.
 
 Categorical input safeguards apply to \code{group_var}.
 Numeric columns are converted locally to factors, with a warning, only when
@@ -117,6 +137,49 @@ and existing restrictions on the required number of groups still apply.
 }
 \section{Statistical results and provenance}{
 
-See \link{inference-results} for the shared \code{Results} and \code{Metadata} contract.
+See \link{inference-results} for the columns in \code{Results} and the model settings in \code{Metadata}.
 }
 
+\section{Reading the plot}{
+
+\itemize{
+\item \strong{Rows} show measurements or individual category levels.
+\item \strong{Columns} show groups compared with \code{Referent}.
+\item \strong{Color} shows effect magnitude. The same color can represent differences in
+either direction.
+\item \strong{Shape and size} are fixed for the tiles. Stars and optional outlines indicate
+significance.
+\item \strong{Missing cells}. Check group counts and missing values when a contrast cannot
+be estimated.
+}
+}
+
+\examples{
+data(SampleData)
+data(SampleVariableTypes)
+df_All <- RevalueData(SampleData, SampleVariableTypes)$RevaluedData
+table(df_All$Genotype)
+# Only two participants have E2E2.
+df_Genotypes <- dplyr::filter(df_All, Genotype != "E2E2")
+vars_Biomarkers <- c("Apolipoprotein_E", "Ab_42", "tau", "p_tau")
+screen <- PlotPairwiseMiningMatrix(
+  df_Genotypes, group_var = "Genotype", variables = c(vars_Biomarkers, "sex"),
+  Referent = "E3E3", adjust_scope = "matrix", star_p = "adjusted"
+)
+screen$Plots$Continuous
+screen$Plots$Categorical
+# Check the counts before interpreting chi-square tests for small groups.
+table(df_Genotypes$Genotype, df_Genotypes$sex)
+
+}
+\references{
+Model contrasts use \code{emmeans::contrast()}.
+
+Lenth R, Piaskowski J (2026). emmeans: Estimated Marginal Means, aka
+Least-Squares Means. R package version 2.0.3.
+\doi{10.32614/CRAN.package.emmeans}
+}
+\seealso{
+\code{\link[=MakePairwiseHeatmap]{MakePairwiseHeatmap()}},
+\code{\link[=PlotMiningMatrix]{PlotMiningMatrix()}}
+}

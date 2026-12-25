@@ -53,6 +53,26 @@ test_that("PlotBetaProfile returns direct standardized model statistics", {
   expect_identical(result$Metadata$NModels, 2L)
 })
 
+test_that("Beta profiles and continuous volcano plots agree for the same models", {
+  df_Data <- MakeBetaProfileTestData()
+  for (adjustment in list(NULL, c("age", "sex"))) {
+    profile <- PlotBetaProfile(df_Data, c("x1", "x2"), "y", covariates = adjustment)
+    volcano <- PlotVolcanoEffects(df_Data, c("x1", "x2"), "y", covariates = adjustment)
+    df_Profile <- profile$ResultsTable
+    df_Effects <- volcano$ResultsTable
+    expect_setequal(df_Profile$Variable, c("x1", "x2"))
+    expect_setequal(df_Profile$Variable, df_Effects$Variable)
+    df_Effects <- df_Effects[match(df_Profile$Variable, df_Effects$Variable), ]
+    expect_equal(df_Profile$N, df_Effects$N)
+    expect_equal(df_Profile$Beta, df_Effects$Effect)
+    expect_equal(df_Profile$CILow, df_Effects$ConfLow)
+    expect_equal(df_Profile$CIHigh, df_Effects$ConfHigh)
+    expect_equal(df_Profile$PValue, df_Effects$PValue)
+    expect_equal(df_Profile$FDR, df_Effects$FDR)
+    expect_s3_class(PlotForestFromTable(volcano), "ggplot")
+  }
+})
+
 test_that("unadjusted beta and R are the zero-order correlation", {
   df_test <- MakeBetaProfileTestData()
   result <- PlotBetaProfile(df_test, "x1", "y", InteractiveLabels = FALSE)
@@ -187,7 +207,7 @@ test_that("PlotBetaProfile validates public inputs", {
   expect_error(PlotBetaProfile(df_test, "x1", "missing"), "not found")
   expect_error(PlotBetaProfile(transform(df_test, y = factor(y)), "x1", "y"), "numeric")
   expect_error(PlotBetaProfile(df_test, "x1", "y", covariates = "missing"), "covariates")
-  expect_error(PlotBetaProfile(df_test, "x1", "y", AdjustMethod = "invalid"), "AdjustMethod")
+  expect_error(PlotBetaProfile(df_test, "x1", "y", adjust_method = "invalid"), "adjust_method")
   expect_error(
     PlotBetaProfile(df_test, "x1", "y", codebook = data.frame(Variable = "x1")),
     "Variable and Label"
@@ -202,7 +222,7 @@ test_that("PlotVolcanoEffects continuous public structure remains unchanged", {
     c("x1", "x2"),
     "y",
     covariates = c("age", "sex"),
-    OutcomeType = "continuous",
+    outcome_type = "continuous",
     InteractiveLabels = FALSE
   )
 

@@ -49,7 +49,13 @@ ReadMacroContents <- function(text_Rd, macro, start_at = 1L) {
 }
 
 CleanRdText <- function(text_Rd) {
-  text_Clean <- gsub("\\", "", text_Rd, fixed = TRUE)
+  # Keep package calls readable when converting Rd to Markdown.
+  text_Clean <- gsub("\\\\link(\\[[^]]*\\])?\\{([^{}]*)\\}", "\\2", text_Rd)
+  text_Clean <- gsub("\\\\(code|samp|kbd|file|pkg)\\{([^{}]*)\\}", "`\\2`", text_Clean)
+  text_Clean <- gsub("\\\\ifelse\\{latex\\}\\{[^{}]*\\}\\{([^{}]*)\\}", "\\1", text_Clean)
+  text_Clean <- gsub("\\\\(strong|emph|url|eqn|var|env)\\{([^{}]*)\\}", "\\2", text_Clean)
+  text_Clean <- gsub("\\\\(itemize|enumerate|describe|item|preformatted)\\b", " ", text_Clean, perl = TRUE)
+  text_Clean <- gsub("\\", "", text_Clean, fixed = TRUE)
   text_Clean <- gsub("[{}]", "", text_Clean)
   text_Clean <- gsub("[[:space:]]+", " ", text_Clean)
   trimws(text_Clean)
@@ -166,7 +172,13 @@ BuildSciDataReportRSkillReference <- function(
     ""
   )
 
-  for (export in exports) {
+  deprecated <- intersect(exports, entries_Rd[[file.path(dir_Rd, "SciDataReportR-deprecated.Rd")]]$aliases)
+  for (export in c(setdiff(exports, deprecated), deprecated)) {
+    if (export %in% deprecated) {
+      lines_Output <- c(lines_Output, paste0("## `", export, "`"), "",
+                        "Deprecated. See [compatibility.md](compatibility.md) for the current name.", "")
+      next
+    }
     index_Rd <- which(vapply(entries_Rd, function(entry) export %in% entry$aliases, logical(1)))[[1]]
     entry <- entries_Rd[[index_Rd]]
     aliases_Exported <- setdiff(intersect(entry$aliases, exports), export)

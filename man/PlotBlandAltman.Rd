@@ -2,7 +2,7 @@
 % Please edit documentation in R/PlotBlandAltman.R
 \name{PlotBlandAltman}
 \alias{PlotBlandAltman}
-\title{Plot Bland-Altman Agreement Plot}
+\title{Assess agreement between two measurements}
 \usage{
 PlotBlandAltman(
   data,
@@ -25,136 +25,68 @@ PlotBlandAltman(
 \item{Pthresh}{Significance threshold, default \code{0.05}. An explicitly supplied
 value takes precedence over a legacy significance threshold argument.}
 
-\item{PVar}{P-value column used for significance decisions. Defaults to raw
-\code{"PValue"}; select \code{"PValueFDR"} to use Benjamini-Hochberg adjusted values.
-Explicit legacy p-column names remain accepted. Existing, explicitly named
-FDR plots and adjusted-value columns are retained.
-
-Explicit \code{Pthresh} takes precedence over \code{Alpha}, \code{FDRAlpha}, \code{label_q}, or
-\code{adjusted_significance_threshold}. Pairwise \code{star_p = "adjusted"} retains
-its legacy adjustment method unless \code{PVar} is supplied; \code{PVar = "PValueFDR"}
-always selects BH. \code{star_p = "none"} suppresses legacy pairwise stars.
-Stars retain conventional p-value tiers within the requested cutoff.}
+\item{PVar}{P-values used to determine significance. Use \code{"PValue"} for
+raw p-values or \code{"PValueFDR"} for Benjamini-Hochberg (BH) adjusted p-values.}
 }
 \value{
 A list containing:
 \item{plot}{A ggplot2 object of the Bland-Altman plot.}
+\item{Results}{Bias and both limits of agreement, their 95 percent confidence
+intervals and the number of complete pairs (\code{N}).}
 \item{stats}{A list of Bland-Altman statistics from the BlandAltmanLeh package.}
 }
 \description{
-Generates a Bland-Altman plot to visualize the agreement between two variables.
+Plot the difference between paired measurements against their mean.
+Use measurements of the same quantity in the same units.
 }
 \details{
-Use this when two methods measure the \emph{same quantity in the same units} and
-the question is whether one can be substituted for the other: a new assay
-against an established one, a wearable against a clinical monitor, an
-automated segmentation against a manual trace, or the same rater twice.
-
-The plot draws the difference between the two measurements against their
-mean, one point per subject, with three horizontal reference lines: the mean
-difference (the \strong{bias}, or systematic offset between the methods) and the
-\strong{95\% limits of agreement}, at bias +/- 1.96 SD of the differences. Those
-limits are the useful output. They say that for about 95\% of subjects, the
-two methods differ by no more than that much - and whether that is
-acceptable is a clinical judgment, not a statistical one, made by comparing
-the interval against the difference that would change a decision.
+Each row is one pair. Missing values in other columns do not affect the
+analysis. The bias is the mean of \code{Variable1} minus \code{Variable2}. The approximate 95\% limits of
+agreement are the mean difference plus or minus 1.96 SD of the differences.
+Compare these limits with the largest clinically acceptable difference.
+Check whether the bias or variability changes with the magnitude of the
+measurements. Two methods can be highly correlated despite a systematic
+difference.
 }
 \note{
-This function is adapted from code written by Eran Shorer.
+Adapted from code written by Eran Shorer.
 }
-\section{Why not correlation}{
-
-Bland and Altman introduced this plot specifically because correlation
-coefficients are the wrong tool for method comparison, and it remains the
-most common mistake in agreement studies. A high \code{r} only means the two
-measurements move together, which they must, since both track the same
-underlying quantity. It is unchanged if one method reads systematically
-twice as high, or ten units too high, in every subject - the points still
-fall on a straight line. Correlation also inflates as the range of measured
-values widens, so the same pair of methods can look better simply by
-recruiting a more heterogeneous sample. Agreement asks whether the \emph{actual
-numbers} match, which is what substituting one method for another requires.
-}
-
-\section{What the example shows}{
-
-The worked example builds two devices that measure the same underlying
-quantity, one carrying a small constant offset. The reported bias recovers
-that offset (its sign depends on which measurement is subtracted from
-which), and the limits of agreement say how far apart the two devices can be
-expected to fall for an individual sample.
-
-Their correlation is near-perfect, and would be just as high if the offset
-were 200 units instead of 2 - which is precisely why agreement is assessed
-this way rather than with a correlation coefficient.
-
-The third device has essentially no bias but poor precision. Its correlation
-with the first is still respectable, yet its limits of agreement are roughly
-three times wider: on any individual sample the two may differ by more than
-20 units. That is the failure this plot exposes and a summary coefficient
-does not.
-}
-
-\section{Reading the plot}{
-
-\itemize{
-\item \strong{Bias far from zero} - one method reads consistently high or low. A
-constant offset can often be corrected by recalibration.
-\item \strong{Wide limits of agreement} - the methods disagree unpredictably in
-individual subjects, even if the bias is near zero. This is the failure
-that a correlation coefficient hides.
-\item \strong{A funnel shape}, spread growing with the mean - the disagreement is
-proportional rather than constant, and the analysis is usually redone on
-log-transformed values or reported as percentage differences.
-\item \strong{A slope in the cloud} - the bias depends on the magnitude being
-measured, so a single bias figure does not describe the methods.
-}
-
-Both measurements must be on the same scale for any of this to be
-meaningful. Two different quantities, or the same quantity in different
-units, produce a plot that renders but means nothing.
-}
-
 \section{Statistical results and provenance}{
 
-See \link{inference-results} for the shared \code{Results} and \code{Metadata} contract.
+See \link{inference-results} for the columns in \code{Results} and the model settings in \code{Metadata}.
 }
 
 \examples{
-# Two devices measuring the same quantity; device B carries a 2-unit bias
-set.seed(101)
-n <- 80
-truth <- rnorm(n, mean = 100, sd = 15)
-method_data <- data.frame(
-  SampleID = paste0("S", 1:n),
-  DeviceA  = truth + rnorm(n, 0, 3),
-  DeviceB  = truth + 2 + rnorm(n, 0, 3)
+# Device B reads about 2 units higher than device A.
+truth <- rnorm(80, mean = 100, sd = 15)
+df_Methods <- data.frame(
+  DeviceA = truth + rnorm(80, sd = 3),
+  DeviceB = truth + 2 + rnorm(80, sd = 3),
+  Site = rep(c("East", "West", NA, "West"), 20)
 )
-
-result <- PlotBlandAltman(method_data, "DeviceA", "DeviceB")
-
-# Agreement plot: mean difference (bias) and 95\% limits of agreement
+df_Methods$DeviceB[1] <- NA
+result <- PlotBlandAltman(df_Methods, "DeviceA", "DeviceB")
 result$plot
 
-# Bias and limits of agreement
-result$stats$mean.diffs
-result$stats$lines
+# All 79 pairs contribute, including those with missing site information.
+result$Results[c("Term", "Estimate", "ConfLow", "ConfHigh", "N")]
 
-# Correlation for the same pair, which the offset does not affect
-cor(method_data$DeviceA, method_data$DeviceB)
-
-# A device with no bias but poor precision
-method_data$DeviceC <- truth + rnorm(n, 0, 12)
-noisy <- PlotBlandAltman(method_data, "DeviceA", "DeviceC")
+# A device with no systematic offset but less precise measurements
+df_Methods$DeviceC <- truth + rnorm(80, sd = 12)
+noisy <- PlotBlandAltman(df_Methods, "DeviceA", "DeviceC")
 noisy$plot
-noisy$stats$mean.diffs
-noisy$stats$lines
-cor(method_data$DeviceA, method_data$DeviceC)
+noisy$Results[c("Term", "Estimate", "ConfLow", "ConfHigh", "N")]
+cor(df_Methods$DeviceA, df_Methods$DeviceC)
 }
 \references{
-Bland JM, Altman DG. Statistical methods for assessing agreement between two
-methods of clinical measurement. \emph{The Lancet}. 1986;327(8476):307-310.
+\code{BlandAltmanLeh::bland.altman.stats()} calculates the bias and limits of
+agreement.
 
-Bland JM, Altman DG. Measuring agreement in method comparison studies.
-\emph{Statistical Methods in Medical Research}. 1999;8(2):135-160.
+Lehnert B (2015). BlandAltmanLeh: Plots (Slightly Extended) Bland-Altman
+Plots. R package version 0.3.1.
+\doi{10.32614/CRAN.package.BlandAltmanLeh}
+}
+\seealso{
+\code{\link[=PlotCorrelationsHeatmap]{PlotCorrelationsHeatmap()}},
+\code{\link[=PlotAssociations]{PlotAssociations()}}
 }

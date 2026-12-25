@@ -27,7 +27,7 @@ CreateClusterModel_LatentClass(
 
 \item{variables}{Variables included in the latent class model.}
 
-\item{method}{Either \code{"exploratory"}/\code{"explore"} or \code{"finalize"}.}
+\item{method}{Either \code{"exploratory"} or \code{"finalize"}.}
 
 \item{k_range}{Candidate class counts.}
 
@@ -74,10 +74,39 @@ the same seeded fit is retried without standard errors; estimates and
 posterior membership remain available, with the failure reason recorded.
 }
 \description{
-Use latent class analysis when the clustering variables are
-nominal or ordinal questionnaire, symptom, diagnosis, or assay-call items.
-It estimates class-specific response probabilities and posterior membership.
+Fit a latent class model to group participants with similar response patterns.
 }
+\section{Data requirements}{
+
+Use one categorical response per item and one row per participant. Ordered
+responses are treated as categories.
+}
+
+\section{Choosing the number of clusters}{
+
+Use \code{method = "exploratory"} to compare cluster counts in \code{k_range}. Use \code{method = "finalize"} with \code{final_k} to fit the selected solution.
+}
+
+\section{Evaluating cluster quality}{
+
+Compare information criteria, class sizes and item response probabilities. Repeat
+the fit with multiple starting values. Use \code{stability_resamples} to assess how
+often the groups recur in subsamples.
+}
+
+\section{Assigning new participants}{
+
+Pass the fitted model and the new data to \code{\link[=Cluster_Project]{Cluster_Project()}}. Use the fitted item
+probabilities to calculate each participant’s probability of membership in each
+class.
+}
+
+\section{Limitations}{
+
+The model assumes responses are independent within a class. Nearly duplicate items
+can affect the selected number of classes.
+}
+
 \section{Stability output}{
 
 Stability assesses internal reproducibility by full-pipeline 90\% participant
@@ -218,12 +247,10 @@ consensus co-assignment.
 
 \section{Native output scheme}{
 
-The nine non-SOM pipelines retain their existing clustering, preprocessing,
-probability and distance calculations; novelty now determines fit labels. Person-level results live in DataWithClusters, with integer Cluster
-(HDBSCAN noise is 0), input order preserved, and incomplete people retained.
-Native MCA training retains its existing treatment of missing categories:
-such a training row can remain assigned. Incomplete projected rows remain
-unmapped. This cleanup does not change that training/projection distinction.
+\code{DataWithClusters} retains the input rows in order. The \code{Cluster}
+column contains integer assignments. HDBSCAN uses 0 for noise.
+MCA can retain missing categories during training. \code{\link[=Cluster_Project]{Cluster_Project()}}
+uses available measurements when the minimum coverage requirement is met.
 Probabilistic workflows (Mclust, PCA + Mclust, MCA + Mclust and latent class)
 provide MembershipProbability (largest assigned-class posterior), Prob_1,
 Prob_2, etc. (person-level class posteriors), Entropy (normalized to 0-1),
@@ -277,33 +304,18 @@ seed + 2 modulo the largest R integer and stored under Specification$seeds.
 The added calibration phase restores the caller's random stream.
 }
 
-\examples{
-\donttest{
-data("SimulatedPhenotypeData")
-df_Training <- dplyr::filter(SimulatedPhenotypeData, .data$Cohort == "Training")
-df_Projection <- dplyr::filter(SimulatedPhenotypeData, .data$Cohort == "Projection")
-vars_Categorical <- paste0("CatVar", 1:3)
-review <- CreateClusterModel_LatentClass(
-  df_Training, vars_Categorical, k_range = 2:4, nrep = 5,
-  stability_resamples = 2
-)
-review$ModelInfo_LatentClass$fit_table
-review$ModelInfo_LatentClass$AHP$recommendation
-review$plots$fit_plot
-review$plots$bic
-model <- CreateClusterModel_LatentClass(
-  df_Training, vars_Categorical, method = "finalize", final_k = 4,
-  nrep = 5, stability_resamples = 2
-)
-model$plots$response_probabilities
-model$plots$item_profiles
-model$ModelFit$plots$confidence_density
-projected <- ProjectCluster(model, df_Projection)
-projected$ProjectionFit$plots$projection_fit_class_bar
-}
-}
 \references{
+\code{poLCA::poLCA()} fits the latent class models.
+
+Linzer DA, Lewis JB (2011). poLCA: An R Package for Polytomous Variable
+Latent Class Analysis. Journal of Statistical Software, 42(10), 1-29.
+\doi{10.18637/jss.v042.i10}
+
 Lazarsfeld PF, Henry NW. \emph{Latent Structure Analysis}. Houghton
-Mifflin; 1968. Linzer DA, Lewis JB. poLCA: An R package for polytomous
-variable latent class analysis. \emph{J Stat Softw.} 2011;42(10):1-29.
+Mifflin; 1968.
+}
+\seealso{
+\code{\link[=Cluster_Project]{Cluster_Project()}},
+\code{\link[=Cluster_CompareModels]{Cluster_CompareModels()}},
+\code{\link[=Cluster_CompareMethodStability]{Cluster_CompareMethodStability()}}
 }

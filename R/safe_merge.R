@@ -1,6 +1,6 @@
 #' Safely merge two data frames with relationship-aware validation
 #'
-#' `safe_merge()` performs a merge, validates its structure, logs merge metrics,
+#' `Merge_SafeMerge()` performs a merge, validates its structure, logs merge metrics,
 #' and returns the merged data plus validation results. It is designed for
 #' reproducible database construction pipelines where row count, column count,
 #' key coverage, duplicate keys, expected merge relationships, and unresolved
@@ -28,13 +28,19 @@
 #'   in `df_before`.
 #' @param time_var_add Required when `method = "closest_time"`. Time variable in
 #'   `df_add`.
+#' @details Missing or blank keys never match. See `validation$Diagnostics` for row
+#' numbers and changes in dimensions. Closest-time match rates count actual
+#' matched rows. The validation key counts describe ID overlap alone.
 #' @param min_match_rate Numeric between 0 and 1. Merges below this left-key
 #'   match rate are marked as `"WARNING"` unless another structural blocker
 #'   makes them `"FAIL"`.
-#' @param harmonize_keys Logical. If `TRUE`, keys are harmonized using
-#'   `HarmonizeMergeKeys()` before merging.
-#' @param key_parser Optional parser passed to `HarmonizeMergeKeys()`.
-#' @param stop_on_failed_numeric Logical passed to `HarmonizeMergeKeys()`.
+#' @param harmonize_keys If `TRUE`, align the key types before merging.
+#'   Character keys retain leading zeros. Import long IDs as text before merging.
+#' @param key_parser Named functions applied to both sides. Use `list(ID = trimws)`
+#'   to remove whitespace. The merge stops if parsing collapses distinct IDs
+#'   within either source or discards a nonmissing value.
+#' @param stop_on_failed_numeric If `TRUE`, stop when one key column is numeric
+#'   and the two columns cannot both be converted to numbers.
 #' @param expected_relationship Character. Expected relationship between
 #'   `df_before` and `df_add` under `by`. Defaults to `"one-to-one"` to preserve
 #'   strict historical behavior. One of:
@@ -58,7 +64,7 @@
 #' @return A list with:
 #'   \itemize{
 #'     \item `data`: Merged data frame.
-#'     \item `validation`: Full validation object from `ValidateMerge()`, with
+#'     \item `validation`: Full validation object from `Merge_Validate()`, with
 #'       additional current-merge-aware duplicate-variable diagnostics.
 #'     \item `log`: One-row tibble containing merge log metrics.
 #'     \item `summary`: A `knitr::kable()` summary table.
@@ -76,7 +82,7 @@
 #'   imaging_score = c(0.4, 0.8)
 #' )
 #'
-#' m <- safe_merge(
+#' m <- Merge_SafeMerge(
 #'   df_before = left,
 #'   df_add = right,
 #'   by = "record_id",
@@ -87,7 +93,11 @@
 #' m$log
 #'
 #' @export
-safe_merge <- function(df_before,
+#' @seealso [See full example](https://rdastgh1.github.io/SciDataReportR/articles/merge-qc-workflow.html)
+#' @seealso [Merge_Validate()],
+#'   [Merge_ExploreValidation()],
+#'   [Merge_PlotValidation()]
+Merge_SafeMerge <- function(df_before,
                        df_add,
                        by,
                        name,
@@ -254,6 +264,7 @@ safe_merge <- function(df_before,
   ## Harmonize keys
   ############################################################
 
+  if (!isTRUE(harmonize_keys) && length(key_parser)) stop("Set harmonize_keys = TRUE to apply key_parser.")
   if (isTRUE(harmonize_keys)) {
     key_harmonized <- HarmonizeMergeKeys(
       df_before = df_before,
@@ -291,11 +302,18 @@ safe_merge <- function(df_before,
   ############################################################
 
   if (method == "exact") {
+    valid_right <- !.MissingMergeKeys(df_add_join, by)
     df_after <- dplyr::left_join(
-      df_before_join,
-      df_add_join,
-      by = by
+      df_before_join, df_add_join[valid_right, , drop = FALSE], by = by, na_matches = "never"
     )
+    Unmatched <- function(x, y) {
+      index <- .ResolveScoreNames(".source", names(x))
+      x[[index]] <- seq_len(nrow(x))
+      y <- y[!.MissingMergeKeys(y, by), , drop = FALSE]
+      dplyr::anti_join(x, y, by = by, na_matches = "never")[[index]]
+    }
+    checks <- .MergeChecks(df_before_join, df_add_join, df_after, by,
+      Unmatched(df_before_join, df_add_join), Unmatched(df_add_join, df_before_join))
   } else {
 
     if (is.null(time_var_before) || is.null(time_var_add)) {
@@ -333,13 +351,14 @@ safe_merge <- function(df_before,
     )
 
     df_after <- closest_result$merged_dataframe
+    checks <- closest_result$Diagnostics
   }
 
   ############################################################
   ## Validate merge
   ############################################################
 
-  validation <- ValidateMerge(
+  validation <- Merge_Validate(
     LeftData = df_before_join,
     RightData = df_add_join,
     MergedData = df_after,
@@ -347,6 +366,7 @@ safe_merge <- function(df_before,
     expected_relationship = expected_relationship
   )
 
+  validation$Diagnostics <- checks
   summary_row <- validation$Summary
 
   ############################################################
@@ -409,6 +429,11 @@ safe_merge <- function(df_before,
     NA_real_
   )
 
+  if (method == "closest_time") {
+    match_rate <- mean(!is.na(checks$Matches$RightRow))
+  }
+  validation$Diagnostics$MatchRate <- match_rate
+
   new_duplicate_blocker <- isTRUE(fail_on_new_duplicate_variables) &&
     n_new_duplicate_variables > 0
 
@@ -427,6 +452,7 @@ safe_merge <- function(df_before,
     new_duplicate_blocker ~ "FAIL",
     inherited_duplicate_blocker ~ "FAIL",
     !is.na(match_rate) && match_rate < min_match_rate ~ "WARNING",
+    length(checks$MissingKeysLeft) + length(checks$MissingKeysRight) > 0 ~ "WARNING",
     n_inherited_duplicate_variables > 0 ~ "WARNING",
     TRUE ~ "PASS"
   )
@@ -581,7 +607,7 @@ safe_merge <- function(df_before,
       "Detected relationship",
       "Relationship matches expected",
       "Keys matched",
-      "Match rate",
+      if (method == "closest_time") "Visits matched" else "Match rate",
       "Duplicate key blockers",
       "Duplicate key groups left/right/merged",
       "Unresolved duplicate variables before merge",

@@ -1,23 +1,5 @@
-#' Add values to a biomarker performance heatmap
-#'
-#' Adds numeric cell labels to the heatmap returned by
-#' [ScreenBiomarkerPerformance()]. This helper is intended for downstream
-#' annotation of SciDataReportR biomarker heatmaps while keeping the default
-#' heatmap uncluttered and hover-friendly.
-#'
-#' @param plot A biomarker heatmap ggplot, typically
-#'   `ScreenBiomarkerPerformance(...)$Plots$Heatmap`.
-#' @param value_var Column in `plot$data` used for labels. Default is
-#'   `"HeatmapValue"`.
-#' @param digits Number of decimal places. Default is `2`.
-#' @param size Text size. Default is `3`.
-#' @param color Text color. Default is `"black"`.
-#' @return A ggplot with numeric values added to each non-missing heatmap cell.
-#'
-#' @examples
-#' \dontrun{
-#' screen$Plots$Heatmap %>% add_biomarker_values()
-#' }
+#' @rdname PlotAnnotations
+#' @order 3
 #' @export
 add_biomarker_values <- function(
     plot,
@@ -33,7 +15,7 @@ add_biomarker_values <- function(
   if (!is.data.frame(plot$data) || !value_var %in% names(plot$data)) {
     stop(
       "Column '", value_var,
-      "' was not found in plot$data. Use a heatmap returned by ScreenBiomarkerPerformance().",
+      "' was not found in plot$data. Use a heatmap returned by Biomarker_ScreenPerformance().",
       call. = FALSE
     )
   }

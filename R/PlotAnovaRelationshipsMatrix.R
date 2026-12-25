@@ -1,120 +1,74 @@
 #' Plot ANOVA Relationships Matrix
 #'
-#' This function plots the relationship between continuous and categorical variables
-#' using ANOVA or Kruskal-Wallis tests. It generates a "heatmap" with points
-#' colored and shaped based on statistical significance and effect size. When
-#' generalized eta-squared is unavailable, raw p-values are colored with
-#' [scale_color_pvalue()]; the FDR-corrected plot uses adjusted p-values.
+#' Compare each continuous outcome across levels of each categorical variable. Use
+#' ANOVA by default, ANCOVA for covariate-adjusted comparisons, or `Parametric =
+#' FALSE` for unadjusted Kruskal–Wallis tests.
 #'
 #' @param data The data frame containing the variables of interest.
 #' @param CatVars Character vector of categorical variable names.
 #' @param ContVars Character vector of continuous variable names.
 #' @param covariates Optional character vector of covariate names for ANCOVA analysis.
 #' @param Relabel Logical indicating whether to relabel variables with their labels (default is TRUE).
-#' @param Ordinal Logical, indicating whether ordinal variables should be considered.
+#' @param Ordinal Set to TRUE to include ordered factors or FALSE to exclude them.
+#' @param TreatOrdinalAs Keep groups in `CatVars` and use ordered level ranks in `ContVars`.
+#'   Options are `"ByRole"`, `"Exclude"`. Supply only one ordinal option.
 #' @param Parametric Logical indicating whether to use parametric (ANOVA) or non-parametric (Kruskal-Wallis) tests (default is TRUE).
 #' @param min_n Minimum number of complete observations required for a tested relationship.
-#' @param eps Small positive value used to avoid zero-size plotting artifacts.
-#' @return A list containing three ggplot objects: p (scatter plot without multiple comparison correction), p_FDR (scatter plot with FDR correction), and pvaltable (data frame of p-values and significance).
+#' @param eps Skip comparisons with an outcome SD at or below this tolerance.
+#'   Parametric fits also require a finite residual sum of squares above the
+#'   tolerance.
+#'
+#' @return `fit$Unadjusted` and `fit$FDRCorrected` each contain `$plot` and
+#' `$PvalTable`. Use `fit$FDRCorrected$plot` for BH-adjusted results. `fit$p` and
+#' `fit$p_fdr` are aliases for the two lists. Use `fit$Results` for numerical
+#' results and `fit$Metadata` for analysis settings.
+#'
 #' @import dplyr
 #' @importFrom ggplot2 aes geom_point labs scale_shape_manual scale_colour_gradient guides theme
 #' @importFrom sjlabelled get_label
 #' @importFrom tidyr pivot_longer
 #' @importFrom rstatix anova_test kruskal_test get_summary_stats add_significance adjust_pvalue
 #' @importFrom stats na.omit var
-#' @param fdr_scope Either `"matrix"` (default) or `"per_outcome"`, passed to
-#'   [ApplyFDRCorrection()]. `"matrix"` corrects across all p-values at once
-#'   (historical behavior). `"per_outcome"` corrects separately within each
-#'   outcome: outcomes are the continuous variables (`ContVars`).
-#' @section Parametric and non-parametric tests:
-#' ANOVA assumes roughly normal residuals and similar variance across groups.
-#' Biomarker concentrations are often right-skewed, and group sizes are often
-#' uneven, both of which make the F-test unreliable.
+#' @param fdr_scope Use `"matrix"` for all displayed group effects, `"per_outcome"`
+#'   across `CatVars` within one continuous outcome, or `"per_predictor"` across
+#'   `ContVars` within one categorical variable. Covariate terms are excluded.
 #'
-#' `Parametric = FALSE` switches to Kruskal-Wallis, which compares ranks rather
-#' than means and assumes neither normality nor equal variance. The matrix is
-#' built and read exactly the same way. Its p-value table includes `eta2_H`,
-#' calculated as (H - k + 1) / (n - k) on pairwise complete observations.
+#' @details
+#' ANOVA compares group means and assumes independent observations,
+#' approximately normal residuals and similar residual variances across groups.
+#' Kruskal-Wallis compares ranks. Differences in spread or shape can affect
+#' the test. Interpret it as a location shift only when the distributions
+#' have similar shapes.
 #'
-#' Comparing the two p-value tables shows which conclusions depended on the
-#' choice of test. Relationships that hold under both are the ones to trust.
-#' Where they disagree, the direction is informative: significant only under
-#' ANOVA suggests the result is being carried by skew or a few extreme values,
-#' while significant only under Kruskal-Wallis suggests a real shift in the
-#' bulk of the distribution that outliers were masking from the mean-based
-#' test.
-#'
-#' Kruskal-Wallis is a rank test and has no ANCOVA form, so `covariates`
-#' requires `Parametric = TRUE`.
+#' For Kruskal-Wallis, `eta2_H` is `(H - k + 1) / (n - k)` using complete
+#' observations for each pair. Covariate adjustment requires `Parametric = TRUE`.
 #'
 #' @param Data \strong{Deprecated} (since 19.15.0). Use \code{data} instead.
 #' @param Covariates \strong{Deprecated} (since 19.15.0). Use \code{covariates} instead.
+#'
+#' @references
+#' Group comparisons use `rstatix::anova_test()` or
+#' `rstatix::kruskal_test()`.
+#'
+#' Kassambara A (2026). rstatix: Pipe-Friendly Framework for Basic
+#' Statistical Tests. R package version 1.1.0.
+#' \doi{10.32614/CRAN.package.rstatix}
+#'
 #' @examples
+#' library(dplyr)
+#'
 #' data(SampleData)
 #' data(SampleVariableTypes)
+#' df_All <- RevalueData(SampleData, SampleVariableTypes)$RevaluedData
 #'
-#' # Attach labels and factor levels for readable axes
-#' Labelled <- RevalueData(SampleData, SampleVariableTypes)$RevaluedData
-#'
-#' result <- PlotAnovaRelationshipsMatrix(
-#'   Labelled,
-#'   CatVars = c("Diagnosis", "sex", "Genotype"),
-#'   ContVars = c("age", "ACE_CD143_Angiotensin_Converti",
-#'                "ACTH_Adrenocorticotropic_Hormon", "AXL", "Adiponectin",
-#'                "Alpha_1_Antichymotrypsin", "Alpha_1_Antitrypsin",
-#'                "Alpha_1_Microglobulin", "Alpha_2_Macroglobulin",
-#'                "Apolipoprotein_A1")
+#' fit <- PlotAnovaRelationshipsMatrix(
+#'   data = df_All, CatVars = c("Diagnosis", "sex"),
+#'   ContVars = c("Ferritin", "Calbindin", "Cortisol", "Insulin",
+#'                     "Adiponectin", "Leptin", "Fibrinogen", "MMP7"), covariates = "age",
+#'   fdr_scope = "per_outcome"
 #' )
-#'
-#' # Raw p-value associations
-#' result$Unadjusted$plot
-#'
-#' # FDR-adjusted associations
-#' result$FDRCorrected$plot
-#'
-#' # The same matrix using Kruskal-Wallis instead of ANOVA
-#' result_NonParametric <- PlotAnovaRelationshipsMatrix(
-#'   Labelled,
-#'   CatVars = c("Diagnosis", "sex", "Genotype"),
-#'   ContVars = c("age", "ACE_CD143_Angiotensin_Converti",
-#'                "ACTH_Adrenocorticotropic_Hormon", "AXL", "Adiponectin",
-#'                "Alpha_1_Antichymotrypsin", "Alpha_1_Antitrypsin",
-#'                "Alpha_1_Microglobulin", "Alpha_2_Macroglobulin",
-#'                "Apolipoprotein_A1"),
-#'   Parametric = FALSE
-#' )
-#'
-#' result_NonParametric$Unadjusted$plot
-#' result_NonParametric$FDRCorrected$plot
-#'
-#' # Where the two tests disagree
-#' cols_Key <- c("CategoricalVariable", "ContinuousVariable", "p")
-#' df_Compare <- merge(
-#'   result$Unadjusted$PvalTable[, cols_Key],
-#'   result_NonParametric$Unadjusted$PvalTable[, cols_Key],
-#'   by = c("CategoricalVariable", "ContinuousVariable"),
-#'   suffixes = c("_ANOVA", "_KruskalWallis")
-#' )
-#' df_Compare$AgreesAt05 <-
-#'   (df_Compare$p_ANOVA < 0.05) == (df_Compare$p_KruskalWallis < 0.05)
-#'
-#' htmltools::browsable(htmltools::HTML(as.character(
-#'   FreezeTableHeader(
-#'     dplyr::mutate(
-#'       df_Compare,
-#'       dplyr::across(dplyr::where(is.numeric), \(x) signif(x, 3))
-#'     ),
-#'     height = "320px", full_width = TRUE
-#'   )
-#' )))
-#'
-#' # Covariate adjustment (parametric only)
-#' PlotAnovaRelationshipsMatrix(
-#'   Labelled,
-#'   CatVars = c("Diagnosis", "sex"),
-#'   ContVars = c("AXL", "Adiponectin", "Alpha_1_Antitrypsin"),
-#'   covariates = "age"
-#' )$FDRCorrected$plot
+#' fit$FDRCorrected$plot
+#' fit$Results %>% dplyr::select(Outcome, Predictor, PValue, PValueFDR)
 #' @param IncludeTrendSymbol Logical; add a plus sign for `0.05 < p <= 0.10`.
 #' @details
 #' Categorical input safeguards apply to `CatVars`.
@@ -130,14 +84,25 @@
 #' @export
 #' @inheritParams inference-results
 #' @section Statistical results and provenance:
-#' See [inference-results] for the shared `Results` and `Metadata` contract.
+#' See [inference-results] for the columns in `Results` and the model settings in `Metadata`.
+#'
+#' @section Reading the plot:
+#' * **Rows** show continuous outcomes.
+#' * **Columns** show categorical grouping variables.
+#' * **Color** shows the effect size when available, otherwise the p-value.
+#' * **Shape and size** indicate the significance category. Check the subtitle for
+#'   the adjustment used.
+#' * **Missing cells**. A comparison can be skipped if too few complete observations
+#'   remain, only one group remains or the outcome has no variation.
+#' @seealso [PlotChiSqCovar()],
+#'   [PlotMiningMatrix()]
 PlotAnovaRelationshipsMatrix <- function(data,
     CatVars,
     ContVars,
     covariates = NULL,
     Relabel = TRUE,
     Parametric = TRUE,
-    Ordinal = FALSE,
+    Ordinal = NULL,
     min_n = 4,
     eps = 1e-08,
     Data = lifecycle::deprecated(),
@@ -145,7 +110,10 @@ PlotAnovaRelationshipsMatrix <- function(data,
     IncludeTrendSymbol = FALSE,
     Covariates = lifecycle::deprecated(),
     Pthresh = 0.05,
-    PVar = "PValue") {
+    PVar = "PValue",
+    TreatOrdinalAs = "ByRole") {
+  ordinal_mode <- .OrdinalMode(Ordinal, if (!missing(TreatOrdinalAs)) TreatOrdinalAs,
+    c("ByRole", "Exclude"))
   .scidr_inference <- ScidrStartInference("PlotAnovaRelationshipsMatrix", match.call(), environment())
   on.exit({
     if (!is.null(returnValue())) {
@@ -173,6 +141,12 @@ PlotAnovaRelationshipsMatrix <- function(data,
   # and, for covariates, produced unadjusted tests reported as adjusted.
   CatVars <- ScidrValidateVariables(Data, CatVars, "CatVars")
   ContVars <- ScidrValidateVariables(Data, ContVars, "ContVars")
+  if (ordinal_mode == "Exclude") {
+    CatVars <- CatVars[!vapply(Data[CatVars], .IsOrdinal, logical(1))]
+    ContVars <- ContVars[!vapply(Data[ContVars], .IsOrdinal, logical(1))]
+  } else {
+    Data <- .ScoreOrdinals(Data, ContVars)
+  }
   Covariates <- ScidrValidateVariables(Data, Covariates, "covariates")
 
   Data <- ScidrPrepareCategorical(Data, CatVars, "CatVars")
@@ -262,7 +236,8 @@ PlotAnovaRelationshipsMatrix <- function(data,
     dplyr::mutate(
       CategoricalValue = as.factor(CategoricalValue),
       ContinuousVariable = as.factor(ContinuousVariable),
-      ContinuousValue = suppressWarnings(as.numeric(as.character(ContinuousValue)))
+      ContinuousValue = if (is.numeric(ContinuousValue)) as.numeric(ContinuousValue) else
+        suppressWarnings(as.numeric(as.character(ContinuousValue)))
     ) %>%
     tidyr::drop_na(CategoricalValue, ContinuousValue)
 
@@ -285,7 +260,8 @@ PlotAnovaRelationshipsMatrix <- function(data,
 
   if (nrow(mData) == 0) return(empty_return())
 
-  fml <- ScidrRegressionFormula(c("CategoricalValue", Covariates), outcome = "ContinuousValue")
+  # In this additive model, entering the group last tests it after all covariates.
+  fml <- ScidrRegressionFormula(c(Covariates, "CategoricalValue"), outcome = "ContinuousValue")
 
   safe_test_df <- function(df, keys) {
     WarnTest <- function(e) {
@@ -301,7 +277,21 @@ PlotAnovaRelationshipsMatrix <- function(data,
     }
 
     out <- tryCatch({
-      if (isTRUE(Parametric)) ScidrObserveInference(rstatix::anova_test(df, fml)) else ScidrObserveInference(rstatix::kruskal_test(df, fml))
+      if (isTRUE(Parametric)) {
+        # rstatix rounds F and p. Keep its effect size, but use the fitted
+        # model for inference before applying thresholds or FDR correction.
+        df_Anova <- ScidrObserveInference(stats::anova(fit))
+        if (!"CategoricalValue" %in% rownames(df_Anova)) return(NULL)
+        df_Group <- ScidrObserveInference(rstatix::anova_test(df, fml))
+        df_Group <- as.data.frame(df_Group)
+        df_Group <- df_Group[df_Group$Effect == "CategoricalValue", , drop = FALSE]
+        if (!nrow(df_Group)) return(NULL)
+        df_Group$F <- df_Anova["CategoricalValue", "F value"]
+        df_Group$p <- df_Anova["CategoricalValue", "Pr(>F)"]
+        df_Group
+      } else {
+        ScidrObserveInference(rstatix::kruskal_test(df, fml))
+      }
     }, error = WarnTest)
 
     if (is.null(out)) return(NULL)
@@ -327,8 +317,8 @@ PlotAnovaRelationshipsMatrix <- function(data,
     stat.test <- dplyr::rename(stat.test, p = p.value)
   }
 
-  stat.test$p.signif <- ScidrPValueStars(
-    stat.test$p, ns_label = "ns", IncludeTrendSymbol = IncludeTrendSymbol
+  raw_stars <- ScidrPValueStars(
+    stat.test$p, ns_label = "ns", IncludeTrendSymbol = IncludeTrendSymbol, Pthresh = Pthresh
   )
   # Outcomes are the continuous variables (ContVars) for "per_outcome".
   stat.test$p.adj <- ApplyFDRCorrection(
@@ -338,12 +328,13 @@ PlotAnovaRelationshipsMatrix <- function(data,
     predictor_ids = stat.test$CategoricalVariable
   )
   stat.test$p.adj.signif <- ScidrPValueStars(
-    stat.test$p.adj, ns_label = "ns", IncludeTrendSymbol = IncludeTrendSymbol
+    stat.test$p.adj, ns_label = "ns", IncludeTrendSymbol = IncludeTrendSymbol, Pthresh = Pthresh
   )
 
   stat.test$p.signif <- ScidrPValueStars(ScidrInferenceP(stat.test$p, stat.test$p.adj),
-    ns_label = "ns", IncludeTrendSymbol = IncludeTrendSymbol)
-  stat.test$logp <- -log10(ScidrInferenceP(stat.test$p, stat.test$p.adj))
+    ns_label = "ns", IncludeTrendSymbol = IncludeTrendSymbol, Pthresh = Pthresh)
+  stat.test$SelectedPValue <- ScidrInferenceP(stat.test$p, stat.test$p.adj)
+  stat.test$logp <- -log10(stat.test$SelectedPValue)
   stat.test$logp_FDR <- -log10(stat.test$p.adj)
   significance_levels <- if (IncludeTrendSymbol) {
     c("ns", "+", "*", "**", "***", "****")
@@ -352,12 +343,6 @@ PlotAnovaRelationshipsMatrix <- function(data,
   }
   stat.test$`p<.05` <- factor(stat.test$p.signif, levels = significance_levels)
   stat.test$p.adj.signif <- factor(stat.test$p.adj.signif, levels = significance_levels)
-
-  # Keep only main effect row if present
-  if ("Effect" %in% names(stat.test)) {
-    stat.test <- stat.test %>%
-      dplyr::filter(Effect == "CategoricalValue")
-  }
 
   # labels
   if (isTRUE(Relabel)) {
@@ -398,7 +383,7 @@ PlotAnovaRelationshipsMatrix <- function(data,
     "</br>Cat Var:", stat.test$CategoricalVariable,
     "</br>Cont Var Label:", stat.test$YLabel,
     "</br>Cont Var:", stat.test$ContinuousVariable,
-    "</br>P-Value:", stat.test$p, stat.test$p.signif,
+    "</br>P-Value:", stat.test$p, raw_stars,
     "</br>FDR P:", stat.test$p.adj, stat.test$p.adj.signif,
     if ("ges" %in% names(stat.test)) paste0("</br>GES:", stat.test$ges) else ""
   )
@@ -419,9 +404,9 @@ PlotAnovaRelationshipsMatrix <- function(data,
       axis.title.x = ggplot2::element_blank(),
       axis.title.y = ggplot2::element_blank()
     ) +
-    ggplot2::scale_shape_manual(values = c(7, 16, 17, 15, 18), drop = FALSE) +
+    ggplot2::scale_shape_manual(values = c("ns" = 7, "+" = 3, "*" = 16, "**" = 17, "***" = 15, "****" = 18), drop = FALSE) +
     ggplot2::guides(size = "none") +
-    ggplot2::labs(subtitle = "Significance: raw p-values (no multiple-comparison correction)") +
+    ggplot2::labs(shape = "Significance", subtitle = if (PVar == "PValueFDR") ScidrAdjustedSignificanceSubtitle(fdr_scope) else "Significance: raw p-values (no multiple-comparison correction)") +
     ggplot2::xlab("") +
     ggplot2::ylab("")
 
@@ -436,11 +421,12 @@ PlotAnovaRelationshipsMatrix <- function(data,
       name = "Effect Size"
     )
   } else {
+    selected_col <- if (PVar == "PValueFDR") "p.adj" else "p"
     p <- p +
       ggplot2::geom_point(
-        ggplot2::aes(size = as.numeric(`p<.05`), colour = .data[["p"]])
+        ggplot2::aes(size = as.numeric(`p<.05`), colour = .data[[selected_col]])
       ) +
-      scale_color_pvalue()
+      scale_color_pvalue(name = if (PVar == "PValueFDR") "FDR-adjusted P-value" else "P-value")
   }
 
   p_FDR <- ggplot2::ggplot(
@@ -453,7 +439,7 @@ PlotAnovaRelationshipsMatrix <- function(data,
       axis.title.x = ggplot2::element_blank(),
       axis.title.y = ggplot2::element_blank()
     ) +
-    ggplot2::scale_shape_manual(values = c(7, 16, 17, 15, 18), drop = FALSE) +
+    ggplot2::scale_shape_manual(values = c("ns" = 7, "+" = 3, "*" = 16, "**" = 17, "***" = 15, "****" = 18), drop = FALSE) +
     ggplot2::guides(size = "none") +
     ggplot2::labs(subtitle = ScidrAdjustedSignificanceSubtitle(fdr_scope)) +
     ggplot2::scale_size_ordinal(guide = "none") +

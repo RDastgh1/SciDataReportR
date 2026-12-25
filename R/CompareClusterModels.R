@@ -1,6 +1,10 @@
 #' Compare fitted clustering models and projected cohorts in separate tables
 #'
-#' @param ... Uniquely named fitted CreateClusterModel_* models or ProjectCluster
+#' @description Compare cluster sizes and fit across training models. Review projected
+#' cohorts separately to see how well new participants match the training
+#' groups.
+#'
+#' @param ... Uniquely named fitted CreateClusterModel_* models or Cluster_Project
 #'   results. Rows retain the supplied order; no user-side list is required.
 #' @param reference Optional fitted reference model for adjusted Rand index
 #'   (ARI) comparisons. NULL leaves ARI unavailable; projections never get ARI.
@@ -24,16 +28,20 @@
 #'   N includes incomplete rows. Projection counts omit unavailable values;
 #'   TopDriftVariable is the largest positive excess contribution label (or name).
 #'   No positive excess gives NA. The function does not refit or recommend models.
-#' @examples
-#' \donttest{
-#' df_Training <- subset(SimulatedPhenotypeData, Cohort == "Training")
-#' model <- CreateClusterModel_KMeans(df_Training, paste0("Var", 1:3),
-#'   method = "finalize", final_k = 3)
-#' projected <- ProjectCluster(model, df_Training[1:2, ])
-#' CompareClusterModels(`k-means` = model, Projected = projected, reference = model)
-#' }
+#'
+#' @references
+#' `mclust::adjustedRandIndex()` compares the two sets of cluster
+#' assignments.
+#'
+#' Scrucca L, Fraley C, Murphy TB, Raftery AE (2023). Model-Based
+#' Clustering, Classification, and Density Estimation Using mclust in R.
+#' Chapman and Hall/CRC. ISBN 978-1032234953. \doi{10.1201/9781003277965}
+#'
 #' @export
-CompareClusterModels <- function(..., reference = NULL, match = c("auto", "row")) {
+#' @seealso [Cluster_CompareStructure()],
+#'   [Cluster_ModelSelectionTable()],
+#'   [Cluster_PlotFitReview()]
+Cluster_CompareModels <- function(..., reference = NULL, match = c("auto", "row")) {
   match <- match.arg(match)
   models <- list(...)
   labels <- names(models)
@@ -143,10 +151,16 @@ CompareClusterModels <- function(..., reference = NULL, match = c("auto", "row")
 
 
 #' Print the fitted and projected comparison tables
+#'
+#' @description Display the training and projection summaries returned by
+#' [Cluster_CompareModels()].
 #' @param x A ClusterModelComparison result.
 #' @param ... Arguments passed to tibble printing.
 #' @return x invisibly. Both tables are printed; matching/noise notes remain in the notes attribute.
 #' @export
+#' @seealso [Cluster_CompareModels()],
+#'   [Cluster_CompareStructure()],
+#'   [Cluster_ModelSelectionTable()]
 print.ClusterModelComparison <- function(x, ...) {
   cat("Fitted models\n")
   print(x$fitted, ...)

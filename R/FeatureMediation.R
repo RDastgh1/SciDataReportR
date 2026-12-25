@@ -1,7 +1,7 @@
 #' Analyze individual feature mediators
 #'
 #' Fits a linear mediator model and a continuous or binary outcome model for
-#' each feature, using [mediation::mediate()] for causal mediation estimates.
+#' each feature, using \ifelse{latex}{\code{mediation::mediate()}}{\code{\link[mediation:mediate]{mediation::mediate()}}} for causal mediation estimates.
 #' These effects require appropriate temporal ordering, consistency, overlap,
 #' correct models, and no relevant unmeasured confounding, including confounding
 #' of the mediator-outcome relation affected by exposure. Selection and testing
@@ -9,6 +9,9 @@
 #' probability differences, not odds ratios.
 #'
 #' @param data Data frame with one row per participant.
+#'   Ordered exposures, mediators and continuous outcomes use level ranks (1, 2, 3, ...).
+#' @param id_var Optional participant ID column. When supplied, IDs must be
+#'   complete and unique. These mediation models require one row per person.
 #' @param exposure_var,outcome_var Exposure and outcome variable names.
 #' @param mediator_vars Numeric feature mediator names.
 #' @param outcome_type Continuous or binary outcome.
@@ -25,18 +28,43 @@
 #'   It is not a fraction of an odds ratio for binary outcomes.
 #' @param seed Optional reproducible seed; the prior random state is restored.
 #' @return `Results`, per-feature `Fits` with included row indices, and `Metadata`.
+#'
+#' @references
+#' Mediation estimates come from `mediation::mediate()`.
+#'
+#' Tingley D, Yamamoto T, Hirose K, Keele L, Imai K (2014). mediation: R
+#' Package for Causal Mediation Analysis. Journal of Statistical Software,
+#' 59(5), 1-38. \doi{10.18637/jss.v059.i05}
+#'
 #' @export
-AnalyzeFeatureMediation <- function(data, exposure_var, mediator_vars, outcome_var,
+#' @seealso [Mediation_AnalyzeJointFeatures()],
+#'   [MakeUnivariateRegressionTable()]
+#' @examples
+#' \donttest{
+#' set.seed(1)
+#' df_Study <- data.frame(Group = rep(0:1, 60))
+#' df_Study$IL6 <- df_Study$Group + rnorm(120)
+#' df_Study$CRP <- 0.5 * df_Study$Group + rnorm(120)
+#' df_Study$Fatigue <- df_Study$IL6 + df_Study$CRP + rnorm(120)
+#' fit <- Mediation_AnalyzeFeatures(df_Study, "Group", c("IL6", "CRP"), "Fatigue",
+#'   control_value = 0, treat_value = 1, seed = 12)
+#' fit$Results
+#' }
+Mediation_AnalyzeFeatures <- function(data, exposure_var, mediator_vars, outcome_var,
     outcome_type = c("continuous", "binary"), positive = NULL, control_value,
     treat_value, covariates = NULL, sims = 1000L, bootstrap = FALSE,
     adjust_method = "BH", family = c("requested", "valid"),
-    include_proportion = FALSE, seed = NULL) {
+    include_proportion = FALSE, seed = NULL, id_var = NULL) {
   if (!requireNamespace("mediation", quietly = TRUE)) stop("Install the optional mediation package.")
   outcome_type <- match.arg(outcome_type)
   family <- match.arg(family)
   adjust_method <- match.arg(adjust_method, stats::p.adjust.methods)
   vars_All <- c(exposure_var, mediator_vars, outcome_var, covariates)
   if (!is.data.frame(data) || !is.character(vars_All) || anyNA(vars_All) || anyDuplicated(vars_All) || !length(mediator_vars) || length(exposure_var) != 1L || length(outcome_var) != 1L || !all(vars_All %in% names(data))) stop("Supply distinct existing exposure, outcome, mediator, and covariate names.")
+  ids <- .ResamplingIDs(data, id_var)
+  if (length(intersect(id_var, vars_All))) stop("Use a separate participant ID column.")
+  if (anyDuplicated(ids)) stop("Mediation requires one row per participant.")
+  data <- .ScoreOrdinals(data, c(exposure_var, mediator_vars, if (outcome_type == "continuous") outcome_var))
   if (!all(vapply(data[c(exposure_var, mediator_vars)], is.numeric, logical(1)))) stop("Exposure and mediators must be numeric.")
   if (outcome_type == "continuous" && !is.numeric(data[[outcome_var]])) stop("Continuous outcome must be numeric.")
   if (outcome_type == "binary") {
@@ -67,7 +95,10 @@ AnalyzeFeatureMediation <- function(data, exposure_var, mediator_vars, outcome_v
       fit_m <- stats::lm(stats::reformulate(c("Exposure", vars_Covariates), response = "Mediator"), data = df_Model)
       formula_y <- stats::reformulate(c("Exposure", "Mediator", vars_Covariates), response = "Outcome")
       fit_y <- if (outcome_type == "binary") stats::glm(formula_y, data = df_Model, family = stats::binomial()) else stats::lm(formula_y, data = df_Model)
-      if (inherits(fit_y, "glm") && !isTRUE(fit_y$converged)) stop("Outcome model did not converge.")
+      for (fit in list(fit_m, fit_y)) {
+        problem <- RegressionFitProblem(fit)
+        if (!is.null(problem)) stop(problem)
+      }
       med <- mediation::mediate(fit_m, fit_y, treat = "Exposure", mediator = "Mediator", control.value = control_value, treat.value = treat_value, sims = sims, boot = bootstrap)
       list(Model = med, MediatorFit = fit_m, OutcomeFit = fit_y, Error = NA_character_)
     }, error = function(e) list(Model = NULL, MediatorFit = NULL, OutcomeFit = NULL, Error = conditionMessage(e)))
@@ -100,26 +131,53 @@ AnalyzeFeatureMediation <- function(data, exposure_var, mediator_vars, outcome_v
 
 #' Analyze a joint set of feature mediators
 #'
-#' Fits an imputation-based natural effect model with [medflex::neImpute()]
-#' and [medflex::neModel()]. The indirect effect is the joint effect through
+#' Fits an imputation-based natural effect model with \ifelse{latex}{\code{medflex::neImpute()}}{\code{\link[medflex:neImpute]{medflex::neImpute()}}}
+#' and \ifelse{latex}{\code{medflex::neModel()}}{\code{\link[medflex:neModel]{medflex::neModel()}}}. The indirect effect is the joint effect through
 #' the whole mediator set, not separate feature effects. Causal interpretation
 #' requires temporal ordering, adequate overlap, correct models, and absence of
 #' relevant unmeasured exposure, mediator, and outcome confounding. The binary
 #' outcome model reports effects on the log-odds scale. Joint proportions
 #' mediated are not calculated.
 #'
-#' @inheritParams AnalyzeFeatureMediation
+#' @inheritParams Mediation_AnalyzeFeatures
 #' @param n_boot Number of bootstrap replicates.
 #' @return `Model`, `Results`, `Effects`, `Audit`, and `Metadata`; model failures are
 #'   recorded in `Error`. All mediators share a complete-case sample.
+#'
+#' @references
+#' `medflex::neImpute()` imputes the counterfactual outcomes used by
+#' `medflex::neModel()`.
+#'
+#' Steen J, Loeys T, Moerkerke B, Vansteelandt S (2017). medflex: An R
+#' Package for Flexible Mediation Analysis using Natural Effect Models.
+#' Journal of Statistical Software, 76(11), 1-46.
+#' \doi{10.18637/jss.v076.i11}
+#'
 #' @export
-AnalyzeJointFeatureMediation <- function(data, exposure_var, mediator_vars, outcome_var,
+#' @seealso [Mediation_AnalyzeFeatures()],
+#'   [MakeUnivariateRegressionTable()]
+#' @examples
+#' \donttest{
+#' set.seed(1)
+#' df_Study <- data.frame(Group = rep(0:1, 60))
+#' df_Study$IL6 <- df_Study$Group + rnorm(120)
+#' df_Study$CRP <- 0.5 * df_Study$Group + rnorm(120)
+#' df_Study$Fatigue <- df_Study$IL6 + df_Study$CRP + rnorm(120)
+#' fit <- Mediation_AnalyzeJointFeatures(df_Study, "Group", c("IL6", "CRP"),
+#'   "Fatigue", seed = 12)
+#' fit$Results
+#' }
+Mediation_AnalyzeJointFeatures <- function(data, exposure_var, mediator_vars, outcome_var,
     outcome_type = c("continuous", "binary"), positive = NULL,
-    covariates = NULL, n_boot = 1000L, seed = NULL) {
+    covariates = NULL, n_boot = 1000L, seed = NULL, id_var = NULL) {
   if (!requireNamespace("medflex", quietly = TRUE)) stop("Install the optional medflex package.")
   outcome_type <- match.arg(outcome_type)
   vars_All <- c(exposure_var, mediator_vars, outcome_var, covariates)
   if (!is.data.frame(data) || !is.character(vars_All) || anyNA(vars_All) || anyDuplicated(vars_All) || !length(mediator_vars) || length(exposure_var) != 1L || length(outcome_var) != 1L || !all(vars_All %in% names(data))) stop("Supply distinct existing exposure, outcome, mediator, and covariate names.")
+  ids <- .ResamplingIDs(data, id_var)
+  if (length(intersect(id_var, vars_All))) stop("Use a separate participant ID column.")
+  if (anyDuplicated(ids)) stop("Mediation requires one row per participant.")
+  data <- .ScoreOrdinals(data, c(exposure_var, mediator_vars, if (outcome_type == "continuous") outcome_var))
   if (!all(vapply(data[c(exposure_var, mediator_vars)], is.numeric, logical(1)))) stop("Exposure and mediators must be numeric.")
   if (!setequal(unique(stats::na.omit(data[[exposure_var]])), c(0, 1))) stop("Joint mediation requires numeric exposure levels 0 and 1.")
   if (outcome_type == "continuous" && !is.numeric(data[[outcome_var]])) stop("Continuous outcome must be numeric.")
@@ -149,6 +207,11 @@ AnalyzeJointFeatureMediation <- function(data, exposure_var, mediator_vars, outc
     if (outcome_type == "binary" && length(unique(df_Model$Outcome)) != 2L) stop("Both outcome levels are required in complete cases.")
     imputation_formula <- stats::reformulate(c("Exposure", vars_Mediators, vars_Covariates), response = "Outcome")
     df_Expanded <- do.call(medflex::neImpute, list(object = imputation_formula, family = outcome_family, nMed = length(vars_Mediators), data = df_Model))
+    imputation <- attr(df_Expanded, "model")
+    if (inherits(imputation, "lm")) {
+      problem <- RegressionFitProblem(imputation)
+      if (!is.null(problem)) stop(problem)
+    }
     effect_formula <- stats::reformulate(c("Exposure0", "Exposure1", vars_Covariates), response = "Outcome")
     environment(effect_formula)$expData <- df_Expanded
     fit <- do.call(medflex::neModel, list(formula = effect_formula, family = outcome_family, expData = df_Expanded, se = "bootstrap", nBoot = n_boot, progress = FALSE))

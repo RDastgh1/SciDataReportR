@@ -13,9 +13,18 @@ vignettes/*_files/
 tests/testthat/_problems/
 
 # Regenerable R package build and check output
+/.Rd2pdf*/
+/README.html
+/tests/testthat/testthat-problems.rds
 *.Rcheck/
 ..Rcheck/
 SciDataReportR_*.tar.gz
 _src_tmp.tgz
 Rplots.pdf
 /tools/som-novelty-validation/
+
+# Local copies for restoring examples after publication
+/audit/publication-hold/
+
+# Local analysis and release notes stay outside the public repository.
+/audit/

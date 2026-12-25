@@ -1,6 +1,6 @@
 ---
 title: "Creating comparison tables with MakeComparisonTable()"
-description: "Generate publication-ready comparison tables with effect sizes, covariate adjustment, and pairwise comparisons."
+description: "See which tests run automatically, compare observed values and adjust for covariates."
 format:
   html:
     toc: true
@@ -14,241 +14,516 @@ vignette: >
   %\VignetteEncoding{UTF-8}
 ---
 
-## Overview
+## Compare groups by diagnosis
 
-`MakeComparisonTable()` creates publication-ready summary tables for comparing groups across continuous and categorical variables.
+Does amyloid beta 42 differ by diagnosis? Does the difference persist
+after accounting for age? `MakeComparisonTable()` handles both questions
+in the same table format. Add `covariates = "age"` to change the model
+or `covariates = c("age", "sex")` to account for both.
 
-This vignette demonstrates:
+The function wraps Daniel Sjoberg and colleagues’
+[gtsummary](https://www.danieldsjoberg.com/gtsummary/) package. It
+uses the codebook labels, selects a test for each row, and can add
+effect sizes and pairwise comparisons. The table shows which test ran.
+These examples assume one observation per participant and independent
+groups.
 
-* Basic group comparisons
-* Adding effect sizes
-* Parametric versus nonparametric testing
-* Covariate adjustment
-* Pairwise comparisons
-* Reference-group comparisons
-* Automatic use of variable labels
+### Which test does the table use? {#test-selection}
 
-## Load packages
+Start with the type of variable on the **row**. The **groups** are the
+levels of `group_var` across the columns. The defaults below are for
+two-sided tests. A table without `group_var` is descriptive.
+
+| Variable on the row | Groups | Without covariates | With covariates |
+|:--|:--|:--|:--|
+| Continuous, compare means | 2 | Welch’s t-test | HC3 ANCOVA with Satterthwaite degrees of freedom |
+| Continuous, compare means | 3 or more | Welch’s ANOVA | HC3 ANCOVA with an approximate Hotelling F test |
+| Continuous, `Parametric = FALSE` | 2 | Wilcoxon rank-sum | Same adjusted mean comparison as above |
+| Continuous, `Parametric = FALSE` | 3 or more | Kruskal–Wallis | Same adjusted joint test as above |
+| Binary | 2 or more | Pearson’s chi-squared or Fisher’s test | Logistic regression likelihood-ratio test |
+| More than two categories | 2 or more | Pearson’s chi-squared or Fisher’s test | Multinomial logistic regression likelihood-ratio test |
+
+**What gets selected automatically?** For a categorical outcome,
+`CatMethod = "auto"` uses Fisher’s test if any expected count is below
+five. This is exact for a two-by-two table and simulated for larger
+tables. Otherwise the function uses Pearson’s chi-squared test.
+Ordered factors are categorical by default. A numeric variable with
+only two observed values is treated as binary unless listed in
+`continuous_vars`.
+
+**What do you decide?** Decide whether the question is about means
+or ranks before looking at the p-values. The function doesn’t run a
+normality test to choose between them. `ParametricDisplay = FALSE`
+changes the summary to median and quartiles. With covariates,
+`Parametric = FALSE` also changes the display, but the continuous model
+still compares adjusted means. HC3 allows the residual variance to
+differ across observations.
+
+### Compare the observed values
 
 ```{r}
-library(SciDataReportR)
+#| label: LoadPackages
 library(dplyr)
+library(SciDataReportR)
 ```
 
-## Load example data
-
-SciDataReportR includes an example dataset and codebook.
-
 ```{r}
+#| label: LoadData
 data("SampleData")
 data("SampleVariableTypes")
-
-RevaluedObj <- RevalueData(
-  SampleData,
-  SampleVariableTypes
-) 
-df_Revalued <- RevaluedObj$RevaluedData
 ```
 
-
-## Basic comparison table
-
-The most common use case is comparing groups across a set of variables.
-
-Here we compare diagnostic groups.
+::: callout-note
+`SampleVariableTypes` is the codebook for `SampleData`. It identifies 999
+as a missing age and supplies the labels used in the table.
+:::
 
 ```{r}
-tbl_basic <- MakeComparisonTable(
-  df_Revalued,
-  CompVariable = "Diagnosis",
-  Variables = c(
-    "age",
-    "sex",
-    "Genotype",
-    "AXL",
-    "Calbindin",
-    "Ferritin",
-    "MMP7"
-  )
-)
-
-tbl_basic
+#| label: RevalueSampleData
+df_Revalued <- RevalueData(SampleData, SampleVariableTypes)$RevaluedData
+vars_Biomarkers <- SampleVariableTypes %>%
+  filter(Subcategory == "Protein", Include == 1) %>%
+  pull(Variable)
 ```
 
-The resulting table contains:
-
-* Descriptive statistics
-* Group comparison tests
-* P-values
-* Automatically applied variable labels
-
-## Adding effect sizes
-
-Effect sizes provide information about the magnitude of group differences.
-
 ```{r}
-tbl_effectsize <- MakeComparisonTable(
-  df_Revalued,
-  CompVariable = "Diagnosis",
-  Variables = c(
-    "age",
-    "sex",
-    "Genotype",
-    "AXL",
-    "Calbindin",
-    "Ferritin",
-    "MMP7"
-  ),
+#| label: CompareByDiagnosis
+comparison <- MakeComparisonTable(
+  data = df_Revalued,
+  group_var = "Diagnosis",
+  variables = c("age", "sex", "Genotype", vars_Biomarkers),
   AddEffectSize = TRUE
 )
-
-tbl_effectsize
+comparison
 ```
 
-When reporting group differences, effect sizes should generally be interpreted alongside p-values.
+The same call selected Welch’s t-test for amyloid beta 42, Pearson’s
+chi-squared test for sex and a simulated Fisher test for APOE genotype.
+Some genotypes have very few observations.
 
-For parametric continuous outcomes, the reported effect size depends on the
-number of groups:
+Mean amyloid beta 42 was 12.80 in controls and 11.27 in the impaired
+group. The table reports the absolute value of Cohen’s `d` (1.10).
+Check the group means to see which group is higher.
 
-* Two groups use absolute Cohen's \(d\). With covariates, this is the adjusted
-  estimated marginal mean difference divided by the ANCOVA residual standard
-  deviation.
-* More than two groups use Cohen's \(f\). With covariates, partial Cohen's
-  \(f\) is calculated from the Type II ANCOVA group effect.
-
-Cohen's \(d\) and Cohen's \(f\) are not numerically equivalent. In a balanced
-two-group design only, \(d \approx 2f\). Interpret each effect-size scale in
-its methodological context; conventional magnitude guides are heuristics, not
-thresholds for clinical importance. The generated table caption and methods
-footnote remain focused on the summaries and hypothesis tests used.
-
-## Nonparametric analyses
-
-Nonparametric testing uses rank-based methods that are more robust to non-normal distributions. For two-group Wilcoxon rank-sum comparisons, the table reports absolute rank-biserial correlation. For Kruskal-Wallis comparisons involving more than two groups, it reports **Cohen's f on ranks**, calculated with `effectsize::rank_epsilon_squared(..., ci = NULL)` followed by `effectsize::eta2_to_f()`: $f_{rank} = \sqrt{\epsilon_R^2 / (1 - \epsilon_R^2)}$, where $\epsilon_R^2 = H / (n - 1)$. This equals Cohen's f from one-way ANOVA on pooled average ranks, including ties. Perfect rank separation yields `Inf`; undefined estimates yield `NA`.
-
-This replaces the earlier effect size labeled epsilon-squared, which actually used the rank eta-squared formula. Ordinary Cohen's f describes differences on the analyzed measurement scale; f on ranks describes rank separation. Rank-biserial correlation and Cramer's V also have their own scales and should not be interpreted using Cohen's d thresholds. A larger number after conversion does not represent a larger biological effect.
+## Check sample sizes and missing values
 
 ```{r}
-tbl_nonparametric <- MakeComparisonTable(
-  df_Revalued,
-  CompVariable = "Diagnosis",
-  Variables = c(
-    "age",
-    "sex",
-    "Genotype",
-    "AXL",
-    "Calbindin",
-    "Ferritin",
-    "MMP7"
-  ),
+#| label: ReviewComparisonResults
+comparison$Results %>%
+  select(OutcomeLabel, N, Test, PValue, Status)
+```
+
+Of 333 participants, 233 had an amyloid beta 42 measurement.
+The comparison uses those 233 people. Each row has its own sample size.
+A missing value for one biomarker doesn’t exclude that person from
+the rest of the table.
+
+## Adjust for age
+
+```{r}
+#| label: AdjustForAge
+adjusted <- MakeComparisonTable(
+  data = df_Revalued,
+  group_var = "Diagnosis",
+  variables = vars_Biomarkers,
+  covariates = "age",
+  AddEffectSize = TRUE
+)
+adjusted
+```
+
+**The group summaries are still the observed values.** The p-value and
+effect size now come from a model comparing groups at the same age.
+
+Eleven participants are missing age. Four of them were already missing
+amyloid beta 42. That leaves 226 people in the adjusted model, including
+160 controls and 66 participants in the impaired group. The adjusted
+difference is about 1.13 residual standard deviations, with lower values
+in the impaired group. Both the sample and the model changed. To isolate
+the effect of adjustment, repeat the unadjusted comparison on those same
+226 people.
+
+### How much did adjusting for age change the estimate?
+
+Keep the same 226 participants in both models and compare the difference
+in the original measurement units. In each model the coefficient for
+diagnosis is the impaired group mean minus the control group mean
+at the same value of any covariates.
+
+```{r}
+#| label: CompareSameParticipants
+df_Amyloid <- df_Revalued %>%
+  filter(complete.cases(Ab_42, Diagnosis, age))
+unadjusted_model <- lm(Ab_42 ~ Diagnosis, data = df_Amyloid)
+age_model <- lm(Ab_42 ~ Diagnosis + age, data = df_Amyloid)
+round(c(Unadjusted = unname(coef(unadjusted_model)["DiagnosisImpaired"]),
+        AgeAdjusted = unname(coef(age_model)["DiagnosisImpaired"])), 3)
+```
+
+The difference is −1.560 before adjustment and −1.561 after adjustment.
+Accounting for age makes very little difference in this sample. These
+are the model coefficients. Use the table above for the HC3 tests.
+
+For two groups, adjusted Cohen's `d` is the absolute difference between
+estimated marginal means divided by the model residual standard deviation.
+For three or more groups, the table reports Cohen's `f`. Check the effect
+size label before comparing estimates across analyses.
+
+## Plot the adjusted results
+
+```{r}
+#| label: PlotAdjustedComparison
+#| fig-alt: "Biomarker differences after age adjustment, followed by selected adjusted p-values."
+adjusted$Results %>%
+  dplyr::select(OutcomeLabel, Group1, Group2, N, signed_effect_size, PValue, PValueFDR)
+
+Plot2GroupStats(
+  adjusted, x_axis = "signed_effect",
+  VariableCategories = SampleVariableTypes, CategoryColumn = "Subcategory"
+)$plot
+PlotPValueComparisons(
+  adjusted, variables = c("Ab_42", "tau"), PVar = "PValueFDR",
+  VariableCategories = SampleVariableTypes, CategoryColumn = "Subcategory"
+)
+```
+
+The signed effect compares the second group with the first. If Control is
+first and Impaired is second, a negative value means the adjusted mean is
+lower in the Impaired group. Set `SignedEffectSize = TRUE` with
+`AddEffectSize = TRUE` to show the signed values in the table.
+
+The second plot shows only amyloid beta 42 and tau. Their p-values still
+account for all five biomarkers in the adjusted table. Adjustment for age
+changes the model. Adjustment for multiple testing accounts for the
+number of comparisons.
+
+### Biomarker subcategories {#category-comparisons}
+
+Use a larger panel to see which subcategories account for the group
+differences. Both plots use the same unadjusted group comparisons and
+the same BH correction across the 12 biomarkers.
+
+```{r}
+#| label: CategoryComparison
+vars_Panel <- c("Ferritin", "Calbindin", "Cortisol", "Insulin",
+                "Adiponectin", "Leptin", "Fibrinogen", "MMP7",
+                "MCP_1", "Resistin", "IL_6", "IL_8")
+comparison <- MakeComparisonTable(df_Revalued, "Diagnosis", vars_Panel)
+```
+
+```{r}
+#| label: SignedCategories
+#| fig-alt: "Signed group differences for 12 biomarkers with subcategories indicated by color."
+Plot2GroupStats(
+  comparison, x_axis = "signed_effect", PVar = "PValueFDR",
+  VariableCategories = SampleVariableTypes, CategoryColumn = "Subcategory"
+)$plot
+```
+
+```{r}
+#| label: SignificanceCategories
+#| fig-alt: "Adjusted p-values for the same 12 biomarkers by subcategory."
+PlotPValueComparisons(
+  comparison, PVar = "PValueFDR",
+  VariableCategories = SampleVariableTypes, CategoryColumn = "Subcategory"
+)
+```
+
+## Optional comparisons
+
+### Compare ranks
+
+```{r}
+#| label: CompareRanks
+rank_comparison <- MakeComparisonTable(
+  data = df_Revalued,
+  group_var = "Diagnosis",
+  variables = vars_Biomarkers,
   Parametric = FALSE,
   AddEffectSize = TRUE
 )
-
-tbl_nonparametric
+rank_comparison
 ```
 
+For two groups, the Wilcoxon rank-sum test compares the distributions and
+the effect size is the absolute rank-biserial correlation. With more groups,
+the table reports a Kruskal-Wallis test and Cohen's `f` on ranks. A difference
+in ranks can reflect a change in the shape of the distribution. Look at the
+distributions before interpreting it as a difference in medians.
 
-## Including Covariates
+### Compare genotypes
 
-Age is frequently included as a covariate in biomedical analyses.
-
-The example below evaluates group differences after accounting for age.
+Only two participants have E2E2. The example excludes that group from
+the genotype comparisons. E2E4 and E4E4 are also small groups (8 and 13 participants).
 
 ```{r}
-tbl_covariate <- MakeComparisonTable(
-  df_Revalued,
-  CompVariable = "Diagnosis",
-  Variables = c(
-    "sex",
-    "Genotype",
-    "AXL",
-    "Calbindin",
-    "Ferritin",
-    "MMP7"
-  ),
-  Covariates = "age",
-  AddEffectSize = TRUE
-)
-
-tbl_covariate
+#| label: CheckGenotypes
+table(df_Revalued$Genotype, useNA = "ifany")
+df_Genotypes <- dplyr::filter(df_Revalued, Genotype != "E2E2")
 ```
 
-Covariate adjustment can help determine whether observed group differences persist after controlling for potential confounding factors.
-
-## Pairwise comparisons
-
-When comparing more than two groups, pairwise comparisons can identify which groups differ from one another.
-
+The overall test asks whether biomarker levels differ across genotypes.
+`AddPairwise = TRUE` compares each pair of genotypes. The default
+Bonferroni correction applies to the pairwise tests for each biomarker
+separately.
 
 ```{r}
+#| label: CompareGenotypes
 #| column: screen
-tbl_pairwise <- MakeComparisonTable(
-  df_Revalued,
-  CompVariable = "Genotype",
-  Variables = c(
-    "Diagnosis",
-    "age",
-    "sex",
-    "AXL",
-    "Calbindin",
-    "Ferritin",
-    "MMP7"
-  ),
-  AddPairwise = TRUE,
-  AddEffectSize = TRUE
+genotypes <- MakeComparisonTable(
+  data = df_Genotypes,
+  group_var = "Genotype",
+  variables = vars_Biomarkers,
+  AddPairwise = TRUE
 )
-
-tbl_pairwise
+genotypes
 ```
 
-You can also choose a referent and compare only to that
+Use E3E3, the most common genotype, as the reference. With five genotypes
+this gives four comparisons per biomarker instead of ten.
 
 ```{r}
-tbl_pairwise_referent <- MakeComparisonTable(
-  df_Revalued,
-  CompVariable = "Genotype",
-  Variables = c(
-    "Diagnosis",
-    "age",
-    "sex",
-    "AXL",
-    "Calbindin",
-    "Ferritin",
-    "MMP7"
-  ),
+#| label: CompareWithReference
+reference <- MakeComparisonTable(
+  data = df_Genotypes,
+  group_var = "Genotype",
+  variables = vars_Biomarkers,
   AddPairwise = TRUE,
-  AddEffectSize = TRUE,
   Referent = "E3E3"
 )
-
-tbl_pairwise_referent
+reference
 ```
 
+### Biomarkers by APOE genotype {#apoe-genotype}
 
-## Summary
-
-`MakeComparisonTable()` supports:
-
-* Descriptive statistics
-* Parametric analyses
-* Nonparametric analyses
-* Effect sizes
-* Covariate adjustment
-* Pairwise testing
-* Reference-group comparisons
-* Automatic variable labeling
-
-## Related functions
-
-* `RevalueData()`
-* `CreateCodebook()`
-* `PlotBoxPlot()`
-* `PlotVolcanoEffects()`
-* `CompareDatasets()`
-
-## Session information
+Compare the 10 lipoproteins, amyloid beta 42, tau and phosphorylated tau
+with E3E3. The heatmap shows the difference in group means divided by
+the SD in E3E3. Positive values indicate higher levels than in E3E3.
 
 ```{r}
-sessionInfo()
+#| label: SelectGenotypePanel
+vars_Lipoproteins <- subset(SampleVariableTypes, Subcategory == "Lipoprotein")$Variable
+vars_Panel <- c(vars_Lipoproteins, "Ab_42", "tau", "p_tau")
+```
+
+```{r}
+#| label: PlotGenotypeDifferences
+#| fig-alt: "Signed biomarker differences from E3E3 in reference standard deviations."
+heatmap <- MakePairwiseHeatmap(
+  df_Genotypes, group_var = "Genotype", variables = vars_Panel,
+  Referent = "E3E3", adjust_method = "fdr", adjust_scope = "matrix"
+)
+heatmap$Plot +
+  ggplot2::labs(x = "APOE genotype compared with E3E3") +
+  ggplot2::theme(axis.title.x = ggplot2::element_text())
+```
+
+### Continuous and categorical comparisons {#genotype-matrix}
+
+Add diagnosis and sex to the same panel. Check the counts first. Only
+one of the eight participants with E2E4 is in the impaired group.
+For each genotype comparison, the matrix uses Fisher’s exact test if any
+expected count is below five. Otherwise it uses a chi-squared test.
+
+```{r}
+#| label: PlotGenotypeMatrix
+#| fig-alt: "Absolute biomarker differences and categorical associations for four genotypes compared with E3E3."
+#| fig-width: 9
+#| fig-height: 8
+table(df_Genotypes$Genotype, df_Genotypes$Diagnosis)
+table(df_Genotypes$Genotype, df_Genotypes$sex)
+screen <- PlotPairwiseMiningMatrix(
+  data = df_Genotypes, group_var = "Genotype",
+  variables = c(vars_Panel, "Diagnosis", "sex"),
+  Referent = "E3E3", adjust_scope = "matrix", star_p = "adjusted"
+)
+patchwork::wrap_plots(
+  screen$Plots$Continuous +
+    ggplot2::guides(fill = ggplot2::guide_colourbar(title = "Difference\n(E3E3 SD, absolute)")),
+  screen$Plots$Categorical +
+    ggplot2::guides(fill = ggplot2::guide_colourbar(title = "Cramer's V")),
+  ncol = 1, heights = c(3, 1)
+)
+```
+
+Read across the apolipoprotein E row. Darker cells indicate larger
+differences in either direction. The lower panel shows Cramér’s V for
+diagnosis and sex. Each panel has its own color scale.
+
+The stars use Benjamini–Hochberg adjustment across all 60 comparisons.
+The heatmap above uses 52 Welch tests. The mining matrix fits one linear
+model per biomarker using all five genotypes, so the p-values can differ.
+Check the signed estimates and sample sizes for each contrast.
+
+```{r}
+#| label: CheckGenotypeContrasts
+screen$Results %>%
+  filter(Type == "Categorical") %>%
+  select(VariableLabel, Group, MinExpected, Test, AdjustedPValue)
+
+screen$Results %>%
+  filter(Variable %in% c("Apolipoprotein_E", "Ab_42")) %>%
+  select(Biomarker = VariableLabel, Genotype = Group, NGroup, NReferent,
+         SignedEstimatedMeanDifference, AdjustedPValue)
+```
+
+In this sample, mean apolipoprotein E is 0.63 standard deviations higher
+in E2E3 and 0.48 standard deviations lower in E3E4 than in E3E3. Both
+differences use the E3E3 standard deviation. Check `NReferent` as well.
+Among the 167 participants with E3E3, all have an apolipoprotein E
+measurement and 119 have an amyloid beta 42 measurement.
+
+
+### Biomarker distributions by diagnosis {#group-boxplots}
+
+These six examples were selected after inspecting the group means. Tau and
+phosphorylated tau were higher in the impaired group. Amyloid beta 42 and
+creatine kinase-MB were lower. IL-16 and vitronectin had similar means.
+Use the full panel below to see how these examples compare with the other
+biomarkers. Tau and amyloid beta 42 each have 233 measurements. The other
+four biomarkers have 333 each.
+
+```{r}
+#| label: SelectGroupMarkers
+vars_Selected <- c("tau", "p_tau", "IL_16", "Vitronectin", "Ab_42", "Creatine_Kinase_MB")
+```
+
+```{r}
+#| label: CompareDistributions
+#| fig-alt: "Six standardized biomarker distributions in control and impaired groups."
+PlotGroupBoxplot(
+  df_Revalued, group_var = "Diagnosis", variables = vars_Selected,
+  Scale = TRUE, FillTitle = "Biomarker", group_label = "none"
+)
+```
+
+Use the same six biomarkers to compare the group means. Each spoke
+represents one biomarker. A point farther from the center indicates a
+higher standardized mean. The boxplots also show the spread within each group.
+
+```{r}
+#| label: CompareGroupMeans
+#| fig-alt: "Mean Z-scores for the same six biomarkers in each diagnostic group."
+PlotSpiderChart(
+  df_Revalued, variables = vars_Selected, group_var = "Diagnosis",
+  ShowPoints = TRUE, AxisLabelSize = 10
+)
+```
+
+### Mean Z-scores by APOE genotype {#genotype-means}
+
+Standardize each biomarker across all participants, then calculate the
+mean Z-score for each of the six APOE genotypes. Clustering puts similar
+genotype profiles and similar biomarkers next to each other.
+
+The counts next to the genotypes include everyone in the group. Each mean
+uses the available measurements for that biomarker. Only two participants
+have the E2E2 genotype, so either participant can have a large effect on
+that row.
+
+```{r}
+#| label: PlotGenotypeMeans
+#| fig-alt: "Mean Z-scores for 18 biomarkers across six APOE genotypes. Rows and columns are clustered by similarity."
+#| fig-width: 10
+#| fig-height: 6
+vars_Lipoproteins <- subset(SampleVariableTypes, Subcategory == "Lipoprotein")$Variable
+vars_Heatmap <- c(
+  vars_Lipoproteins, "tau", "p_tau", "CgA", "Osteopontin",
+  "Ab_42", "Ferritin", "IL_16", "Cortisol"
+)
+df_Heatmap <- df_Revalued
+df_Heatmap[vars_Heatmap] <- lapply(df_Heatmap[vars_Heatmap], function(x) as.numeric(scale(x)))
+group_n <- table(df_Heatmap$Genotype)
+
+genotype_plot <- PlotGroupHeatmap(
+  df_Heatmap, group_var = "Genotype", variables = vars_Heatmap,
+  codebook = SampleVariableTypes, value_label = "Mean Z-score",
+  cluster_rows = TRUE, cluster_columns = TRUE
+)
+genotype_plot +
+  ggplot2::scale_y_discrete(labels = function(x) paste0(x, " (n = ", group_n[x], ")"))
+```
+
+### Volcano plot by diagnosis {#diagnosis-volcano}
+
+Include all lab measures, even those with little difference between groups.
+Each model uses participants with a diagnosis and a value for that biomarker.
+The second factor level is compared with the first. Here, positive effects
+indicate higher values in the impaired group. Check `Group2Level` and
+`Group1Level` to confirm the order.
+
+```{r}
+#| label: DiagnosisVolcano
+#| fig-alt: "Impaired minus control for 127 biomarkers. Color marks BH-adjusted significance."
+vars_Labs <- subset(SampleVariableTypes, Category == "Lab Measures")$Variable
+volcano <- PlotVolcanoEffects(
+  data = df_Revalued, predictor_vars = vars_Labs, outcome_var = "Diagnosis",
+  outcome_type = "categorical", Format = "directional", PVar = "PValueFDR",
+  LabelMode = "top_n", top_n = 4, codebook = SampleVariableTypes
+)
+unique(volcano$ResultsTable[c("Group2Level", "Group1Level")])
+volcano$RawPPlot +
+  ggplot2::labs(title = NULL, x = "Impaired minus control (overall SD)",
+                y = "-log10(raw p-value)", colour = "BH-adjusted p < 0.05")
+```
+
+The dashed line marks raw p = 0.05. Color indicates which differences
+remain significant after correcting for all 127 tests. The x-axis uses
+the overall SD for each biomarker. Positive values indicate higher levels
+in the impaired group.
+
+```{r}
+#| label: CheckVolcano
+with(volcano$ResultsTable, table(Direction, FDRSignificant, useNA = "ifany"))
+```
+
+## Two group distributions {#violin}
+
+To see how much the groups overlap, look at the distribution of
+amyloid beta 42 in each group. The width of each half shows where
+the measurements are concentrated.
+
+```{r}
+#| label: Violin
+#| fig-alt: "Amyloid beta 42 distributions for control and impaired participants."
+PlotSplitViolin(df_Revalued, Var = "Ab_42", group_var = "Diagnosis")
+```
+
+## Agreement between measurements {#agreement}
+
+For two measurements on the same participant, look at the differences
+within pairs. These simulated devices have a small systematic offset.
+One result is missing, leaving 79 pairs. Missing site information has
+no bearing on this comparison.
+
+```{r}
+#| label: Agreement
+#| fig-alt: "Device differences against pair means with a bias line and limits of agreement."
+set.seed(41)
+# Device B reads about 2 units higher than device A.
+truth <- rnorm(80, mean = 100, sd = 15)
+df_Methods <- data.frame(
+  DeviceA = truth + rnorm(80, sd = 3),
+  DeviceB = truth + 2 + rnorm(80, sd = 3),
+  Site = rep(c("East", "West", NA, "West"), 20)
+)
+df_Methods$DeviceB[1] <- NA
+result <- PlotBlandAltman(df_Methods, "DeviceA", "DeviceB")
+result$plot
+
+# All 79 pairs contribute, including those with missing site information.
+result$Results[c("Term", "Estimate", "ConfLow", "ConfHigh", "N")]
+```
+
+The two devices correlate at 0.97. Would you use them interchangeably?
+Subtracting B from A gives a mean difference of −2.02 units. The limits
+of agreement extend from −9.63 to 5.58. If measurements have to agree
+within 5 units, even that high correlation isn’t enough.
+
+## Reproducibility
+
+```{r}
+#| label: Reproducibility
+# save.image()
+print(sessionInfo())
 ```

@@ -19,18 +19,18 @@ test_that("significant selection reads Results and Metadata only", {
   result$Results$PValue[rows & result$Results$Outcome == "null"] <- 0.8
   result$Results$PValueFDR[rows] <- 0.8
   result$Unadjusted$plot <- NULL
-  plots <- plotSigInteractions(df_Test, result)
+  plots <- PlotSigInteractions(df_Test, result)
   expect_named(plots, "y__x")
   expect_s3_class(plots[[1]], "ggplot")
   expect_equal(attr(plots, "Results")$Outcome, "y")
-  expect_message(empty <- plotSigInteractions(df_Test, result, PVar = "PValueFDR"), "No interactions")
+  expect_message(empty <- PlotSigInteractions(df_Test, result, PVar = "PValueFDR"), "No interactions")
   expect_length(empty, 0)
-  expect_error(plotSigInteractions(df_Test, list()), "Results and Metadata")
+  expect_error(PlotSigInteractions(df_Test, list()), "Results and Metadata")
   result$Results$PValue[rows] <- 0.001
-  expect_warning(limited <- plotSigInteractions(df_Test, result, max_plots = 1), "max_plots")
+  expect_warning(limited <- PlotSigInteractions(df_Test, result, max_plots = 1), "max_plots")
   expect_length(limited, 1)
   if (requireNamespace("patchwork", quietly = TRUE)) {
-    combined <- plotSigInteractions(df_Test, result, ncol = 2)
+    combined <- PlotSigInteractions(df_Test, result, ncol = 2)
     expect_s3_class(attr(combined, "Layout"), "patchwork")
   }
 })
@@ -41,7 +41,7 @@ test_that("categorical adjusted lines and ribbons match matrix slopes", {
     df_Test$y <- df_Test$y + df_Test$z * as.numeric(df_Test$group)
     result <- PlotInteractionEffectsMatrix(df_Test, "moderator", "y", "x", "z",
                                           covariate_interactions = TRUE)
-    plots <- plotSigInteractions(df_Test, result)
+    plots <- PlotSigInteractions(df_Test, result)
     plot <- plots[[1]]
     df_Lines <- attr(plot, "LineData")
     df_Slopes <- result$Results[result$Results$Term != "Interaction", ]
@@ -56,7 +56,7 @@ test_that("categorical adjusted lines and ribbons match matrix slopes", {
     expect_s3_class(plot$Results, "tbl_df")
     expect_type(plot$Metadata, "list")
     expect_equal(plot$Metadata$Display$SD[["Predictor"]], sd(df_Test$x))
-    raw <- plotSigInteractions(df_Test, result, adjust = FALSE, standardize = FALSE)[[1]]
+    raw <- PlotSigInteractions(df_Test, result, adjust = FALSE, standardize = FALSE)[[1]]
     expect_equal(raw$data$predictor, df_Test$x)
     expect_equal(raw$data$outcome, df_Test$y)
     expect_equal(attr(raw, "interaction_p"), result$Results$PValue[result$Results$Term == "Interaction"])
@@ -66,7 +66,7 @@ test_that("categorical adjusted lines and ribbons match matrix slopes", {
 test_that("continuous moderators use endpoint slopes and continuous point colours", {
   df_Test <- SigInteractionFixture(continuous = TRUE)
   result <- PlotInteractionEffectsMatrix(df_Test, "moderator", "y", "x", "z")
-  plot <- plotSigInteractions(df_Test, result)[[1]]
+  plot <- PlotSigInteractions(df_Test, result)[[1]]
   df_Lines <- attr(plot, "LineData")
   expect_setequal(df_Lines$Group, c("Mean - 1 SD", "Mean + 1 SD"))
   df_Slopes <- result$Results[result$Results$Term != "Interaction", ]
@@ -154,7 +154,7 @@ test_that("interaction captions use displayed units outside the panel", {
   source <- PlotInteractionEffectsMatrix(df_Test, "moderator", "y", "x", "z")
   row <- source$Results[source$Results$Term == "Interaction", ]
   for (scaled in c(TRUE, FALSE)) {
-    plot <- plotSigInteractions(df_Test, source, standardize = scaled)[[1]]
+    plot <- PlotSigInteractions(df_Test, source, standardize = scaled)[[1]]
     column <- if (scaled) "EstimateStd" else "Estimate"
     expect_match(plot$labels$caption, as.character(signif(row[[column]], 3)), fixed = TRUE)
     expect_false(any(vapply(plot$layers, function(layer) inherits(layer$geom, "GeomText"), logical(1))))

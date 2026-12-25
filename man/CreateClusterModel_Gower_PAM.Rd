@@ -24,7 +24,7 @@ CreateClusterModel_Gower_PAM(
 
 \item{variables}{Variables used for clustering.}
 
-\item{method}{Either \code{"exploratory"}/\code{"explore"} or \code{"finalize"}.}
+\item{method}{Either \code{"exploratory"} or \code{"finalize"}.}
 
 \item{k_range}{Candidate medoid counts in exploratory mode.}
 
@@ -66,9 +66,38 @@ histogram;
 holds cluster-recovery and complementary stability diagnostics.
 }
 \description{
-Best for mixed continuous, binary, ordinal, and nominal clinical
-measures where medoid exemplars are more interpretable than centroids.
+Calculate Gower distances and partition participants around medoids. A medoid is
+an observed participant who represents the group.
 }
+\section{Data requirements}{
+
+Combine numeric measurements, factors, ordered factors and binary indicators. Use
+one row per participant.
+}
+
+\section{Choosing the number of clusters}{
+
+Use \code{method = "exploratory"} to compare cluster counts in \code{k_range}. Use \code{method = "finalize"} with \code{final_k} to fit the selected solution.
+}
+
+\section{Evaluating cluster quality}{
+
+Compare silhouette widths and inspect the profiles of the selected medoids. Use
+\code{stability_resamples} to assess how often the groups recur in subsamples.
+}
+
+\section{Assigning new participants}{
+
+Pass the fitted model and the new data to \code{\link[=Cluster_Project]{Cluster_Project()}}. Calculate Gower
+distances to the saved training medoids and assign the closest group.
+}
+
+\section{Limitations}{
+
+Check the coding of binary and ordered variables. Coding a nominal group as a
+number changes the distances.
+}
+
 \section{Stability output}{
 
 Stability assesses internal reproducibility by full-pipeline 90\% participant
@@ -209,12 +238,10 @@ consensus co-assignment.
 
 \section{Native output scheme}{
 
-The nine non-SOM pipelines retain their existing clustering, preprocessing,
-probability and distance calculations; novelty now determines fit labels. Person-level results live in DataWithClusters, with integer Cluster
-(HDBSCAN noise is 0), input order preserved, and incomplete people retained.
-Native MCA training retains its existing treatment of missing categories:
-such a training row can remain assigned. Incomplete projected rows remain
-unmapped. This cleanup does not change that training/projection distinction.
+\code{DataWithClusters} retains the input rows in order. The \code{Cluster}
+column contains integer assignments. HDBSCAN uses 0 for noise.
+MCA can retain missing categories during training. \code{\link[=Cluster_Project]{Cluster_Project()}}
+uses available measurements when the minimum coverage requirement is met.
 Probabilistic workflows (Mclust, PCA + Mclust, MCA + Mclust and latent class)
 provide MembershipProbability (largest assigned-class posterior), Prob_1,
 Prob_2, etc. (person-level class posteriors), Entropy (normalized to 0-1),
@@ -268,33 +295,19 @@ seed + 2 modulo the largest R integer and stored under Specification$seeds.
 The added calibration phase restores the caller's random stream.
 }
 
-\examples{
-\donttest{
-data("SimulatedPhenotypeData")
-df_Training <- dplyr::filter(SimulatedPhenotypeData, .data$Cohort == "Training")
-df_Projection <- dplyr::filter(SimulatedPhenotypeData, .data$Cohort == "Projection")
-vars_Mixed <- c("Var1", "Var2", "Var3", "CatVar1", "CatVar2", "CatVar3")
-review <- CreateClusterModel_Gower_PAM(
-  df_Training, vars_Mixed, k_range = 2:5, stability_resamples = 2
-)
-review$ModelInfo_GowerPAM$fit_table
-review$ModelInfo_GowerPAM$AHP$recommendation
-review$plots$fit_plot
-review$plots$silhouette_by_k
-model <- CreateClusterModel_Gower_PAM(
-  df_Training, vars_Mixed, method = "finalize", final_k = 4,
-  stability_resamples = 2
-)
-model$plots$silhouette
-model$plots$gower_map
-model$plots$categorical_composition
-model$ModelInfo_GowerPAM$medoids
-projected <- ProjectCluster(model, df_Projection)
-projected$ProjectionFit$plots$projection_fit_class_bar
-}
-}
 \references{
+\code{cluster::daisy()} calculates Gower dissimilarities for \code{cluster::pam()}.
+
+Maechler M, Rousseeuw P, Struyf A, Hubert M, Hornik K (2026). cluster:
+Cluster Analysis Basics and Extensions. R package version 2.1.8.2.
+\doi{10.32614/CRAN.package.cluster}
+
 Gower JC. A general coefficient of similarity and some of its
 properties. \emph{Biometrics.} 1971;27:857-871. Kaufman L, Rousseeuw PJ.
 \emph{Finding Groups in Data}. Wiley; 1990.
+}
+\seealso{
+\code{\link[=Cluster_Project]{Cluster_Project()}},
+\code{\link[=Cluster_CompareModels]{Cluster_CompareModels()}},
+\code{\link[=Cluster_CompareMethodStability]{Cluster_CompareMethodStability()}}
 }

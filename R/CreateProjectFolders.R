@@ -1,6 +1,6 @@
 #' Create Project Folder Structure
 #'
-#' This function creates a project folder structure with the following directories:
+#' Create a project folder structure with the following directories:
 #' - Data/
 #'   - Raw/
 #'   - Clean/
@@ -10,6 +10,15 @@
 #' @param base_path A character string specifying the base directory where the folders should be created. Defaults to the current working directory.
 #' @return A message indicating that the project structure has been created successfully.
 #' @export
+#' @seealso [use_GetStartedScript()],
+#'   [use_EDATemplate()],
+#'   [KeepEnv()]
+#' @examples
+#' # Create the folders in a temporary project
+#' path_Project <- tempfile()
+#' dir.create(path_Project)
+#' CreateProjectFolders(path_Project)
+#' list.dirs(path_Project, recursive = FALSE)
 CreateProjectFolders <- function(base_path = ".") {
   # Define the folder paths
   data_folder <- file.path(base_path, "Data")

@@ -35,7 +35,7 @@ test_that("MakePairwiseHeatmap returns group-minus-referent Z-score contrasts", 
     Referent = "Control",
     Parametric = TRUE,
     adjust_scope = "matrix",
-    p_adjust_method = "fdr"
+    adjust_method = "fdr"
   )
 
   expect_s3_class(res, "SciDataReportRPairwiseHeatmap")
@@ -48,20 +48,20 @@ test_that("MakePairwiseHeatmap returns group-minus-referent Z-score contrasts", 
   expect_equal(unique(res$Results$ScoreType), "ZScore")
   expect_equal(
     unique(res$Results$Test),
-    "Linear model + emmeans referent contrast"
+    "Welch t-test"
   )
   expect_equal(unique(res$Results$Contrast), "Group - Referent")
-  expect_true(all(grepl("Referent-scaled Z-score ~ Group", res$Results$ModelFormula, fixed = TRUE)))
+  expect_true(all(grepl("~ Group", res$Results$ModelFormula, fixed = TRUE)))
   expect_true(all(grepl("FDR correction across all displayed cells", res$Results$Adjustment, fixed = TRUE)))
   expect_true("ModelFormulaInternal" %in% names(res$Results))
 
-  z_ref <- CreateZScoreObject(
+  z_ref <- ZScore_CreateObject(
     df[df$Group == "Control", , drop = FALSE],
     variables = c("y1", "y2"),
     names_prefix = ".PairwiseHeatmap_Z_",
     RetainLabels = FALSE
   )
-  z_obj <- ProjectZScore(
+  z_obj <- ZScore_Project(
     df,
     variables = c("y1", "y2"),
     parameters = z_ref,
@@ -108,10 +108,10 @@ test_that("MakePairwiseHeatmap uses M-scores for non-parametric mode", {
     variables = "y",
     Referent = "Control",
     Parametric = FALSE,
-    p_adjust_method = "none"
+    adjust_method = "none"
   )
 
-  m_obj <- CreateMScoreObject(
+  m_obj <- MScore_CreateObject(
     df[df$Group == "Control", , drop = FALSE],
     variables = "y",
     names_prefix = ".PairwiseHeatmap_M_",
@@ -121,7 +121,7 @@ test_that("MakePairwiseHeatmap uses M-scores for non-parametric mode", {
   expect_equal(unique(res$Results$ScoreType), "MScore")
   expect_equal(
     unique(res$Results$Test),
-    "Robust linear model (HC3) + emmeans referent contrast"
+    "Wilcoxon rank-sum"
   )
   expect_equal(
     res$ScalingParameters$Median,
@@ -152,7 +152,7 @@ test_that("MakePairwiseHeatmap adjustment scopes match p.adjust expectations", {
     variables = c("y1", "y2", "y3"),
     Referent = "Control",
     adjust_scope = "matrix",
-    p_adjust_method = "holm"
+    adjust_method = "holm"
   )
 
   expect_equal(
@@ -167,7 +167,7 @@ test_that("MakePairwiseHeatmap adjustment scopes match p.adjust expectations", {
     variables = c("y1", "y2", "y3"),
     Referent = "Control",
     adjust_scope = "per_group",
-    p_adjust_method = "bonferroni"
+    adjust_method = "bonferroni"
   )
 
   expected <- rep(NA_real_, nrow(res_group$Results))

@@ -2,23 +2,27 @@
 % Please edit documentation in R/notInOperator.R
 \name{not_in_operator}
 \alias{not_in_operator}
-\alias{\%!in\%}
 \alias{\%notin\%}
-\title{Negated "in" Operator}
+\title{Check which values are absent from a vector}
 \usage{
-x \%!in\% y
-
 x \%notin\% y
 }
 \arguments{
-\item{x}{The element to be tested for absence in the vector.}
+\item{x}{Values to check.}
 
-\item{y}{The vector in which to search for the element.}
+\item{y}{Reference values.}
 }
 \value{
-TRUE if the element is not found in the vector, otherwise FALSE.
+A logical vector with one entry per value in \code{x}.
 }
 \description{
-This custom operator returns TRUE if the element on the left-hand side of the operator is not found
-in the vector on the right-hand side when using the \%in\% operator. Otherwise, it returns FALSE.
+Return \code{TRUE} for each value in the first vector that is absent from the
+second. Use this to identify variables missing from a codebook.
+}
+\examples{
+c("age", "score") \%notin\% c("age", "sex")
+}
+\seealso{
+\code{\link[=VariableSelection]{VariableSelection()}},
+\code{\link[=Codebook_Update]{Codebook_Update()}}
 }

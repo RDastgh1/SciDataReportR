@@ -28,7 +28,7 @@ jobs:
       R_KEEP_PKG_SOURCE: yes
 
     steps:
-      - uses: actions/checkout@v4
+      - uses: actions/checkout@v6
 
       - uses: r-lib/actions/setup-pandoc@v2
 
@@ -37,11 +37,18 @@ jobs:
           r-version: ${{ matrix.config.r }}
           use-public-rspm: true
 
+      - name: Select optional packages for CI
+        id: ci
+        run: Rscript tools/ci-dependencies.R
+
       - uses: r-lib/actions/setup-r-dependencies@v2
         with:
+          dependencies: '"hard"'
+          install-quarto: 'true'
           extra-packages: |
             any::rcmdcheck
             local::.
+            ${{ steps.ci.outputs.optional }}
           needs: check
 
       - uses: r-lib/actions/check-r-package@v2

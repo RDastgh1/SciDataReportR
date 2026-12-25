@@ -16,24 +16,34 @@ PlotPValueComparisons(
   GroupVariable = lifecycle::deprecated(),
   Variables = lifecycle::deprecated(),
   Pthresh = 0.05,
-  PVar = "PValue"
+  PVar = "PValue",
+  x_axis = c("logp", "signed_logp", "effect", "signed_effect"),
+  sort_by = c("none", "p", "q", "effect"),
+  max_missing = 1,
+  max_levels = Inf,
+  missing_threshold = lifecycle::deprecated(),
+  TreatOrdinalAs = "Categorical",
+  continuity_correction = FALSE,
+  CategoryColumn = "Category"
 )
 }
 \arguments{
-\item{data}{Data frame containing the variables to compare.}
+\item{data}{A data frame or a completed \code{\link[=MakeComparisonTable]{MakeComparisonTable()}} result.
+For a saved comparison, specify only display options and the outcomes
+to plot. Selecting a subset retains the original adjusted p-values.}
 
 \item{group_var}{Character string specifying the name of the column in
-\code{Data} that contains the group labels.}
+\code{data} that contains the group labels.}
 
-\item{variables}{Character vector specifying the names of the columns in
-\code{Data} to include in the comparison. If \code{NULL}, all columns except
-\code{GroupVariable} are included.}
+\item{variables}{Column names to compare. The default uses all columns except
+\code{group_var}. Select outcomes explicitly to keep IDs and administrative fields
+out of the tests.}
 
-\item{VariableCategories}{Character vector specifying the categories for
-each variable. If \code{NULL}, no categories are used.}
+\item{VariableCategories}{A codebook with a \code{Variable} column, a vector named
+by variable, or a vector in the same order as the requested variables.}
 
-\item{Relabel}{Logical indicating whether to replace missing labels with
-the column names.}
+\item{Relabel}{Use attached variable labels on the y-axis and for significant
+points. Variables without labels retain their names.}
 
 \item{alternative}{Hypothesis alternative for two-group tests. \code{"greater"}
 tests whether the second group factor level is greater than the first.}
@@ -49,25 +59,63 @@ tests whether the second group factor level is greater than the first.}
 \item{Pthresh}{Significance threshold, default \code{0.05}. An explicitly supplied
 value takes precedence over a legacy significance threshold argument.}
 
-\item{PVar}{P-value column used for significance decisions. Defaults to raw
-\code{"PValue"}; select \code{"PValueFDR"} to use Benjamini-Hochberg adjusted values.
-Explicit legacy p-column names remain accepted. Existing, explicitly named
-FDR plots and adjusted-value columns are retained.
+\item{PVar}{P-values used to determine significance. Use \code{"PValue"} for
+raw p-values or \code{"PValueFDR"} for Benjamini-Hochberg (BH) adjusted p-values.}
 
-Explicit \code{Pthresh} takes precedence over \code{Alpha}, \code{FDRAlpha}, \code{label_q}, or
-\code{adjusted_significance_threshold}. Pairwise \code{star_p = "adjusted"} retains
-its legacy adjustment method unless \code{PVar} is supplied; \code{PVar = "PValueFDR"}
-always selects BH. \code{star_p = "none"} suppresses legacy pairwise stars.
-Stars retain conventional p-value tiers within the requested cutoff.}
+\item{x_axis}{Use \code{"logp"} for the negative log10 of the selected p-value
+or \code{"effect"} for the effect size. With two groups and continuous
+outcomes, use \code{"signed_logp"} or \code{"signed_effect"} to show direction.
+Positive values indicate higher values or ranks in the second factor level.}
+
+\item{sort_by}{Keep the input order (\code{"none"}), put the smallest raw
+(\code{"p"}) or BH-adjusted (\code{"q"}) p-values first, or put the largest
+effect sizes first (\code{"effect"}).}
+
+\item{max_missing}{Exclude outcomes with a proportion missing above
+this value, calculated among rows with a known group. Default is 1.}
+
+\item{max_levels}{Maximum number of observed categories for a categorical
+outcome. The default (\code{Inf}) applies no limit.}
+
+\item{missing_threshold}{Deprecated. Use \code{max_missing}.}
+
+\item{TreatOrdinalAs}{Use ordered levels as groups for outcomes by default.
+Use \code{"Continuous"} to analyze their ranks (1, 2, 3, ...), or \code{"Both"}
+to return separate categorical and rank results.}
+
+\item{continuity_correction}{Apply Yates' correction to two-by-two
+chi-squared p-values (default \code{FALSE}). This does not affect Cramer's V
+or Fisher's exact test. Use the same setting when comparing functions.}
+
+\item{CategoryColumn}{Column in the codebook used to color the points.
+Defaults to \code{"Category"}. Use \code{"Subcategory"} for the biomarker examples.}
 }
 \value{
-A ggplot object displaying the p-value comparisons.
+A ggplot. Use \code{p$Results} for raw and BH-adjusted p-values,
+\code{p$Metadata} for analysis settings and \code{p$ComparisonTable} for the
+underlying table when comparisons were run.
 }
 \description{
-This function generates a plot comparing p-values for different variables
-across two or more groups.
+Plot p-values or effect sizes from \code{\link[=MakeComparisonTable]{MakeComparisonTable()}}. By default,
+outcomes with smaller p-values appear farther to the right.
 }
 \details{
+Use this function for two or more groups. With three or more groups,
+each point summarizes the overall group comparison. Use \code{\link[=Plot2GroupStats]{Plot2GroupStats()}}
+to compare two selected groups and return the table with the plot.
+
+Set \code{PVar = "PValueFDR"} to use BH-adjusted p-values for point shapes,
+labels and the log p-value axis. Adjustment includes all testable outcomes
+retained after filtering. Effect sizes are unchanged by this setting.
+Raw data use Cohen's d for two groups and Cohen's f for three or more.
+Saved comparisons retain the original method, including rank-biserial
+correlation for two-group Wilcoxon tests. Categorical outcomes use
+Cramer's V. Use an unsigned axis to include results without a direction.
+Check the measure before comparing effect sizes across outcomes.
+Numeric outcomes with only two observed values are categorical.
+To show very small p-values on a finite axis, the plot uses
+\code{.Machine$double.xmin} as a lower bound. The table retains the original values.
+
 Categorical input safeguards apply to \code{group_var}.
 Numeric columns are converted locally to factors, with a warning, only when
 all observed values are finite whole-number codes and there are at most 10
@@ -79,24 +127,48 @@ columns are accepted; more than 10 observed categories warn and continue.
 Entirely missing columns produce unavailable statistical requests; unsupported types error. Caller data are unchanged,
 and existing restrictions on the required number of groups still apply.
 }
+\section{Missing results}{
+
+The plot omits rows without a finite value for the selected axis or
+p-value. Look in \code{Results} and \code{Metadata$Failed} for unavailable tests.
+\code{Metadata$Adjustment} gives the original correction and family sizes.
+}
+
 \section{Statistical results and provenance}{
 
-See \link{inference-results} for the shared \code{Results} and \code{Metadata} contract.
+See \link{inference-results} for the columns in \code{Results} and the model settings in \code{Metadata}.
 }
 
 \examples{
+comparison <- MakeComparisonTable(iris, "Species", names(iris)[1:4])
+PlotPValueComparisons(comparison, variables = names(iris)[1:2], PVar = "PValueFDR")
+library(dplyr)
+
 data(SampleData)
 data(SampleVariableTypes)
+df_All <- RevalueData(SampleData, SampleVariableTypes)$RevaluedData
 
-Labelled <- RevalueData(SampleData, SampleVariableTypes)$RevaluedData
-
-PlotPValueComparisons(
-  Labelled,
-  group_var = "Diagnosis",
-  variables = c(
-    "age", "AXL", "Adiponectin", "Alpha_1_Antitrypsin", "Cortisol",
-    "Ferritin", "GRO_alpha", "MMP10", "MMP7", "NT_proBNP", "PAI_1",
-    "TRAIL_R3", "VEGF", "Ab_42", "p_tau", "tau"
-  )
+p <- PlotPValueComparisons(
+  data = df_All, group_var = "Diagnosis",
+  variables = c("Ferritin", "Adiponectin", "IL_6", "IL_8", "MMP7"),
+  VariableCategories = SampleVariableTypes, CategoryColumn = "Subcategory",
+  PVar = "PValueFDR"
 )
+p
+p$Results \%>\% dplyr::select(Outcome, PValue, PValueFDR, Significant)
+
+PlotPValueComparisons(df_All, "Diagnosis", c("AXL", "Adiponectin"),
+  x_axis = "signed_effect", sort_by = "effect", PVar = "PValueFDR")
+}
+\references{
+The group comparisons were inspired by \code{arsenal::tableby()}.
+\code{\link[=MakeComparisonTable]{MakeComparisonTable()}} calculates the p-values shown in the plot.
+
+Heinzen E, Sinnwell J, Atkinson E, Gunderson T, Dougherty G (2021).
+arsenal: An Arsenal of 'R' Functions for Large-Scale Statistical
+Summaries. R package version 3.6.3. \doi{10.32614/CRAN.package.arsenal}
+}
+\seealso{
+\code{\link[=Plot2GroupStats]{Plot2GroupStats()}},
+\code{\link[=MakeComparisonTable]{MakeComparisonTable()}}
 }

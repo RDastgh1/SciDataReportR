@@ -2,7 +2,7 @@
 % Please edit documentation in R/HierarchicalClustering.R
 \name{CreateClusterModel_Hierarchical}
 \alias{CreateClusterModel_Hierarchical}
-\title{Fit a hierarchical clustering model with frozen medoid projection}
+\title{Perform hierarchical clustering}
 \usage{
 CreateClusterModel_Hierarchical(
   data,
@@ -68,11 +68,8 @@ Finalized models also contain \code{DataWithClusters} and \code{ModelFit}.
 \code{ModelFit} holds distances and margins, not posterior probabilities.
 }
 \description{
-Clusters numeric participant profiles with an agglomerative
-dendrogram. Exploratory mode compares fixed-k cuts of one tree; finalized
-models project new participants to the nearest frozen training medoid.
-Projection is an approximation to the training partition, not a native
-prediction from hierarchical clustering.
+Perform hierarchical clustering using continuous variables. Each merge joins two
+groups in the dendrogram.
 }
 \details{
 Training labels always come from the dendrogram cut. Training
@@ -84,6 +81,40 @@ reference. These are descriptive triage measures, not calibrated tests of
 cluster membership or novelty. Pairwise training distances require
 quadratic memory in the number of complete participants.
 }
+\section{Data requirements}{
+
+Name ordered factors explicitly in \code{variables} to include them. The model uses
+their level ranks and applies the same ranks to new participants.
+
+Use one row per participant and one numeric column per measurement. Standardize
+measurements recorded in different units.
+}
+
+\section{Choosing the number of clusters}{
+
+Use \code{method = "exploratory"} to compare cluster counts in \code{k_range}. Use \code{method = "finalize"} with \code{final_k} to fit the selected solution.
+}
+
+\section{Evaluating cluster quality}{
+
+Compare the dendrogram cuts, cluster sizes and average silhouette widths. Use
+\code{stability_resamples} to assess how often the groups recur in subsamples.
+}
+
+\section{Assigning new participants}{
+
+Pass the fitted model and the new data to \code{\link[=Cluster_Project]{Cluster_Project()}}. Hierarchical
+clustering has no built-in prediction rule. Each new participant is assigned to
+the closest training medoid. The medoid is the participant with the smallest total
+distance to the other members of that cluster.
+}
+
+\section{Limitations}{
+
+The nearest medoid can give a different assignment from cutting the original tree.
+The linkage and distance measure also affect the solution.
+}
+
 \section{Stability output}{
 
 Stability assesses internal reproducibility by full-pipeline 90\% participant
@@ -224,12 +255,10 @@ consensus co-assignment.
 
 \section{Native output scheme}{
 
-The nine non-SOM pipelines retain their existing clustering, preprocessing,
-probability and distance calculations; novelty now determines fit labels. Person-level results live in DataWithClusters, with integer Cluster
-(HDBSCAN noise is 0), input order preserved, and incomplete people retained.
-Native MCA training retains its existing treatment of missing categories:
-such a training row can remain assigned. Incomplete projected rows remain
-unmapped. This cleanup does not change that training/projection distinction.
+\code{DataWithClusters} retains the input rows in order. The \code{Cluster}
+column contains integer assignments. HDBSCAN uses 0 for noise.
+MCA can retain missing categories during training. \code{\link[=Cluster_Project]{Cluster_Project()}}
+uses available measurements when the minimum coverage requirement is met.
 Probabilistic workflows (Mclust, PCA + Mclust, MCA + Mclust and latent class)
 provide MembershipProbability (largest assigned-class posterior), Prob_1,
 Prob_2, etc. (person-level class posteriors), Entropy (normalized to 0-1),
@@ -283,10 +312,19 @@ seed + 2 modulo the largest R integer and stored under Specification$seeds.
 The added calibration phase restores the caller's random stream.
 }
 
-\examples{
-df_Example <- data.frame(x = c(1:6, 21:26), y = c(2:7, 22:27))
-model <- CreateClusterModel_Hierarchical(
-  df_Example, c("x", "y"), method = "finalize", final_k = 2)
-projected <- ProjectCluster(model, df_Example)
-projected$ProjectionFit$summary
+\references{
+\code{stats::hclust()} performs hierarchical clustering. Silhouette widths use
+\code{cluster::silhouette()}.
+
+R Core Team (2026). R: A Language and Environment for Statistical
+Computing. R Foundation for Statistical Computing, Vienna, Austria.
+
+Maechler M, Rousseeuw P, Struyf A, Hubert M, Hornik K (2026). cluster:
+Cluster Analysis Basics and Extensions. R package version 2.1.8.2.
+\doi{10.32614/CRAN.package.cluster}
+}
+\seealso{
+\code{\link[=Cluster_Project]{Cluster_Project()}},
+\code{\link[=Cluster_CompareModels]{Cluster_CompareModels()}},
+\code{\link[=Cluster_CompareMethodStability]{Cluster_CompareMethodStability()}}
 }

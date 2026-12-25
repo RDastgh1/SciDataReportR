@@ -20,7 +20,7 @@ test_that("feature differential abundance reproduces limma and orients contrasts
   skip_if_not_installed("limma")
   df_wide <- MakeFeatureDifferentialData()
   vars_features <- setdiff(names(df_wide), c("Sample ID", "Study group", "Age", "Sex"))
-  da <- AnalyzeFeatureDifferentialAbundance(
+  da <- DifferentialAbundance_Analyze(
     df_wide, vars_features, "Study group",
     covariates = c("Age", "Sex"), reference = "Control", feature_label = "protein"
   )
@@ -46,15 +46,15 @@ test_that("feature differential abundance reproduces limma and orients contrasts
   df_b <- da$ResultsTable[da$ResultsTable$Contrast == "Case B vs Control", ]
   expect_identical(df_b$Direction[df_b$Variable == "F2"], "Lower")
 
-  custom <- AnalyzeFeatureDifferentialAbundance(
+  custom <- DifferentialAbundance_Analyze(
     df_wide, vars_features, "Study group",
     contrasts = list(c("Control", "Case A"), c("Case B", "Case A"))
   )
   expect_identical(custom$Metadata$Contrasts, c("Control vs Case A", "Case B vs Case A"))
   expect_lt(custom$ResultsTable$Effect[[1]], -2)
   expect_output(print(da), "Case A vs Control: ")
-  expect_error(AnalyzeFeatureDifferentialAbundance(df_wide, vars_features, "Study group", contrasts = list(c("Case A", "Nope"))), "Unknown group")
-  expect_error(AnalyzeFeatureDifferentialAbundance(df_wide, vars_features, "Study group", reference = "Nope"), "reference")
+  expect_error(DifferentialAbundance_Analyze(df_wide, vars_features, "Study group", contrasts = list(c("Case A", "Nope"))), "Unknown group")
+  expect_error(DifferentialAbundance_Analyze(df_wide, vars_features, "Study group", reference = "Nope"), "reference")
 })
 
 test_that("feature differential abundance handles numeric predictors and exclusions", {
@@ -67,7 +67,7 @@ test_that("feature differential abundance handles numeric predictors and exclusi
   df_wide$F6 <- 1
   df_wide$F7[-(1:4)] <- NA
 
-  da <- AnalyzeFeatureDifferentialAbundance(df_wide, vars_features, "Age", covariates = "Sex")
+  da <- DifferentialAbundance_Analyze(df_wide, vars_features, "Age", covariates = "Sex")
   expect_identical(da$Metadata$Contrasts, "Age (per unit)")
   expect_equal(da$SampleAudit$SamplesDroppedIncompleteDesign, 2)
   expect_equal(da$Metadata$NSamples, 22)
@@ -79,9 +79,9 @@ test_that("feature differential abundance handles numeric predictors and exclusi
 
   df_confounded <- df_wide
   df_confounded$Copy <- df_confounded$`Study group`
-  expect_error(AnalyzeFeatureDifferentialAbundance(df_confounded, vars_features, "Study group", covariates = "Copy"), "full rank")
-  expect_error(AnalyzeFeatureDifferentialAbundance(df_wide, "F1", "Age"), "at least two")
-  expect_error(AnalyzeFeatureDifferentialAbundance(df_wide, vars_features, "Missing"), "Missing columns")
+  expect_error(DifferentialAbundance_Analyze(df_confounded, vars_features, "Study group", covariates = "Copy"), "full rank")
+  expect_error(DifferentialAbundance_Analyze(df_wide, "F1", "Age"), "at least two")
+  expect_error(DifferentialAbundance_Analyze(df_wide, vars_features, "Missing"), "Missing columns")
 })
 
 test_that("blocked feature designs gain power from paired samples", {
@@ -100,35 +100,38 @@ test_that("blocked feature designs gain power from paired samples", {
   )
   vars_features <- paste0("F", 1:30)
 
-  unpaired <- AnalyzeFeatureDifferentialAbundance(df_wide, vars_features, "Visit")
-  paired <- AnalyzeFeatureDifferentialAbundance(df_wide, vars_features, "Visit", block_var = "Participant")
+  unpaired <- DifferentialAbundance_Analyze(df_wide, vars_features, "Visit")
+  paired <- DifferentialAbundance_Analyze(df_wide, vars_features, "Visit", block_var = "Participant")
   expect_gt(paired$Metadata$BlockCorrelation, 0.8)
   expect_lt(paired$ResultsTable$PValue[[1]], unpaired$ResultsTable$PValue[[1]])
   expect_lt(paired$ResultsTable$PValue[[1]], 0.01)
   expect_match(paired$Metadata$Methods, "duplicateCorrelation")
   expect_error(
-    AnalyzeFeatureDifferentialAbundance(df_wide[c(1:6, 19:24), ], vars_features, "Visit", block_var = "Participant"),
+    DifferentialAbundance_Analyze(df_wide[c(1:6, 19:24), ], vars_features, "Visit", block_var = "Participant"),
     "no repeated samples"
   )
 })
 
-test_that("PlotFeatureDifferentialAbundance draws a volcano per contrast", {
+test_that("DifferentialAbundance_Analyze returns a volcano per contrast", {
   skip_if_not_installed("limma")
   df_wide <- MakeFeatureDifferentialData()
   vars_features <- setdiff(names(df_wide), c("Sample ID", "Study group", "Age", "Sex"))
-  da <- AnalyzeFeatureDifferentialAbundance(df_wide, vars_features, "Study group", reference = "Control")
+  da <- DifferentialAbundance_Analyze(df_wide, vars_features, "Study group", reference = "Control")
 
-  volcano <- PlotFeatureDifferentialAbundance(da)
+  volcano <- da$Plot
+  expect_identical(names(da$Plots), da$Metadata$Contrasts)
+  expect_identical(da$Plots[[1]], volcano)
+  expect_identical(da$Plots[[2]]$labels$title, "Case B vs Control")
   expect_s3_class(volcano, "ggplot")
   expect_identical(volcano$labels$title, "Case A vs Control")
   expect_identical(as.character(volcano$data$Status[volcano$data$Variable == "F1"]), "Higher")
-  second <- PlotFeatureDifferentialAbundance(da, contrast = "Case B vs Control", min_effect = 1)
+  second <- plot(da, contrast = "Case B vs Control", min_effect = 1)
   expect_identical(as.character(second$data$Status[second$data$Variable == "F2"]), "Lower")
   # Drawing evaluates the aesthetics, which building the object does not.
   built <- ggplot2::ggplot_build(volcano)
   expect_equal(nrow(built$data[[2]]), 40)
   expect_silent(ggplot2::ggplot_build(second))
-  expect_silent(ggplot2::ggplot_build(PlotFeatureDifferentialAbundance(da, label_top_n = 0)))
-  expect_error(PlotFeatureDifferentialAbundance(da, contrast = "Nope"), "must be one of")
-  expect_error(PlotFeatureDifferentialAbundance(da, label_by = "Nope"), "label column")
+  expect_silent(ggplot2::ggplot_build(plot(da, label_top_n = 0)))
+  expect_error(plot(da, contrast = "Nope"), "must be one of")
+  expect_error(plot(da, label_by = "Nope"), "label column")
 })

@@ -19,7 +19,8 @@ PlotSamplingSchedule(data, id_var, time_var, group_var = NULL, codebook = NULL)
 \arguments{
 \item{data}{One row per sample.}
 
-\item{variables}{Numeric features to display in separate panels.}
+\item{variables}{Numeric features to display in separate panels.
+Ordered factors selected here use level ranks (1, 2, 3, ...).}
 
 \item{id_var, time_var}{Participant and time column names.}
 
@@ -31,5 +32,20 @@ PlotSamplingSchedule(data, id_var, time_var, group_var = NULL, codebook = NULL)
 A trajectory ggplot or a list of sampling and density plots.
 }
 \description{
-Plot repeated feature measurements or a sampling schedule
+Plot individual measurements over time. Use \code{PlotSamplingSchedule()} to
+check when each participant contributed samples.
+}
+\examples{
+df_Visits <- expand.grid(ID = 1:12, Visit = 0:3)
+# Simulate different starting values, trends and visit-to-visit variation.
+baseline <- rnorm(12, 72, 6)
+trend <- rnorm(12, 0, 2)
+df_Visits$Pulse <- round(baseline[df_Visits$ID] +
+  trend[df_Visits$ID] * df_Visits$Visit + rnorm(nrow(df_Visits), sd = 3))
+PlotSamplingSchedule(df_Visits, "ID", "Visit")
+PlotFeatureTrajectories(df_Visits, "Pulse", "ID", "Visit")
+}
+\seealso{
+\code{\link[=FitLongitudinalMixedModels]{FitLongitudinalMixedModels()}},
+\code{\link[=InterpolateLongitudinalData]{InterpolateLongitudinalData()}}
 }

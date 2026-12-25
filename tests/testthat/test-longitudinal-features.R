@@ -14,7 +14,7 @@ MakeLongitudinalFeatureFixture <- function() {
 test_that("wide compatibility profile matches direct REML coefficient models", {
   skip_if_not_installed("lmerTest")
   df_Data <- MakeLongitudinalFeatureFixture()
-  result <- suppressMessages(AnalyzeLongitudinalFeatures(df_Data, "ID", "Draw", "Time", profile = "wide",
+  result <- suppressMessages(FitLongitudinalMixedModels(df_Data, "ID", "Draw", "Time", profile = "wide",
     feature_vars = c("Feature1", "Feature2"), group_var = "Group", covariates = "Covariate"))
   for (feature in c("Feature1", "Feature2")) {
     df_Model <- df_Data[!is.na(df_Data[[feature]]), ]
@@ -30,6 +30,13 @@ test_that("wide compatibility profile matches direct REML coefficient models", {
     df_Term <- result$Results[result$Results$Term == term, ]
     expect_equal(df_Term$FDR, p.adjust(df_Term$PValue, "BH"))
   }
+  alternate <- suppressMessages(FitLongitudinalMixedModels(df_Data, "ID", "Draw", "Time", profile = "wide",
+    feature_vars = c("Feature1", "Feature2"), group_var = "Group", covariates = "Covariate",
+    adjust_method = "none"))
+  expect_equal(alternate$Results$FDR, result$Results$FDR)
+  expect_equal(alternate$Results$AdjustedPValue, alternate$Results$PValue)
+  expect_identical(unique(result$Results$Test), "Coefficient t-test")
+  expect_equal(result$Diagnostics$Coverage, result$Coverage)
   expect_true(result$Metadata$REML)
   expect_equal(result$Metadata$TermTest, "coefficient")
 })
@@ -40,7 +47,7 @@ test_that("long compatibility profile matches direct ML Type III tests and audit
   df_Long <- tidyr::pivot_longer(df_Wide, cols = c("Feature1", "Feature2"), names_to = "Feature", values_to = "Value")
   df_Long$Assay <- "assayed"
   df_Long$Assay[1] <- "not_assayed"
-  result <- suppressMessages(AnalyzeLongitudinalFeatures(df_Long, "ID", "Draw", "Time", profile = "long",
+  result <- suppressMessages(FitLongitudinalMixedModels(df_Long, "ID", "Draw", "Time", profile = "long",
     feature_var = "Feature", value_var = "Value", group_var = "Group", covariates = "Covariate", assay_status = "Assay"))
   df_Model <- df_Long[df_Long$Feature == "Feature1" & df_Long$Assay != "not_assayed" & is.finite(df_Long$Value), ]
   df_Model$PatientID <- factor(df_Model$ID)
@@ -55,8 +62,9 @@ test_that("long compatibility profile matches direct ML Type III tests and audit
   expect_equal(result$Coverage$NUnassayed[result$Coverage$Variable == "Feature1"], 1)
   expect_equal(result$Coverage$NAssayedMissing[result$Coverage$Variable == "Feature2"], 3)
   expect_false(result$Metadata$REML)
+  expect_identical(unique(result$Results$Test), "Type III F-test")
   expect_equal(result$Metadata$TermTest, "type3")
-  expect_error(AnalyzeLongitudinalFeatures(rbind(df_Long, df_Long[1, ]), "ID", "Draw", "Time", profile = "long", feature_var = "Feature", value_var = "Value"), "Duplicate")
+  expect_error(FitLongitudinalMixedModels(rbind(df_Long, df_Long[1, ]), "ID", "Draw", "Time", profile = "long", feature_var = "Feature", value_var = "Value"), "Duplicate")
 })
 
 test_that("long models report sparse and failed features without losing other results", {
@@ -64,8 +72,8 @@ test_that("long models report sparse and failed features without losing other re
   df_Data <- MakeLongitudinalFeatureFixture()
   df_Long <- tidyr::pivot_longer(df_Data, cols = c("Feature1", "Feature2"), names_to = "Feature", values_to = "Value")
   df_Long$Value[df_Long$Feature == "Feature2" & df_Long$ID != "P01"] <- NA_real_
-  result <- suppressMessages(AnalyzeLongitudinalFeatures(df_Long, "ID", "Draw", "Time", profile = "long", feature_var = "Feature", value_var = "Value"))
+  result <- suppressMessages(FitLongitudinalMixedModels(df_Long, "ID", "Draw", "Time", profile = "long", feature_var = "Feature", value_var = "Value"))
   expect_true(any(result$Results$Variable == "Feature1"))
   expect_equal(result$Failures$Status[result$Failures$Variable == "Feature2"], "sparse")
-  expect_error(AnalyzeLongitudinalFeatures(df_Long, "ID", "Draw", "Time", profile = "long", feature_var = "Feature", value_var = "Value", reml = NA), "reml")
+  expect_error(FitLongitudinalMixedModels(df_Long, "ID", "Draw", "Time", profile = "long", feature_var = "Feature", value_var = "Value", reml = NA), "reml")
 })

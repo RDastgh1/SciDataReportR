@@ -5,9 +5,9 @@
 #' questionnaire administration) into a single row by selecting the
 #' first non-missing value within each variable.
 #'
-#' This function is useful when data collection is interrupted and
+#' Use this when data collection is interrupted and
 #' restarted, resulting in multiple partial records for the same
-#' participant and date. Examples include tablet-based cognitive testing,
+#' participant and date. Examples include tablet-based questionnaires,
 #' mobile applications, REDCap surveys, wearable device uploads, and
 #' electronic assessments where internet connectivity or software issues
 #' may split a single visit across multiple records.
@@ -53,22 +53,32 @@
 #' For example:
 #'
 #' \preformatted{
-#' subject   date         session   Stroop   Trails
+#' subject   date         session   Pulse    SBP
 #' 101       2024-01-01   1         50       NA
 #' 101       2024-01-01   2         NA       100
 #'
 #' becomes
 #'
-#' subject   date         Stroop   Trails
+#' subject   date         Pulse    SBP
 #' 101       2024-01-01   50       100
 #' }
 #'
-#' No attempt is made to resolve conflicting non-missing values across
-#' sessions. If multiple non-missing values exist for the same variable,
-#' the first value encountered after sorting is retained.
+#' Rows missing an ID or date are kept individually. Inspect
+#' `attr(result, "Diagnostics")` for missing keys, repeated rows and conflicts.
+#' @param conflicts Warn and keep the first nonmissing value ("warn"), stop
+#'   on disagreement ("error"), or keep the first silently ("first").
 #' @param df \strong{Deprecated} (since 19.15.0). Use \code{data} instead.
+#' @examples
+#' df_Sessions <- data.frame(
+#'   subject = c(1, 1, 2), date = as.Date("2025-06-01"), session = c(1, 2, 1),
+#'   score_a = c(9, NA, 8), score_b = c(NA, 7, 6)
+#' )
+#' Merge_FragmentedRecords(df_Sessions)
+
 #' @export
-MergeFragmentedRecords <- function(data,
+#' @seealso [Merge_ByClosestTime()],
+#'   [Merge_Validate()]
+Merge_FragmentedRecords <- function(data,
     id_var = "subject",
     date_var = "date",
     session_var = "session",
@@ -77,10 +87,11 @@ MergeFragmentedRecords <- function(data,
     n_rows_name = "n_rows_collapsed",
     arrange_desc_session = FALSE,
     empty_strings_to_na = TRUE,
-    df = lifecycle::deprecated()) {
+    df = lifecycle::deprecated(),
+    conflicts = c("warn", "error", "first")) {
   # Deprecated argument shims (SciDataReportR 19.15.0)
   if (lifecycle::is_present(df)) {
-    lifecycle::deprecate_warn("19.15.0", "MergeFragmentedRecords(df)", "MergeFragmentedRecords(data)")
+    lifecycle::deprecate_warn("19.15.0", "Merge_FragmentedRecords(df)", "Merge_FragmentedRecords(data)")
     data <- df
   }
   if (!missing(data)) df <- data
@@ -111,64 +122,46 @@ MergeFragmentedRecords <- function(data,
 
   group_vars <- c(id_var, date_var)
 
-  drop_vars <- c(id_var, date_var, session_var)
-
-  collapse_vars <- setdiff(names(df), drop_vars)
-
-  if (arrange_desc_session) {
-    df <- df %>%
-      dplyr::arrange(
-        dplyr::across(dplyr::all_of(group_vars)),
-        dplyr::desc(.data[[session_var]])
-      )
-  } else {
-    df <- df %>%
-      dplyr::arrange(
-        dplyr::across(dplyr::all_of(group_vars)),
-        .data[[session_var]]
-      )
+  conflicts <- match.arg(conflicts)
+  new_names <- c(n_rows_name, if (keep_session) session_name)
+  if (anyDuplicated(required_vars) || anyDuplicated(new_names) || any(new_names %in% names(df))) {
+    stop("Use distinct input and output column names.")
   }
-
-  out <- df %>%
-    dplyr::group_by(
-      dplyr::across(dplyr::all_of(group_vars))
-    ) %>%
-    dplyr::summarise(
-      "{n_rows_name}" := dplyr::n(),
-      dplyr::across(
-        dplyr::all_of(collapse_vars),
-        ~ {
-          vals <- .x[!is.na(.x)]
-          if (length(vals) == 0) NA else vals[[1]]
-        }
-      ),
-      .groups = "drop"
-    )
-
+  df <- dplyr::ungroup(df)
+  vars_values <- setdiff(names(df), required_vars)
+  missing <- .MissingMergeKeys(df, group_vars)
+  row_key <- .ResolveScoreNames(".fragment", names(df))
+  df[[row_key]] <- ifelse(missing, seq_len(nrow(df)), 0L)
+  df_Groups <- df %>%
+    dplyr::arrange(dplyr::across(dplyr::all_of(group_vars)),
+      if (arrange_desc_session) dplyr::desc(.data[[session_var]]) else .data[[session_var]]) %>%
+    dplyr::group_by(dplyr::across(dplyr::all_of(c(group_vars, row_key))))
+  df_Conflicts <- dplyr::bind_rows(lapply(vars_values, function(var) {
+    multiple <- df_Groups %>%
+      dplyr::summarise(Count = dplyr::n_distinct(.data[[var]], na.rm = TRUE), .groups = "drop") %>%
+      dplyr::filter(.data$Count > 1L) %>%
+      dplyr::select(dplyr::all_of(group_vars))
+    multiple$Variable <- rep(var, nrow(multiple))
+    multiple
+  }))
+  if (nrow(df_Conflicts)) {
+    msg <- paste("Conflicting values in", paste(unique(df_Conflicts$Variable), collapse = ", "))
+    if (conflicts == "error") stop(msg)
+    if (conflicts == "warn") warning(msg, ". Retained the first nonmissing value by session.", call. = FALSE)
+  }
+  FirstValue <- function(x) x[which(!is.na(x))[1L]]
+  df_Output <- df_Groups %>%
+    dplyr::summarise("{n_rows_name}" := dplyr::n(),
+      dplyr::across(dplyr::all_of(c(if (keep_session) session_var, vars_values)), FirstValue),
+      .groups = "drop")
+  df_Output[[row_key]] <- NULL
   if (keep_session) {
-
-    session_df <- df %>%
-      dplyr::group_by(
-        dplyr::across(dplyr::all_of(group_vars))
-      ) %>%
-      dplyr::summarise(
-        "{session_name}" := {
-          vals <- .data[[session_var]][!is.na(.data[[session_var]])]
-          if (length(vals) == 0) NA else vals[[1]]
-        },
-        .groups = "drop"
-      )
-
-    out <- out %>%
-      dplyr::left_join(
-        session_df,
-        by = group_vars
-      ) %>%
-      dplyr::relocate(
-        dplyr::all_of(session_name),
-        .after = dplyr::all_of(date_var)
-      )
+    names(df_Output)[names(df_Output) == session_var] <- session_name
+    df_Output <- dplyr::relocate(df_Output, dplyr::all_of(session_name), .after = dplyr::all_of(date_var))
   }
-
-  out
+  checks <- .MergeChecks(df, df[0, ], df_Output, group_vars, which(missing), integer())
+  checks$VariablesAdded <- length(new_names)
+  checks$Conflicts <- df_Conflicts
+  attr(df_Output, "Diagnostics") <- checks
+  df_Output
 }

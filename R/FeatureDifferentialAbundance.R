@@ -7,10 +7,13 @@
 #' shared by the omics packages (proteins, metabolites, and similar wide
 #' feature matrices).
 #'
+#' @param TreatOrdinalAs Use ordered levels as groups for the predictor by default.
+#'   Use `"Continuous"` to analyze their ranks (1, 2, 3, ...).
 #' @param data A wide data frame with samples in rows, containing the feature
 #'   columns, the predictor, and optional covariates. Abundances should be on a
 #'   log (or otherwise approximately normal) scale.
 #' @param variables Character vector of numeric feature columns.
+#'   Ordered factors selected here use level ranks (1, 2, 3, ...).
 #' @param predictor_var Character. Group column (character, factor, or logical)
 #'   or a numeric column. Groups are compared pairwise; a numeric predictor
 #'   gives the change in abundance per unit.
@@ -43,6 +46,9 @@
 #'     `EffectType`, `ConfLow`, `ConfHigh`, `StdError`, `TStatistic`, `PValue`,
 #'     `FDR`, `AveAbundance`, `N`, `Significant`, `FDRSignificant`, and
 #'     `Direction`.}
+#'   \item{`Plot`}{Volcano plot for the first contrast.}
+#'   \item{`Plots`}{Named list of ggplot volcano plots, one per contrast.
+#'     Height uses the raw p-value. Color uses FDR by default.}
 #'   \item{`SampleAudit`}{Samples supplied, dropped for an incomplete design,
 #'     and analyzed.}
 #'   \item{`ExcludedFeatures`}{Features not tested, with the reason.}
@@ -53,6 +59,14 @@
 #' @details Samples missing the predictor, a covariate, or the block are
 #'   dropped and counted in `SampleAudit`. Missing feature values are handled
 #'   per feature.
+#'
+#' @references
+#' The models use `limma::lmFit()` and `limma::eBayes()`.
+#'
+#' Ritchie ME, Phipson B, Wu D, Hu Y, Law CW, Shi W, Smyth GK (2015). limma
+#' powers differential expression analyses for RNA-sequencing and microarray
+#' studies. Nucleic Acids Research, 43(7), e47. \doi{10.1093/nar/gkv007}
+#'
 #' @examples
 #' if (requireNamespace("limma", quietly = TRUE)) {
 #'   set.seed(1)
@@ -62,15 +76,24 @@
 #'     matrix(rnorm(20 * 30), nrow = 20, dimnames = list(NULL, paste0("F", 1:30)))
 #'   )
 #'   df_wide$F1 <- df_wide$F1 + 2 * (df_wide$Group == "Case")
-#'   da <- AnalyzeFeatureDifferentialAbundance(
+#'   da <- DifferentialAbundance_Analyze(
 #'     df_wide, paste0("F", 1:30), "Group",
 #'     covariates = "Age", reference = "Control"
 #'   )
 #'   da
-#'   PlotFeatureDifferentialAbundance(da)
+#'   da$Plot
+#'   names(da$Plots)
+#'   # Use the fitted results for a custom plot without repeating the analysis.
+#'   df_Contrast <- subset(da$ResultsTable, Contrast == da$Metadata$Contrasts[1])
+#'   ggplot2::ggplot(df_Contrast, ggplot2::aes(Effect, -log10(PValue),
+#'                                            colour = FDRSignificant)) +
+#'     ggplot2::geom_point() +
+#'     ggplot2::labs(x = "Difference in mean abundance", colour = "Significant after FDR") +
+#'     ggplot2::theme_bw()
 #' }
 #' @export
-AnalyzeFeatureDifferentialAbundance <- function(
+#' @seealso [PlotVolcanoEffects()]
+DifferentialAbundance_Analyze <- function(
     data,
     variables,
     predictor_var,
@@ -83,8 +106,8 @@ AnalyzeFeatureDifferentialAbundance <- function(
     adjust_method = "BH",
     alpha = 0.05,
     min_samples = 3,
-    feature_label = "feature"
-) {
+    feature_label = "feature",
+    TreatOrdinalAs = "Categorical") {
   if (!requireNamespace("limma", quietly = TRUE)) {
     stop("Moderated differential abundance requires the optional `limma` package (Bioconductor).", call. = FALSE)
   }
@@ -105,6 +128,9 @@ AnalyzeFeatureDifferentialAbundance <- function(
   if (anyDuplicated(design_vars) || any(design_vars %in% variables)) {
     stop("The predictor, covariates, block variable, and feature columns must not overlap.", call. = FALSE)
   }
+  TreatOrdinalAs <- match.arg(TreatOrdinalAs, c("Categorical", "Continuous"))
+  if (TreatOrdinalAs == "Continuous") data <- .ScoreOrdinals(data, predictor_var)
+  data <- .ScoreOrdinals(data, variables)
   if (!all(vapply(data[variables], is.numeric, logical(1)))) stop("The feature columns must be numeric.", call. = FALSE)
   if (!is.numeric(alpha) || length(alpha) != 1 || is.na(alpha) || alpha <= 0 || alpha >= 1) {
     stop("`alpha` must be a single number between 0 and 1.", call. = FALSE)
@@ -250,7 +276,7 @@ AnalyzeFeatureDifferentialAbundance <- function(
     df_contrast
   }))
 
-  structure(
+  out <- structure(
     list(
       ResultsTable = df_results,
       SampleAudit = sample_audit,
@@ -285,15 +311,34 @@ AnalyzeFeatureDifferentialAbundance <- function(
     ),
     class = c("feature_differential_abundance", "list")
   )
+  plots <- lapply(contrast_names, function(key) plot(out, contrast = key))
+  out$Plots <- stats::setNames(plots, contrast_names)
+  out$Plot <- plots[[1L]]
+  out
 }
 
 #' Print a feature differential abundance object
 #'
+#' @description Display a summary of the fitted differential abundance analysis. Use
+#' `ResultsTable` to work with the individual feature estimates.
+#'
 #' @param x A `feature_differential_abundance` object, as returned by
-#'   [AnalyzeFeatureDifferentialAbundance()].
+#'   [DifferentialAbundance_Analyze()].
 #' @param ... Unused.
 #' @return `x`, invisibly.
 #' @export
+#' @seealso [DifferentialAbundance_Analyze()],
+#'   [PlotVolcanoEffects()]
+#' @examples
+#' \donttest{
+#' set.seed(3)
+#' df_Panel <- data.frame(Group = rep(c("Case", "Control"), each = 20),
+#'   matrix(rnorm(800), nrow = 40))
+#' df_Panel$X1 <- df_Panel$X1 + 2 * (df_Panel$Group == "Case")
+#' fit <- DifferentialAbundance_Analyze(df_Panel, paste0("X", 1:20),
+#'   "Group", reference = "Control")
+#' print(fit)
+#' }
 print.feature_differential_abundance <- function(x, ...) {
   metadata <- x$Metadata
   label <- if (is.null(metadata$FeatureLabel)) "feature" else metadata$FeatureLabel
@@ -314,10 +359,10 @@ print.feature_differential_abundance <- function(x, ...) {
   invisible(x)
 }
 
-#' Plot differential feature abundance as a volcano plot
-#'
+#' @rdname DifferentialAbundance_Analyze
+#' @param ... Reserved for the plot method.
 #' @param x A `feature_differential_abundance` object, as returned by
-#'   [AnalyzeFeatureDifferentialAbundance()] or one of its omics wrappers.
+#'   [DifferentialAbundance_Analyze()] or one of its omics wrappers.
 #' @param contrast Contrast to plot. Defaults to the first.
 #' @param significance_metric Metric used for coloring and the threshold line:
 #'   `"FDR"` (default) or `"PValue"`. The y-axis always shows the P-value.
@@ -329,16 +374,16 @@ print.feature_differential_abundance <- function(x, ...) {
 #' @param label_by Column of the results used for labels. Defaults to
 #'   `"Variable"`.
 #'
-#' @return A ggplot object.
 #' @export
-PlotFeatureDifferentialAbundance <- function(
+plot.feature_differential_abundance <- function(
     x,
     contrast = NULL,
     significance_metric = c("FDR", "PValue"),
     alpha = NULL,
     min_effect = 0,
     label_top_n = 10,
-    label_by = "Variable"
+    label_by = "Variable",
+    ...
 ) {
   if (!inherits(x, "feature_differential_abundance")) {
     stop("`x` must be a differential abundance object.", call. = FALSE)

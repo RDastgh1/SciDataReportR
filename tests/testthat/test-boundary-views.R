@@ -23,7 +23,7 @@ test_that("rule shading certifies square centre/corners and never contradicts ac
     model <- BoundaryViewFixture(k, 2000L)
     set.seed(9001L)
     rng <- .Random.seed
-    result <- PlotSoftMembership(model)
+    result <- SOM_PlotSoftMembership(model)
     expect_identical(.Random.seed, rng)
     grid <- result$data$shading
     person <- result$data$polygon
@@ -37,7 +37,7 @@ test_that("rule shading certifies square centre/corners and never contradicts ac
     expect_true(all(person$SoftMargin >= grid$MinimumMarginLower[matched] - 1e-8))
     expect_true(all(grid$Certified[grid$Rule != "Depends on hidden probabilities"]))
     expect_true(all(grid$SampleN <= 500L))
-    expect_identical(PlotSoftMembership(model)$data$shading, grid)
+    expect_identical(SOM_PlotSoftMembership(model)$data$shading, grid)
     if (k == 4L) {
       expect_identical(as.character(grid$Rule[grid$Bin == 76L + 150L * 75L]), "Always flagged")
       vertices <- result$data$vertices
@@ -52,13 +52,13 @@ test_that("rule shading certifies square centre/corners and never contradicts ac
 
 test_that("shading none omits shading and BoundaryRule separates margin from entropy", {
   model <- BoundaryViewFixture(4L)
-  none <- PlotSoftMembership(model, shading = "none")
+  none <- SOM_PlotSoftMembership(model, shading = "none")
   expect_equal(nrow(none$data$shading), 0L)
-  expect_error(PlotSoftMembership(model, shading = "observed"), "should be one of")
+  expect_error(SOM_PlotSoftMembership(model, shading = "observed"), "should be one of")
   people <- none$data$people
   expect_identical(people$BoundaryRule == "Clear", !people$Flag_BoundaryParticipant)
   expect_true(all(people$BoundaryRule[people$SoftMargin < .2 & people$SoftEntropy > .6] == "Both"))
-  coloured <- PlotSoftMembership(model, color_by = "BoundaryRule", shading = "none")
+  coloured <- SOM_PlotSoftMembership(model, color_by = "BoundaryRule", shading = "none")
   expect_silent(ggplot2::ggplot_build(coloured$plots$Polygon))
   expect_true(all(grepl("Flagged by:", coloured$plots$MarginEntropy$data$HoverText)))
   widget <- plotly::ggplotly(coloured$plots$MarginEntropy, tooltip = "text")
@@ -67,7 +67,7 @@ test_that("shading none omits shading and BoundaryRule separates margin from ent
 
 test_that("larger polygons use conservative certificates without exponential enumeration", {
   model <- BoundaryViewFixture(8L, 300L)
-  result <- PlotSoftMembership(model, shading_bins = 30L, shading_n = 30L)
+  result <- SOM_PlotSoftMembership(model, shading_bins = 30L, shading_n = 30L)
   grid <- result$data$shading
   people <- result$data$polygon
   bin <- pmin(30L, pmax(1L, floor(people$PolygonX * 30L) + 1L)) +

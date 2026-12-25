@@ -2,10 +2,10 @@ test_that("scrolling defers rendering and keeps model columns out of the queue g
   skip_if_not_installed("DT")
   df_Data <- data.frame(ID = seq_len(5100), Date = as.Date("2020-01-01") + seq_len(5100))
   for (i in seq_len(20)) df_Data[[paste0("measure", i)]] <- seq_len(nrow(df_Data))
-  result <- DetectDataAnomalies(df_Data, names(df_Data), id_var = "ID", methods = "isolation")
+  result <- Anomaly_Detect(df_Data, names(df_Data), id_var = "ID", methods = "isolation")
   before <- result
-  queue <- CreateAnomalyReviewQueue(result, include_ranked = TRUE, top_n = 200)
-  tables <- ExplorerTables(ExploreDataAnomalies(queue, IncludePlots = FALSE))
+  queue <- Anomaly_CreateReviewQueue(result, include_ranked = TRUE, top_n = 200)
+  tables <- ExplorerTables(Anomaly_Explore(queue, IncludePlots = FALSE))
   grid <- Filter(function(x) "IssueID" %in% x$x$options$scidrMeta$columns, tables)[[1]]
   expect_equal(nrow(grid$x$data), nrow(queue$Issues))
   expect_gt(nrow(grid$x$data), 50)
@@ -16,8 +16,8 @@ test_that("scrolling defers rendering and keeps model columns out of the queue g
   expect_false(grepl("p", grid$x$options$dom, fixed = TRUE))
   expect_true("Scroller" %in% grid$x$extensions)
   expect_identical(result, before)
-  expect_s3_class(ExploreDataAnomalies(queue, TableHeight = 400, IncludePlots = FALSE), "shiny.tag.list")
-  expect_error(ExploreDataAnomalies(queue, TableHeight = 0), "positive")
+  expect_s3_class(Anomaly_Explore(queue, TableHeight = 400, IncludePlots = FALSE), "shiny.tag.list")
+  expect_error(Anomaly_Explore(queue, TableHeight = 0), "positive")
 })
 
 test_that("history plotting remains optional", {
@@ -25,12 +25,12 @@ test_that("history plotting remains optional", {
   df_Data <- expand.grid(ID = 1:12, Time = 0:3)
   set.seed(43)
   df_Data$Value <- rnorm(nrow(df_Data))
-  result <- DetectLongitudinalAnomalies(df_Data, "Value", "ID", "Time", methods = "change")
-  testthat::local_mocked_bindings(PlotDataAnomalyTrajectories = function(...) stop("Plots invoked"))
-  expect_s3_class(ExploreDataAnomalies(result), "shiny.tag.list")
-  expect_error(ExploreDataAnomalies(result, IncludePlots = NA), "IncludePlots")
+  result <- Anomaly_DetectLongitudinal(df_Data, "Value", "ID", "Time", methods = "change")
+  testthat::local_mocked_bindings(Anomaly_PlotTrajectories = function(...) stop("Plots invoked"))
+  expect_s3_class(Anomaly_Explore(result), "shiny.tag.list")
+  expect_error(Anomaly_Explore(result, IncludePlots = NA), "IncludePlots")
   if (!nzchar(system.file("htmlwidgets/lib/plotlyjs/plotly-latest.min.js", package = "plotly"))) skip("Plotly JavaScript unavailable")
-  expect_s3_class(ExploreDataAnomalies(result, IncludePlots = TRUE), "shiny.tag.list")
+  expect_s3_class(Anomaly_Explore(result, IncludePlots = TRUE), "shiny.tag.list")
 })
 
 test_that("the detail renderer escapes values and labels", {

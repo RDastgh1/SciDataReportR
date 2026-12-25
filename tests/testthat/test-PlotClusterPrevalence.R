@@ -7,7 +7,7 @@ test_that("composition heatmaps replace binary prevalence and retain denominator
   )
   attr(df$high_bp, "label") <- "Systolic BP >= 130 mmHg"
 
-  plot <- PlotClusterComposition(df, c("high_bp", "anemia", "ckd"), df$Cluster, style = "heatmap")
+  plot <- Cluster_PlotComposition(df, c("high_bp", "anemia", "ckd"), df$Cluster, style = "heatmap")
   summary <- attr(plot, "prevalence")
 
   expect_s3_class(plot, "ggplot")
@@ -19,12 +19,12 @@ test_that("composition heatmaps replace binary prevalence and retain denominator
   expect_true("Systolic BP >= 130 mmHg" %in% as.character(summary$Label))
   expect_no_error(ggplot2::ggplot_build(plot))
 
-  no_cohort <- attr(PlotClusterComposition(df, "anemia", df$Cluster, style = "heatmap", show_cohort = FALSE), "prevalence")
+  no_cohort <- attr(Cluster_PlotComposition(df, "anemia", df$Cluster, style = "heatmap", show_cohort = FALSE), "prevalence")
   expect_false("All" %in% no_cohort$Cluster)
-  selected <- attr(PlotClusterComposition(df, c("high_bp", "anemia", "ckd"),
+  selected <- attr(Cluster_PlotComposition(df, c("high_bp", "anemia", "ckd"),
     df$Cluster, style = "heatmap", positive = "Yes"), "prevalence")
   expect_identical(unique(selected$Value), c("Yes", "TRUE", "1"))
   expect_equal(selected$Prevalence[selected$Variable == "anemia" & selected$Cluster == "All"], 3 / 8)
   expect_true(all(vapply(selected[c("N", "PresentN")], is.integer, logical(1))))
-  expect_error(PlotClusterComposition(df, "missing_var", df$Cluster, style = "heatmap"), "not found")
+  expect_error(Cluster_PlotComposition(df, "missing_var", df$Cluster, style = "heatmap"), "not found")
 })

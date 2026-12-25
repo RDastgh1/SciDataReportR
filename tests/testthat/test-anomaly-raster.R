@@ -24,9 +24,9 @@ test_that("the anomaly map places findings on variable/record cells", {
     Trig = round(rlnorm(80, 4.5, 0.3), 2), Lab = rnorm(80))
   df_Example$Trig[5] <- 900
   df_Example$Lab[c(3, 9)] <- NA
-  result <- DetectDataAnomalies(df_Example, c("Trig", "Lab"), id_var = "ID",
+  result <- Anomaly_Detect(df_Example, c("Trig", "Lab"), id_var = "ID",
     methods = c("conditional", "missingness"))
-  queue <- CreateAnomalyReviewQueue(result)
+  queue <- Anomaly_CreateReviewQueue(result)
   display <- ScidrReviewNarratives(queue)
   map <- ScidrAnomalyRasterData(queue, display, names(queue$Sources)[1])
   expect_equal(unlist(map$variables), c("Trig", "Lab"))
@@ -56,8 +56,8 @@ test_that("record-level longitudinal findings are typed as changes, not combinat
   df_Example <- data.frame(ID = rep(sprintf("P%02d", 1:30), each = 2), Visit = rep(1:2, 30),
     Trig = round(rlnorm(n, 4.5, 0.3), 2), Lab = rnorm(n))
   df_Example$Trig[7] <- 999
-  result <- DetectLongitudinalAnomalies(df_Example, c("Trig", "Lab"), id_var = "ID", time_var = "Visit")
-  queue <- CreateAnomalyReviewQueue(result)
+  result <- Anomaly_DetectLongitudinal(df_Example, c("Trig", "Lab"), id_var = "ID", time_var = "Visit")
+  queue <- Anomaly_CreateReviewQueue(result)
   display <- ScidrReviewNarratives(queue)
   expect_true(nrow(display$Issues) > 0)
   expect_true(all(display$Issues$FindingType %in%

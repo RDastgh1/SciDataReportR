@@ -1,29 +1,48 @@
 #' Plot standardized beta profiles across continuous predictors
 #'
-#' Fits a separate linear model for every predictor and displays the resulting
-#' standardized regression coefficients with 95% confidence intervals. This is
-#' the continuous-outcome companion to [PlotZScore()]: use it to compare the
-#' direction and magnitude of associations across a panel of predictors.
+#' Fit a separate linear regression model for each predictor and plot the
+#' standardized coefficients and 95% confidence intervals for one outcome.
 #'
-#' Each model has the form `scale(outcome) ~ scale(predictor) + covariates`.
-#' Covariates retain their original representation and are not standardized.
-#' The plotted beta is therefore the standard-deviation change in the outcome
-#' associated with a one-standard-deviation increase in the predictor,
-#' conditional on the supplied covariates. Complete cases are selected
-#' independently for every predictor model.
+#' @section Interpreting the coefficients:
+#' A beta of 0.35 means that a one standard deviation increase in the predictor
+#' is associated with a 0.35 standard deviation increase in the outcome,
+#' holding the specified covariates constant. Only the predictor and outcome
+#' are standardized. Check `ResultsTable$N` because each model uses its own
+#' complete observations.
+#'
+#' Each model includes one predictor and the covariates. Use
+#' [MultivariableRegressionTable()] to adjust for the other predictors as well.
+#'
+#' @section Choosing a plot:
+#' Use [PlotZScore()] to compare mean biomarker levels between groups.
+#' Use `PlotBetaProfile()` to see how each biomarker is associated with a continuous
+#' outcome, such as blood pressure, with or without adjusting for age and sex.
+#'
+#' Use this function to group predictors by category and sort within each
+#' category. If you already ran [PlotVolcanoEffects()] for a continuous
+#' outcome, pass that result to [PlotForestFromTable()] to plot its estimates
+#' and intervals without refitting. With the same data and covariates, the
+#' default continuous volcano model uses the same standardization.
+#'
+#' @section Choosing a p-value:
+#' In `Results`, `PValue` is the raw p-value, `PValueFDR` uses the
+#' Benjamini-Hochberg correction and `AdjustedPValue` uses `adjust_method`.
+#' The `FDR` column in `ResultsTable` always uses Benjamini-Hochberg.
 #'
 #' @param data A data frame containing the outcome, predictors, and covariates.
+#'   Ordered predictors and outcomes use level ranks (1, 2, 3, ...).
 #' @param predictor_vars Nonempty character vector of numeric predictor names.
 #' @param outcome_var Character string naming a numeric continuous outcome.
 #' @param covariates Optional character vector of covariate names. Covariates
 #'   are included without automatic standardization.
-#' @param VariableCategories Optional categories for the predictors. Supply a
-#'   vector corresponding to `predictor_vars`, a named vector keyed by predictor
-#'   name, or a data frame with `Variable` and `Category` columns.
+#' @param VariableCategories A codebook with a `Variable` column, a vector named
+#'   by variable, or a vector in the same order as the requested variables.
+#' @param CategoryColumn Column in the codebook used to color the points.
+#'   Defaults to `"Category"`. Use `"Subcategory"` for the biomarker examples.
 #' @param Sort Variable ordering. One of `"original"`, `"pvalue"`, `"fdr"`,
 #'   `"effect"`, `"within_category_pvalue"`, or
 #'   `"within_category_effect"`.
-#' @param AdjustMethod Multiple-testing method passed to [stats::p.adjust()].
+#' @param adjust_method Method for `Results$AdjustedPValue` and the tooltip. `FDR` always uses BH.
 #' @param Alpha Numeric significance threshold recorded in the returned
 #'   metadata. Significance does not control plot color.
 #' @param Relabel Logical. If `TRUE`, display labels are resolved from the
@@ -34,13 +53,14 @@
 #' @param InteractiveLabels Logical. If `TRUE`, the point layer contains a
 #'   `text` aesthetic for `plotly::ggplotly(..., tooltip = "text")`.
 #'
-#' @return A named list with three elements:
+#' @return A named list with four elements:
 #'   \describe{
 #'     \item{`Plot`}{A ggplot object showing standardized betas and 95% CIs.}
 #'     \item{`ResultsTable`}{A tibble with one successfully analyzed predictor
 #'       per row and columns `Variable`, `Label`, `Category`, `Beta`, `SE`,
 #'       `CILow`, `CIHigh`, `PValue`, `FDR`, `N`, `R`, `AdjustedR`, and
 #'       `Tooltip`.}
+#'     \item{`Results`}{Model estimates, raw and adjusted p-values and model status.}
 #'     \item{`Metadata`}{A named list describing the outcome, requested and
 #'       analyzed predictors, covariates, adjustment method, alpha threshold,
 #'       sorting mode, confidence level, and number of fitted models.}
@@ -49,41 +69,46 @@
 #' @examples
 #' data(SampleData)
 #' data(SampleVariableTypes)
-#' Labelled <- RevalueData(SampleData, SampleVariableTypes)$RevaluedData
-#' predictors <- c("Adiponectin", "C_Reactive_Protein", "Ferritin", "tau")
+#' df_All <- RevalueData(SampleData, SampleVariableTypes)$RevaluedData
+#' vars_Predictors <- c("Ferritin", "Calbindin", "Cortisol", "Insulin",
+#'                     "Adiponectin", "Leptin", "Fibrinogen", "MMP7")
 #'
 #' # Unadjusted
 #' unadjusted <- PlotBetaProfile(
-#'   data = Labelled,
-#'   predictor_vars = predictors,
+#'   data = df_All,
+#'   predictor_vars = vars_Predictors,
 #'   outcome_var = "AXL"
 #' )
 #' unadjusted$Plot
 #'
 #' # Adjusted
 #' adjusted <- PlotBetaProfile(
-#'   data = Labelled,
-#'   predictor_vars = predictors,
+#'   data = df_All,
+#'   predictor_vars = vars_Predictors,
 #'   outcome_var = "AXL",
 #'   covariates = c("age", "sex")
 #' )
 #' adjusted$ResultsTable
+#' adjusted$Results[c("Predictor", "PValue", "PValueFDR", "AdjustedPValue")]
 #'
 #' # Categories and within-category sorting
-#' categories <- c("Metabolic", "Inflammation", "Inflammation", "Neurology")
 #' categorized <- PlotBetaProfile(
-#'   data = Labelled,
-#'   predictor_vars = predictors,
+#'   data = df_All,
+#'   predictor_vars = vars_Predictors,
 #'   outcome_var = "AXL",
 #'   covariates = c("age", "sex"),
-#'   VariableCategories = categories,
+#'   VariableCategories = SampleVariableTypes, CategoryColumn = "Subcategory",
 #'   Sort = "within_category_pvalue"
 #' )
 #' categorized$Plot
 #' @export
 #' @inheritParams inference-results
 #' @section Statistical results and provenance:
-#' See [inference-results] for the shared `Results` and `Metadata` contract.
+#' See [inference-results] for the columns in `Results` and the model settings in `Metadata`.
+#' @seealso [See full example](https://rdastgh1.github.io/SciDataReportR/articles/getting-started.html)
+#' @seealso [PlotVolcanoEffects()], [PlotForestFromTable()],
+#'   [MultivariableRegressionTable()]
+#' @param AdjustMethod Deprecated. Use `adjust_method`.
 PlotBetaProfile <- function(data,
     predictor_vars,
     outcome_var,
@@ -97,14 +122,22 @@ PlotBetaProfile <- function(data,
       "within_category_pvalue",
       "within_category_effect"
     ),
-    AdjustMethod = "fdr",
+    adjust_method = "fdr",
     Alpha = 0.05,
     Relabel = TRUE,
     codebook = NULL,
     RemoveXAxisLabels = TRUE,
     InteractiveLabels = TRUE,
     Pthresh = 0.05,
-    PVar = "PValue") {
+    PVar = "PValue",
+    AdjustMethod = lifecycle::deprecated(),
+    CategoryColumn = "Category") {
+  if (!missing(AdjustMethod)) {
+    if (!missing(adjust_method)) stop("Supply only one of adjust_method and AdjustMethod.", call. = FALSE)
+    lifecycle::deprecate_warn("23.0.0", "PlotBetaProfile(AdjustMethod)", "PlotBetaProfile(adjust_method)")
+    adjust_method <- AdjustMethod
+  }
+
   .scidr_inference <- ScidrStartInference("PlotBetaProfile", match.call(), environment())
   on.exit({
     if (!is.null(returnValue())) {
@@ -131,6 +164,7 @@ PlotBetaProfile <- function(data,
   if (!outcome_var %in% names(data)) {
     stop("outcome_var was not found in data: ", outcome_var, ".", call. = FALSE)
   }
+  data <- .ScoreOrdinals(data, outcome_var)
   if (!is.numeric(data[[outcome_var]])) {
     stop("outcome_var must be numeric and continuous.", call. = FALSE)
   }
@@ -148,10 +182,10 @@ PlotBetaProfile <- function(data,
     )
   }
   covariates <- unique(covariates)
-  if (!is.character(AdjustMethod) || length(AdjustMethod) != 1 ||
-      !AdjustMethod %in% stats::p.adjust.methods) {
+  if (!is.character(adjust_method) || length(adjust_method) != 1 ||
+      !adjust_method %in% stats::p.adjust.methods) {
     stop(
-      "AdjustMethod must be one of: ",
+      "adjust_method must be one of: ",
       paste(stats::p.adjust.methods, collapse = ", "),
       ".",
       call. = FALSE
@@ -185,58 +219,8 @@ PlotBetaProfile <- function(data,
   }
 
   predictors_requested <- predictor_vars
-  category_lookup <- stats::setNames(rep(NA_character_, length(predictor_vars)), predictor_vars)
-  category_order <- character(0)
-
-  if (!is.null(VariableCategories)) {
-    if (is.data.frame(VariableCategories)) {
-      missing_category_columns <- setdiff(c("Variable", "Category"), names(VariableCategories))
-      if (length(missing_category_columns) > 0) {
-        stop("VariableCategories data frames must contain Variable and Category.", call. = FALSE)
-      }
-      df_categories <- VariableCategories %>%
-        dplyr::transmute(
-          Variable = as.character(.data$Variable),
-          Category = as.character(.data$Category)
-        )
-    } else if (!is.null(names(VariableCategories))) {
-      df_categories <- tibble::tibble(
-        Variable = names(VariableCategories),
-        Category = as.character(VariableCategories)
-      )
-    } else {
-      if (length(VariableCategories) != length(predictor_vars)) {
-        stop("An unnamed VariableCategories vector must correspond to predictor_vars.", call. = FALSE)
-      }
-      df_categories <- tibble::tibble(
-        Variable = predictor_vars,
-        Category = as.character(VariableCategories)
-      )
-    }
-    if (anyNA(df_categories$Variable) || any(!nzchar(df_categories$Variable))) {
-      stop("VariableCategories contains a missing or empty variable name.", call. = FALSE)
-    }
-    conflicting_categories <- df_categories %>%
-      dplyr::group_by(.data$Variable) %>%
-      dplyr::summarise(
-        NCategories = dplyr::n_distinct(.data$Category, na.rm = FALSE),
-        .groups = "drop"
-      ) %>%
-      dplyr::filter(.data$NCategories > 1) %>%
-      dplyr::pull(.data$Variable)
-    if (length(conflicting_categories) > 0) {
-      stop(
-        "VariableCategories contains conflicting mappings for: ",
-        paste(conflicting_categories, collapse = ", "),
-        ".",
-        call. = FALSE
-      )
-    }
-    df_categories <- df_categories %>%
-      dplyr::distinct(.data$Variable, .keep_all = TRUE)
-    category_lookup <- stats::setNames(df_categories$Category, df_categories$Variable)
-    category_order <- unique(df_categories$Category[!is.na(df_categories$Category)])
-  }
+  category_lookup <- ScidrVariableCategories(VariableCategories, CategoryColumn, predictor_vars)
+  category_order <- unique(unname(category_lookup[!is.na(category_lookup)]))
 
   duplicate_predictors <- unique(predictor_vars[duplicated(predictor_vars)])
   if (length(duplicate_predictors) > 0) {
@@ -258,6 +242,7 @@ PlotBetaProfile <- function(data,
     )
   }
   predictor_vars <- predictor_vars[predictor_vars %in% names(data)]
+  data <- .ScoreOrdinals(data, predictor_vars)
   nonnumeric_predictors <- predictor_vars[!vapply(data[predictor_vars], is.numeric, logical(1))]
   if (length(nonnumeric_predictors) > 0) {
     warning(
@@ -344,7 +329,8 @@ PlotBetaProfile <- function(data,
   results <- results %>%
     dplyr::mutate(
       Category = unname(category_lookup[.data$Variable]),
-      FDR = stats::p.adjust(.data$PValue, method = AdjustMethod)
+      FDR = stats::p.adjust(.data$PValue, method = "BH"),
+      AdjustedPValue = stats::p.adjust(.data$PValue, method = adjust_method)
     )
 
   category_rank <- match(results$Category, category_order)
@@ -381,7 +367,8 @@ PlotBetaProfile <- function(data,
         "<br>Standardized beta: ", signif(.data$Beta, 3),
         "<br>95% CI: ", signif(.data$CILow, 3), " to ", signif(.data$CIHigh, 3),
         "<br>p-value: ", format.pval(.data$PValue, digits = 3, eps = 0.001),
-        "<br>FDR: ", format.pval(.data$FDR, digits = 3, eps = 0.001),
+        "<br>FDR (BH): ", format.pval(.data$FDR, digits = 3, eps = 0.001),
+        "<br>Selected p (", adjust_method, "): ", format.pval(.data$AdjustedPValue, digits = 3, eps = 0.001),
         "<br>R: ", signif(.data$R, 3),
         ifelse(is.na(.data$AdjustedR), "", paste0("<br>Adjusted R: ", signif(.data$AdjustedR, 3))),
         "<br>N: ", .data$N,
@@ -401,10 +388,7 @@ PlotBetaProfile <- function(data,
   has_categories <- any(!is.na(results$Category))
 
   if (has_categories) {
-    category_colors <- stats::setNames(
-      .SciDataColorValues(length(category_order)),
-      category_order
-    )
+    category_colors <- ScidrCategoryColors(category_order, VariableCategories, CategoryColumn)
     profile_plot <- ggplot2::ggplot(
       plot_data,
       ggplot2::aes(
@@ -502,7 +486,7 @@ PlotBetaProfile <- function(data,
       PredictorsRequested = predictors_requested,
       PredictorsAnalyzed = results$Variable,
       Covariates = covariates,
-      AdjustMethod = AdjustMethod,
+      AdjustMethod = adjust_method,
       Alpha = Alpha,
       Sort = Sort,
       ConfidenceLevel = 0.95,

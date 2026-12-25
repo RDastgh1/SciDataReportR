@@ -13,6 +13,7 @@ utils::globalVariables(c(
   ".ClusterPlot",
   ".Group",
   ".baseline_date",
+  ".env",
   ".input_row_order",
   ".iqr_outlier",
   ".n",

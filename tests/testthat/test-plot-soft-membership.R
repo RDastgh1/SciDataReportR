@@ -27,7 +27,7 @@ test_that("membership plots work for two, three, four, five and six clusters and
     before <- model$ModelFit$boundary_threshold_grid
     set.seed(56)
     rng <- .Random.seed
-    result <- PlotSoftMembership(model)
+    result <- SOM_PlotSoftMembership(model)
     expect_identical(.Random.seed, rng)
     expect_named(result$plots, c("Polygon", "MarginEntropy", "ThresholdCurves", "ThresholdGrid"))
     for (plot in result$plots) expect_warning(ggplot2::ggplotGrob(plot), NA)
@@ -69,7 +69,7 @@ test_that("membership plots work for two, three, four, five and six clusters and
     expect_equal(nrow(result$data$vertices), k)
     expect_true(all(result$data$polygon$RemainingProbability >= 0))
     expect_identical(result$data$threshold_grid[names(before)], before)
-    preview <- PlotSoftMembership(model, color_by = "SOM_Distance",
+    preview <- SOM_PlotSoftMembership(model, color_by = "SOM_Distance",
       margin_thresholds = c(.1, .3), entropy_thresholds = c(.4, .8))
     expect_identical(model$ModelFit$boundary_threshold_grid, before)
     current <- preview$data$threshold_grid$Margin == .2 & preview$data$threshold_grid$Entropy == .6
@@ -81,7 +81,7 @@ test_that("membership plots work for two, three, four, five and six clusters and
 test_that("person color scales agree even when polygon omits a cluster's people", {
   model <- TinyMembershipModel(5L, hard = TRUE)
   for (color_by in c("FitClass", "Cluster", "SOM_Distance")) {
-    result <- PlotSoftMembership(model, clusters = 1:3, color_by = color_by, shading = "none")
+    result <- SOM_PlotSoftMembership(model, clusters = 1:3, color_by = color_by, shading = "none")
     polygon <- ggplot2::ggplot_build(result$plots$Polygon)$plot$scales$get_scales("colour")
     scatter <- ggplot2::ggplot_build(result$plots$MarginEntropy)$plot$scales$get_scales("colour")
     expect_identical(polygon$name, scatter$name)
@@ -91,7 +91,7 @@ test_that("person color scales agree even when polygon omits a cluster's people"
   }
   model$ModelFit$boundary_threshold_grid$BoundaryPct <- rep(c(0, .5, 1), length.out =
     nrow(model$ModelFit$boundary_threshold_grid))
-  result <- PlotSoftMembership(model)
+  result <- SOM_PlotSoftMembership(model)
   text <- ggplot2::ggplot_build(result$plots$ThresholdGrid)$data[[2]]$colour
   expect_setequal(text, c("black", "white"))
 })
@@ -99,7 +99,7 @@ test_that("person color scales agree even when polygon omits a cluster's people"
 test_that("membership plots support projected singletons and exclude unmapped people", {
   model <- TinyMembershipModel(5L)
   model$DataWithClusters$Marker <- structure(1:4, label = "Marker label")
-  labelled <- PlotSoftMembership(model, color_by = "Marker")
+  labelled <- SOM_PlotSoftMembership(model, color_by = "Marker")
   expect_identical(labelled$plots$Polygon$scales$get_scales("colour")$name, "Marker label")
   df_People <- model$DataWithClusters[1:2, ]
   df_People$SOM_Node[2] <- NA_integer_
@@ -107,24 +107,24 @@ test_that("membership plots support projected singletons and exclude unmapped pe
   projected <- structure(list(ProjectionFit = c(list(individual = df_People,
     policy = list(boundary_margin_threshold = .2, boundary_entropy_threshold = .6)),
     SciDataReportR:::.SOMBoundaryTables(df_People[1, ], .2, .6)), DataWithClusters = df_People), class = c("Project_SOMClust", "list"))
-  expect_message(result <- PlotSoftMembership(projected, clusters = c(1, 3, 5), shading = "none"), "1 unmapped")
+  expect_message(result <- SOM_PlotSoftMembership(projected, clusters = c(1, 3, 5), shading = "none"), "1 unmapped")
   expect_equal(result$excluded_n, 1L)
   expect_equal(nrow(result$data$people), 1L)
   for (plot in result$plots) expect_warning(ggplot2::ggplotGrob(plot), NA)
   projected$DataWithClusters$SOM_Node[] <- NA_integer_
-  expect_message(empty <- PlotSoftMembership(projected), "2 unmapped")
+  expect_message(empty <- SOM_PlotSoftMembership(projected), "2 unmapped")
   expect_equal(nrow(empty$data$people), 0L)
   for (plot in empty$plots) expect_warning(ggplot2::ggplotGrob(plot), NA)
-  expect_error(PlotSoftMembership(model, clusters = c(1, 1, 2)), "distinct")
-  expect_error(PlotSoftMembership(model, color_by = "absent"), "color_by")
-  expect_error(PlotSoftMembership(model, margin_thresholds = Inf), "finite")
+  expect_error(SOM_PlotSoftMembership(model, clusters = c(1, 1, 2)), "distinct")
+  expect_error(SOM_PlotSoftMembership(model, color_by = "absent"), "color_by")
+  expect_error(SOM_PlotSoftMembership(model, margin_thresholds = Inf), "finite")
 })
 
 test_that("membership plots accept embedded fitted and projected objects", {
   model <- ProjectionTestModel("hard")
-  result <- suppressMessages(suppressWarnings(ProjectCluster(model, EmbeddedTestData("Projection")[1, , drop = FALSE], benchmark_resamples = 5L)))
+  result <- suppressMessages(suppressWarnings(Cluster_Project(model, EmbeddedTestData("Projection")[1, , drop = FALSE], benchmark_resamples = 5L)))
   for (object in list(model, result)) {
-    plots <- PlotSoftMembership(object)
+    plots <- SOM_PlotSoftMembership(object)
     for (plot in plots$plots) expect_warning(ggplot2::ggplotGrob(plot), NA)
   }
 })
@@ -133,7 +133,7 @@ test_that("membership plots accept embedded fitted and projected objects", {
 test_that("polygon guides, outlines and outside corner labels remain readable", {
   model <- TinyMembershipModel(3L)
   model$DataWithClusters$NoveltyP <- c(.001, 1, .05, .01)
-  result <- PlotSoftMembership(model, color_by = "NoveltyP")
+  result <- SOM_PlotSoftMembership(model, color_by = "NoveltyP")
   polygon <- result$plots$Polygon
   expect_s3_class(ggplot2::ggplotGrob(polygon), "gtable")
   expect_identical(polygon$scales$get_scales("colour")$breaks, c(1, .1, .05, .01, .001))
@@ -153,20 +153,20 @@ test_that("polygon guides, outlines and outside corner labels remain readable", 
   expect_identical(polygon$theme$legend.box, "vertical")
   for (value in c(.1, 0, 1, NA_real_)) {
     model$ModelFit$boundary_threshold_grid$BoundaryPct[] <- value
-    plots <- PlotSoftMembership(model)
+    plots <- SOM_PlotSoftMembership(model)
     expect_s3_class(ggplot2::ggplotGrob(plots$plots$ThresholdGrid), "gtable")
     expect_identical(plots$plots$ThresholdGrid$scales$get_scales("fill")$limits,
       if (is.na(value)) c(0, 1) else c(value, value))
   }
   model$ModelFit$boundary_threshold_grid$BoundaryPct <- seq(0, .08,
     length.out = nrow(model$ModelFit$boundary_threshold_grid))
-  grid <- PlotSoftMembership(model)$plots$ThresholdGrid
+  grid <- SOM_PlotSoftMembership(model)$plots$ThresholdGrid
   expect_equal(grid$scales$get_scales("fill")$limits, c(0, .08))
   expect_s3_class(ggplot2::ggplotGrob(grid), "gtable")
   for (cutoffs in list(c(0, 1), c(.2, 1), c(0, .6))) {
     model$Specification$projection$boundary_margin_threshold <- cutoffs[1]
     model$Specification$projection$boundary_entropy_threshold <- cutoffs[2]
-    polygon <- PlotSoftMembership(model)$plots$Polygon
+    polygon <- SOM_PlotSoftMembership(model)$plots$Polygon
     expect_s3_class(ggplot2::ggplotGrob(polygon), "gtable")
     expect_identical(polygon$scales$get_scales("fill")$name, "Boundary rule here")
   }
@@ -174,7 +174,7 @@ test_that("polygon guides, outlines and outside corner labels remain readable", 
 
 
 test_that("rule shading legend uses certified categories without person glyphs", {
-  result <- PlotSoftMembership(TinyMembershipModel(4L))
+  result <- SOM_PlotSoftMembership(TinyMembershipModel(4L))
   polygon <- result$plots$Polygon
   expect_s3_class(ggplot2::ggplotGrob(polygon), "gtable")
   scale <- polygon$scales$get_scales("fill")
@@ -187,7 +187,7 @@ test_that("rule shading legend uses certified categories without person glyphs",
 test_that("polygon vertices include every cluster and contain all probability averages", {
   for (k in c(2L, 3L, 4L, 6L)) {
     model <- TinyMembershipModel(k)
-    result <- PlotSoftMembership(model)
+    result <- SOM_PlotSoftMembership(model)
     vertices <- result$data$vertices
     expect_identical(vertices$Cluster, seq_len(k))
     v <- as.matrix(vertices[c("PolygonX", "PolygonY")])
@@ -216,14 +216,14 @@ test_that("polygon vertices include every cluster and contain all probability av
     expect_true(all(sqrt(rowSums(sweep(as.matrix(labels$data[c("PolygonX", "PolygonY")]),
       2, colMeans(v), "-")^2)) > sqrt(rowSums(sweep(v, 2, colMeans(v), "-")^2))))
   }
-  subset <- PlotSoftMembership(TinyMembershipModel(6L), clusters = c(2, 4, 6), shading = "none")
+  subset <- SOM_PlotSoftMembership(TinyMembershipModel(6L), clusters = c(2, 4, 6), shading = "none")
   expect_equal(subset$data$vertices$Cluster, c(2, 4, 6))
   expect_null(subset$plots$Polygon$labels$caption)
   expect_true(all(subset$data$polygon$RemainingProbability >= 0))
   expect_false(any(vapply(subset$plots$Polygon$layers,
     function(layer) inherits(layer$geom, "GeomTile"), logical(1))))
   # The default rule shading falls back to none for a subset, with a note
-  default_subset <- PlotSoftMembership(TinyMembershipModel(6L), clusters = c(2, 4, 6))
+  default_subset <- SOM_PlotSoftMembership(TinyMembershipModel(6L), clusters = c(2, 4, 6))
   expect_true(any(grepl("without shading", default_subset$notes)))
 })
 
@@ -232,7 +232,7 @@ test_that("three-cluster rule shading matches exact point fibres and restores RN
   model <- TinyMembershipModel(3L)
   set.seed(73)
   before <- .Random.seed
-  result <- PlotSoftMembership(model)
+  result <- SOM_PlotSoftMembership(model)
   expect_identical(.Random.seed, before)
   df_Shading <- result$data$shading
   p3 <- 2 * df_Shading$PolygonY / sqrt(3)
@@ -244,12 +244,12 @@ test_that("three-cluster rule shading matches exact point fibres and restores RN
   expect_gte(mean((df_Shading$Rule == "Always flagged") == flag), .99)
   expect_false(any(df_Shading$Rule == "Depends on hidden probabilities"))
   expect_true(all(df_Shading$Certified))
-  expect_identical(PlotSoftMembership(model)$data$shading, df_Shading)
+  expect_identical(SOM_PlotSoftMembership(model)$data$shading, df_Shading)
   expect_identical(.Random.seed, before)
   expect_true(is.integer(df_Shading$SampleN))
-  expect_error(PlotSoftMembership(model, shading_n = 0), "positive integer")
-  expect_error(PlotSoftMembership(model, shading_rule = "either"), "unused argument")
-  expect_error(PlotSoftMembership(model, seed = NA), "seed")
+  expect_error(SOM_PlotSoftMembership(model, shading_n = 0), "positive integer")
+  expect_error(SOM_PlotSoftMembership(model, shading_rule = "either"), "unused argument")
+  expect_error(SOM_PlotSoftMembership(model, seed = NA), "seed")
 })
 
 test_that("shading leaves an absent random stream absent", {
@@ -260,7 +260,7 @@ test_that("shading leaves an absent random stream absent", {
       if (exists(".Random.seed", globalenv(), inherits = FALSE)) rm(".Random.seed", envir = globalenv())
   })
   if (had_seed) rm(".Random.seed", envir = globalenv())
-  PlotSoftMembership(TinyMembershipModel(4L), shading_n = 1000L)
+  SOM_PlotSoftMembership(TinyMembershipModel(4L), shading_n = 1000L)
   expect_false(exists(".Random.seed", globalenv(), inherits = FALSE))
 })
 
@@ -268,7 +268,7 @@ test_that("threshold curves are monotone and include the exact saved setting", {
   for (hard in c(FALSE, TRUE)) {
     model <- TinyMembershipModel(5L, hard)
     before <- model
-    result <- PlotSoftMembership(model, shading_n = 1000L)
+    result <- SOM_PlotSoftMembership(model, shading_n = 1000L)
     curves <- result$data$threshold_curves
     for (curve in split(curves, curves$EntropyRule)) expect_true(all(diff(curve$BoundaryPct) >= 0))
     current <- curves$Margin == .2 & !is.na(curves$Entropy) & abs(curves$Entropy - .6) < 1e-12
@@ -285,7 +285,7 @@ test_that("threshold curves are monotone and include the exact saved setting", {
   model <- TinyMembershipModel(3L)
   model$Specification$projection$boundary_margin_threshold <- .72
   model$Specification$projection$boundary_entropy_threshold <- .637
-  result <- PlotSoftMembership(model, margin_thresholds = c(.12, .83), shading_n = 1000L)
+  result <- SOM_PlotSoftMembership(model, margin_thresholds = c(.12, .83), shading_n = 1000L)
   expect_true(all(c(.72, .83) %in% result$data$threshold_curves$Margin))
   expect_true(.637 %in% result$data$threshold_curves$Entropy)
 })

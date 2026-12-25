@@ -15,5 +15,19 @@ Invisibly returns \code{filename} after copying the template. Called
 for its side effect of creating the script file.
 }
 \description{
-Copies the get-started R script template to the working directory.
+Copy the R script for setting up a project and creating a codebook.
+Run the copied script from the project root. Put StudyData.csv in
+Data/Raw. Review VariableTypesUnedited.csv and save the edited copy as
+Data/Clean/VariableTypes.csv. The script also creates Reports/EDA_Report.qmd.
+Missing folders are created. Existing files are never overwritten.
+}
+\examples{
+\donttest{
+use_GetStartedScript(filename = tempfile(fileext = ".R"))
+}
+}
+\seealso{
+\code{\link[=CreateProjectFolders]{CreateProjectFolders()}},
+\code{\link[=use_EDATemplate]{use_EDATemplate()}},
+\code{\link[=KeepEnv]{KeepEnv()}}
 }

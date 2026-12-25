@@ -21,7 +21,7 @@ PlotTimeDistribution(
 A ggplot object displaying the distribution of time-based data.
 }
 \description{
-This function plots the distribution of time-based data.
+Plot the distribution of time-based data.
 }
 \examples{
 set.seed(1)
@@ -30,4 +30,17 @@ df <- data.frame(
 )
 
 PlotTimeDistribution(df, DateVariable = "Date")
+}
+\references{
+The distribution and dot layers use \code{ggdist::stat_halfeye()} and
+\code{ggdist::stat_dots()}.
+
+Kay M (2024). ggdist: Visualizations of Distributions and Uncertainty in
+the Grammar of Graphics. IEEE Transactions on Visualization and Computer
+Graphics, 30(1), 414-424. \doi{10.1109/TVCG.2023.3327195}
+}
+\seealso{
+\code{\link[=PlotSwimmerTransitions]{PlotSwimmerTransitions()}},
+\code{\link[=PlotTimeSwimmer]{PlotTimeSwimmer()}},
+\code{\link[=SummarizeTransitions]{SummarizeTransitions()}}
 }

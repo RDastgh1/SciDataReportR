@@ -60,7 +60,7 @@ print.DataAnomalyResult <- function(x, ...) {
   cat("Flags are review candidates, not confirmed errors.\n")
   diagnostics <- if (is.null(x$Diagnostics)) 0L else nrow(x$Diagnostics)
   if (diagnostics) cat("Diagnostics: ", diagnostics, " note(s) in $Diagnostics.\n", sep = "")
-  cat("\nNext: CreateDataAnomalyReport() for files to send out, or ExploreDataAnomalies() to view here.\n")
+  cat("\nNext: Anomaly_CreateReport() for files to send out, or Anomaly_Explore() to view here.\n")
   invisible(x)
 }
 
@@ -105,7 +105,7 @@ print.AnomalyReviewQueue <- function(x, ...) {
   cat("\nDecisions imported: ", if (decided) paste0("yes (", decided, " issue(s))") else "no", "\n", sep = "")
   diagnostics <- if (is.null(x$Diagnostics)) 0L else nrow(x$Diagnostics)
   if (diagnostics) cat("Diagnostics: ", diagnostics, " note(s) in $Diagnostics.\n", sep = "")
-  cat("\nNext: ExportAnomalyReviewQueue() to send out, SummarizeAnomalyDecisions() once decisions return.\n")
+  cat("\nNext: Anomaly_ExportReviewQueue() to send out, Anomaly_SummarizeDecisions() once decisions return.\n")
   invisible(x)
 }
 

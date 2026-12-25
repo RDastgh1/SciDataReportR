@@ -1,7 +1,7 @@
 test_that("review tiers and score percentiles are derived without changing evidence", {
   result <- ReviewQueueFixture()
   result$ReviewData$Code <- rep(c(0,1),20)
-  queue <- CreateAnomalyReviewQueue(result)
+  queue <- Anomaly_CreateReviewQueue(result)
   queue$Evidence <- queue$Evidence[rep(1,5), ]
   queue$Issues <- queue$Issues[rep(1,5), ]
   queue$Evidence$IssueID <- queue$Issues$IssueID <- letters[1:5]
@@ -35,7 +35,7 @@ test_that("tie percentiles are retained within stratum and missing scores stay u
   result$Results$Flag <- NA
   result$Results$Score <- rep(c(1,1,2,2),10)
   result$Results$Stratum <- rep(1:2,each=20)
-  queue <- CreateAnomalyReviewQueue(result,top_n=20)
+  queue <- Anomaly_CreateReviewQueue(result,top_n=20)
   view <- ScidrReviewNarratives(queue)
   expect_equal(sort(unique(view$Evidence$ScorePercentile)),c(.25,.75))
   expect_true(all(view$Issues$ReviewTier == 8L))
@@ -46,25 +46,25 @@ test_that("tie percentiles are retained within stratum and missing scores stay u
 
 test_that("derived Excel order does not move decisions to a different issue", {
   skip_if_not_installed("openxlsx")
-  queue <- CreateAnomalyReviewQueue(ReviewQueueFixture())
+  queue <- Anomaly_CreateReviewQueue(ReviewQueueFixture())
   file <- tempfile(fileext=".xlsx")
   on.exit(unlink(file),add=TRUE)
-  ExportAnomalyReviewQueue(queue,file, layout = "full")
+  Anomaly_ExportReviewQueue(queue,file, layout = "full")
   id <- ScidrReviewNarratives(queue)$Issues$IssueID[1]
   EditReviewWorkbook(file,function(d) {d$`Review status`[1] <- "Correction needed";d})
-  updated <- ImportAnomalyReviewDecisions(queue,file)
+  updated <- Anomaly_ImportReviewDecisions(queue,file)
   expect_equal(updated$Issues$ReviewStatus[match(id,updated$Issues$IssueID)],"Correction needed")
   expect_identical(updated$Metadata$QueueFingerprint,queue$Metadata$QueueFingerprint)
-  ExportAnomalyReviewQueue(queue,file,overwrite=TRUE, layout = "full")
+  Anomaly_ExportReviewQueue(queue,file,overwrite=TRUE, layout = "full")
   derived <- ScidrReviewHeaders(c("SuggestedReviewOrder","ReviewTier","OrderRationale","ScorePercentile","ReviewReferenceN","FindingType","Methods"))
   for (sheet in c("Review","Evidence")) EditReviewWorkbook(file,function(d) d[setdiff(names(d),derived)],sheet)
-  expect_identical(ImportAnomalyReviewDecisions(queue,file),queue)
+  expect_identical(Anomaly_ImportReviewDecisions(queue,file),queue)
 })
 
 
 test_that("the coverage hierarchy protects embedded Quarto tables", {
-  queue <- CreateAnomalyReviewQueue(ReviewQueueFixture())
-  html <- htmltools::renderTags(ExploreDataAnomalies(queue, IncludePlots=FALSE))$html
+  queue <- Anomaly_CreateReviewQueue(ReviewQueueFixture())
+  html <- htmltools::renderTags(Anomaly_Explore(queue, IncludePlots=FALSE))$html
   expect_match(html, 'data-html-table-processing="none"', fixed=TRUE)
   expect_match(html, 'data-quarto-disable-processing="true"', fixed=TRUE)
   expect_match(html, "Suggested review order")
@@ -88,8 +88,8 @@ test_that("value-level findings outrank blanks regardless of score availability"
   for (j in 1:4) df_Data[[paste0("Lab", j)]][1:30] <- NA
   df_Data$Lab1[31] <- NA
   df_Data$Lab20[5] <- 900
-  Result <- suppressMessages(DetectDataAnomalies(df_Data))
-  Issues <- ScidrReviewNarratives(suppressMessages(CreateAnomalyReviewQueue(Result)))$Issues
+  Result <- suppressMessages(Anomaly_Detect(df_Data))
+  Issues <- ScidrReviewNarratives(suppressMessages(Anomaly_CreateReviewQueue(Result)))$Issues
   Value <- Issues$SuggestedReviewOrder[Issues$ReviewCategory %in%
     c("Distribution outlier", "Conditional outlier")]
   Blank <- Issues$SuggestedReviewOrder[Issues$ReviewCategory == "Unexpected missingness"]
@@ -116,8 +116,8 @@ test_that("an extreme value is reviewed before every severity tier", {
   df_Example <- data.frame(ID = 1:80, BMI = round(stats::rnorm(80, 27, 4), 2),
     Age = round(stats::rnorm(80, 50, 10)), Lab = stats::rnorm(80))
   df_Example$BMI[41] <- 276249.07
-  result <- DetectDataAnomalies(df_Example, c("BMI", "Age", "Lab"), id_var = "ID")
-  queue <- CreateAnomalyReviewQueue(result)
+  result <- Anomaly_Detect(df_Example, c("BMI", "Age", "Lab"), id_var = "ID")
+  queue <- Anomaly_CreateReviewQueue(result)
   display <- ScidrReviewNarratives(queue)
   first <- display$Issues[display$Issues$SuggestedReviewOrder == 1L, ]
   expect_equal(first$Variable, "BMI")

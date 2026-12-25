@@ -3,11 +3,17 @@
 #'
 #' Generate a table of statistics including means, standard deviations, counts, and p-values.
 #'
+#' @param continuity_correction Apply Yates' correction to two-by-two
+#'   chi-squared p-values (default `FALSE`). This does not affect Cramer's V
+#'   or Fisher's exact test. Use the same setting when comparing functions.
+#' @param TreatOrdinalAs Compare ordered measurements as groups or use `"Continuous"` for their level ranks.
 #' @param data The data frame containing the variables of interest.
 #' @param TargetVar The target variable for which statistics will be calculated.
 #' @param alternative Hypothesis alternative for two-group tests. `"greater"`
 #' tests whether the second target-factor level is greater than the first.
-#' @return A formatted HTML table displaying statistics.
+#' @return An HTML table. Use `$Results` for unrounded statistics and
+#'   `$Metadata` for the analysis settings. The highlighted p-values use
+#'   `PVar` and `Pthresh`. Only the main row of each variable has a p-value.
 #' @importFrom dplyr mutate rename
 #' @param Data \strong{Deprecated} (since 19.15.0). Use \code{data} instead.
 #' @examples
@@ -43,13 +49,34 @@
 
 #' @inheritParams inference-results
 #' @section Statistical results and provenance:
-#' See [inference-results] for the shared `Results` and `Metadata` contract.
+#' See [inference-results] for the columns in `Results` and the model settings in `Metadata`.
+#'
+#' @references
+#' `arsenal::tableby()` supplies descriptive summaries. [MakeComparisonTable()]
+#' calculates the p-values. `kableExtra` formats the HTML table.
+#'
+#' Heinzen E, Sinnwell J, Atkinson E, Gunderson T, Dougherty G (2021).
+#' arsenal: An Arsenal of 'R' Functions for Large-Scale Statistical
+#' Summaries. R package version 3.6.3. \doi{10.32614/CRAN.package.arsenal}
+#'
+#' Zhu H (2024). kableExtra: Construct Complex Table with 'kable' and Pipe
+#' Syntax. R package version 1.4.0. \doi{10.32614/CRAN.package.kableExtra}
+#'
+#' @seealso [CreateSummaryTable()],
+#'   [MakeTable1()],
+#'   [MakeComparisonTable()]
 CreateStatisticsTable <- function(data,
     TargetVar,
     alternative = c("two.sided", "greater", "less"),
     Data = lifecycle::deprecated(),
     Pthresh = 0.05,
-    PVar = "PValue") {
+    PVar = "PValue",
+    TreatOrdinalAs = "Categorical",
+    continuity_correction = FALSE) {
+  if (!is.logical(continuity_correction) || length(continuity_correction) != 1L || is.na(continuity_correction)) {
+    stop("continuity_correction must be TRUE or FALSE.")
+  }
+  TreatOrdinalAs <- match.arg(TreatOrdinalAs, c("Categorical", "Continuous"))
   .scidr_inference <- ScidrStartInference("CreateStatisticsTable", match.call(), environment())
   on.exit({
     if (!is.null(returnValue())) {
@@ -67,7 +94,7 @@ CreateStatisticsTable <- function(data,
 
   Data <- ScidrPrepareCategorical(Data, TargetVar, "TargetVar")
 
-  for (pkg in c("arsenal", "data.table", "kableExtra")) {
+  for (pkg in c("arsenal", "htmltools", "kableExtra")) {
     if (!requireNamespace(pkg, quietly = TRUE)) {
       stop(
         "Package '", pkg, "' is required by CreateStatisticsTable(). ",
@@ -77,38 +104,46 @@ CreateStatisticsTable <- function(data,
   }
 
   vars_Statistics <- setdiff(names(Data), TargetVar)
+  if (TreatOrdinalAs == "Continuous") Data <- .ScoreOrdinals(Data, vars_Statistics)
   if (!length(unique(stats::na.omit(Data[[TargetVar]]))) ||
       !any(vapply(Data[vars_Statistics], function(x) length(unique(stats::na.omit(x))) > 1L, logical(1)))) {
     return(kableExtra::kbl(data.frame(Variable = character(), p_value = double()), format = "html"))
   }
 
-  tab1 <- arsenal::tableby(as.formula(paste(ScidrQuoteFormulaNames(TargetVar), "~ .")), data = Data, digits.pct = 1, digits.count = 1, numeric.stats = c("Nmiss2", "meansd"), cat.test = "chisq")
-  sd <- as.data.frame(summary(tab1, text = FALSE))
-  colnames(sd)[length(colnames(sd))] <- "p_value"
-  colnames(sd)[1] <- "Variable"
+  # Give arsenal a unique key for each variable, even when labels are identical.
+  keys <- stats::setNames(paste0("scidr", seq_along(vars_Statistics)), vars_Statistics)
+  tab1 <- arsenal::tableby(stats::as.formula(paste(ScidrQuoteFormulaNames(TargetVar), "~ .")),
+    data = Data, test = FALSE, digits.pct = 1, digits.count = 1, numeric.stats = c("Nmiss2", "meansd"))
+  df_Summary <- as.data.frame(summary(tab1, text = TRUE, labelTranslations = as.list(keys)))
+  names(df_Summary)[1] <- "Variable"
+  index <- match(df_Summary$Variable, keys)
+  main <- !is.na(index)
+  labels <- ScidrDisplayLabels(Data, vars_Statistics)
+  df_Summary$Variable[main] <- labels[index[main]]
 
-  vars_Statistics <- setdiff(names(Data), TargetVar)
   comparison_table <- MakeComparisonTable(
     data = Data,
     group_var = TargetVar,
     variables = vars_Statistics,
+    continuity_correction = continuity_correction,
     alternative = alternative,
     suppress_warnings = TRUE
   )
-  comparison_p <- comparison_table$table_body %>%
-    dplyr::filter(.data$row_type == "label") %>%
-    dplyr::select("variable", "p.value")
-  sd$p_value <- comparison_p$p.value[match(sd$Variable, comparison_p$variable)]
-  pvals <- sd$p_value
-  pvals[is.na(pvals)] <- 1
-
-
-  old_opts <- options(kableExtra.auto_format = TRUE)
-  on.exit(options(old_opts), add = TRUE)
-
-  sd <- data.table::as.data.table(sd)
-  StatTable <- sd %>% dplyr::mutate(p_value = kableExtra::cell_spec(p_value, "html", background = ifelse(pvals < 0.05, "yellow", ""))) %>% dplyr::rename("p-value" = p_value) %>%
-    kableExtra:: kable(format = "html", escape = F)%>% kableExtra::kable_styling(bootstrap_options = c("striped", "hover", "condensed", "responsive"))%>%
+  display_source <- .ComparisonPlotData(comparison_table, NULL, FALSE, FALSE)
+  df_Main <- display_source$Results
+  pvals <- df_Main[[PVar]][match(vars_Statistics[index], df_Main$Outcome)]
+  formatted <- rep("", length(pvals))
+  valid <- is.finite(pvals)
+  formatted[valid] <- format.pval(pvals[valid], digits = 3, eps = 0.001)
+  formatted[main & !valid] <- "NA"
+  df_Summary[] <- lapply(df_Summary, function(x) htmltools::htmlEscape(as.character(x)))
+  df_Summary$Variable[main] <- paste0("<strong>", df_Summary$Variable[main], "</strong>")
+  title <- if (PVar == "PValue") "p-value" else "BH-adjusted p-value"
+  df_Summary[[title]] <- kableExtra::cell_spec(formatted, "html",
+    background = ifelse(valid & pvals < Pthresh, "yellow", ""))
+  StatTable <- df_Summary %>%
+    kableExtra::kable(format = "html", escape = FALSE) %>%
+    kableExtra::kable_styling(bootstrap_options = c("striped", "hover", "condensed", "responsive")) %>%
     kableExtra::scroll_box(width = "100%", height = "500px")
   return(StatTable)
 }

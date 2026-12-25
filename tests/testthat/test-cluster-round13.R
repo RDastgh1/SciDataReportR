@@ -24,7 +24,7 @@ test_that("mixture tables align information criteria without changing native ran
   expect_identical(after$Recommended, before$Recommended)
   expect_identical(SciDataReportR:::.ClusterMetricDirection(c("AIC", "BIC", "ICL", "LogLik"), after),
     c("lower", "lower", "lower", "higher"))
-  plot <- PlotClusterFitReview(after)
+  plot <- Cluster_PlotFitReview(after)
   expect_true("LogLik" %in% levels(plot$data$Metric))
   expect_s3_class(ggplot2::ggplotGrob(plot), "gtable")
 })

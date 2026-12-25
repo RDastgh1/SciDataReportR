@@ -1,3 +1,249 @@
+# SciDataReportR 23.0.0
+
+* `Survival_Analyze()` replaces `MakeCoxRegressionTable()`. Existing calls
+  still work. Use `method = "kaplan_meier"` for overall or group curves
+  and `log_rank = TRUE` to compare groups. `Survival_Plot()` draws the
+  curves or the Cox hazard ratios from the saved results.
+* `PlotForestFromTable()` now labels hazard ratios correctly. Mixed plots
+  identify hazard ratios and odds ratios beside the outcome labels.
+
+* Read `fit$Diagnostics` directly. `AnalysisDiagnostics()` has been removed.
+  The coverage table still supports column access. Try `fit$Diagnostics$Overview`
+  and `fit$Diagnostics$ExcludedRows` to check which observations contributed.
+* `FitLongitudinalMixedModels()` replaces `AnalyzeLongitudinalFeatures()`.
+  Existing calls still work. The results identify coefficient t-tests
+  and Type III F-tests. Estimation and testing defaults are unchanged.
+* Use `Dataset_Compare()$Plots` in place of `Dataset_PlotComparison()`.
+  Set `interactive = TRUE` for Plotly figures. Differential abundance results
+  include `$Plot` and `$Plots`. Use `plot(fit, contrast = ...)` to customize
+  a contrast in place of `DifferentialAbundance_Plot()`.
+* `FitFeatureRegressions()`, `CompareAnalysisResults()` and `ReplaceMissingCode()`
+  have been removed. Use `MakeUnivariateRegressionTable()` with
+  `Standardization = "predictor"`, `standardization_sample = "model_complete"`
+  and `fdr_scope = "per_outcome"` for separate continuous models. Compare
+  matched estimates on the same scale. `RevalueData()` handles missing codes
+  and applies the other recoding instructions in the codebook.
+
+* `Winsorize(ReturnDetailed = TRUE)` reports the limits, number of changes
+  and original and capped values by row. The default still returns a vector.
+* `DeriveFreesurferVolumes()` moved to BHP Utilities. Load that project's
+  utilities before calling the function and remove the `SciDataReportR::`
+  prefix from old calls. The returned columns and derivation log are unchanged.
+* `MScore_Project()` reuses fitted medians and MADs. `MCA_Project()` scores
+  new observations on the original dimensions. Refit earlier MCA objects
+  to record their category mappings.
+* `FreezeTableHeader()` keeps comparison headers visible when scrolling
+  a Quarto HTML page. Passing `height` creates a separate scroll box.
+
+* `PCA_CreateObject()` now returns `LoadingHeatmap` alongside `Lollipop`.
+  The heatmap shows every retained component and variable. Dots mark
+  the groups supplied in `VariableCategories`. Getting started compares
+  the loadings before and after varimax rotation in all 333 participants.
+* `PlotEmbedding()` uses SciDataReportR colors for categorical groups
+  and retains a continuous scale for numeric measurements.
+* `PlotZScore()` omits the generic x-axis title. `RemoveXAxisLabels`
+  controls whether the individual variable labels appear.
+* Getting started now includes an editable Excel codebook, interactive
+  biomarker profiles and analysis of PCA scores. The comparison vignette
+  shows which tests run with and without covariates.
+
+* If you used a codebook with numeric codes stored as factors, recheck
+  the original values and counts before rerunning your analysis.
+  `RevalueData()` now reads the values printed on the factor. Previously
+  it could use their positions in the list of levels. Conversions that
+  introduce unexplained missing values now follow `on_error`.
+* `Codebook_CreateTemplate()` keeps the original codes for labelled
+  responses even if no one selected one of the options. Regenerate or
+  check the mappings in older templates against the original data.
+* The Quarto EDA template displays the continuous summary and group
+  comparison as tables. Existing copies of the template are unchanged.
+* `SampleVariableTypes` adds `MarkerGroup` for coloring the PCA loadings.
+  The original `Subcategory` values are unchanged.
+
+* PlotVolcanoEffects() compares the second observed factor level with the
+  first regardless of session contrasts. Recheck older analyses with
+  nonalphabetical levels or custom contrasts. Confounded effects are flagged.
+* PlotAssociations() and PlotPairwiseMiningMatrix() now follow the
+  MakeComparisonTable() rule for sparse categorical data. Use CatMethod
+  to choose a test and ShowBarTests in PlotAssociations() for within-bar tests.
+* Biomarker_ScreenPerformance() accepts AnalysisSample = "common" to compare
+  markers in the same observations for each outcome.
+* Category colors stay consistent across subsets of the same codebook.
+
+* PlotBlandAltman() retains all complete measurement pairs when unrelated
+  columns have missing values. Confidence bands are drawn once per estimate.
+* PlotZScore() hover text includes the group mean, standard error and sample size.
+
+* IQROutliers() includes supplied IDs in point hover text. Use
+  `iqr_scope = "within_group"` for separate limits by group. The default
+  still uses all observations.
+* PlotZScore(), PlotBetaProfile(), Plot2GroupStats() and PlotPValueComparisons()
+  accept a codebook through VariableCategories. Use CategoryColumn to select
+  the field that determines point colors.
+* Use `PlotCategoricalDistributions(..., Output = "data")` for level counts
+  and percentages. InspectCategoricalSummary() has been removed.
+  PlotGroupProfiles() is now internal. Fitted models retain their profiles.
+* PlotPairwiseMiningMatrix() counts the reference group before creating
+  the contrast table to avoid vector recycling warnings.
+
+* PlotMiningMatrix() and PlotAnovaRelationshipsMatrix() use unrounded
+  ANOVA and ANCOVA p-values for multiple testing correction and significance
+  symbols. Rounding could change results near a cutoff.
+
+* Biomarker evaluation and screening keep tied risks together, flag
+  unreliable models and report validation coverage by fold or bootstrap
+  sample. Use id_var for repeated visits in these functions and when
+  tuning penalized multivariable regression. Mediation functions can
+  check the one-row-per-participant requirement using the same argument.
+* Merge_SafeMerge() preserves character IDs. Explicit key parsers must keep
+  distinct IDs within each source separate. GetBinaryVars() ignores missing
+  values for raw data unless count_missing = TRUE.
+* RCI_CreateObject() accepts visit_map for exact wide column names and
+  flags projected baselines outside the fitted range.
+* FitLongitudinalMixedModels() checks coverage after covariate exclusions.
+  Transition summaries use the chosen visit or date order.
+* Biomarker_EvaluatePerformance() uses the requested sensitivity or
+  specificity and accepts raw_direction = "lower". Numeric outcome codes
+  follow numeric order. Likelihood ratio tables label the selected confidence
+  level and use the same calculation as biomarker summaries.
+* Older argument names remain callable with a warning. See the vignette
+  "Updating older SciDataReportR scripts" for the complete list of changes
+  in this release. The ps and rpart packages are now optional.
+
+* RCI fitting and projection now share one calculation. Multi-visit fits
+  use a separate regression for each follow-up. Duplicate visits and missing
+  IDs stop the analysis. Previously fitted pooled models retain their fits.
+* Closest-time merges support a time window, direction, fixed units and ties.
+  Dates default to days and timestamps to seconds. Missing keys do not match.
+  Equidistant records default to the earlier time. Fragmented records flag
+  conflicting values and keep rows with incomplete keys separate.
+* Normative scores preserve existing columns. Check Diagnostics for numeric
+  extrapolation and categories missing from the reference sample.
+* Set continuity_correction explicitly to compare chi-squared p-values across
+  tables and matrices. Defaults are unchanged. Plot2GroupStats() now uses
+  PVar for log axes and shapes as well as point labels.
+* The project script and EDA report share Data/Raw and Data/Clean paths.
+  The report can also be run without a codebook.
+
+* Table examples now return their formatted tables directly. Running the
+  examples during package checks no longer opens browser tabs for these tables.
+
+* `PlotFeatureGroupComparisons()` keeps variables with identical labels in
+  separate panels and warns when labels repeat.
+* Cramer's V uses the uncorrected Pearson statistic throughout. Results can
+  change for `MakeComparisonTable()` users with DescTools installed and for
+  two-by-two tables in `PlotPairwiseMiningMatrix()`. P-value tests are unchanged.
+* Z-scores and M-scores have `Scores`, `ScoreNames` and optional `CombinedData`
+  alongside the existing outputs. Duplicate names get a numeric suffix.
+  `ZScore_Project()` uses fitted names unless a prefix is supplied.
+
+* `MakeComparisonTable()` saves absolute and signed effect sizes in
+  `$Results$effect_size` and `$Results$signed_effect_size`. Use `AddEffectSize`
+  to display them and `SignedEffectSize = TRUE` to show direction where defined.
+  Scripts that read standardized effects from `Estimate` should switch to
+  `effect_size`. The estimate and confidence interval stay on the test scale.
+* `PlotPValueComparisons()` and `Plot2GroupStats()` accept a saved comparison.
+  Plotting a subset preserves the original adjustment. Signed effects follow
+  factor order and use adjusted contrasts when applicable. In `Plot2GroupStats()`,
+  `normalClust` and `impClust` select the groups. Check the factor levels before
+  interpreting signs in earlier figures.
+* `CreateStatisticsTable()` now matches p-values even when labels repeat.
+  `PlotPairwiseMiningMatrix()` counts each group in the fitted model.
+* `Codebook_Merge()` and `Codebook_MergeApp()` combine compatible recoding
+  rows in source order and identify conflicting rows. The app preview and
+  CSV apply saved rules. Across sources, unresolved values use the first
+  nonblank entry in list order. Use `strict = TRUE` to require resolution.
+* Removed `Codebook_Combine()` and its two-version comparison output.
+
+* Use `PlotBetaProfile()` for standardized regression coefficients and `PlotZScore()`
+  for group means. The deprecated `ZScore_Plot()` and `CreateZScorePlot()`
+  names still work.
+
+* `MakeComparisonTable()` now includes both ordinal tests in `Results` when
+  `TreatOrdinalAs = "Both"`. Excluded ordinal variables no longer appear as
+  failed comparisons.
+* `PlotMiningMatrix()` excludes comparisons between two versions of the
+  same ordinal variable. Sample sizes reflect the observations tested.
+* `PlotChiSqCovar()` calculates Cramer's V from the uncorrected Pearson
+  statistic for the same rows as the chi-squared test. The p-value still
+  uses the default continuity correction for two-by-two tables. Check
+  `Results$MinExpected` for sparse cells.
+
+* Use `variables` in PCA, MCA, PEER, UMAP and t-SNE fits and in `PCA_Project()`. The older `VarsToReduce` argument still works with a warning.
+* PCA now uses total variance for the scree plot and automatic selection, retains unrotated components in variance order and skips rotation for a single component. Recheck analyses using truncated PCA or relying on component positions. Existing fitted objects are unchanged.
+* Ordered factors use their level ranks for numerical analyses. Use `TreatOrdinalAs` to choose how to handle them where both interpretations are available. Deprecated unused MCA `scale` and `center` and `AutoDetectDistribution` in `MakeTable1()`. For `Plot2GroupStats()`, use `Pthresh` in place of `label_q`.
+* Added examples and related help topics, including model finalization and projection for all 13 clustering methods.
+
+* PCA, MCA, PEER, UMAP, t-SNE, WGCNA and feature set scoring now return the original data with scores appended in `$CombinedData`. Use `$ScoreNames` to select the new columns. Set `ReturnCombinedData = FALSE` to skip the combined data frame.
+
+* Removed WGCNA_AnalyzeModuleTraits(). Use the non-grey module columns in fit$EigengeneData for regression. WGCNA_PlotModuleTraitHeatmap() accepts a results data frame.
+
+* Use `PlotGroupHeatmap()` and `PlotGroupBoxplot()` for group summaries.
+  `PlotGroupProfiles()` is internal. `PlotClusterBoxplot()` is deprecated.
+* Feature set functions now start with FeatureSet_. Use AssemblePlots() in place of PlotVolcanoPanels().
+
+* Grouped related functions by topic. See the [version 22 to 23 function guide](https://rdastgh1.github.io/SciDataReportR/articles/argument-renaming.html#function-names-in-version-23).
+  Cluster_Project() now dispatches on existing fitted cluster models.
+* Use PlotInteractionEffectsMatrix(mode = "coefficients") for numeric and categorical interaction tests. Specify predictor_vars and outcome_vars by name. The default selects simple slopes for numeric predictors and interaction tests for categorical or mixed predictors.
+* ShareSensitivity() and FormatProjectionP() are no longer exported.
+
+* Renamed `createBinaryMapping()` to `CreateBinaryMapping()`. A named
+  `prefer` vector can specify just the variables that need an override.
+* Made `createFacetLabels()` internal. Continuous and categorical distribution
+  plots now distinguish variables that share the same label.
+
+* Made `ConfirmSOMGridStability()` internal. Use `SOM_ScreenGridStability()`
+  to review candidates and `CreateClusterModel_SOM_MClust()` to fit a selection.
+
+* Renamed `ComputeModuleFeatureSetEnrichment()` to
+  `WGCNA_ComputeModuleFeatureSetEnrichment()`.
+* Removed `CompareFeatureGroups()`. Use `stats::t.test()` for a single
+  independent two-group comparison.
+
+* Removed `CompareTwoVisitChanges()`. Calculate change scores first, then
+  choose the model, covariates and plots for the analysis. The two omics
+  packages share `PrepareVisitChanges()` for pairing and missingness audits.
+
+* Use `Cluster_PlotNoveltyCalibration(object, return_data = TRUE)$CalibrationTable`
+  in place of `CheckNoveltyCalibration(object)`. The default still returns a plot.
+
+* Use `AssemblePlots(plots, CommonLimits = TRUE)` for shared continuous axes.
+  To select scales individually, use e.g. `CommonLimits = c("x", "color", "size")`.
+  Removed `CalculatePathwayLimits()`. Update MetabolomicsAnalyzeR and
+  ProteomicsAnalyzeR before using their shared pathway scales with this release.
+
+* Removed `calculate_pathway_results()`. Use `MetabolomicsAnalyzeR::PlotPathway_KT()` with a metabolite results table. The deprecated alias `CreatePathwayPlot_KT()` moved with it.
+
+* In 22.0.1, `ProjectCluster()` uses retained SOM training scores for `PreZScored` structure tests and accepts the fitted Z columns alone. When training rows are unavailable, projection warns and skips the permutation test. Exported networks remain available for descriptive comparisons.
+
+* `PrepNumericData()` and `PlotClusterDiagnostic()` are now internal. Correlation preprocessing reports unknown columns and stops on nonnumeric text.
+* `UpdateDataDictionary()` and `ReValueFactors()` are retired. Use
+  `Codebook_Update(data, codebook, RemoveMissing = FALSE)` and `RevalueData()`.
+  Check return names and recode delimiters when migrating.
+  `SOMMapSupport()` is retired. Review model support in the fit table.
+* Deprecated synonyms remain callable. See `help("SciDataReportR-deprecated")` for replacements. The Quarto templates use the current names.
+* `InsertValues()` inserts the supplied values once at the first matching position.
+
+* Multivariable regression tables now match coefficients by model-matrix assignment. BH includes all testable coefficients across outcomes and covariates. Compact tables identify the first contrast and display the selected p-value.
+* Volcano, feature regression, longitudinal and enrichment outputs keep BH in FDR fields. Use `AdjustedPValue` for the requested method, including `"none"`. Enrichment selection uses that method. Volcano tables distinguish `RawSignificant`, `FDRSignificant` and the selected `Significant`.
+* Mining matrices exclude unrequested mirrored pairs from correction. Comparison, mining, ANOVA and numeric interaction plots respect the selected threshold. Selecting BH with correction disabled in regression tables now raises an error.
+
+* Correlation heatmaps now exclude failed adjustments, self-tests and repeated matrix-wide hypotheses from BH correction. Inspect `Diagnostics` for unavailable tests. Stars respect `Pthresh`. Partial Pearson intervals use the Fisher transformation.
+* Adjusted Spearman now residualizes ranks and uses approximate inference with residual degrees of freedom. Adjusted Kendall tests are unavailable. `plotSigCorrelations()` displays each pair once and uses the adjusted residuals when covariates are present.
+* Point-biserial tests retain insufficient pairs as failed rows. Independent-group comparisons retain descriptive differences for perfect correlations and suppress the undefined Fisher test.
+
+* `MultivariableRegressionTable()` now uses complete cases per outcome. For the prior behavior, request `MissingDataStrategy = "drop_sparse_impute"`. Review analytic sample sizes and missingness when rerunning analyses.
+* Ordinary regression tables suppress invalid estimates after separation, non-convergence or rank deficiency. Automatic linear models warn on numeric 0/1 outcomes. `PlotBetaProfile()` keeps BH in `FDR` and exposes the requested adjustment in `Results$AdjustedPValue`.
+* `MakeCoxRegressionTable()` uses survey-design covariance for weighted confidence intervals, flags sparse weighted events, rejects infinite-coefficient fits and supports fully observed event times.
+
+* `PlotZScore()` and `CreateZScorePlot()` use Welch tests by default and select tests per outcome. Small groups remain visible. Failed tests include reasons in `Results`. Significance markers follow the sorted labels and use `Pthresh` for both raw and BH values.
+* `MakePairwiseHeatmap()` and `MakeComparisonTable()` share continuous pairwise tests. Named referents now give comparison minus referent in both. Unadjusted tests use Welch or Wilcoxon. Adjusted tests use HC3 with approximate Satterthwaite degrees of freedom by default. Heatmap colors retain referent scaling. Compare `AnalysisDifference` to the table estimate.
+* Heatmap stars now use raw p-values by default. Set `p_adjust_method = "bonferroni"` to match the table default within each outcome. For prior heatmap annotation settings use `adjust_scope = "per_group", p_adjust_method = "fdr", star_p = "raw"`. Heatmaps include diagnostics and explicit failed contrasts. Numeric binary codes require an explicit `continuous_vars` declaration for continuous heatmaps.
+
+* `MakeComparisonTable()` now defaults to Welch ANOVA for three or more independent groups and HC3 ANCOVA with approximate Satterthwaite degrees of freedom for single contrasts and an approximate Hotelling F for joint tests. For prior pooled tests use `anova_method = "classical"` and `ancova_method = "classical"`. For the previous robust analysis use `ancova_method = "HC3_residual"`.
+* Group-level `$Diagnostics` reports exclusions, sparse cells, distribution and covariate overlap concerns. Set `diagnostics = FALSE` to omit it. For adjusted binary outcomes, `binary_method = "firth"` requests penalized likelihood via logistf.
+* Failed adjustments stay missing. Exported BH results, model counts, binary event display, one-sided direction and pairwise records have been corrected. Recheck earlier adjusted analyses and FDR selections.
+
 # SciDataReportR 22.0.0
 
 # SciDataReportR 21.43.0
@@ -18,7 +264,6 @@
 * Use `Standardization = "predictor"` to preserve outcome units. Continuous volcano objects feed directly into `PlotForestFromTable()`.
 * Explore WGCNA parameter sensitivity and within-module networks without changing primary assignments.
 * Split enrichment plots by collection, cluster redundant sets and audit network inclusion.
-* Compare aligned estimates on a declared common scale with `CompareAnalysisResults()`.
 
 # SciDataReportR 21.41.13
 
@@ -1164,17 +1409,12 @@
   symmetric. Pass `symmetric = FALSE` for the old behavior or
   `symmetric = TRUE` to require it.
 
-* Benjamini-Hochberg is invariant to exact duplication, so `method = "fdr"`
-  results - the default, and what every plotting function uses - are unchanged.
-  `"bonferroni"`, `"holm"` and `"hochberg"` were coming out exactly twice as
-  large as they should have been, and are now correct.
+* Repeating every p-value equally leaves the BH adjustment unchanged.
+  Bonferroni, Holm and Hochberg results can change. The change depends on
+  the method and the values being adjusted.
 
-* The diagonal of a symmetric matrix holds self-comparisons that were never
-  tested. It is now excluded from the family and returned as `NA`; set
-  `include_diagonal = TRUE` to keep the old behavior. This was the damaging
-  case: where the diagonal carried real values, a self-correlation p-value of 0
-  entered the family as the most significant test in it and pulled every
-  off-diagonal result down, making findings look stronger than they were.
+* Self-comparisons on the diagonal are excluded by default. Use
+  `include_diagonal = TRUE` to include them.
 
 ## Misspelled variables are now an error instead of a silent result change
 

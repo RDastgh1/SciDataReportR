@@ -138,7 +138,7 @@
   parameters <- .ClusterProjectionParameters(model)
   observed <- setdiff(parameters$variables, mask)
   training <- model$DataWithClusters
-  if (is.null(training)) stop("Masked calibration needs training data. Run PrepareMaskedProjection() on the full model and re-export with ShareableClusterModel().", call. = FALSE)
+  if (is.null(training)) stop("Masked calibration needs training data. Run Cluster_PrepareMask() on the full model and re-export with Cluster_CreateShareableModel().", call. = FALSE)
   slot <- if (parameters$som) "ModelInfo_SOM" else .ClusterNativeInfo(model)
   reference <- model[[slot]]$ProjectionReference
   frozen <- if (parameters$som) reference$crossfit$codebooks else reference$fold_models
@@ -167,7 +167,7 @@
     }
     source <- gaussian_bandwidth %||% parameters$settings$bandwidth_source
     if (identical(parameters$settings$soft_kernel, "gaussian")) {
-      if (is.null(source)) stop("Legacy Gaussian bandwidth provenance is unknown. Use PrepareMaskedProjection(..., gaussian_bandwidth = 'auto') or 'stored'.", call. = FALSE)
+      if (is.null(source)) stop("Legacy Gaussian bandwidth provenance is unknown. Use Cluster_PrepareMask(..., gaussian_bandwidth = 'auto') or 'stored'.", call. = FALSE)
       if (source == "auto") {
         bandwidth <- stats::median(distance[is.finite(distance)])
         parameters$settings$soft_bandwidth <- if (is.finite(bandwidth) && bandwidth > 0) bandwidth else 1
@@ -236,6 +236,10 @@
 
 #' Prepare reusable calibration for a missing-variable projection
 #'
+#' @description Prepare a clustering model for a cohort that is missing one or more
+#' training variables. Save the returned model to reuse the same set of
+#' omitted variables.
+#'
 #' @param model A full fitted clustering model with training data and folds.
 #' @param mask Character vector of training variables to omit.
 #' @param gaussian_bandwidth `NULL` follows saved provenance. `"auto"`
@@ -245,7 +249,10 @@
 #' @return A copy of the fitted model with a reusable masked-reference cache.
 #'   Assign the return value to retain it across calls and serialization.
 #' @export
-PrepareMaskedProjection <- function(model, mask, gaussian_bandwidth = NULL) {
+#' @seealso [Cluster_Project()],
+#'   [Cluster_CreateShareableModel()],
+#'   [Cluster_PlotMaskRecovery()]
+Cluster_PrepareMask <- function(model, mask, gaussian_bandwidth = NULL) {
   if (!is.null(gaussian_bandwidth)) gaussian_bandwidth <- match.arg(gaussian_bandwidth, c("auto", "stored"))
   mask <- .ClusterValidateMask(model$vars_used, mask)
   if (!length(mask)) return(model)
@@ -255,7 +262,7 @@ PrepareMaskedProjection <- function(model, mask, gaussian_bandwidth = NULL) {
   if (!is.null(cached) && identical(cached$source_signature, signature) && (is.null(gaussian_bandwidth) ||
       identical(cached$parameters$settings$bandwidth_source, gaussian_bandwidth))) return(model)
   if (!is.null(model$ProjectionParameters) || is.null(model$DataWithClusters))
-    stop("Masked calibration needs training data. Run PrepareMaskedProjection() on the full model and re-export with ShareableClusterModel().", call. = FALSE)
+    stop("Masked calibration needs training data. Run Cluster_PrepareMask() on the full model and re-export with Cluster_CreateShareableModel().", call. = FALSE)
   seed <- model$Specification$seed %||% 23492L
   model$MaskedProjectionCache[[key]] <- .WithClusterSeed(seed,
     .ClusterMaskedReference(model, mask, gaussian_bandwidth))

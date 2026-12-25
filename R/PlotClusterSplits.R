@@ -1,10 +1,8 @@
 #' Show how participants move between clusters as k increases
 #'
-#' @description
-#' Answers "as clusters are added, is an existing cluster being split, or are
-#' participants reshuffled?" For each model family, participants are followed
-#' from the solution with k clusters to the solution with k + 1 clusters and
-#' shown as an alluvial plot, with a transition table summarizing each step.
+#' @description Compare cluster assignments for the same participants as the
+#' number of clusters increases. Use this plot to see whether one cluster
+#' splits into smaller groups or participants move between several groups.
 #'
 #' @param object An exploratory model from [CreateClusterModel_SOM_MClust()],
 #'   or a data frame whose columns are cluster assignments for the same
@@ -16,7 +14,11 @@
 #' @param k_range Optional integer vector restricting the k shown.
 #' @param title Plot title.
 #'
-#' @details
+#' @section Reading the plot:
+#' Wider bands represent more participants. Each column represents one
+#' solution. The plot uses the longest run of consecutive values of k for
+#' each model and participants with assignments at every value in that run.
+#'
 #' Cluster labels are arbitrary at every k, so each solution's clusters are
 #' reordered to follow their largest parent in the previous solution; this
 #' keeps a cluster that is carried forward in the same vertical position.
@@ -34,35 +36,33 @@
 #'   \item `SmallestNewCluster`: the smallest cluster at k + 1 as a share of
 #'     participants.
 #' }
-#' With SOM + Mclust, assignments are the phenotypes of participants'
-#' best-matching SOM nodes.
+#' For exploratory SOM + Mclust models, the plot follows the cluster of
+#' each participant's best-matching node. This may differ from the final
+#' assignment when a model uses soft membership across several nodes.
+#' To compare your own assignments, supply a data frame with one column
+#' per solution and one row per participant, as in the first example.
 #'
 #' @return A list with `plot` (a ggplot) and `transitions` (a tibble with one
 #'   row per model and step).
 #'
-#' @examples
-#' \donttest{
-#' data("SampleData")
-#' data("SampleVariableTypes")
-#' df_Labelled <- RevalueData(SampleData, SampleVariableTypes)$RevaluedData
-#' model <- CreateClusterModel_SOM_MClust(
-#'   df_Labelled, c("age", "AXL", "Adiponectin", "Alpha_1_Antitrypsin"),
-#'   method = "exploratory", k_range = 2:4, models = 1,
-#'   som_xdim = 5, som_ydim = 5, model_min_nodes_per_cluster = NULL,
-#'   Relabel = FALSE)
-#' splits <- PlotClusterSplits(model)
-#' splits$plot
-#' splits$transitions
-#' }
+#' @references
+#' `ggalluvial` draws the flows between cluster assignments.
+#'
+#' Brunson JC (2020). ggalluvial: Layered Grammar for Alluvial Plots.
+#' Journal of Open Source Software, 5(49), 2017. \doi{10.21105/joss.02017}
+#'
 #' @export
-PlotClusterSplits <- function(object, models = NULL, k_range = NULL,
+#' @seealso [Cluster_PlotComposition()],
+#'   [Cluster_PlotMap()],
+#'   [Cluster_PlotSilhouette()]
+Cluster_PlotSplits <- function(object, models = NULL, k_range = NULL,
     title = "Where participants go as clusters are added") {
   if (!requireNamespace("ggalluvial", quietly = TRUE)) {
-    stop("Package 'ggalluvial' is required for PlotClusterSplits().")
+    stop("Package 'ggalluvial' is required for Cluster_PlotSplits().")
   }
   assignments <- .ClusterSplitAssignments(object, models, k_range)
   if (!length(assignments)) {
-    stop("No model family has cluster solutions at two or more consecutive k.")
+    stop("No model family has cluster solutions at two or more consecutive k. Check for participants with complete assignments.")
   }
 
   transitions <- dplyr::bind_rows(lapply(names(assignments), function(model_name) {
@@ -111,6 +111,11 @@ PlotClusterSplits <- function(object, models = NULL, k_range = NULL,
 # Participant-by-k assignment frames, one per model family.
 .ClusterSplitAssignments <- function(object, models = NULL, k_range = NULL) {
   if (is.data.frame(object)) {
+    if (!is.null(k_range)) {
+      ks <- suppressWarnings(as.integer(sub("^k", "", names(object))))
+      object <- object[, ks %in% k_range, drop = FALSE]
+    }
+    if (ncol(object) < 2L) return(list())
     out <- list(Clusters = as.data.frame(lapply(object, as.integer)))
     names(out$Clusters) <- names(object)
   } else {
@@ -144,12 +149,13 @@ PlotClusterSplits <- function(object, models = NULL, k_range = NULL,
   }
   # keep the longest run of consecutive k in each family
   out <- lapply(out, function(frame) {
+    if (ncol(frame) < 2L) return(frame)
     ks <- as.integer(sub("^k", "", names(frame)))
     breaks <- c(0, which(diff(ks) != 1), length(ks))
     runs <- lapply(seq_len(length(breaks) - 1), function(i) (breaks[i] + 1):breaks[i + 1])
     frame[, runs[[which.max(lengths(runs))]], drop = FALSE]
   })
-  Filter(function(frame) ncol(frame) >= 2, out)
+  Filter(function(frame) ncol(frame) >= 2 && any(stats::complete.cases(frame)), out)
 }
 
 # Relabel each solution so a cluster carried forward keeps the label of its

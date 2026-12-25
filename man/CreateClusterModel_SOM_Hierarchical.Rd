@@ -47,7 +47,7 @@ requires Euclidean distance.}
 
 \item{som_xdim, som_ydim}{Optional integers for SOM grid dimensions. If NULL
 (and no \code{map_from}), the grid is chosen from the map alone by
-\code{\link[=ScreenSOMGrid]{ScreenSOMGrid()}} before any mixture is fitted, so no value of k and no
+\code{\link[=SOM_ScreenGrid]{SOM_ScreenGrid()}} before any mixture is fitted, so no value of k and no
 covariance model influences it: a floor of 3 nodes per clustering
 variable and a ceiling from sparse nodes, measurement noise and the node
 cap. The nominal 30-nodes-per-variable cap is raised to include the target;
@@ -96,9 +96,8 @@ diagnostics. Probability fields inherited from the SOM infrastructure are
 missing because hierarchical clustering has no posterior probabilities.
 }
 \description{
-Trains the shared SOM workflow and clusters all node prototype
-profiles with equal weight. Participants inherit their best-matching node's
-dendrogram label. New participants map to the frozen SOM without refitting.
+Fit a self-organizing map (SOM), then group its nodes using hierarchical
+clustering of the node profiles.
 }
 \details{
 Node occupancy is reported, not used to weight the dendrogram.
@@ -110,6 +109,40 @@ Projection retains frozen-map distance percentiles,
 high-distance flags, range checks, residuals, and cohort summaries. Node
 medoid margins describe node separation, not participant probabilities.
 }
+\section{Data requirements}{
+
+Name ordered factors explicitly in \code{variables} to include them. The model uses
+their level ranks and applies the same ranks to new participants.
+
+Use one row per participant and numeric columns on comparable scales. Check the
+number of complete rows available to train the map.
+}
+
+\section{Choosing the number of clusters}{
+
+Use \code{method = "exploratory"} to compare cluster counts in \code{k_range}. Use \code{method = "finalize"} with \code{final_k} to fit the selected solution.
+}
+
+\section{Evaluating cluster quality}{
+
+Inspect the dendrogram and compare participant counts and node counts at different
+cuts. Use \code{stability_resamples} to assess how often the groups recur in
+subsamples.
+}
+
+\section{Assigning new participants}{
+
+Pass the fitted model and the new data to \code{\link[=Cluster_Project]{Cluster_Project()}}. Find each
+participant’s best-matching node on the training map and use its saved cluster
+assignment.
+}
+
+\section{Limitations}{
+
+The tree weights each node equally. A small branch may represent many
+participants.
+}
+
 \section{Stability output}{
 
 Stability assesses internal reproducibility by full-pipeline 90\% participant
@@ -248,13 +281,23 @@ the overlap coefficient; and Monti et al. (2003) describe resampling-based
 consensus co-assignment.
 }
 
-\examples{
-\donttest{
-data("SimulatedPhenotypeData")
-model <- CreateClusterModel_SOM_Hierarchical(
-  SimulatedPhenotypeData, paste0("Var", 1:6),
-  method = "finalize", final_k = 3, som_xdim = 4, som_ydim = 4)
-projected <- ProjectCluster(model, SimulatedPhenotypeData)
-projected$ProjectionFit$summary
+\references{
+The model uses \code{kohonen::supersom()} for the map and \code{stats::hclust()}
+for clustering. Silhouette widths use \code{cluster::silhouette()}.
+
+Wehrens R, Kruisselbrink J (2018). Flexible Self-Organizing Maps in
+kohonen 3.0. Journal of Statistical Software, 87(7), 1-18.
+\doi{10.18637/jss.v087.i07}
+
+R Core Team (2026). R: A Language and Environment for Statistical
+Computing. R Foundation for Statistical Computing, Vienna, Austria.
+
+Maechler M, Rousseeuw P, Struyf A, Hubert M, Hornik K (2026). cluster:
+Cluster Analysis Basics and Extensions. R package version 2.1.8.2.
+\doi{10.32614/CRAN.package.cluster}
 }
+\seealso{
+\code{\link[=Cluster_Project]{Cluster_Project()}},
+\code{\link[=Cluster_CompareModels]{Cluster_CompareModels()}},
+\code{\link[=Cluster_CompareMethodStability]{Cluster_CompareMethodStability()}}
 }

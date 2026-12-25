@@ -1,40 +1,60 @@
-#' Plot Significant Associations
+#' Plot group differences selected from an ANOVA matrix
 #'
-#' Generate ggbetweenstats for significant correlations based on a previously generated anova matrix
+#' This wrapper for \ifelse{latex}{\code{ggstatsplot::ggbetweenstats()}}{\code{\link[ggstatsplot:ggbetweenstats]{ggstatsplot::ggbetweenstats()}}} plots the group
+#' comparisons that meet the p-value threshold in [PlotAnovaRelationshipsMatrix()].
+#' Each plot shows the individual observations and distributions by group.
 #'
-#' @param data The dataset used to generate the scatterplots.
+#' @details
+#' `PVar` determines which comparisons are plotted. The subtitle comes
+#' from a new comparison of the observed values by group. If the matrix
+#' included covariates or a multiple-comparison correction, use the matrix
+#' results for the adjusted p-values.
+#'
+#' @param data The data frame used to create the ANOVA matrix.
 #' @param AnovaMatrixObject The output of the PlotAnovaRelationshipsMatrix function.
 #' @param PVar P-value column used to filter significance. Defaults to raw
 #'   `"PValue"`; use `"PValueFDR"` for BH-adjusted selection.
 #' @param Pthresh The significance threshold (default is 0.05).
-#' @return A list of scatterplot objects for significant correlations.
-#' @importFrom ggstatsplot ggscatterstats
+#' @return A list of group comparison plots. Use `plots[[1]]` to view the
+#'   first plot when at least one comparison meets the threshold.
 #' @importFrom dplyr filter
 #' @importFrom sjlabelled get_label
 #' @param DataFrame \strong{Deprecated} (since 19.15.0). Use \code{data} instead.
+#'
+#' @references
+#' Patil I (2021). Visualizations with statistical details: The
+#' 'ggstatsplot' approach. Journal of Open Source Software, 6(61), 3167.
+#' \doi{10.21105/joss.03167}
+#'
 #' @examples
 #' \donttest{
 #' # Build an ANOVA relationships matrix, then plot the significant pairs
+#' data(SampleData)
+#' data(SampleVariableTypes)
+#' df_All <- RevalueData(SampleData, SampleVariableTypes)$RevaluedData
 #' av <- PlotAnovaRelationshipsMatrix(
-#'   mtcars,
-#'   CatVars = c("cyl", "gear"),
-#'   ContVars = c("mpg", "wt", "hp")
+#'   df_All,
+#'   CatVars = c("Diagnosis", "sex"),
+#'   ContVars = c("Ferritin", "Calbindin", "Cortisol", "Insulin",
+#'                     "Adiponectin", "Leptin", "Fibrinogen", "MMP7")
 #' )
 #'
-#' plots <- plotSigAssociations(mtcars, av)
+#' plots <- PlotSigAssociations(df_All, av, PVar = "PValueFDR")
 #'
 #' # Display the first significant-association plot
-#' plots[[1]]
+#' if (length(plots)) plots[[1]]
 #' }
 #' @export
 #' @section Statistical results and provenance:
-#' See [inference-results] for the shared `Results` and `Metadata` contract.
-plotSigAssociations <- function(data,
+#' See [inference-results] for the columns in `Results` and the model settings in `Metadata`.
+#' @seealso [PlotAssociations()],
+#'   [PlotPartialRegressionScatter()]
+PlotSigAssociations <- function(data,
     AnovaMatrixObject,
     PVar = "PValue",
     Pthresh = 0.05,
     DataFrame = lifecycle::deprecated()) {
-  .scidr_inference <- ScidrStartInference("plotSigAssociations", match.call(), environment())
+  .scidr_inference <- ScidrStartInference("PlotSigAssociations", match.call(), environment())
   on.exit({
     if (!is.null(returnValue())) {
       return(ScidrFinishInference(returnValue(), .scidr_inference, environment()))
@@ -43,7 +63,7 @@ plotSigAssociations <- function(data,
 
   # Deprecated argument shims (SciDataReportR 19.15.0)
   if (lifecycle::is_present(DataFrame)) {
-    lifecycle::deprecate_warn("19.15.0", "plotSigAssociations(DataFrame)", "plotSigAssociations(data)")
+    lifecycle::deprecate_warn("19.15.0", "PlotSigAssociations(DataFrame)", "PlotSigAssociations(data)")
     data <- DataFrame
   }
   if (!missing(data)) DataFrame <- data
@@ -58,12 +78,15 @@ plotSigAssociations <- function(data,
   # Initialize list to store scatterplot objects
   plist <- list()
 
-  # Generate scatterplots for each significant correlation
+  # Draw each group comparison selected from the matrix.
   for (i in seq_len(nrow(SigVarCombos))) {
-    categorical_var <- sym(SigVarCombos$CategoricalVariable[i])
-    continuous_var <- sym(as.character(SigVarCombos$ContinuousVariable[i]))
-
-    p <- ScidrTryInference(ggbetweenstats(DataFrame, x = !!categorical_var, y = !!continuous_var))
+    categorical_var <- as.character(SigVarCombos$CategoricalVariable[i])
+    continuous_var <- as.character(SigVarCombos$ContinuousVariable[i])
+    labels <- ScidrDisplayLabels(DataFrame, c(categorical_var, continuous_var), Relabeled)
+    p <- ScidrTryInference(ScidrAssociationGroups(
+      DataFrame, categorical_var, continuous_var,
+      xlab = labels[[categorical_var]], ylab = labels[[continuous_var]]
+    ))
     if (is.null(p)) next
 
     # Customize subtitle with correlation information
@@ -85,13 +108,6 @@ plotSigAssociations <- function(data,
     #   }
     # }
     #
-    # Change labels if Relabel is TRUE
-    if (Relabeled) {
-      p$labels$x <- sjlabelled::get_label(DataFrame %>% dplyr::select(dplyr::all_of(SigVarCombos$CategoricalVariable[i])))[[1]]
-      p$labels$y <- sjlabelled::get_label(DataFrame %>% dplyr::select(dplyr::all_of(SigVarCombos$ContinuousVariable[i])))[[1]]
-    }
-
-    # Add scatterplot object to the list
     plist[[i]] <- p
   }
 

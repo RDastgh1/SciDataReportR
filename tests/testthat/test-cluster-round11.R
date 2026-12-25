@@ -41,7 +41,7 @@ test_that("native assignments retain their pinned values with calibrated fit dec
   for (pipeline in Round11Pipelines) {
     model <- Round11Model(pipeline)
     inputs <- Round11Inputs(pipeline %in% c("LatentClass", "MCA_MClust", "Gower_PAM"))
-    projection <- suppressWarnings(suppressMessages(ProjectCluster(model, inputs$projection)))
+    projection <- suppressWarnings(suppressMessages(Cluster_Project(model, inputs$projection)))
     reversed <- pipeline %in% c("HDBSCAN", "LatentClass")
     expect_identical(model$DataWithClusters$Cluster,
       rep(if (reversed) c(2L, 1L) else c(1L, 2L), each = 30L), info = pipeline)
@@ -96,7 +96,7 @@ test_that("all native selected specifications round-trip directly through finali
     final <- suppressWarnings(suppressMessages(do.call(fn, c(args, list(method = "finalize"), selected))))
     expect_identical(final$DataWithClusters$Cluster, review$DataWithClusters$Cluster, info = pipeline)
     expect_equal(final$Specification$selected, selected, info = pipeline)
-    expect_s3_class(PlotClusterFitReview(final), "ggplot")
+    expect_s3_class(Cluster_PlotFitReview(final), "ggplot")
     if (startsWith(pipeline, "PCA_")) expect_true("ModelInfo_PCA" %in% names(final))
     if (pipeline == "MCA_MClust") expect_true("ModelInfo_MCA" %in% names(final))
   }
@@ -107,7 +107,7 @@ test_that("native snapshots handle one person and no mappable people", {
     model <- Round11Model(pipeline)
     inputs <- Round11Inputs(pipeline %in% c("LatentClass", "MCA_MClust", "Gower_PAM"))
     for (rows in list(1L, 6L, c(6L, 6L))) {
-      projection <- suppressWarnings(suppressMessages(ProjectCluster(model, inputs$projection[rows, , drop = FALSE])))
+      projection <- suppressWarnings(suppressMessages(Cluster_Project(model, inputs$projection[rows, , drop = FALSE])))
       summary <- projection$ProjectionFit$summary
       expect_named(summary, c("Metric", "Value", "N", "OutOf", "Note"))
       expect_type(summary$N, "integer")
@@ -131,8 +131,8 @@ test_that("native boundaries decide membership without changing distance fit", {
   args$boundary_entropy_threshold <- 0
   alternative <- suppressWarnings(suppressMessages(do.call(CreateClusterModel_MClust, args)))
   inputs <- Round11Inputs()
-  first <- suppressWarnings(suppressMessages(ProjectCluster(model, inputs$projection)))
-  second <- suppressWarnings(suppressMessages(ProjectCluster(alternative, inputs$projection)))
+  first <- suppressWarnings(suppressMessages(Cluster_Project(model, inputs$projection)))
+  second <- suppressWarnings(suppressMessages(Cluster_Project(alternative, inputs$projection)))
   expect_identical(first$DataWithClusters$Cluster, second$DataWithClusters$Cluster)
   expect_identical(first$DataWithClusters$DistanceFit, second$DataWithClusters$DistanceFit)
   expect_true(all(second$DataWithClusters$Membership[!is.na(second$DataWithClusters$Cluster)] == "Uncertain"))
@@ -177,7 +177,7 @@ test_that("native training preserves incomplete input rows and one-component MCA
   args$mca_variance_threshold <- 75
   model <- suppressWarnings(suppressMessages(do.call(CreateClusterModel_MCA_MClust, args)))
   expect_length(model$Specification$preprocessing$MCAVariables, 1L)
-  projection <- suppressWarnings(suppressMessages(ProjectCluster(model, Round11Inputs(TRUE)$projection[1L, , drop = FALSE])))
+  projection <- suppressWarnings(suppressMessages(Cluster_Project(model, Round11Inputs(TRUE)$projection[1L, , drop = FALSE])))
   expect_identical(projection$DataWithClusters$Cluster, model$DataWithClusters$Cluster[1L])
 })
 
@@ -186,7 +186,7 @@ test_that("native empty cohorts return typed snapshots without fitting", {
   for (pipeline in Round11Pipelines) {
     model <- Round11Model(pipeline)
     inputs <- Round11Inputs(pipeline %in% c("LatentClass", "MCA_MClust", "Gower_PAM"))
-    result <- ProjectCluster(model, inputs$projection[integer(), , drop = FALSE])
+    result <- Cluster_Project(model, inputs$projection[integer(), , drop = FALSE])
     expect_equal(nrow(result$DataWithClusters), 0L)
     expect_identical(result$ProjectionFit$summary$N[result$ProjectionFit$summary$Metric == "People projected"], 0L)
     expect_type(result$DataWithClusters$Cluster, "integer")

@@ -166,7 +166,9 @@
     model$Specification$crossfit <- list(crossfit_folds = as.integer(folds), fold_settings = dplyr::bind_rows(details),
       finalized = model$Specification$selected)
     model$Specification$seeds$seed_crossfit <- as.integer(seed)
-    deviated <- with(model$Specification$crossfit$fold_settings, !is.na(ActualModel) & ActualModel != RequestedModel)
+    df_Folds <- model$Specification$crossfit$fold_settings
+    deviated <- !is.na(df_Folds$ActualModel) & !is.na(df_Folds$RequestedModel) &
+      df_Folds$ActualModel != df_Folds$RequestedModel
     if (any(deviated)) message("Native cross-fitting used simpler same-k covariance models in fold(s) ",
       paste(which(deviated), collapse = ", "), "; recorded in Specification$crossfit$fold_settings.")
     policy <- .SOMDistancePolicy(n, training = TRUE)

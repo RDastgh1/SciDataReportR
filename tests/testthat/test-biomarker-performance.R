@@ -1,4 +1,4 @@
-test_that("EvaluateBiomarkerPerformance handles binary outcomes and labels", {
+test_that("Biomarker_EvaluatePerformance handles binary outcomes and labels", {
   skip_if_not_installed("pROC")
   set.seed(901)
   df_Test <- data.frame(
@@ -8,7 +8,7 @@ test_that("EvaluateBiomarkerPerformance handles binary outcomes and labels", {
     Sex = factor(sample(c("Female", "Male"), 90, TRUE)),
     check.names = FALSE
   )
-  result <- EvaluateBiomarkerPerformance(df_Test, "Disease Cohort", "NfL value", c("Age", "Sex"), PositiveLevel = "Disease", CIBootstrapR = 10)
+  result <- Biomarker_EvaluatePerformance(df_Test, "Disease Cohort", "NfL value", c("Age", "Sex"), positive_level = "Disease", CIBootstrapR = 10)
   expect_equal(result$Metadata$PositiveLevel, "Disease")
   expect_true(all(c("Models", "PerformanceTable", "ValidationPredictions", "Plots") %in% names(result)))
   expect_equal(result$PerformanceTable$N[1], 90)
@@ -27,13 +27,13 @@ test_that("categorical biomarkers, continuous outcomes, and pairwise screening a
     Age = rnorm(80)
   )
   df_Test$NfL[1:5] <- NA_real_
-  categorical <- EvaluateBiomarkerPerformance(df_Test, "Outcome", "Acrocyanosis", "Age", CIBootstrapR = 10)
-  multi <- EvaluateBiomarkerPerformance(df_Test, "Outcome", "Pattern", "Age", CIBootstrapR = 10)
-  continuous <- EvaluateBiomarkerPerformance(df_Test, "ContinuousOutcome", "NfL", "Age", CIBootstrapR = 10)
+  categorical <- Biomarker_EvaluatePerformance(df_Test, "Outcome", "Acrocyanosis", "Age", CIBootstrapR = 10)
+  multi <- Biomarker_EvaluatePerformance(df_Test, "Outcome", "Pattern", "Age", CIBootstrapR = 10)
+  continuous <- Biomarker_EvaluatePerformance(df_Test, "ContinuousOutcome", "NfL", "Age", CIBootstrapR = 10)
   expect_true(nrow(categorical$RawBiomarkerThreshold) == 1)
   expect_null(multi$RawBiomarkerThreshold)
   expect_true(all(is.na(continuous$PerformanceTable$AUC)))
-  screen <- ScreenBiomarkerPerformance(df_Test, c("Outcome", "ContinuousOutcome"), c("NfL", "Acrocyanosis"), "Age", CIBootstrapR = 10)
+  screen <- Biomarker_ScreenPerformance(df_Test, c("Outcome", "ContinuousOutcome"), c("NfL", "Acrocyanosis"), "Age", CIBootstrapR = 10)
   expect_true(all(c("FailureTable", "HeatmapValue") %in% c(names(screen), names(screen$Plots$Heatmap$data))))
   expect_s3_class(add_biomarker_values(screen$Plots$Heatmap), "ggplot")
 })
@@ -42,7 +42,7 @@ test_that("cross-validation returns one audit row per analysis row and model", {
   skip_if_not_installed("pROC")
   set.seed(903)
   df_Test <- data.frame(Outcome = factor(sample(c("No", "Yes"), 60, TRUE)), Biomarker = rnorm(60), Age = rnorm(60))
-  result <- EvaluateBiomarkerPerformance(df_Test, "Outcome", "Biomarker", "Age", Validation = "cross_validation", CVFolds = 5, CIBootstrapR = 10)
+  result <- Biomarker_EvaluatePerformance(df_Test, "Outcome", "Biomarker", "Age", Validation = "cross_validation", CVFolds = 5, CIBootstrapR = 10)
   expect_true(all(result$ValidationPredictions$Fold %in% 1:5))
   expect_equal(nrow(result$ValidationPredictions), nrow(df_Test) * 3)
 })
@@ -62,12 +62,12 @@ test_that("screening returns labelled continuous-biomarker panels and ROC facets
     Label = c("Diagnosis", "Strong protein", "Weak protein", "Genotype", "Age")
   )
 
-  screen <- ScreenBiomarkerPerformance(
+  screen <- Biomarker_ScreenPerformance(
     df_Test,
     outcome_vars = "Outcome",
     biomarker_vars = c("Strong", "Weak", "Genotype"),
     covariates = "Age",
-    PositiveLevel = "Impaired",
+    positive_level = "Impaired",
     codebook = codebook,
     CIBootstrapR = 10
   )

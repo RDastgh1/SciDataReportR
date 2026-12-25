@@ -27,8 +27,30 @@
 #'   Points, lines, and bands share a navy-teal-orange gradient saturated at
 #'   those bounds. A separate fitted-line legend gives SD offsets and actual
 #'   moderator values; the colourbar marks the saturated endpoints.
+#'
+#' @references
+#' When `ncol` is specified, `patchwork::wrap_plots()` arranges the panels.
+#'
+#' Pedersen T (2025). patchwork: The Composer of Plots. R package version
+#' 1.3.2. \doi{10.32614/CRAN.package.patchwork}
+#'
 #' @export
-plotSigInteractions <- function(data, InteractionObject, PVar = "PValue",
+#' @seealso [PlotInteractionEffectsContinuous()],
+#'   [PlotInteractionEffectsMatrix()]
+#' @examples
+#' set.seed(1)
+#' df_Study <- data.frame(Group = rep(0:1, 60))
+#' df_Study$IL6 <- df_Study$Group + rnorm(120)
+#' df_Study$CRP <- 0.5 * df_Study$Group + rnorm(120)
+#' df_Study$Fatigue <- df_Study$IL6 + df_Study$CRP + rnorm(120)
+#' df_Study$Group <- factor(df_Study$Group)
+#' df_Study$Fatigue <- df_Study$Fatigue + 2 * df_Study$IL6 * (df_Study$Group == "1")
+#' fit <- PlotInteractionEffectsMatrix(df_Study, interVar = "Group",
+#'   predictor_vars = c("IL6", "CRP"), outcome_vars = "Fatigue")
+#' plots <- PlotSigInteractions(df_Study, fit)
+#' names(plots)
+#' if (length(plots)) plots[[1]]
+PlotSigInteractions <- function(data, InteractionObject, PVar = "PValue",
     Pthresh = 0.05, adjust = TRUE, standardize = TRUE, ncol = NULL,
     max_plots = 25) {
   if (!is.list(InteractionObject)) stop("InteractionObject must contain Results and Metadata from PlotInteractionEffectsMatrix().")

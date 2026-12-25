@@ -74,7 +74,7 @@ test_that("novelty is independent of saved soft-n, kernel and assignment policy"
   df_Projection <- rbind(df_Projection, df_Planted)
   for (kernel in c("inverse", "gaussian")) for (n in c(1L, 3L, 5L)) for (assignment in c("soft", "hard")) {
     model <- ReassignProjectionTestModel(anchor, n, kernel, assignment)
-    result <- suppressWarnings(suppressMessages(ProjectCluster(model, df_Projection, benchmark_resamples = 25L)))
+    result <- suppressWarnings(suppressMessages(Cluster_Project(model, df_Projection, benchmark_resamples = 25L)))
     individual <- result$DataWithClusters
     invariant <- list(person = individual[, c("SOM_Node", "SOM_Distance", "NoveltyP", "Flag_Outlier", "Flag_Unusual", "Flag_NewGroupMember")],
       groups = result$ProjectionFit$groups$groups[, c("Group", "Nodes", "N", "Members", "Candidate", "ScreensSupported", "NScreens")])
@@ -94,7 +94,7 @@ test_that("novelty is independent of saved soft-n, kernel and assignment policy"
       expect_equal(groups$Clusters[[i]], expected)
     }
     if (kernel == "gaussian") {
-      alone <- suppressWarnings(suppressMessages(ProjectCluster(model, df_Projection[1, , drop = FALSE], benchmark_resamples = 5L)))
+      alone <- suppressWarnings(suppressMessages(Cluster_Project(model, df_Projection[1, , drop = FALSE], benchmark_resamples = 5L)))
       columns <- grep("^SoftProb_", names(individual), value = TRUE)
       expect_identical(alone$DataWithClusters[, columns], individual[1, columns])
     }
@@ -113,7 +113,7 @@ test_that("boundary fields, FitClass and shared tables remain consistent", {
   df_New <- EmbeddedTestData("Projection")[1:15, ]
   df_New[1, ] <- df_New[1, ] + 100
   df_New[15, 1] <- NA_real_
-  result <- suppressWarnings(suppressMessages(ProjectCluster(model, df_New, benchmark_resamples = 10L)))
+  result <- suppressWarnings(suppressMessages(Cluster_Project(model, df_New, benchmark_resamples = 10L)))
   columns <- c("SoftEntropy", "SoftMargin", "Flag_BoundaryParticipant", "BoundaryReason", "MembershipProbability",
     grep("^SoftProb_", names(model$DataWithClusters), value = TRUE))
   for (df_Table in list(model$DataWithClusters, model$DataWithClusters, result$DataWithClusters,
@@ -139,13 +139,13 @@ test_that("boundary fields, FitClass and shared tables remain consistent", {
   expect_equal(grid$BoundaryPct[16], mean(individual$Flag_BoundaryParticipant, na.rm = TRUE))
   expect_equal(grid, result$ProjectionFit$boundary_threshold_grid)
   expect_true(all(c("BoundaryShare", "MeanEntropy", "MedianEntropy", "MeanMargin", "MedianMargin") %in% names(result$ProjectionFit$by_cluster)))
-  expect_error(ProjectCluster(model, df_New, clear_membership_threshold = .7), "clear_membership_threshold")
+  expect_error(Cluster_Project(model, df_New, clear_membership_threshold = .7), "clear_membership_threshold")
 })
 
 test_that("median drift handles zero reference medians and legacy models project", {
   model <- ProjectionTestModel()
   model$ModelInfo_SOM$ProjectionReference$crossfit$variable_contribution$median_sq_residual[1] <- 0
-  result <- suppressWarnings(suppressMessages(ProjectCluster(model, EmbeddedTestData("Projection"), benchmark_resamples = 25L)))
+  result <- suppressWarnings(suppressMessages(Cluster_Project(model, EmbeddedTestData("Projection"), benchmark_resamples = 25L)))
   drift <- result$ProjectionFit$variable_drift
   expect_true(is.na(tail(drift$MedianSqResidualRatio, 1)))
   expect_equal(drift$MedianSqResidualRatio, sort(drift$MedianSqResidualRatio, decreasing = TRUE, na.last = TRUE))
@@ -153,8 +153,8 @@ test_that("median drift handles zero reference medians and legacy models project
   gaussian$Specification$projection$soft_bandwidth <- NULL
   legacy <- gaussian
   legacy$DataWithClusters$SOM_Distance_CrossFit <- NULL
-  expect_error(ProjectCluster(legacy, EmbeddedTestData("Projection")), "refit")
-  sparse <- suppressMessages(suppressWarnings(ProjectCluster(model, EmbeddedTestData("Projection"),
+  expect_error(Cluster_Project(legacy, EmbeddedTestData("Projection")), "refit")
+  sparse <- suppressMessages(suppressWarnings(Cluster_Project(model, EmbeddedTestData("Projection"),
     unusual_alpha = .2, group_screen_alpha = .2, novel_group_min_screens = 5L, benchmark_resamples = 5L)))
   expect_false(any(sparse$ProjectionFit$groups$groups$Candidate))
   expect_match(sparse$ProjectionFit$groups$verdict, "only 4 are available")

@@ -14,13 +14,6 @@ test_that("split violin captures bare columns before inference inspection", {
   }
 })
 
-test_that("data-frame pathway results do not probe absent list components", {
-  set.seed(329)
-  df_Test <- data.frame(marker = rnorm(60, 10), group = factor(rep(c("A", "B"), 30)))
-  expect_no_warning(result <- calculate_pathway_results(df_Test, "group", metabolites = "marker"))
-  expect_true(all(attr(result, "Results")$Status == "ok"))
-})
-
 test_that("ANOVA significance sizes use an explicit ordinal scale", {
   set.seed(330)
   df_Test <- data.frame(marker = rnorm(60), group = factor(rep(c("A", "B"), 30)))

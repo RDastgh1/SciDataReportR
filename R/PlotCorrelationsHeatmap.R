@@ -9,27 +9,26 @@
 #' - sparse real-world datasets
 #' - ordinal variables
 #' - partial correlations via residualization
-#'
 #' @param data data.frame
 #' @param predictor_vars character vector
 #' @param outcome_vars character vector
 #' @param covariates Optional numeric or categorical covariates. Pearson partial
 #'   correlations use pair-specific complete cases and residual degrees of
 #'   freedom `n - rank(design) - 1` (design includes the intercept).
-#' @param method pearson/spearman/kendall
+#' @param method Pearson, Spearman or Kendall. Adjusted Spearman uses average
+#'   ranks for both variables and numeric covariates before residualization,
+#'   with approximate t inference using residual degrees of freedom. Adjusted
+#'   Kendall is unavailable. Pearson intervals use the Fisher transformation.
+#'   Failed adjustments are excluded from testing and correction.
 #' @param Relabel use labels
 #' @param TreatOrdinalAs How ordinal variables are handled. `"Continuous"`
 #' includes ordinal scores and `"Exclude"` omits them.
-#' @param Ordinal Deprecated logical compatibility option; use
-#' `TreatOrdinalAs` instead.
+#' @param Ordinal TRUE uses `TreatOrdinalAs = "Continuous"`. FALSE excludes ordered factors.
 #' @param min_n minimum complete rows
-#' @param eps variance tolerance
-#' @param fdr_scope Either `"matrix"` (default) or `"per_outcome"`, passed to
-#'   [ApplyFDRCorrection()]. With `"matrix"`, FDR correction is applied across
-#'   the whole p-value matrix at once (historical behavior). With
-#'   `"per_outcome"`, correction is applied separately within each outcome:
-#'   in this function outcomes are the columns of the p-value matrix, i.e.
-#'   `outcome_vars` (`outcome_margin = 2`).
+#' @param eps Minimum residual variance after standardizing both variables.
+#' @param fdr_scope BH across distinct testable pairs (`"matrix"`), within
+#'   each column (`"per_outcome"`) or within each row (`"per_predictor"`).
+#'   Variables are never tested against themselves.
 #' @param cluster_rows,cluster_columns Logical; cluster predictor rows and/or
 #'   outcome columns from their displayed correlation profiles. Defaults retain
 #'   the caller-supplied variable order.
@@ -38,9 +37,11 @@
 #'   matrices remain complete. Triangle display is applied only when the same
 #'   variables occur on both axes.
 #'
-#' @return A list. `Unadjusted` and `FDRCorrected` each contain `r`, `p`,
-#'   `npairs`, and `plot`. The standardized aliases `p` (same as `Unadjusted`)
-#'   and `p_fdr` (same as `FDRCorrected`) are also included.
+#' @return Use `$Unadjusted$plot` and `$FDRCorrected$plot` to view the heatmaps.
+#' Each branch contains `r`, `p` and `npairs` matrices. Check `npairs` for the
+#' number of observations contributing to each cell and `$Diagnostics` for
+#' unavailable comparisons. `$Results` and `$Metadata` contain the long-form
+#' results and settings. `$p` and `$p_fdr` alias the two branches.
 #' @param Data \strong{Deprecated} (since 19.15.0). Use \code{data} instead.
 #' @param xVars \strong{Deprecated} (since 19.15.0). Use \code{predictor_vars} instead.
 #' @param yVars \strong{Deprecated} (since 19.15.0). Use \code{outcome_vars} instead.
@@ -50,33 +51,33 @@
 #' data(SampleVariableTypes)
 #'
 #' # Attach labels for readable axes
-#' Labelled <- RevalueData(SampleData, SampleVariableTypes)$RevaluedData
+#' df_All <- RevalueData(SampleData, SampleVariableTypes)$RevaluedData
 #'
 #' # Square heatmap: the same 10 variables on both axes
-#' vars <- c("age", "AXL", "Adiponectin", "Alpha_1_Antitrypsin",
+#' vars_Biomarkers <- c("age", "AXL", "Adiponectin", "Alpha_1_Antitrypsin",
 #'           "Alpha_2_Macroglobulin", "Apolipoprotein_A1", "Apolipoprotein_B",
 #'           "C_Reactive_Protein", "Cortisol", "Insulin")
 #'
 #' square <- PlotCorrelationsHeatmap(
-#'   Labelled,
-#'   predictor_vars = vars,
-#'   outcome_vars = vars
+#'   df_All,
+#'   predictor_vars = vars_Biomarkers,
+#'   outcome_vars = vars_Biomarkers
 #' )
 #' square$Unadjusted$plot
 #' square$FDRCorrected$plot
 #'
 #' # Show each symmetric pair once; estimates and p-value matrices stay full.
 #' upper <- PlotCorrelationsHeatmap(
-#'   Labelled,
-#'   predictor_vars = vars,
-#'   outcome_vars = vars,
+#'   df_All,
+#'   predictor_vars = vars_Biomarkers,
+#'   outcome_vars = vars_Biomarkers,
 #'   triangle = "upper"
 #' )
 #' upper$FDRCorrected$plot
 #'
 #' # Rectangular heatmap: different variables on x and y
 #' rectangular <- PlotCorrelationsHeatmap(
-#'   Labelled,
+#'   df_All,
 #'   predictor_vars = c("age", "AXL", "Adiponectin", "Cortisol", "Insulin"),
 #'   outcome_vars = c("Apolipoprotein_A1", "Apolipoprotein_B",
 #'                    "C_Reactive_Protein", "Ferritin", "Leptin")
@@ -87,14 +88,28 @@
 
 #' @inheritParams inference-results
 #' @section Statistical results and provenance:
-#' See [inference-results] for the shared `Results` and `Metadata` contract.
+#' See [inference-results] for the columns in `Results` and the model settings in `Metadata`.
+#'
+#' @section Reading the plot:
+#' * **Rows** show predictors.
+#' * **Columns** show outcomes.
+#' * **Color** shows the signed correlation.
+#' * **Shape and size** are fixed for the tiles. Stars indicate significance.
+#' * **Missing cells**. A correlation cannot be estimated if a variable is constant
+#'   or too few paired observations remain. Check whether the display hides one
+#'   triangle of a symmetric matrix.
+#' @seealso [See full example](https://rdastgh1.github.io/SciDataReportR/articles/PlotCorrelationsHeatmap.html)
+#' @seealso [PlotBlandAltman()],
+#'   [PlotAssociations()],
+#'   [PlotCorrelationComparisons()],
+#'   [PlotSplitCorrelationHeatmap()]
 PlotCorrelationsHeatmap <- function(data,
     predictor_vars = NULL,
     outcome_vars = NULL,
     covariates = NULL,
     method = "pearson",
     Relabel = TRUE,
-    Ordinal = lifecycle::deprecated(),
+    Ordinal = NULL,
     TreatOrdinalAs = "Categorical",
     min_n = 3,
     eps = 1e-12,
@@ -138,9 +153,9 @@ PlotCorrelationsHeatmap <- function(data,
   }
   covars <- covariates
 
-  if (lifecycle::is_present(Ordinal)) {
-    lifecycle::deprecate_warn("20.20.0", "PlotCorrelationsHeatmap(Ordinal)", "PlotCorrelationsHeatmap(TreatOrdinalAs)")
-    TreatOrdinalAs <- if (isTRUE(Ordinal)) "Continuous" else "Exclude"
+  if (!is.null(Ordinal)) {
+    TreatOrdinalAs <- .OrdinalMode(Ordinal, if (!missing(TreatOrdinalAs)) TreatOrdinalAs,
+      c("Continuous", "Exclude"))
   }
   TreatOrdinalAs <- match.arg(TreatOrdinalAs, c("Categorical", "Continuous", "Both", "Exclude"))
   if (TreatOrdinalAs %in% c("Categorical", "Both")) {
@@ -169,6 +184,12 @@ PlotCorrelationsHeatmap <- function(data,
     stop("Data must be a data.frame.")
   }
 
+  if (!is.numeric(eps) || length(eps) != 1L || !is.finite(eps) || eps < 0) {
+    stop("eps must be a finite nonnegative variance tolerance.")
+  }
+  if (!is.numeric(min_n) || length(min_n) != 1L || !is.finite(min_n) || min_n < 1 || min_n != floor(min_n)) {
+    stop("min_n must be a positive integer.")
+  }
   method <- tolower(method)
 
   if (!method %in% c("pearson", "spearman", "kendall")) {
@@ -183,7 +204,7 @@ PlotCorrelationsHeatmap <- function(data,
 
   if (is.null(xVars)) {
 
-    xVars <- getNumVars(
+    xVars <- GetNumVars(
       Data,
       Ordinal = identical(TreatOrdinalAs, "Continuous")
     )
@@ -192,11 +213,6 @@ PlotCorrelationsHeatmap <- function(data,
   if (is.null(yVars)) {
 
     yVars <- xVars
-    removediag <- TRUE
-
-  } else {
-
-    removediag <- FALSE
   }
 
   # Names the user supplied must exist. Silently intersecting them away used to
@@ -339,7 +355,8 @@ PlotCorrelationsHeatmap <- function(data,
   )
 
   MP <- MC
-  MN <- MC
+  MN <- MK <- MLow <- MHigh <- MC
+  MReason <- matrix(NA_character_, nrow(MC), ncol(MC), dimnames = dimnames(MC))
 
   # =========================================================
   # Main loop
@@ -352,9 +369,7 @@ PlotCorrelationsHeatmap <- function(data,
       xname <- xVars[xi]
       yname <- yVars[yi]
 
-      vars_needed <- unique(
-        c(xname, yname, covars)
-      )
+      if (xname == yname) next
 
       # -----------------------------------
       # Build temporary dataset
@@ -371,6 +386,10 @@ PlotCorrelationsHeatmap <- function(data,
       MC[xi, yi] <- pair_result$r
       MP[xi, yi] <- pair_result$p
       MN[xi, yi] <- pair_result$n
+      MK[xi, yi] <- pair_result$k
+      MLow[xi, yi] <- pair_result$low
+      MHigh[xi, yi] <- pair_result$high
+      MReason[xi, yi] <- pair_result$reason
 
     }
   }
@@ -379,26 +398,7 @@ PlotCorrelationsHeatmap <- function(data,
   # Symmetric cleanup
   # =========================================================
 
-  if (removediag) {
-
-    diag(MC) <- NaN
-    diag(MP) <- NaN
-  }
-
-  MC[MN < min_n] <- NaN
-  MP[MN < min_n] <- NaN
-
-  # =========================================================
-  # FDR correction
-  # =========================================================
-
-  # Outcomes are the columns (outcome_vars); see ApplyFDRCorrection().
-  M_FDR <- ApplyFDRCorrection(
-    MP,
-    fdr_scope = fdr_scope,
-    outcome_margin = 2,
-    method = "fdr"
-  )
+  M_FDR <- CorrelationAdjust(MP, fdr_scope)
 
   # =========================================================
   # Plot dataframe
@@ -414,14 +414,18 @@ PlotCorrelationsHeatmap <- function(data,
   plot.data$P <- as.vector(MP)
   plot.data$P_adj <- as.vector(M_FDR)
   plot.data$nPairs <- as.vector(MN)
+  plot.data$CovariateDf <- as.vector(MK)
+  plot.data$ConfLow <- as.vector(MLow)
+  plot.data$ConfHigh <- as.vector(MHigh)
+  plot.data$Reason <- as.vector(MReason)
 
-  plot.data$stars <- .FormatPValueStars(
+  plot.data$stars <- CorrelationStars(
     ScidrInferenceP(plot.data$P, plot.data$P_adj),
-    IncludeTrendSymbol = IncludeTrendSymbol
+    threshold = Pthresh, IncludeTrendSymbol = IncludeTrendSymbol
   )
-  plot.data$stars_FDR <- .FormatPValueStars(
+  plot.data$stars_FDR <- CorrelationStars(
     plot.data$P_adj,
-    IncludeTrendSymbol = IncludeTrendSymbol
+    threshold = Pthresh, IncludeTrendSymbol = IncludeTrendSymbol
   )
 
   # =========================================================
@@ -533,7 +537,7 @@ PlotCorrelationsHeatmap <- function(data,
 
       ggplot2::scale_y_discrete(labels = x_axis_labels) +
 
-      ggplot2::labs(subtitle = if (starvar == "stars") "Significance: raw p-values (no multiple-comparison correction)" else ScidrAdjustedSignificanceSubtitle(fdr_scope)) +
+      ggplot2::labs(subtitle = if (starvar == "stars" && .scidr_inference$PVar != "PValueFDR") "Significance: raw p-values (no multiple-comparison correction)" else ScidrAdjustedSignificanceSubtitle(fdr_scope)) +
       ggplot2::theme_bw() +
 
       ggplot2::theme(
@@ -582,6 +586,11 @@ PlotCorrelationsHeatmap <- function(data,
     Relabel = Relabel,
     AxisOrder = AxisOrder,
     Triangle = triangle,
+    Reason = MReason,
+    CovariateDf = MK,
+    ConfLow = MLow, ConfHigh = MHigh,
+    Eps = eps,
+    MinN = min_n,
     Covariates = covars,
     CovariatesMissing = covars_missing
   )

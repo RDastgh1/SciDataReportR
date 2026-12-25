@@ -82,9 +82,45 @@ membership-probability figures; and \code{Stability$plots} holds subsample
 agreement, per-cluster recovery, and noise recovery.
 }
 \description{
-Best for irregularly shaped numeric clusters, variable density,
-and data where a meaningful noise/outlier group is expected.
+Use HDBSCAN to identify dense groups of participants and flag observations outside
+those groups as noise.
 }
+\section{Data requirements}{
+
+Name ordered factors explicitly in \code{variables} to include them. The model uses
+their level ranks and applies the same ranks to new participants.
+
+Use one row per participant and one numeric column per measurement. Standardize
+measurements recorded in different units.
+}
+
+\section{Choosing the number of clusters}{
+
+HDBSCAN determines the number of clusters. Use \code{method = "exploratory"} to compare
+\code{minPts_range} and \code{cluster_selection_epsilon_range}. With \code{method = "finalize"},
+specify \code{final_minPts} and \code{final_cluster_selection_epsilon}.
+}
+
+\section{Evaluating cluster quality}{
+
+Compare cluster sizes, the proportion assigned to noise and stability across
+settings. Use \code{stability_resamples} to assess how often the groups recur in
+subsamples.
+}
+
+\section{Assigning new participants}{
+
+Pass the fitted model and the new data to \code{\link[=Cluster_Project]{Cluster_Project()}}. Use the nearest
+training core point and the fitted distance rule. A participant can remain
+unassigned.
+}
+
+\section{Limitations}{
+
+Projection approximates the density-based fit. A cluster specific to the new
+cohort cannot be discovered by projection.
+}
+
 \section{Stability output}{
 
 Stability assesses internal reproducibility by full-pipeline 90\% participant
@@ -225,12 +261,10 @@ consensus co-assignment.
 
 \section{Native output scheme}{
 
-The nine non-SOM pipelines retain their existing clustering, preprocessing,
-probability and distance calculations; novelty now determines fit labels. Person-level results live in DataWithClusters, with integer Cluster
-(HDBSCAN noise is 0), input order preserved, and incomplete people retained.
-Native MCA training retains its existing treatment of missing categories:
-such a training row can remain assigned. Incomplete projected rows remain
-unmapped. This cleanup does not change that training/projection distinction.
+\code{DataWithClusters} retains the input rows in order. The \code{Cluster}
+column contains integer assignments. HDBSCAN uses 0 for noise.
+MCA can retain missing categories during training. \code{\link[=Cluster_Project]{Cluster_Project()}}
+uses available measurements when the minimum coverage requirement is met.
 Probabilistic workflows (Mclust, PCA + Mclust, MCA + Mclust and latent class)
 provide MembershipProbability (largest assigned-class posterior), Prob_1,
 Prob_2, etc. (person-level class posteriors), Entropy (normalized to 0-1),
@@ -284,33 +318,18 @@ seed + 2 modulo the largest R integer and stored under Specification$seeds.
 The added calibration phase restores the caller's random stream.
 }
 
-\examples{
-\donttest{
-data("SimulatedPhenotypeData")
-df_Training <- dplyr::filter(SimulatedPhenotypeData, .data$Cohort == "Training")
-df_Projection <- dplyr::filter(SimulatedPhenotypeData, .data$Cohort == "Projection")
-review <- CreateClusterModel_HDBSCAN(
-  df_Training, c("DensityX", "DensityY"), minPts_range = c(6, 10),
-  cluster_selection_epsilon_range = c(0, 0.05),
-  stability_resamples = 2
-)
-review$ModelInfo_HDBSCAN$fit_table
-review$ModelInfo_HDBSCAN$AHP$recommendation
-review$plots$fit_plot
-review$plots$density_review
-model <- CreateClusterModel_HDBSCAN(
-  df_Training, c("DensityX", "DensityY"), method = "finalize",
-  final_minPts = 10, final_cluster_selection_epsilon = 0,
-  stability_resamples = 2
-)
-model$plots$density_review
-model$plots$cluster_persistence
-model$plots$outlier_score_by_cluster
-projected <- ProjectCluster(model, df_Projection)
-projected$ProjectionFit$plots$nearest_core_support
-}
-}
 \references{
+\code{dbscan::hdbscan()} identifies clusters and noise points.
+
+Hahsler M, Piekenbrock M, Doran D (2019). dbscan: Fast Density-Based
+Clustering with R. Journal of Statistical Software, 91(1), 1-30.
+\doi{10.18637/jss.v091.i01}
+
 McInnes L, Healy J, Astels S. hdbscan: Hierarchical density based
 clustering. \emph{J Open Source Softw.} 2017;2(11):205.
+}
+\seealso{
+\code{\link[=Cluster_Project]{Cluster_Project()}},
+\code{\link[=Cluster_CompareModels]{Cluster_CompareModels()}},
+\code{\link[=Cluster_CompareMethodStability]{Cluster_CompareMethodStability()}}
 }

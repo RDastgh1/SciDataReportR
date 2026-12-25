@@ -7,27 +7,46 @@
 AssessFeatureMissingness(
   data,
   variables = NULL,
-  missing_threshold = 0.5,
+  max_missing = 0.5,
   intensity_heuristic = TRUE,
-  intensity_cutoff = 0.3
+  intensity_cutoff = 0.3,
+  missing_threshold = lifecycle::deprecated()
 )
 }
 \arguments{
 \item{data}{A data frame with samples in rows.}
 
-\item{variables}{Character vector of numeric feature columns.}
+\item{variables}{Character vector of numeric feature columns.
+Ordered factors selected here use level ranks (1, 2, 3, ...).}
 
-\item{missing_threshold}{Numeric proportion above which a feature is flagged.}
+\item{max_missing}{Numeric proportion above which a feature is flagged.}
 
 \item{intensity_heuristic}{Logical. Whether to calculate the exploratory
 missingness-versus-sample-intensity correlation.}
 
 \item{intensity_cutoff}{Minimum absolute correlation for an
 intensity-dependent flag.}
+
+\item{missing_threshold}{Deprecated. Use \code{max_missing}.}
 }
 \value{
 A list with a feature-level \code{summary} tibble and \code{plot}.
 }
 \description{
-Assess missingness in a wide feature matrix
+Count missing values for each feature and flag features above the
+specified threshold. Use \code{\link[=PlotMissingData]{PlotMissingData()}} to see which participants
+have missing measurements.
+}
+\examples{
+data(SampleData)
+data(SampleVariableTypes)
+df_All <- RevalueData(SampleData, SampleVariableTypes)$RevaluedData
+vars_Biomarkers <- c("AXL", "Adiponectin", "Apolipoprotein_A1")
+
+missingness <- AssessFeatureMissingness(df_All, variables = vars_Biomarkers)
+missingness$summary
+}
+\seealso{
+\code{\link[=PlotMissingData]{PlotMissingData()}},
+\code{\link[=TransformFeatureMatrix]{TransformFeatureMatrix()}}
 }

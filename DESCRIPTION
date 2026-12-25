@@ -1,14 +1,17 @@
 Package: SciDataReportR
 Title: Workflow Infrastructure for Reproducible Scientific Data Reporting
-Version: 22.0.0
+Version: 23.0.0
 Authors@R: 
     c(person("Raha", "Dastgheyb", , "raha@jhmi.edu", role = c("aut", "cre"),
            comment = c(ORCID = "0000-0002-4992-711X")),
       person("Aparna", "Bhattacharyya", role = "ctb",
              comment = "Original split-triangle correlation heatmap wrapper"))
-Author: Raha Dastgheyb [aut, cre], Aparna Bhattacharyya [ctb]
 Maintainer: Raha Dastgheyb <raha@jhmi.edu>
-Description: Workflow infrastructure for turning labelled, researcher-native life science data frames into reproducible exploratory analyses, metadata-aware reports, statistical comparisons, dimensionality reduction workflows, clustering/projection pipelines, scientific visualizations, and report-ready outputs.
+Description: Use a codebook to recode missing values, order categories and
+    label variables in tables and plots. Compare participant groups, fit
+    regression models and examine associations among clinical measurements
+    and biomarkers. Fit dimension reduction and clustering models in one
+    cohort and apply them to new participants.
 License: MIT + file LICENSE
 Encoding: UTF-8
 Roxygen: list(markdown = TRUE)
@@ -27,6 +30,7 @@ Imports:
     grid,
     labelled,
     lifecycle,
+    lpSolve,
     magrittr,
     pROC,
     sjlabelled,
@@ -40,14 +44,15 @@ Imports:
     paletteer,
     parallelly,
     purrr,
-    ps,
     rlang,
-    rpart,
     scales,
     stringr,
     tidyselect,
     viridisLite
 Suggests:
+    ps,
+    rpart,
+    logistf,
     BiocParallel,
     fgsea,
     GSVA (>= 1.50.0),
@@ -81,7 +86,6 @@ Suggests:
     bslib,
     car,
     cowplot,
-    DescTools,
     DT,
     effectsize,
     emmeans,
@@ -96,6 +100,7 @@ Suggests:
     glmnet,
     gt,
     haven,
+    here,
     Hmisc,
     irlba,
     janitor,

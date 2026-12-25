@@ -245,84 +245,55 @@
   )
 }
 
-
-#' Apply an evidence-aware p-value color scale
+#' Color and fill scales for p-values
 #'
-#' Maps raw p-values to either the Inferno or Viridis color palette using a
-#' threshold-aware transformation. The transformation allocates additional
-#' visual resolution around commonly interpreted p-value thresholds of 0.05,
-#' 0.01, and 0.001. Values above 0.05 are progressively desaturated to reduce
-#' their visual emphasis while retaining a continuous representation of the
-#' underlying p-values. The colorbar uses the same warped coordinates, so its
-#' raw p-value labels remain separated around these thresholds. Use this scale
-#' when p-values are mapped to the `color` aesthetic.
+#' @name PValueScales
+#' @description
+#' Use `scale_color_pvalue()` for points and lines and `scale_fill_pvalue()`
+#' for bars and heatmap cells. Supply p-values on their original scale.
+#' The color scale gives more space to values near 0.05, 0.01 and 0.001.
+#' Colors become less saturated above 0.05.
 #'
-#' @param palette A character value specifying the color palette. Must be
-#'   `"inferno"` or `"viridis"`. Defaults to `"inferno"`.
-#' @param direction A numeric value controlling the direction of the palette.
-#'   Use `-1`, the default, for darker colors to indicate smaller p-values and
-#'   stronger statistical evidence. Use `1` to reverse the palette.
-#' @param name The legend title. Defaults to `"P-value"`.
-#' @param breaks A numeric vector of raw p-values to display as legend breaks.
-#'   Defaults to commonly interpreted statistical thresholds and reference
-#'   values.
-#' @param labels A function or character vector used to label the legend
-#'   breaks. By default, the legend displays raw p-values rather than
-#'   transformed values.
-#' @param limits A numeric vector containing the minimum and maximum p-values
-#'   represented by the scale. Values outside these limits are squished to
-#'   the nearest limit. Defaults to `c(1e-8, 1)`.
-#' @param na.value The color assigned to missing p-values. Defaults to
-#'   `"grey80"`.
-#' @param guide A guide function or guide name. The default, `NULL`, uses a
-#'   taller colorbar so the threshold-aware breaks remain legible. Supply
-#'   `"colourbar"` for ggplot2's standard-sized colorbar or another guide to
-#'   override this behavior.
-#' @param ... Additional arguments passed to [ggplot2::continuous_scale()].
+#' @param palette Either `"inferno"` or `"viridis"`.
+#' @param direction With `-1`, smaller p-values have darker colors. Use `1`
+#'   to reverse the palette.
+#' @param name Legend title.
+#' @param breaks P-values to show on the legend.
+#' @param labels Function or character vector for the legend labels.
+#' @param limits Range of p-values. Values outside the range use the color
+#'   at the nearest limit.
+#' @param na.value Color for missing values.
+#' @param guide Legend guide. The default is a taller color bar.
+#'   Use `"colourbar"` for the standard ggplot2 color bar.
+#' @param ... Additional arguments to `ggplot2::continuous_scale()`.
+#' @return A continuous ggplot2 scale.
 #'
-#' @return A continuous ggplot2 color scale.
+#' @references
+#' Both scales use `ggplot2::continuous_scale()`.
+#'
+#' Wickham H (2016). ggplot2: Elegant Graphics for Data Analysis.
+#' Springer-Verlag New York. ISBN 978-3-319-24277-4.
+#' \doi{10.1007/978-3-319-24277-4}
 #'
 #' @examples
-#' \donttest{
-#' data(SampleData)
-#' data(SampleVariableTypes)
-#'
-#' Labelled <- RevalueData(SampleData, SampleVariableTypes)$RevaluedData
-#'
-#' # Four outcomes by six predictors: 24 standardized associations.
-#' screen <- MakeUnivariateRegressionTable(
-#'   data = Labelled,
-#'   outcome_vars = c("tau", "p_tau", "AXL", "Ferritin"),
-#'   predictor_vars = c(
-#'     "age", "sex", "Adiponectin", "Cortisol", "Insulin", "Leptin"
-#'   ),
-#'   Standardize = TRUE
+#' df_Results <- data.frame(
+#'   Measure = c("Age", "Education", "Visit"),
+#'   Estimate = c(-0.4, 0.3, 0.1),
+#'   PValue = c(0.002, 0.03, 0.25)
 #' )
+#' ggplot2::ggplot(df_Results, ggplot2::aes(Estimate, Measure, color = PValue)) +
+#'   ggplot2::geom_point(size = 3) +
+#'   scale_color_pvalue()
 #'
-#' # A volcano plot is the natural home for this scale: effect size on x,
-#' # evidence on y, and the colour reinforcing where the thresholds fall so
-#' # the eye is not left to judge distance along a log axis.
-#' ggplot2::ggplot(
-#'   screen$Results,
-#'   ggplot2::aes(
-#'     x = Estimate,
-#'     y = -log10(PValue),
-#'     color = PValue
-#'   )
-#' ) +
-#'   ggplot2::geom_point(size = 2.5) +
-#'   ggplot2::geom_hline(yintercept = -log10(0.05), linetype = "dashed") +
-#'   ggplot2::geom_vline(xintercept = 0, linetype = "dotted") +
-#'   scale_color_pvalue() +
-#'   ggplot2::labs(
-#'     title = "Standardized associations across four outcomes",
-#'     subtitle = "Dashed line: p = 0.05. Dotted line: no effect.",
-#'     x = "Estimate per SD", y = expression(-log[10](p))
-#'   ) +
-#'   ggplot2::theme_bw()
-#' }
-#'
+#' ggplot2::ggplot(df_Results, ggplot2::aes(Estimate, Measure, fill = PValue)) +
+#'   ggplot2::geom_col() +
+#'   scale_fill_pvalue()
+#' @rdname PValueScales
+#' @order 1
 #' @export
+#' @seealso [ColorScales],
+#'   [SciDataPalette()],
+#'   [geom_starcaption()]
 scale_color_pvalue <- function(
     palette = "inferno",
     direction = -1,
@@ -356,84 +327,8 @@ scale_color_pvalue <- function(
   )
 }
 
-
-#' Apply an evidence-aware p-value fill scale
-#'
-#' Maps raw p-values to either the Inferno or Viridis color palette using a
-#' threshold-aware transformation. The transformation allocates additional
-#' visual resolution around commonly interpreted p-value thresholds of 0.05,
-#' 0.01, and 0.001. Values above 0.05 are progressively desaturated to reduce
-#' their visual emphasis while retaining a continuous representation of the
-#' underlying p-values. The colorbar uses the same warped coordinates, so its
-#' raw p-value labels remain separated around these thresholds. Use this scale
-#' when p-values are mapped to the `fill` aesthetic.
-#'
-#' @param palette A character value specifying the color palette. Must be
-#'   `"inferno"` or `"viridis"`. Defaults to `"inferno"`.
-#' @param direction A numeric value controlling the direction of the palette.
-#'   Use `-1`, the default, for darker colors to indicate smaller p-values and
-#'   stronger statistical evidence. Use `1` to reverse the palette.
-#' @param name The legend title. Defaults to `"P-value"`.
-#' @param breaks A numeric vector of raw p-values to display as legend breaks.
-#'   Defaults to commonly interpreted statistical thresholds and reference
-#'   values.
-#' @param labels A function or character vector used to label the legend
-#'   breaks. By default, the legend displays raw p-values rather than
-#'   transformed values.
-#' @param limits A numeric vector containing the minimum and maximum p-values
-#'   represented by the scale. Values outside these limits are squished to
-#'   the nearest limit. Defaults to `c(1e-8, 1)`.
-#' @param na.value The fill color assigned to missing p-values. Defaults to
-#'   `"grey80"`.
-#' @param guide A guide function or guide name. The default, `NULL`, uses a
-#'   taller colorbar so the threshold-aware breaks remain legible. Supply
-#'   `"colourbar"` for ggplot2's standard-sized colorbar or another guide to
-#'   override this behavior.
-#' @param ... Additional arguments passed to [ggplot2::continuous_scale()].
-#'
-#' @return A continuous ggplot2 fill scale.
-#'
-#' @examples
-#' \donttest{
-#' data(SampleData)
-#' data(SampleVariableTypes)
-#'
-#' Labelled <- RevalueData(SampleData, SampleVariableTypes)$RevaluedData
-#'
-#' # A univariate screen: each biomarker against diagnosis, standardized so the
-#' # effect sizes are comparable.
-#' screen <- MakeUnivariateRegressionTable(
-#'   data = Labelled,
-#'   outcome_vars = "Diagnosis",
-#'   predictor_vars = c(
-#'     "age", "sex", "AXL", "Adiponectin", "Cortisol",
-#'     "Ferritin", "Insulin", "Leptin", "tau", "p_tau"
-#'   ),
-#'   Standardize = TRUE
-#' )
-#'
-#' # Bar length is the effect, fill is the evidence for it. Reading the two
-#' # together is the point: a long pale bar is a large estimate nobody should
-#' # rely on, and a short dark bar is a small effect that is real.
-#' ggplot2::ggplot(
-#'   screen$Results,
-#'   ggplot2::aes(
-#'     x = Estimate,
-#'     y = stats::reorder(TermLabel, Estimate),
-#'     fill = PValue
-#'   )
-#' ) +
-#'   ggplot2::geom_col() +
-#'   ggplot2::geom_vline(xintercept = 1, linetype = "dashed") +
-#'   scale_fill_pvalue() +
-#'   ggplot2::labs(
-#'     title = "Association with impairment, per standard deviation",
-#'     subtitle = "Dashed line: odds ratio of 1, no association",
-#'     x = "Odds ratio per SD", y = NULL
-#'   ) +
-#'   ggplot2::theme_bw()
-#' }
-#'
+#' @rdname PValueScales
+#' @order 2
 #' @export
 scale_fill_pvalue <- function(
     palette = "inferno",

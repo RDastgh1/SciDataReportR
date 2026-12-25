@@ -1,7 +1,12 @@
 #' Transform selected features in a wide data frame
 #'
+#' @description Apply the same transformation to selected numeric measurements. Compare
+#' skewness before and after transformation to decide whether to use the
+#' transformed values.
+#'
 #' @param data A data frame with samples in rows.
 #' @param variables Character vector of numeric feature columns.
+#'   Ordered factors selected here use level ranks (1, 2, 3, ...).
 #' @param method One of `"none"`, `"log1p"`, `"log2"`, `"log10"`, or `"glog"`.
 #' @param pseudocount Numeric value added before plain-log transformations.
 #' @param glog_lambda Positive stabilization value. glog uses base 2 and
@@ -10,7 +15,21 @@
 #'
 #' @return A list with transformed `data`, a feature-level `summary`, and a
 #'   before/after skewness `plot`.
+#' @examples
+#' data(SampleData)
+#' data(SampleVariableTypes)
+#' df_All <- RevalueData(SampleData, SampleVariableTypes)$RevaluedData
+#' vars_Biomarkers <- c("AXL", "Adiponectin", "Apolipoprotein_A1")
+#'
+#' # Some measurements are negative. Use the generalized log.
+#' transformed <- TransformFeatureMatrix(
+#'   df_All, variables = vars_Biomarkers, method = "glog"
+#' )
+#' transformed$summary
+
 #' @export
+#' @seealso [AssessFeatureMissingness()],
+#'   [PlotMissingData()]
 TransformFeatureMatrix <- function(
     data,
     variables = NULL,
@@ -18,6 +37,7 @@ TransformFeatureMatrix <- function(
     pseudocount = 1,
     glog_lambda = 1
 ) {
+  data <- .ScoreOrdinals(data, variables)
   variables <- ValidateFeatureMatrix(data, variables)
   method <- match.arg(method)
   if (!is.numeric(pseudocount) || length(pseudocount) != 1 || is.na(pseudocount) || pseudocount <= 0) {

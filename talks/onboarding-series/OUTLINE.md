@@ -215,7 +215,7 @@ the functions it governs.
 ```r
 data("SampleData")
 df_Raw <- SampleData
-VariableTypes_Template <- CreateVariableTypesTemplate(df_Raw)
+VariableTypes_Template <- Codebook_CreateTemplate(df_Raw)
 ```
 Show what the generated template looks like — mostly guesses that need
 human review.
@@ -258,8 +258,8 @@ That is not a shortcut or a violation — but say so in the file.
 
 ## 2.12 Seeing the codebook in a report
 ```r
-df_DataDictionary <- MakeDataDictionary(df_Revalued)
-FormattedDataDictionary(df_Revalued)
+df_DataDictionary <- Codebook_MakeDictionary(df_Revalued)
+Codebook_FormattedDictionary(df_Revalued)
 ```
 Read-only display for collaborators. Note `UpdateDataDictionary()`.
 
@@ -269,16 +269,16 @@ is usually slightly wrong.
 
 ## 2.14 Validating a merge
 ```r
-df_Merged <- safe_merge(df_A, df_B, by = "ID")
-ValidateMerge(df_A, df_B, df_Merged, keys = "ID",
+df_Merged <- Merge_SafeMerge(df_A, df_B, by = "ID")
+Merge_Validate(df_A, df_B, df_Merged, keys = "ID",
               expected_relationship = "one-to-one")
 ```
-Show `PlotMergeValidation()` output. Emphasize `expected_relationship` —
+Show `Merge_PlotValidation()` output. Emphasize `expected_relationship` —
 you state your expectation and the function checks it.
 `# TODO:` build a small two-frame example with a deliberate duplicate key.
 
 ## 2.15 Exploring a bad merge
-`ExploreMergeValidation()`, `merge_summary_table()`, `merge_detail()`.
+`Merge_ExploreValidation()`, `Merge_SummaryTable()`, `Merge_Detail()`.
 What to document: unmatched IDs, duplicated keys, rows gained, columns
 gained.
 
@@ -288,14 +288,14 @@ Merge_ByClosestTime(df_Clinical, df_Labs,
                     TimeVar1 = "VisitDate", TimeVar2 = "DrawDate",
                     keys = "ID", is_date = TRUE)
 ```
-Also `MergeFragmentedRecords()` for split records.
+Also `Merge_FragmentedRecords()` for split records.
 Full longitudinal treatment is Deck 5.
 
 ## 2.17 Comparing two versions of a dataset
 ```r
-CompareDatasets(df_v1, df_v2)
-ExploreDatasetComparison(...)
-PlotDatasetComparison(...)
+comparison <- Dataset_Compare(df_v1, df_v2, keys = "study_id")
+comparison$Plots$StructureChanges
+Dataset_ExploreComparison(comparison)
 ```
 Use case: the data manager sends a re-export and you need to know what moved.
 
@@ -310,14 +310,14 @@ one sentence each, and which variables are now off the table.
 As you derive variables — recodes, composites, cluster assignments — they
 go into the codebook too:
 ```r
-AddToCodebook(...); UpdateCodebook(...)
-CombineCodebooks(...); MergeCodebooks(...)
+Codebook_AddVariable(...); Codebook_Update(...)
+Codebook_Merge(...)
 ```
-Mention `CodebookMergeApp()` for the interactive case.
+Mention `Codebook_MergeApp()` for the interactive case.
 
 ## 2.20 Other cleaning tools
-`ReplaceMissingCode()`, `ReplaceMissingLabels()`, `ReValueFactors()`,
-`ConvertOrdinalToNumeric()`, `reverseFactorLevels()`, `windsorize()`,
+`RevalueData()`, `ReplaceMissingLabels()`, `ReValueFactors()`,
+`ConvertOrdinalToNumeric()`, `ReverseFactorLevels()`, `Winsorize()`,
 `IQROutliers()`. One line each — a menu, not a lesson.
 
 ## 2.21 Importing from elsewhere
@@ -344,9 +344,9 @@ list, not a results section. State this early and repeat it.
 
 ## 3.3 Getting variable sets
 ```r
-vars_Continuous  <- getNumVars(df_Revalued, Ordinal = FALSE)
-vars_Categorical <- getCatVars(df_Revalued)
-vars_Binary      <- getBinaryVars(df_Revalued)
+vars_Continuous  <- GetNumVars(df_Revalued, Ordinal = FALSE)
+vars_Categorical <- GetCatVars(df_Revalued)
+vars_Binary      <- GetBinaryVars(df_Revalued)
 ```
 And pulling sets from the codebook:
 ```r
@@ -454,8 +454,7 @@ Menu slide, one line each.
 ## 3.17 Interaction screening
 ```r
 PlotInteractionEffectsMatrix(...)
-PlotNumInteractionEffectsMatrix(...)
-PlotCatInteractionEffectsMatrix(...)
+PlotInteractionEffectsMatrix(..., mode = "coefficients")
 PlotInteractionEffectsContinuous(...)
 ```
 Caution slide: interactions are underpowered; screening them multiplies the
@@ -545,7 +544,7 @@ table → figure handoff explicitly.
 
 ## 4.9 Biomarker performance
 ```r
-EvaluateBiomarkerPerformance(df_Revalued,
+Biomarker_EvaluatePerformance(df_Revalued,
                              outcome_var = "Diagnosis",
                              biomarker_var = "Ab_42",
                              covariates = c("age", "sex"),
@@ -564,7 +563,7 @@ apparent AUC from the training data is not a result.
 
 ## 4.12 Screening many biomarkers
 ```r
-ScreenBiomarkerPerformance(...)
+Biomarker_ScreenPerformance(...)
 ```
 Plus `PlotBlandAltman()` for method-comparison / agreement questions.
 
@@ -574,9 +573,9 @@ deck asks "what structure is in this feature block?"
 
 ## 4.14 PCA
 ```r
-pca_obj <- CreatePCAObject(df_Revalued, variables = vars_Features)
-plotPCA(pca_obj)
-ExtractPCAComponentSummary(pca_obj)
+pca_obj <- PCA_CreateObject(df_Revalued, variables = vars_Features)
+PCA_Plot(pca_obj)
+PCA_ExtractComponentSummary(pca_obj)
 ```
 Scree plot, loadings lollipop, how many components to keep.
 (`CreatePCATable()` is the old name.)
@@ -587,45 +586,45 @@ over-narrating PC3.
 
 ## 4.16 Categorical structure
 ```r
-CreateMCAObject(...)
+MCA_CreateObject(...)
 ```
 MCA as the categorical analogue. When it's the right tool.
 
 ## 4.17 Standardizing within a cohort
 ```r
-z_obj <- CreateZScoreObject(df_Revalued, variables = vars_Features)
-PlotZScore(...)
-CalcZScore(...); CalcMScore(...); CreateMScoreObject(...)
+z_obj <- ZScore_CreateObject(df_Revalued, variables = vars_Features)
+ZScore_Plot(...)
+CalcZScore(...); CalcMScore(...); MScore_CreateObject(...)
 ```
 
 ## 4.18 Normative modeling
 ```r
-model_T <- CreateNormativeTScoreModel(df_Revalued,
+model_T <- NormativeTScore_CreateModel(df_Revalued,
                                       test_var = "...", count_var = "...",
                                       covariates = c("age", "sex", "education"),
                                       reference_var = "Group",
                                       reference_value = "Control",
                                       include_practice_effect = FALSE)
-ApplyNormativeTScores(df_New, model_T)
+NormativeTScore_Apply(df_New, model_T)
 ```
 Demographically-adjusted T-scores against a reference group. Note the
 practice-effect option for repeated cognitive testing.
 
 ## 4.19 Reliable change
 ```r
-rci <- CreateRCIObject(df_Revalued, variables = vars_Cognition,
+rci <- RCI_CreateObject(df_Revalued, variables = vars_Cognition,
                        DataFormat = "wide", id_var = "ID",
                        Method = "regression",
                        BaselineSpecifier = "_v1", FollowupSpecifier = "_v2")
-ProjectRCI(rci, df_New)
+RCI_Project(rci, df_New)
 ```
 Has this person actually changed, or is it measurement noise?
 
 ## 4.20 **The Create / Project pattern**
 The idea the whole series builds toward. Every `Create*Object()` returns a
 fitted transformation; every `Project*()` applies it, unchanged, to new
-data. `CreatePCAObject()` → `ProjectPCA()`. `CreateZScoreObject()` →
-`ProjectZScore()`. `CreateRCIObject()` → `ProjectRCI()`.
+data. `PCA_CreateObject()` → `PCA_Project()`. `ZScore_CreateObject()` →
+`ZScore_Project()`. `RCI_CreateObject()` → `RCI_Project()`.
 Diagram: cohort A trains, cohort B is scored. No refitting, no leakage.
 
 ## 4.21 Why it matters
@@ -656,29 +655,29 @@ Show the SOM → MClust logic. `Pipeline_SOMClust()` for the wrapper.
 
 ## 4.25 Is the clustering real?
 ```r
-PlotClusterDiagnostic(); PlotClusterSilhouette(); PlotClusterFitReview()
+PlotClusterDiagnostic(); Cluster_PlotSilhouette(); Cluster_PlotFitReview()
 ```
 The honest slide: k-means always returns k clusters. Stability and
 diagnostics before interpretation.
 
 ## 4.26 Describing clusters
 ```r
-PlotClusterCentreHeatmap(); PlotClusterCentreProfile()
-PlotClusterComposition(); PlotClusterBoxplot(); PlotClusterMap()
+PlotGroupHeatmap(); PlotGroupProfiles()
+Cluster_PlotComposition(); PlotGroupBoxplot(); Cluster_PlotMap()
 PlotSpiderChart()
 ```
 Turning cluster indices into phenotypes with names.
 
 ## 4.27 Projecting clusters onto a new cohort
 ```r
-ProjectCluster(cluster_model, df_NewCohort)
+Cluster_Project(cluster_model, df_NewCohort)
 ```
 The pattern again, at the level of a whole pipeline. S3 dispatch means the
 call is identical regardless of which pipeline was fitted.
 
 ## 4.28 Feeding clusters back
 New cluster assignment → add to the data → **add to the codebook**
-(`AddToCodebook()`) → it's now a variable like any other and can go into
+(`Codebook_AddVariable()`) → it's now a variable like any other and can go into
 Deck 3's screening tools. Close the loop back to Deck 2.
 
 ## 4.29 Exercise
@@ -720,7 +719,7 @@ The unspoken decision: how far apart is too far? Document the window.
 
 ## 5.6 Fragmented records
 ```r
-MergeFragmentedRecords(...)
+Merge_FragmentedRecords(...)
 ```
 One participant, several partial rows. Common with REDCap exports.
 
@@ -751,7 +750,7 @@ PlotTimeSwimmer(df_Long, id_var = "ID", Time = "Date",
 `TimeScale = "from_event"` for anchoring on infection/treatment date.
 
 ## 5.10 Change scores done properly
-Callback to `CreateRCIObject()` / `ProjectRCI()` from Deck 4 — the right way
+Callback to `RCI_CreateObject()` / `RCI_Project()` from Deck 4 — the right way
 to ask whether an individual changed. Contrast with naive follow-up-minus-
 baseline.
 
@@ -762,9 +761,10 @@ Being explicit about the boundary prevents her looking for a function that
 isn't there.
 
 ## 5.12 Domain-specific derivations
+
+Load BHP Utilities for the FreeSurfer example.
 ```r
 DeriveFreesurferVolumes(...)
-calculate_pathway_results(); PlotPathway_KT(); CreatePathwayPlot_KT()
 ```
 `# TODO:` confirm which of these she'll actually need.
 

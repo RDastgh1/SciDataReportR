@@ -38,10 +38,7 @@
   if (identical(object$Specification$preprocessing$ZScoreType, "PreZScored")) {
     X <- as.matrix(data[, object$ZScoreVars, drop = FALSE])
   } else {
-    projected <- ProjectZScore(data = data, variables = object$vars_used,
-      parameters = object$ZScoreObject, ParameterInputType = "ZScoreObj",
-      names_prefix = "Z_")
-    X <- as.matrix(projected$ZScores[, object$ZScoreVars, drop = FALSE])
+    X <- as.matrix(.SOMProjectedZScores(object, data))
   }
   X[is.infinite(X) | is.nan(X)] <- NA_real_
   X
@@ -80,10 +77,33 @@
 
 #' Fit covariance-aware K-means clusters on a frozen SOM
 #'
-#' @description Trains the established SOM, then fits K-means to equally
-#'   weighted, whitened node profiles. The frozen regularized node covariance
-#'   defines a shared Mahalanobis metric for node clustering. SOM training and
-#'   best-matching-node assignment retain their original geometry.
+#' @description Fit a self-organizing map (SOM), then group its nodes using K-means on the
+#'   transformed node profiles.
+#'
+#' @section Data requirements:
+#' Name ordered factors explicitly in `variables` to include them. The model uses
+#' their level ranks and applies the same ranks to new participants.
+#'
+#' Use one row per participant and numeric columns on comparable scales. Check the
+#'   number of complete rows available to train the map.
+#'
+#' @section Choosing the number of clusters:
+#' Use `method = "exploratory"` to compare cluster counts in `k_range`. Use `method =
+#'   "finalize"` with `final_k` to fit the selected solution.
+#'
+#' @section Evaluating cluster quality:
+#' Compare the number of participants and nodes per group. Review the group profiles
+#'   and stability. Use `stability_resamples` to assess how often the groups recur in
+#'   subsamples.
+#'
+#' @section Assigning new participants:
+#' Pass the fitted model and the new data to [Cluster_Project()]. Find each
+#'   participant’s best-matching node on the training map and use its saved cluster
+#'   assignment.
+#'
+#' @section Limitations:
+#' Each node has equal weight in K-means, even when participant counts differ.
+#'
 #' @inheritParams CreateClusterModel_SOM_Hierarchical
 #' @param nstart Number of K-means random starts; defaults to 50.
 #' @param covariance_shrinkage Number from zero to one, default 0.05.
@@ -118,21 +138,30 @@
 #'   It accompanies the initial recommendation without changing node labels
 #'   after map assembly. External preprocessing supplied by the caller remains
 #'   externally fixed during refits.
-#' @examples
-#' \donttest{
-#' data("SimulatedPhenotypeData")
-#' model <- CreateClusterModel_SOM_KMeans(
-#'   SimulatedPhenotypeData, paste0("Var", 1:6), method = "finalize",
-#'   final_k = 4, som_xdim = 6, som_ydim = 6)
-#' projected <- ProjectCluster(model, SimulatedPhenotypeData)
-#' projected$ProjectionFit$summary
-#' projected$ProjectionFit$centroid_fit$summary
-#' }
+#'
+#' @references
+#' The model uses `kohonen::supersom()` for the map and `stats::kmeans()`
+#' for clustering. Silhouette widths use `cluster::silhouette()`.
+#'
+#' Wehrens R, Kruisselbrink J (2018). Flexible Self-Organizing Maps in
+#' kohonen 3.0. Journal of Statistical Software, 87(7), 1-18.
+#' \doi{10.18637/jss.v087.i07}
+#'
+#' R Core Team (2026). R: A Language and Environment for Statistical
+#' Computing. R Foundation for Statistical Computing, Vienna, Austria.
+#'
+#' Maechler M, Rousseeuw P, Struyf A, Hubert M, Hornik K (2026). cluster:
+#' Cluster Analysis Basics and Extensions. R package version 2.1.8.2.
+#' \doi{10.32614/CRAN.package.cluster}
+#'
 #' @param seed Root seed, default 23492L. Derived seeds preserve the previous
 #'   SOM (934521), node-clustering (93421) and cross-fit (934523) streams.
 #'   The derived stability seed defaults to 934522; all seeds are stored in Specification.
 #' @inheritParams CreateClusterModel_SOM_MClust
 #' @export
+#' @seealso [Cluster_Project()],
+#'   [Cluster_CompareModels()],
+#'   [Cluster_CompareMethodStability()]
 CreateClusterModel_SOM_KMeans <- function (data, variables = NULL, method = c("exploratory", "finalize"), k_range = 2:10, final_k = NULL,
     nstart = 50L, covariance_shrinkage = 0.05, ClusterVariableName = "Cluster", seed = 23492L,
     som_xdim = NULL, som_ydim = NULL, map_from = NULL, grid_screen_args = list(),
@@ -199,7 +228,7 @@ CreateClusterModel_SOM_KMeans <- function (data, variables = NULL, method = c("e
       fit_table = review$fit_table, ahp_best_row = review$AHP$ahp_best_row,
       recommendation = review$AHP$recommendation,
       best_fit_name = paste0("som_kmeans_k_", ks[[selected]]),
-      fit_plot = PlotClusterFitReview(review$fit_table))
+      fit_plot = Cluster_PlotFitReview(review$fit_table))
   }
   som <- do.call(.CreateClusterModel_SOM_MClust, c(list(data = data,
     variables = variables, method = "exploratory",
@@ -256,12 +285,12 @@ CreateClusterModel_SOM_KMeans <- function (data, variables = NULL, method = c("e
     node_fit = .SOMKMeansAssignmentFit(whitened, best$centers, best$cluster),
     plots = .DropNullPlots(list(
       elbow = .ClusterCandidateCurve(rows, "WSS", "", "Whitened-node within-cluster sum of squares"),
-      silhouette = PlotClusterSilhouette(silhouette, title = NULL, observation_unit = "SOM node"),
+      silhouette = Cluster_PlotSilhouette(silhouette, title = NULL, observation_unit = "SOM node"),
       silhouette_by_k = .ClusterCandidateCurve(rows, "Silhouette", "", "Average node silhouette width"),
       calinski_harabasz = .ClusterCandidateCurve(rows, "CalinskiHarabasz", ""),
-      centre_heatmap = PlotClusterCentreHeatmap(centers, labels, "", "Node prototype mean"),
-      centre_profile = PlotClusterCentreProfile(centers, labels, "", "Node prototype mean"),
-      profiles = PlotClusterBoxplot(dplyr::mutate(som$DataWithClusters, dplyr::across(dplyr::all_of(ClusterVariableName), factor)), ClusterVariableName, som$vars_used))))
+      centre_heatmap = PlotGroupHeatmap(centers, labels, "", "Node prototype mean", group_label = "Cluster"),
+      centre_profile = PlotGroupProfiles(centers, labels, "", "Node prototype mean", group_label = "Cluster"),
+      profiles = PlotGroupBoxplot(dplyr::mutate(som$DataWithClusters, dplyr::across(dplyr::all_of(ClusterVariableName), factor)), ClusterVariableName, som$vars_used))))
   individual <- .SOMKMeansAddDiagnostics(.SOMHardClusterFitClass(som$DataWithClusters),
     .SOMKMeansFeatures(som, data), ModelInfo)
   ModelInfo$FitDiagnostics <- .ClusterFitDiagnostics(individual,
@@ -274,7 +303,7 @@ CreateClusterModel_SOM_KMeans <- function (data, variables = NULL, method = c("e
   som$ModelInfo <- som$ModelInfo_KMeans <- ModelInfo
   som$ModelInfo_MClust <- NULL
   som$method <- method
-  som$plots$fit_plot <- PlotClusterFitReview(rows)
+  som$plots$fit_plot <- Cluster_PlotFitReview(rows)
   som$Stability <- Stability
   som$Preprocessing <- som$Specification$preprocessing
   som$Preprocessing$Whitening <- whitening
@@ -301,14 +330,14 @@ CreateClusterModel_SOM_KMeans <- function (data, variables = NULL, method = c("e
 
 #' @noRd
 #' @export
-ProjectCluster.Pipeline_SOM_KMeans <- function (object, data, ClusterVariableName = object$ClusterVariableName, unusual_alpha = 0.01, outlier_alpha = 0.001, group_screen_alpha = 0.05, novel_group_min_n = 10L, novel_group_min_screens = 2L, novel_group_min_overlap = 0.5, benchmark_resamples = 500L, seed = 23492L, missing_variables = NULL, mask_recovery_threshold = 0.8, vars_cluster = NULL, min_observed = 0.5, ...) {
+Cluster_Project.Pipeline_SOM_KMeans <- function (object, data, ClusterVariableName = object$ClusterVariableName, unusual_alpha = 0.01, outlier_alpha = 0.001, group_screen_alpha = 0.05, novel_group_min_n = 10L, novel_group_min_screens = 2L, novel_group_min_overlap = 0.5, benchmark_resamples = 500L, seed = 23492L, missing_variables = NULL, mask_recovery_threshold = 0.8, vars_cluster = NULL, min_observed = 0.5, ...) {
   .ProjectClusterNoExtraArgs(...)
   .ClusterRunProjection(match.call(expand.dots = FALSE), .ProjectCluster.Pipeline_SOM_KMeans, environment())
 }
 
 .ProjectCluster.Pipeline_SOM_KMeans <- function(object, data,
     ClusterVariableName = object$ClusterVariableName, ...) {
-  projected <- ProjectCluster.Pipeline_SOM_MClust(object, data,
+  projected <- Cluster_Project.Pipeline_SOM_MClust(object, data,
     ClusterVariableName = ClusterVariableName, ...)
   individual <- .SOMKMeansAddDiagnostics(
     .SOMHardClusterFitClass(projected$DataWithClusters),

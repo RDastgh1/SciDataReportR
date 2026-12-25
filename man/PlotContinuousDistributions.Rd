@@ -11,7 +11,7 @@ PlotContinuousDistributions(
   Relabel = TRUE,
   FacetLabelStyle = c("auto", "both", "label_only", "variable_only"),
   ncol = 3,
-  Ordinal = lifecycle::deprecated(),
+  Ordinal = NULL,
   TreatOrdinalAs = "Categorical",
   DataFrame = lifecycle::deprecated(),
   Variables = lifecycle::deprecated()
@@ -27,12 +27,12 @@ PlotContinuousDistributions(
 \item{Relabel}{Logical; use variable labels when available.}
 
 \item{FacetLabelStyle}{One of "auto" (default: the label when the variable
-has one, otherwise the name), "both", "label_only", "variable_only".}
+has one, otherwise the name), "both", "label_only", "variable_only".
+Variables with the same label also show their names to keep panels separate.}
 
 \item{ncol}{Number of columns in the facet grid.}
 
-\item{Ordinal}{Deprecated logical compatibility option; use
-\code{TreatOrdinalAs} instead.}
+\item{Ordinal}{TRUE uses \code{TreatOrdinalAs = "Continuous"}. FALSE excludes ordered factors.}
 
 \item{TreatOrdinalAs}{How ordinal variables are handled. \code{"Continuous"}
 includes their numeric score; \code{"Exclude"} omits them. \code{"Both"} is not
@@ -46,8 +46,10 @@ meaningful for this plot and errors.}
 A ggplot object.
 }
 \description{
-Creates rain-cloud plots (half-violin + box/median + scatter) for one or
-more continuous variables, with optional group-wise colouring.
+Inspect the distribution of each continuous variable before comparing groups.
+Each panel combines individual observations, a boxplot and a half violin. Use
+\code{Fill} to show groups and \code{FacetLabelStyle = "label_only"} to display the labels
+attached by \code{RevalueData()}.
 }
 \details{
 Categorical input safeguards apply to \code{Fill}.
@@ -64,22 +66,25 @@ and existing restrictions on the required number of groups still apply.
 \examples{
 data(SampleData)
 data(SampleVariableTypes)
+df_All <- RevalueData(SampleData, SampleVariableTypes)$RevaluedData
 
-Labelled <- RevalueData(SampleData, SampleVariableTypes)$RevaluedData
-
-# Eight variables across three columns show wrapped labels and multi-row facets.
 PlotContinuousDistributions(
-  data = Labelled,
-  variables = c("AXL", "Adiponectin", "Alpha_1_Antitrypsin", "Ferritin",
-                "Gamma_Interferon_induced_Monokin", "MMP7", "tau", "p_tau"),
-  ncol = 3
+  data = df_All, variables = c("AXL", "Adiponectin"),
+  Fill = "Diagnosis", FacetLabelStyle = "label_only"
 )
 
-# Grouped rain-clouds use the Diagnosis fill to compare distributions.
-PlotContinuousDistributions(
-  data = Labelled,
-  variables = c("Ab_42", "p_tau", "tau", "GRO_alpha", "MMP10", "TRAIL_R3"),
-  Fill = "Diagnosis",
-  ncol = 3
-)
+}
+\references{
+Raincloud plots use \code{ggrain::geom_rain()}.
+
+Allen M, Poggiali D, Whitaker K, Marshall TR, van Langen J, Kievit RA
+(2021). Raincloud plots: a multi-platform tool for robust data
+visualization. Wellcome Open Research, 4(63).
+\doi{10.12688/wellcomeopenres.15191.2}
+}
+\seealso{
+\code{\link[=IQROutliers]{IQROutliers()}},
+\code{\link[=Winsorize]{Winsorize()}},
+\code{\link[=PlotSplitViolin]{PlotSplitViolin()}},
+\code{\link[=PlotGroupBoxplot]{PlotGroupBoxplot()}}
 }

@@ -29,7 +29,7 @@ test_that("training people carry novelty columns on the projection scale", {
 
 test_that("the embedded projection cohort gives few outliers and no group or excess", {
   model <- ProjectionTestModel()
-  result <- suppressWarnings(suppressMessages(ProjectCluster(model, EmbeddedTestData("Projection"))))
+  result <- suppressWarnings(suppressMessages(Cluster_Project(model, EmbeddedTestData("Projection"))))
   df_Individual <- result$DataWithClusters
   expect_identical(df_Individual$Flag_Outlier, df_Individual$NoveltyP <= result$Specification$projection$distance_fit$outlier_cutoff)
   expect_lte(mean(df_Individual$Flag_Outlier), .02)
@@ -96,7 +96,7 @@ test_that("a planted extra cluster is found as a group and as outliers across se
       df_Mixed[101:130, variable] <- mean_profile[[variable]] + 1.5 * sd_profile[[variable]] +
         rnorm(30, sd = .1 * sd_profile[[variable]])
     }
-    result <- suppressWarnings(suppressMessages(ProjectCluster(model, df_Mixed)))
+    result <- suppressWarnings(suppressMessages(Cluster_Project(model, df_Mixed)))
     groups <- result$ProjectionFit$groups$groups
     members <- unique(unlist(groups$Members[groups$Candidate]))
     df_Individual <- result$DataWithClusters
@@ -120,8 +120,8 @@ test_that("an extreme person's outlier flag is independent of cohort size", {
   df_Projection <- EmbeddedTestData("Projection")
   df_Extreme <- df_Projection[1, , drop = FALSE]
   df_Extreme[] <- lapply(df_Extreme, function(x) x + 100)
-  alone <- suppressMessages(suppressWarnings(ProjectCluster(model, df_Extreme)))
-  together <- suppressMessages(suppressWarnings(ProjectCluster(model, rbind(df_Extreme, df_Projection))))
+  alone <- suppressMessages(suppressWarnings(Cluster_Project(model, df_Extreme)))
+  together <- suppressMessages(suppressWarnings(Cluster_Project(model, rbind(df_Extreme, df_Projection))))
   one <- alone$DataWithClusters
   many <- together$DataWithClusters
   expect_true(one$Flag_Outlier)
@@ -130,9 +130,9 @@ test_that("an extreme person's outlier flag is independent of cohort size", {
   expect_identical(one$NoveltyP, many$NoveltyP[1])
   expect_true(all(many$Flag_Unusual[many$Flag_Outlier]))
   expect_equal(many$NoveltyQ, stats::p.adjust(many$NoveltyP, "BH"))
-  expect_error(ProjectCluster(model, df_Projection, novelty_alpha = .1,
+  expect_error(Cluster_Project(model, df_Projection, novelty_alpha = .1,
     group_screen_alpha = .05), "use unusual_alpha and outlier_alpha")
-  expect_error(ProjectCluster(model, df_Projection, novelty_fdr = .1), "novelty_fdr")
+  expect_error(Cluster_Project(model, df_Projection, novelty_fdr = .1), "novelty_fdr")
   expect_error(CreateClusterModel_SOM_MClust(EmbeddedTestData(), novelty_fdr = .1), "novelty_fdr")
   expect_error(CreateClusterModel_SOM_MClust(EmbeddedTestData(), novelty_alpha = .1),
     "unused argument")
@@ -164,7 +164,7 @@ test_that("broad planted groups are candidates and screening sensitivity needs n
   df_Planted[] <- as.data.frame(planted)
   df_Mixed <- rbind(df_Projection, df_Planted)
   df_Mixed$.row_id <- paste0("person_", seq_len(nrow(df_Mixed)))
-  result <- suppressMessages(suppressWarnings(ProjectCluster(model, df_Mixed)))
+  result <- suppressMessages(suppressWarnings(Cluster_Project(model, df_Mixed)))
   groups <- result$ProjectionFit$groups$groups
   expect_true(any(groups$Candidate))
   training_unusual <- model$DataWithClusters$NoveltyP <= .05
@@ -182,10 +182,10 @@ test_that("broad planted groups are candidates and screening sensitivity needs n
   expect_equal(sensitivity$RecurringCandidateN[current], sum(groups$Candidate))
   expect_equal(sensitivity$RecurringMemberN[current], length(unique(unlist(groups$Members[groups$Candidate]))))
   expect_setequal(sensitivity$RecurringMembers[[which(current)]], unlist(groups$Members[groups$Candidate]))
-  strict <- suppressMessages(suppressWarnings(ProjectCluster(model, df_Projection,
+  strict <- suppressMessages(suppressWarnings(Cluster_Project(model, df_Projection,
     unusual_alpha = .02)))
   expect_equal(strict$ProjectionFit$groups$screen_sensitivity$GroupScreenAlpha, c(.01, .05, .10))
-  expect_error(ProjectCluster(model, df_Projection, novelty_permutations = 19L),
+  expect_error(Cluster_Project(model, df_Projection, novelty_permutations = 19L),
     "novelty_permutations")
-  expect_identical(formals(ProjectCluster.Pipeline_SOM_MClust)$novel_group_min_n, 10L)
+  expect_identical(formals(Cluster_Project.Pipeline_SOM_MClust)$novel_group_min_n, 10L)
 })

@@ -9,14 +9,14 @@ MakeTable1(
   variables = NULL,
   TreatOrdinalAs = "Categorical",
   Relabel = TRUE,
-  AutoDetectDistribution = FALSE,
+  AutoDetectDistribution = lifecycle::deprecated(),
   IncludeMissing = "ifany",
   DataFrame = lifecycle::deprecated(),
   Variables = lifecycle::deprecated()
 )
 }
 \arguments{
-\item{data}{The dataframe to create the summary table from.}
+\item{data}{The data frame to create the summary table from.}
 
 \item{variables}{Optional. A character vector specifying the names of variables to include in the summary table. If NULL, all variables are included.}
 
@@ -24,7 +24,7 @@ MakeTable1(
 
 \item{Relabel}{Logical; if TRUE (default), use attached variable labels.}
 
-\item{AutoDetectDistribution}{Logical. If TRUE, the function will attempt to automatically detect the distribution of variables. Default is FALSE.}
+\item{AutoDetectDistribution}{Deprecated. This argument has no effect.}
 
 \item{IncludeMissing}{Character matching gtsummary criteria. Can be "no", "ifany", or "always". Default is "ifany"}
 
@@ -36,14 +36,15 @@ MakeTable1(
 A summary table created using gtsummary.
 }
 \description{
-This function is a wrapper around \code{gtsummary::tbl_summary} that ensures continuous variables are treated as continuous.
+Summarize the selected variables with \code{gtsummary::tbl_summary()}.
+Use \code{TreatOrdinalAs} to specify how to summarize ordinal variables.
 }
 \examples{
 data(SampleData)
 data(SampleVariableTypes)
 
 # Attach labels and factor levels so the table is publication-ready
-Labelled <- RevalueData(SampleData, SampleVariableTypes)$RevaluedData
+df_All <- RevalueData(SampleData, SampleVariableTypes)$RevaluedData
 
 # A Table 1 across 16 mixed-type variables
 vars <- c(
@@ -53,13 +54,16 @@ vars <- c(
   "Ferritin", "Insulin", "Leptin"
 )
 
-MakeTable1(Labelled, variables = vars)
+MakeTable1(df_All, variables = vars)
 
 }
 \references{
-This function wraps \pkg{gtsummary}. Please cite:
-
-Sjoberg, D. D., Whiting, K., Curry, M., Lavery, J. A., & Larmarange, J.
-(2021). Reproducible summary tables with the gtsummary package.
-\emph{The R Journal}, 13(1), 570-580. \doi{10.32614/RJ-2021-053}
+Sjoberg D, Whiting K, Curry M, Lavery J, Larmarange J (2021).
+Reproducible Summary Tables with the gtsummary Package. The R Journal,
+13(1), 570-580. \doi{10.32614/RJ-2021-053}
+}
+\seealso{
+\code{\link[=CreateStatisticsTable]{CreateStatisticsTable()}},
+\code{\link[=CreateSummaryTable]{CreateSummaryTable()}},
+\code{\link[=MakeComparisonTable]{MakeComparisonTable()}}
 }

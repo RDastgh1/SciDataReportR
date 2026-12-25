@@ -10,19 +10,16 @@
 #' individual training residuals are not required or reconstructed.
 #'
 #' @param object A finalized SOM pipeline fit (training people, cross-fitted
-#'   residuals) or a \code{ProjectCluster()} result of one (projected people).
+#'   residuals) or a \code{Cluster_Project()} result of one (projected people).
 #' @param cutoff Flag a person when any scaled residual exceeds this
 #'   (default 3).
 #' @return Tibble, one row per person with residuals: \code{.row_id},
 #'   \code{Resid_<variable>} (scaled), \code{MaxResidual}, \code{WorstVariable}
 #'   and \code{Flag_VariableMisfit}.
-#' @examples
-#' \dontrun{
-#' CheckSOMResiduals(ObjClust)
-#' CheckSOMResiduals(ObjProjectedClust)
-#' }
 #' @export
-CheckSOMResiduals <- function(object, cutoff = 3) {
+#' @seealso [SOM_ExplainAssignment()],
+#'   [SOM_PlotMap()]
+SOM_CheckResiduals <- function(object, cutoff = 3) {
   if (!is.null(object$ProjectionParameters)) {
     if (is.null(object$ProjectionFit$residuals)) stop("Training residual rows were removed; supply a projection with observed residuals.", call. = FALSE)
     mask <- object$Specification$projection$masked_variables
@@ -40,7 +37,7 @@ CheckSOMResiduals <- function(object, cutoff = 3) {
   }
   reference <- object$ModelInfo_SOM$ProjectionReference$crossfit$residuals
   if (is.null(reference)) {
-    stop("CheckSOMResiduals() needs a finalized SOM pipeline fit with cross-fitted residuals (crossfit_folds), or a projection of one.", call. = FALSE)
+    stop("SOM_CheckResiduals() needs a finalized SOM pipeline fit with cross-fitted residuals (crossfit_folds), or a projection of one.", call. = FALSE)
   }
   people <- if (!is.null(object$ProjectionFit$residuals)) object$ProjectionFit$residuals else reference
   columns <- grep("^Resid_", names(reference), value = TRUE)

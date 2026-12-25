@@ -9,7 +9,7 @@
 #' Constant variables (no variation in the current data) are
 #' automatically excluded before computing any tiles.
 #'
-#' @param data A dataframe.
+#' @param data A data frame.
 #' @param covariates Optional character vector naming numeric or categorical
 #'   adjustment variables. Covariates are excluded from the heatmap axes;
 #'   explicitly requesting them on an axis produces a warning. Binary variables
@@ -31,9 +31,10 @@
 #'   Legacy positional character vectors in arguments two and three mean
 #'   columns and rows; a logical third argument still means `Relabel`.
 #' @param Relabel Logical; use sjlabelled variable labels if present.
-#' @param Ordinal Logical; passed to [PlotPointCorrelationsHeatmap()] for the
-#'   binary~continuous block, where it controls whether ordinal variables are
-#'   treated as continuous. Defaults to `TRUE`.
+#' @param Ordinal Set to TRUE to include ordered factors or FALSE to exclude them.
+#' @param TreatOrdinalAs By default, keep binary groups and score other ordered variables by rank.
+#'   Explicit `"Continuous"` also ranks binary groups. `"Categorical"` requires two levels.
+#'   Options are `"Continuous"`, `"Categorical"`, `"Exclude"`. Supply only one ordinal option.
 #' @param fdr_scope One of `"matrix"` (default), `"per_outcome"`, or
 #'   `"per_predictor"`, threaded
 #'   through to the three sub-analyses ([PlotCorrelationsHeatmap()],
@@ -54,9 +55,7 @@
 #' @return list(Unadjusted, FDRCorrected, Relabel, BinaryMapping, Excluded)
 #' @note
 #' The analysis covers continuous and binary variables. Multi-level categorical
-#' variables (more than two levels) are not placed on the heatmap. `Ordinal`
-#' affects only the binary~continuous block, which is the one sub-analysis that
-#' accepts it.
+#' variables (more than two levels) are not placed on the heatmap.
 #'
 #' @examples
 #' data(SampleData)
@@ -64,11 +63,11 @@
 #'
 #' # Attach labels and factor levels so binary variables are detected and
 #' # axis labels are readable
-#' Labelled <- RevalueData(SampleData, SampleVariableTypes)$RevaluedData
+#' df_All <- RevalueData(SampleData, SampleVariableTypes)$RevaluedData
 #'
 #' # A mix of binary categorical (Diagnosis, sex) and continuous variables
 #' result <- PlotDirectionalHeatmaps(
-#'   Labelled,
+#'   df_All,
 #'   variables = c("Diagnosis", "sex", "age", "AXL", "Adiponectin",
 #'                 "Alpha_1_Antitrypsin", "C_Reactive_Protein", "Cortisol",
 #'                 "Insulin", "Leptin")
@@ -82,7 +81,7 @@
 #'
 #' # Show each symmetric variable pair once.
 #' upper <- PlotDirectionalHeatmaps(
-#'   Labelled,
+#'   df_All,
 #'   variables = c("Diagnosis", "sex", "age", "AXL", "Adiponectin",
 #'                 "Alpha_1_Antitrypsin", "C_Reactive_Protein", "Cortisol",
 #'                 "Insulin", "Leptin"),
@@ -92,14 +91,14 @@
 #'
 #' # Different column and row sets (historical xVars/yVars orientation).
 #' rectangular <- PlotDirectionalHeatmaps(
-#'   Labelled, predictor_vars = c("Diagnosis", "age"),
+#'   df_All, predictor_vars = c("Diagnosis", "age"),
 #'   outcome_vars = c("sex", "AXL", "Leptin")
 #' )
 #' rectangular$Unadjusted$plot
 #'
 #' # Adjust every correlation block for age and sex.
 #' adjusted <- PlotDirectionalHeatmaps(
-#'   Labelled, variables = c("Diagnosis", "AXL", "Leptin"),
+#'   df_All, variables = c("Diagnosis", "AXL", "Leptin"),
 #'   covariates = c("age", "sex")
 #' )
 #' adjusted$FDRCorrected$plot
@@ -111,11 +110,23 @@
 #' @export
 #' @inheritParams inference-results
 #' @section Statistical results and provenance:
-#' See [inference-results] for the shared `Results` and `Metadata` contract.
+#' See [inference-results] for the columns in `Results` and the model settings in `Metadata`.
+#'
+#' @section Reading the plot:
+#' * **Rows** show the variables on the y-axis (`outcome_vars`).
+#' * **Columns** show the variables on the x-axis (`predictor_vars`).
+#' * **Color** shows the signed association. The type of coefficient depends on the
+#'   two variable types.
+#' * **Shape and size** are fixed for the tiles. Stars indicate significance.
+#' * **Missing cells**. A correlation cannot be estimated if a variable is constant
+#'   or too few paired observations remain. Check whether the display hides one
+#'   triangle of a symmetric matrix.
+#' @seealso [PlotPhiHeatmap()],
+#'   [PlotPointCorrelationsHeatmap()]
 PlotDirectionalHeatmaps <- function(data,
     variables = NULL,
     Relabel = TRUE,
-    Ordinal = TRUE,
+    Ordinal = NULL,
     fdr_scope = c("matrix", "per_outcome", "per_predictor"),
     cluster_rows = FALSE,
     cluster_columns = FALSE,
@@ -128,7 +139,10 @@ PlotDirectionalHeatmaps <- function(data,
     Data = lifecycle::deprecated(),
     xVars = lifecycle::deprecated(),
     yVars = lifecycle::deprecated(),
-    covariates = NULL) {
+    covariates = NULL,
+    TreatOrdinalAs = "Continuous") {
+  ordinal_mode <- .OrdinalMode(Ordinal, if (!missing(TreatOrdinalAs)) TreatOrdinalAs,
+    c("Continuous", "Categorical", "Exclude"))
   .scidr_inference <- ScidrStartInference("PlotDirectionalHeatmaps", match.call(), environment())
   on.exit({
     if (!is.null(returnValue())) {
@@ -192,6 +206,18 @@ PlotDirectionalHeatmaps <- function(data,
   }
 
   covariates <- ScidrValidateVariables(Data, covariates, "covariates")
+  candidates <- if (is.null(xVars)) names(Data) else unique(c(xVars, yVars))
+  ordered_vars <- names(.OrdinalMaps(Data, setdiff(candidates, covariates)))
+  if (missing(TreatOrdinalAs) && is.null(Ordinal)) {
+    # Preserve the binary comparison when only two levels are observed.
+    ordered_vars <- setdiff(ordered_vars, GetBinaryVars(Data))
+  }
+  if (ordinal_mode == "Continuous") Data <- .ScoreOrdinals(Data, ordered_vars)
+  if (ordinal_mode == "Exclude" && length(ordered_vars)) {
+    if (is.null(xVars)) xVars <- yVars <- setdiff(names(Data), covariates)
+    xVars <- setdiff(xVars, ordered_vars)
+    yVars <- setdiff(yVars, ordered_vars)
+  }
   vars_Overlap <- intersect(unique(c(xVars, yVars)), covariates)
   if (length(vars_Overlap)) {
     warning("Excluding covariates from heatmap axes: ",
@@ -239,8 +265,8 @@ PlotDirectionalHeatmaps <- function(data,
 
   # ---- 1) Determine candidate vars ---------------------------------------
   if (is.null(xVars)) {
-    Cont_all_safe <- getNumVars(Data_safe)
-    Cat_all_safe  <- getBinaryVars(Data_safe)
+    Cont_all_safe <- GetNumVars(Data_safe)
+    Cat_all_safe  <- GetBinaryVars(Data_safe)
     xVars_safe <- colnames(Data_safe)[colnames(Data_safe) %in% c(Cat_all_safe, Cont_all_safe)]
     xVars_orig <- to_orig(xVars_safe)
   } else {
@@ -274,8 +300,8 @@ PlotDirectionalHeatmaps <- function(data,
   }
 
   # initial typing from your helpers, but we'll enforce non-constant below
-  Cat0_safe  <- intersect(getBinaryVars(dplyr::select(Data_safe, dplyr::all_of(cand_safe))), cand_safe)
-  Cont0_safe <- intersect(getNumVars(   dplyr::select(Data_safe, dplyr::all_of(cand_safe))), cand_safe)
+  Cat0_safe  <- intersect(GetBinaryVars(dplyr::select(Data_safe, dplyr::all_of(cand_safe))), cand_safe)
+  Cont0_safe <- intersect(GetNumVars(   dplyr::select(Data_safe, dplyr::all_of(cand_safe))), cand_safe)
 
   # ---- 2) Drop constants BEFORE any subcalls ------------------------------
   CatVars_safe  <- Cat0_safe[vapply(Cat0_safe, has_two_levels, logical(1))]
@@ -308,7 +334,7 @@ PlotDirectionalHeatmaps <- function(data,
   # Build a single binary mapping (stable 1 == PositiveLevel)
   BinaryMapping <- NULL
   if (length(CatVars_safe) > 0) {
-    BinaryMapping <- createBinaryMapping(Data_safe, CatVars_safe)
+    BinaryMapping <- CreateBinaryMapping(Data_safe, CatVars_safe)
 
     # Best-effort: if mapping is a data frame with a Variable column, map back to original names
     if (is.data.frame(BinaryMapping) && "Variable" %in% names(BinaryMapping)) {
@@ -363,7 +389,7 @@ PlotDirectionalHeatmaps <- function(data,
           binary <- if (column_binary) column else row
           continuous <- if (column_binary) row else column
           pair <- PlotPointCorrelationsHeatmap(Data_safe, binary, continuous,
-            Relabel = Relabel, Ordinal = Ordinal, binary_map = binary_map_safe,
+            Relabel = Relabel, binary_map = binary_map_safe,
             IncludeTrendSymbol = IncludeTrendSymbol, covariates = vars_CovariatesSafe)
           df_Cell <- pair$Unadjusted$PvalTable
           if (nrow(df_Cell)) {
@@ -424,7 +450,7 @@ PlotDirectionalHeatmaps <- function(data,
   if (length(CatVars_safe) > 0 && length(ContVars_safe) > 0) {
     O_CatCont <- PlotPointCorrelationsHeatmap(
       Data_safe, CatVars_safe, ContVars_safe,
-      Relabel = Relabel, Ordinal = Ordinal, binary_map = binary_map_safe,
+      Relabel = Relabel, binary_map = binary_map_safe,
       fdr_scope = fdr_scope, IncludeTrendSymbol = IncludeTrendSymbol,
       covariates = vars_CovariatesSafe
     )

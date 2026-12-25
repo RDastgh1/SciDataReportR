@@ -39,10 +39,10 @@
 #' \donttest{
 #' # An existing codebook, including the user-defined `Domain` column
 #' codebook <- data.frame(
-#'   Variable = c("sex", "visit", "mmse"),
-#'   Label = c("Sex assigned at birth", "Study visit", "MMSE total score"),
+#'   Variable = c("sex", "visit", "bmi"),
+#'   Label = c("Sex assigned at birth", "Study visit", "Body mass index (kg/m^2)"),
 #'   Type = c("Categorical", "Categorical", "Double"),
-#'   Category = c("Demographics", "Design", "Cognition"),
+#'   Category = c("Demographics", "Design", "Anthropometry"),
 #'   Recode = c(1, 0, 0),
 #'   Code = c("0 = Female; 1 = Male", "1 = Baseline; 2 = Follow-up", NA),
 #'   Exclude = c(FALSE, FALSE, FALSE),
@@ -51,7 +51,7 @@
 #' )
 #'
 #' # Each call returns the updated codebook, so entries chain
-#' codebook <- AddToCodebook(
+#' codebook <- Codebook_AddVariable(
 #'   codebook, "age", "Age at enrollment", "Double", "Demographics",
 #'   Domain = "Clinical"
 #' )
@@ -62,39 +62,39 @@
 #'   "sleep_latency", "Sleep latency", "Double", "minutes",
 #'   "sleep_score", "Sleep score", "Double", "points"
 #' )
-#' codebook <- AddToCodebook(
+#' codebook <- Codebook_AddVariable(
 #'   codebook, spec$Variable, spec$Label, spec$Type, "Sleep",
 #'   WarnNewValues = FALSE, Units = spec$Units
 #' )
 #'
 #' # `Source` is a new column: created with a warning, back-filled with NA
-#' codebook <- AddToCodebook(
+#' codebook <- Codebook_AddVariable(
 #'   codebook, "site", "Enrolling site", "Categorical", "Design",
 #'   Source = "REDCap"
 #' )
 #'
 #' # Kept, but warned about: they conflict with the established schema
-#' codebook <- AddToCodebook(
+#' codebook <- Codebook_AddVariable(
 #'   codebook, "participant_id", "Participant identifier",
 #'   VariableRecode = 4, VariableExclude = 3
 #' )
 #'
 #' # Temporal meaning belongs in Type. Additional parsing fields use ...;
 #' # the existing schema warnings still apply when these columns/values are new.
-#' # codebook <- AddToCodebook(codebook, "task_duration", "Task duration",
+#' # codebook <- Codebook_AddVariable(codebook, "task_duration", "Task duration",
 #' #   VariableType = "duration", TimeUnit = "secs")
-#' # codebook <- AddToCodebook(codebook, "assessment_clock", "Assessment clock",
+#' # codebook <- Codebook_AddVariable(codebook, "assessment_clock", "Assessment clock",
 #' #   VariableType = "clock", TimeFormat = "HMS")
 #'
 #' # The result as a formatted table
-#' htmltools::browsable(htmltools::HTML(as.character(
-#'   FreezeTableHeader(codebook, height = "320px", full_width = TRUE)
-#' )))
+#' FreezeTableHeader(codebook, height = "320px", full_width = TRUE)
 #' }
 #'
 #' @param CB \strong{Deprecated} (since 19.15.0). Use \code{codebook} instead.
 #' @export
-AddToCodebook <- function(codebook,
+#' @seealso [Codebook_Update()],
+#'   [Codebook_CreateTemplate()]
+Codebook_AddVariable <- function(codebook,
     VariableName,
     VariableLabel = NA,
     VariableType = NA,
@@ -115,7 +115,7 @@ AddToCodebook <- function(codebook,
 
   # Deprecated argument shims (SciDataReportR 19.15.0)
   if (lifecycle::is_present(CB)) {
-    lifecycle::deprecate_warn("19.15.0", "AddToCodebook(CB)", "AddToCodebook(codebook)")
+    lifecycle::deprecate_warn("19.15.0", "Codebook_AddVariable(CB)", "Codebook_AddVariable(codebook)")
     codebook <- CB
   }
 

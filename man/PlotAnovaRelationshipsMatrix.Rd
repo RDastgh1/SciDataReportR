@@ -11,7 +11,7 @@ PlotAnovaRelationshipsMatrix(
   covariates = NULL,
   Relabel = TRUE,
   Parametric = TRUE,
-  Ordinal = FALSE,
+  Ordinal = NULL,
   min_n = 4,
   eps = 1e-08,
   Data = lifecycle::deprecated(),
@@ -19,7 +19,8 @@ PlotAnovaRelationshipsMatrix(
   IncludeTrendSymbol = FALSE,
   Covariates = lifecycle::deprecated(),
   Pthresh = 0.05,
-  PVar = "PValue"
+  PVar = "PValue",
+  TreatOrdinalAs = "ByRole"
 )
 }
 \arguments{
@@ -35,18 +36,19 @@ PlotAnovaRelationshipsMatrix(
 
 \item{Parametric}{Logical indicating whether to use parametric (ANOVA) or non-parametric (Kruskal-Wallis) tests (default is TRUE).}
 
-\item{Ordinal}{Logical, indicating whether ordinal variables should be considered.}
+\item{Ordinal}{Set to TRUE to include ordered factors or FALSE to exclude them.}
 
 \item{min_n}{Minimum number of complete observations required for a tested relationship.}
 
-\item{eps}{Small positive value used to avoid zero-size plotting artifacts.}
+\item{eps}{Skip comparisons with an outcome SD at or below this tolerance.
+Parametric fits also require a finite residual sum of squares above the
+tolerance.}
 
 \item{Data}{\strong{Deprecated} (since 19.15.0). Use \code{data} instead.}
 
-\item{fdr_scope}{Either \code{"matrix"} (default) or \code{"per_outcome"}, passed to
-\code{\link[=ApplyFDRCorrection]{ApplyFDRCorrection()}}. \code{"matrix"} corrects across all p-values at once
-(historical behavior). \code{"per_outcome"} corrects separately within each
-outcome: outcomes are the continuous variables (\code{ContVars}).}
+\item{fdr_scope}{Use \code{"matrix"} for all displayed group effects, \code{"per_outcome"}
+across \code{CatVars} within one continuous outcome, or \code{"per_predictor"} across
+\code{ContVars} within one categorical variable. Covariate terms are excluded.}
 
 \item{IncludeTrendSymbol}{Logical; add a plus sign for \verb{0.05 < p <= 0.10}.}
 
@@ -55,28 +57,32 @@ outcome: outcomes are the continuous variables (\code{ContVars}).}
 \item{Pthresh}{Significance threshold, default \code{0.05}. An explicitly supplied
 value takes precedence over a legacy significance threshold argument.}
 
-\item{PVar}{P-value column used for significance decisions. Defaults to raw
-\code{"PValue"}; select \code{"PValueFDR"} to use Benjamini-Hochberg adjusted values.
-Explicit legacy p-column names remain accepted. Existing, explicitly named
-FDR plots and adjusted-value columns are retained.
+\item{PVar}{P-values used to determine significance. Use \code{"PValue"} for
+raw p-values or \code{"PValueFDR"} for Benjamini-Hochberg (BH) adjusted p-values.}
 
-Explicit \code{Pthresh} takes precedence over \code{Alpha}, \code{FDRAlpha}, \code{label_q}, or
-\code{adjusted_significance_threshold}. Pairwise \code{star_p = "adjusted"} retains
-its legacy adjustment method unless \code{PVar} is supplied; \code{PVar = "PValueFDR"}
-always selects BH. \code{star_p = "none"} suppresses legacy pairwise stars.
-Stars retain conventional p-value tiers within the requested cutoff.}
+\item{TreatOrdinalAs}{Keep groups in \code{CatVars} and use ordered level ranks in \code{ContVars}.
+Options are \code{"ByRole"}, \code{"Exclude"}. Supply only one ordinal option.}
 }
 \value{
-A list containing three ggplot objects: p (scatter plot without multiple comparison correction), p_FDR (scatter plot with FDR correction), and pvaltable (data frame of p-values and significance).
+\code{fit$Unadjusted} and \code{fit$FDRCorrected} each contain \verb{$plot} and
+\verb{$PvalTable}. Use \code{fit$FDRCorrected$plot} for BH-adjusted results. \code{fit$p} and
+\code{fit$p_fdr} are aliases for the two lists. Use \code{fit$Results} for numerical
+results and \code{fit$Metadata} for analysis settings.
 }
 \description{
-This function plots the relationship between continuous and categorical variables
-using ANOVA or Kruskal-Wallis tests. It generates a "heatmap" with points
-colored and shaped based on statistical significance and effect size. When
-generalized eta-squared is unavailable, raw p-values are colored with
-\code{\link[=scale_color_pvalue]{scale_color_pvalue()}}; the FDR-corrected plot uses adjusted p-values.
+Compare each continuous outcome across levels of each categorical variable. Use
+ANOVA by default, ANCOVA for covariate-adjusted comparisons, or \code{Parametric = FALSE} for unadjusted Kruskal–Wallis tests.
 }
 \details{
+ANOVA compares group means and assumes independent observations,
+approximately normal residuals and similar residual variances across groups.
+Kruskal-Wallis compares ranks. Differences in spread or shape can affect
+the test. Interpret it as a location shift only when the distributions
+have similar shapes.
+
+For Kruskal-Wallis, \code{eta2_H} is \code{(H - k + 1) / (n - k)} using complete
+observations for each pair. Covariate adjustment requires \code{Parametric = TRUE}.
+
 Categorical input safeguards apply to \code{CatVars}.
 Numeric columns are converted locally to factors, with a warning, only when
 all observed values are finite whole-number codes and there are at most 10
@@ -88,98 +94,49 @@ columns are accepted; more than 10 observed categories warn and continue.
 Entirely missing columns produce unavailable statistical requests; unsupported types error. Caller data are unchanged,
 and existing restrictions on the required number of groups still apply.
 }
-\section{Parametric and non-parametric tests}{
-
-ANOVA assumes roughly normal residuals and similar variance across groups.
-Biomarker concentrations are often right-skewed, and group sizes are often
-uneven, both of which make the F-test unreliable.
-
-\code{Parametric = FALSE} switches to Kruskal-Wallis, which compares ranks rather
-than means and assumes neither normality nor equal variance. The matrix is
-built and read exactly the same way. Its p-value table includes \code{eta2_H},
-calculated as (H - k + 1) / (n - k) on pairwise complete observations.
-
-Comparing the two p-value tables shows which conclusions depended on the
-choice of test. Relationships that hold under both are the ones to trust.
-Where they disagree, the direction is informative: significant only under
-ANOVA suggests the result is being carried by skew or a few extreme values,
-while significant only under Kruskal-Wallis suggests a real shift in the
-bulk of the distribution that outliers were masking from the mean-based
-test.
-
-Kruskal-Wallis is a rank test and has no ANCOVA form, so \code{covariates}
-requires \code{Parametric = TRUE}.
-}
-
 \section{Statistical results and provenance}{
 
-See \link{inference-results} for the shared \code{Results} and \code{Metadata} contract.
+See \link{inference-results} for the columns in \code{Results} and the model settings in \code{Metadata}.
+}
+
+\section{Reading the plot}{
+
+\itemize{
+\item \strong{Rows} show continuous outcomes.
+\item \strong{Columns} show categorical grouping variables.
+\item \strong{Color} shows the effect size when available, otherwise the p-value.
+\item \strong{Shape and size} indicate the significance category. Check the subtitle for
+the adjustment used.
+\item \strong{Missing cells}. A comparison can be skipped if too few complete observations
+remain, only one group remains or the outcome has no variation.
+}
 }
 
 \examples{
+library(dplyr)
+
 data(SampleData)
 data(SampleVariableTypes)
+df_All <- RevalueData(SampleData, SampleVariableTypes)$RevaluedData
 
-# Attach labels and factor levels for readable axes
-Labelled <- RevalueData(SampleData, SampleVariableTypes)$RevaluedData
-
-result <- PlotAnovaRelationshipsMatrix(
-  Labelled,
-  CatVars = c("Diagnosis", "sex", "Genotype"),
-  ContVars = c("age", "ACE_CD143_Angiotensin_Converti",
-               "ACTH_Adrenocorticotropic_Hormon", "AXL", "Adiponectin",
-               "Alpha_1_Antichymotrypsin", "Alpha_1_Antitrypsin",
-               "Alpha_1_Microglobulin", "Alpha_2_Macroglobulin",
-               "Apolipoprotein_A1")
+fit <- PlotAnovaRelationshipsMatrix(
+  data = df_All, CatVars = c("Diagnosis", "sex"),
+  ContVars = c("Ferritin", "Calbindin", "Cortisol", "Insulin",
+                    "Adiponectin", "Leptin", "Fibrinogen", "MMP7"), covariates = "age",
+  fdr_scope = "per_outcome"
 )
+fit$FDRCorrected$plot
+fit$Results \%>\% dplyr::select(Outcome, Predictor, PValue, PValueFDR)
+}
+\references{
+Group comparisons use \code{rstatix::anova_test()} or
+\code{rstatix::kruskal_test()}.
 
-# Raw p-value associations
-result$Unadjusted$plot
-
-# FDR-adjusted associations
-result$FDRCorrected$plot
-
-# The same matrix using Kruskal-Wallis instead of ANOVA
-result_NonParametric <- PlotAnovaRelationshipsMatrix(
-  Labelled,
-  CatVars = c("Diagnosis", "sex", "Genotype"),
-  ContVars = c("age", "ACE_CD143_Angiotensin_Converti",
-               "ACTH_Adrenocorticotropic_Hormon", "AXL", "Adiponectin",
-               "Alpha_1_Antichymotrypsin", "Alpha_1_Antitrypsin",
-               "Alpha_1_Microglobulin", "Alpha_2_Macroglobulin",
-               "Apolipoprotein_A1"),
-  Parametric = FALSE
-)
-
-result_NonParametric$Unadjusted$plot
-result_NonParametric$FDRCorrected$plot
-
-# Where the two tests disagree
-cols_Key <- c("CategoricalVariable", "ContinuousVariable", "p")
-df_Compare <- merge(
-  result$Unadjusted$PvalTable[, cols_Key],
-  result_NonParametric$Unadjusted$PvalTable[, cols_Key],
-  by = c("CategoricalVariable", "ContinuousVariable"),
-  suffixes = c("_ANOVA", "_KruskalWallis")
-)
-df_Compare$AgreesAt05 <-
-  (df_Compare$p_ANOVA < 0.05) == (df_Compare$p_KruskalWallis < 0.05)
-
-htmltools::browsable(htmltools::HTML(as.character(
-  FreezeTableHeader(
-    dplyr::mutate(
-      df_Compare,
-      dplyr::across(dplyr::where(is.numeric), \(x) signif(x, 3))
-    ),
-    height = "320px", full_width = TRUE
-  )
-)))
-
-# Covariate adjustment (parametric only)
-PlotAnovaRelationshipsMatrix(
-  Labelled,
-  CatVars = c("Diagnosis", "sex"),
-  ContVars = c("AXL", "Adiponectin", "Alpha_1_Antitrypsin"),
-  covariates = "age"
-)$FDRCorrected$plot
+Kassambara A (2026). rstatix: Pipe-Friendly Framework for Basic
+Statistical Tests. R package version 1.1.0.
+\doi{10.32614/CRAN.package.rstatix}
+}
+\seealso{
+\code{\link[=PlotChiSqCovar]{PlotChiSqCovar()}},
+\code{\link[=PlotMiningMatrix]{PlotMiningMatrix()}}
 }

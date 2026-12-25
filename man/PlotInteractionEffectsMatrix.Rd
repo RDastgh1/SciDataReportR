@@ -11,7 +11,7 @@ PlotInteractionEffectsMatrix(
   predictor_vars = NULL,
   covariates = NULL,
   Relabel = TRUE,
-  Ordinal = lifecycle::deprecated(),
+  Ordinal = NULL,
   TreatOrdinalAs = "Exclude",
   Data = lifecycle::deprecated(),
   outcomeVars = lifecycle::deprecated(),
@@ -20,7 +20,10 @@ PlotInteractionEffectsMatrix(
   covars = lifecycle::deprecated(),
   Pthresh = 0.05,
   PVar = "PValue",
-  covariate_interactions = FALSE
+  covariate_interactions = FALSE,
+  mode = c("auto", "slopes", "coefficients"),
+  xVarLabels = NULL,
+  yVarLabels = NULL
 )
 }
 \arguments{
@@ -36,8 +39,7 @@ PlotInteractionEffectsMatrix(
 
 \item{Relabel}{Logical indicating whether to use variable labels if available (default: TRUE)}
 
-\item{Ordinal}{\strong{Deprecated} (since 20.20.0). Use
-\code{TreatOrdinalAs} instead.}
+\item{Ordinal}{TRUE uses \code{TreatOrdinalAs = "Continuous"}. FALSE excludes ordered factors.}
 
 \item{TreatOrdinalAs}{How ordinal variables are handled. This interaction
 matrix accepts \code{"Exclude"}, \code{"Continuous"}, or \code{"Categorical"}.
@@ -59,7 +61,8 @@ across outcome rows separately within each predictor column.}
 
 \item{Pthresh}{Interaction significance cutoff, default 0.05. Cells are
 displayed when their raw (unadjusted plot) or BH-adjusted (FDR plot)
-interaction p-value is less than or equal to this cutoff.}
+interaction p-value is at or below this cutoff in slope mode.
+Coefficient mode uses a strict cutoff (p < Pthresh).}
 
 \item{PVar}{P-value column used for \code{Results$Significant}, default
 \code{"PValue"}. \code{"PValueFDR"} uses BH-adjusted values. The named raw and FDR
@@ -67,9 +70,18 @@ matrix plots always use their respective p-value columns.}
 
 \item{covariate_interactions}{Logical, default FALSE. Interact every
 covariate with the moderator, allowing moderator-specific covariate effects.}
+
+\item{mode}{By default, numeric predictors use simple slopes. If any predictor
+is categorical, the entire matrix uses interaction tests. A categorical moderator
+alone does not change the choice. Use factors for numeric category codes.
+Set "coefficients" for interaction tests with numeric predictors. Terms with
+multiple coefficients use a joint F-test. Metadata$InteractionMode records the choice.}
+
+\item{xVarLabels, yVarLabels}{Optional axis labels in predictor and outcome
+order for coefficient mode. By default, use variable labels when available.}
 }
 \value{
-A list containing:
+In coefficient mode, \code{Results} contains one interaction test per pair and \code{Coefficients} contains the individual terms. \code{C} and \code{pvals} contain estimates and raw p-values. \code{p} uses \code{PVar}. \code{p_FDR} and \code{pvals_FDR} use BH-adjusted p-values. Slope mode returns the following components:
 \describe{
 \item{Unadjusted}{List with unadjusted results including:
 \itemize{
@@ -95,10 +107,11 @@ A list containing:
 }
 }
 \description{
-Creates a heatmap visualization of interaction effects between continuous variables,
-showing whether interactions result in slope reversals or maintain the same direction.
+Compare simple slopes or test the interaction between each predictor and
+the moderator. Each row represents an outcome and each column a predictor.
 }
 \details{
+The following describes slope mode.
 Models use \code{outcome ~ predictor * interVar + covariates} by default.
 With \code{covariate_interactions = TRUE}, every covariate also interacts with
 the moderator. For categorical moderators, point estimates of group slopes
@@ -157,7 +170,22 @@ using the same \code{fdr_scope}. \code{Metadata$PooledScaling} records each mode
 }
 \section{Statistical results and provenance}{
 
-See \link{inference-results} for the shared \code{Results} and \code{Metadata} contract.
+See \link{inference-results} for the columns in \code{Results} and the model settings in \code{Metadata}.
+}
+
+\section{Reading the plot}{
+
+\itemize{
+\item \strong{Rows} show outcomes.
+\item \strong{Columns} show predictors.
+\item \strong{Color} shows the standardized slope difference in slope mode. In coefficient
+mode it shows direction and significance. Purple indicates a joint test.
+\item \strong{Shape and size} are fixed for the tiles. Stars show significance in slope
+mode. Hatching marks a change in sign.
+\item \strong{Missing cells}. White can indicate a result above the display threshold. Grey
+marks a failed or unavailable test. Check \code{Results} before interpreting a blank
+cell.
+}
 }
 
 \examples{
@@ -166,7 +194,7 @@ data(SampleData)
 data(SampleVariableTypes)
 
 # Attach labels and factor levels for readable axes
-Labelled <- RevalueData(SampleData, SampleVariableTypes)$RevaluedData
+df_All <- RevalueData(SampleData, SampleVariableTypes)$RevaluedData
 
 outcomes <- c("age", "ACE_CD143_Angiotensin_Converti",
               "ACTH_Adrenocorticotropic_Hormon", "AXL", "Adiponectin",
@@ -177,9 +205,15 @@ predictors <- c("Alpha_2_Macroglobulin", "Angiopoietin_2_ANG_2",
                 "Apolipoprotein_A2", "Apolipoprotein_B", "Apolipoprotein_CI",
                 "Apolipoprotein_CIII", "Apolipoprotein_D", "Apolipoprotein_E")
 
+# Test the interaction for each predictor and outcome
+df_Tests <- PlotInteractionEffectsMatrix(
+  data = df_All, interVar = "sex",
+  predictor_vars = "Diagnosis", outcome_vars = outcomes
+)$Results
+
 # With a categorical interaction variable (Diagnosis)
 results <- PlotInteractionEffectsMatrix(
-  data = Labelled,
+  data = df_All,
   interVar = "Diagnosis",
   outcome_vars = outcomes,
   predictor_vars = predictors
@@ -187,7 +221,7 @@ results <- PlotInteractionEffectsMatrix(
 
 # With a continuous interaction variable (age)
 results_cont <- PlotInteractionEffectsMatrix(
-  data = Labelled,
+  data = df_All,
   interVar = "age",
   outcome_vars = setdiff(outcomes, "age"),
   predictor_vars = predictors
@@ -200,4 +234,8 @@ results$Unadjusted$plot
 results$FDRCorrected$plot
 }
 
+}
+\seealso{
+\code{\link[=PlotInteractionEffectsContinuous]{PlotInteractionEffectsContinuous()}},
+\code{\link[=PlotSigInteractions]{PlotSigInteractions()}}
 }

@@ -1,21 +1,12 @@
-#' Reverse Levels of Categorical Factors
-#'
-#' This function reverses the levels of specified categorical variables in a given dataframe.
-#'
-#' @param data A dataframe containing the categorical variables to be reversed.
-#' @param variables A character vector of column names in the dataframe to reverse levels.
-#'   These columns must be categorical factors.
-#'
-#' @return A dataframe with the levels of the specified factors reversed.
-#'   Columns not specified in `variables` remain unchanged.
-#' @param df \strong{Deprecated} (since 19.15.0). Use \code{data} instead.
+#' @rdname GeneralUtilities
+#' @order 3
 #' @export
-reverseFactorLevels <- function(data,
+ReverseFactorLevels <- function(data,
     variables,
     df = lifecycle::deprecated()) {
   # Deprecated argument shims (SciDataReportR 19.15.0)
   if (lifecycle::is_present(df)) {
-    lifecycle::deprecate_warn("19.15.0", "reverseFactorLevels(df)", "reverseFactorLevels(data)")
+    lifecycle::deprecate_warn("19.15.0", "ReverseFactorLevels(df)", "ReverseFactorLevels(data)")
     data <- df
   }
   if (!missing(data)) df <- data

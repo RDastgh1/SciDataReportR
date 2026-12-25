@@ -2,19 +2,34 @@
 #'
 #' Grey assignments remain in the panel but are never selected as groups.
 #' Hubs are ranked by connectivity when available and absolute membership otherwise.
-#' @param wgcna_obj A fitted CreateWGCNAObj result.
-#' @param collections Named sets accepted by AnalyzeFeatureSetORA.
+#' @param wgcna_obj A fitted WGCNA_CreateObject result.
+#' @param collections Named sets accepted by FeatureSet_AnalyzeORA.
 #' @param level Parent modules or submodules.
 #' @param background Assay universe including grey by default.
 #' @param mapped_only Restrict background to the union of input sets before size filtering.
 #' @param hub_n Number of candidate hubs per group.
 #' @param effects Optional feature effects named by assay.
 #' @param codebook Optional feature labels.
-#' @param ... Additional AnalyzeFeatureSetORA settings.
+#' @param ... Additional FeatureSet_AnalyzeORA settings.
 #' @return Feature enrichment with Membership for assignments, SetMembership for
 #' tested sets, Hubs and Plots. Missing splits return Status and no tests.
 #' @export
-ComputeModuleFeatureSetEnrichment <- function(
+#' @seealso [WGCNA_PlotModuleTraitHeatmap()],
+#'   [WGCNA_CreateObject()],
+#'   [FeatureSet_AnalyzeORA()]
+#' @examples
+#' \donttest{
+#' set.seed(12)
+#' df_Panel <- as.data.frame(matrix(rnorm(1200), nrow = 60))
+#' vars_Panel <- names(df_Panel)
+#' df_Panel[1:6] <- df_Panel[1:6] + rnorm(60, sd = 3)
+#' fit <- WGCNA_CreateObject(df_Panel, vars_Panel, soft_power = 6,
+#'   min_module_size = 4)
+#' sets <- list(PanelA = vars_Panel[1:6], PanelB = vars_Panel[7:12])
+#' enrichment <- WGCNA_ComputeModuleFeatureSetEnrichment(fit, sets)
+#' enrichment$Results
+#' }
+WGCNA_ComputeModuleFeatureSetEnrichment <- function(
   wgcna_obj, collections, level = c("module", "submodule"),
   background = wgcna_obj$modules$Variable, mapped_only = FALSE, hub_n = 5, effects = NULL, codebook = NULL, ...
 ) {
@@ -40,7 +55,7 @@ ComputeModuleFeatureSetEnrichment <- function(
     dplyr::mutate(Hub = dplyr::row_number(dplyr::desc(.data$Centrality)) <= hub_n) %>%
     dplyr::ungroup()
   groups <- split(df_m$Variable, df_m$Group)
-  out <- AnalyzeFeatureSetORA(collections, groups, background, outside = "drop", codebook = codebook, ...)
+  out <- FeatureSet_AnalyzeORA(collections, groups, background, outside = "drop", codebook = codebook, ...)
   out$SetMembership <- out$Membership
   out$Hubs <- dplyr::filter(df_m, .data$Hub)
   out$Plots$Hubs <- ggplot2::ggplot(out$Hubs, ggplot2::aes(.data$Centrality, .data$Label, color = .data$Group)) +
@@ -80,12 +95,32 @@ ComputeModuleFeatureSetEnrichment <- function(
 #' Effect for association plots, Module and Hub if available.
 #' @param codebook Optional Variable and Label data.
 #' @param ranked Also run GSEA for all loading vectors.
-#' @param gsea_args Named settings for AnalyzeFeatureSetGSEA.
-#' @param ... Additional AnalyzeFeatureSetORA settings.
+#' @param gsea_args Named settings for FeatureSet_AnalyzeGSEA.
+#' @param ... Additional FeatureSet_AnalyzeORA settings.
 #' @return AllLoadings, selected Loadings, Groups, Enrichment, Ranked,
 #' SuggestedLabels, ExplainedVariance when supplied and Plots.
+#'
+#' @references
+#' When `ranked = TRUE`, the ranked enrichment analysis uses `fgsea`.
+#'
+#' Korotkevich G, Sukhov V, Sergushichev A (2019). Fast gene set enrichment
+#' analysis. bioRxiv. \doi{10.1101/060012}
+#'
 #' @export
-AnnotateFeatureSignatures <- function(
+#' @seealso [CreateFeatureEvidenceObj()],
+#'   [PlotFeatureEvidence()],
+#'   [PCA_CreateObject()],
+#'   [FeatureSet_AnalyzeORA()]
+#' @examples
+#' # Compare the contributions of ten lipoproteins across the retained components.
+#' data(SampleData)
+#' data(SampleVariableTypes)
+#' df_All <- RevalueData(SampleData, SampleVariableTypes)$RevaluedData
+#' vars_Lipids <- subset(SampleVariableTypes, Subcategory == "Lipoprotein")$Variable
+#' PCA <- PCA_CreateObject(df_All, variables = vars_Lipids, rotate = "varimax")
+#' annotation <- FeatureSet_AnnotateSignatures(PCA, codebook = SampleVariableTypes)
+#' annotation$Loadings
+FeatureSet_AnnotateSignatures <- function(
   object, collections = NULL, top_n = 10, selection = c("absolute", "per_sign"),
   direction = c("separate", "combined", "both"), min_loading = 0, min_contribution = 0, details = NULL,
   codebook = NULL, ranked = FALSE, gsea_args = list(), ...
@@ -141,10 +176,10 @@ AnnotateFeatureSignatures <- function(
   groups <- list()
   if (direction != "combined") groups <- split(df_sel$Variable, paste(df_sel$Component, ifelse(df_sel$Direction > 0, "positive", "negative")))
   if (direction != "separate") groups <- c(groups, split(df_sel$Variable, df_sel$Component))
-  ora <- if (length(groups) && !is.null(collections)) AnalyzeFeatureSetORA(collections, groups, keys, codebook = codebook, ...)
+  ora <- if (length(groups) && !is.null(collections)) FeatureSet_AnalyzeORA(collections, groups, keys, codebook = codebook, ...)
   gsea <- if (ranked) {
     lapply(stats::setNames(colnames(mat), colnames(mat)), function(k) {
-      do.call(AnalyzeFeatureSetGSEA, c(list(collections = collections, ranks = stats::setNames(mat[, k], keys), codebook = codebook), gsea_args))
+      do.call(FeatureSet_AnalyzeGSEA, c(list(collections = collections, ranks = stats::setNames(mat[, k], keys), codebook = codebook), gsea_args))
     })
   }
   plots <- list(Enrichment = ora$Plots)
@@ -171,7 +206,7 @@ AnnotateFeatureSignatures <- function(
   list(
     AllLoadings = df_all, Loadings = df_sel, Groups = groups, Enrichment = ora, Ranked = gsea,
     SuggestedLabels = ora$SuggestedLabels, ExplainedVariance = fit$Vaccounted,
-    Overlap = CalculatePathwayOverlap(df_sel, "Component", "Variable"), Plots = plots, Metadata = list(Call = match.call())
+    Overlap = Pathway_CalculateOverlap(df_sel, "Component", "Variable"), Plots = plots, Metadata = list(Call = match.call())
   )
 }
 EvidenceResults <- function(x) {
@@ -183,27 +218,71 @@ EvidenceResults <- function(x) {
   x
 }
 
-#' Integrate complementary feature evidence
+#' Compare results for the same features across analyses
 #'
-#' Counts describe overlapping evidence, not independent replication. Use a
-#' single outcome and contrast per model. Incompatible effect scales are not
-#' assessed for agreement. Supply custom links for other evidence sources.
-#' @param primary Optional regression results with Variable or Predictor.
-#' @param sensitivity Named list of comparable regression results.
-#' @param gsea,ora Optional shared enrichment results.
-#' @param signatures Named list of AnnotateFeatureSignatures results.
+#' Combine regression results with pathway, module and signature membership
+#' in one table. Use this to see which features appear in several analyses
+#' and whether the direction of association changes in a sensitivity analysis.
+#'
+#' @param primary A regression result or its `Results` table. Select one outcome
+#'   and contrast, with one row per feature. Supply `Variable` or `Predictor`,
+#'   `Estimate` for comparisons, and `FDR` or `PValueFDR` to flag associations.
+#' @param sensitivity Named list of results in the same format as `primary`.
+#' @param gsea,ora Results from [FeatureSet_AnalyzeGSEA()] or [FeatureSet_AnalyzeORA()].
+#' @param signatures Named list of FeatureSet_AnnotateSignatures results.
 #' @param modules Optional module enrichment result or assignment table.
 #' @param scores Optional long Variable, Term, Estimate and optional FDR table
 #' for pathway score associations, one row per supporting membership.
 #' @param importance Optional uniquely named numeric feature importance.
-#' @param membership Custom Variable, Term, Type evidence links.
+#' @param membership A data frame with one row per feature and term.
+#'   Include `Variable` (the feature ID), `Term` (for example, a pathway name)
+#'   and `Type` (for example, "Pathway"). Use `Source` to identify the collection.
+#'   A feature belonging to two pathways should have two rows here and one
+#'   row in each regression table.
 #' @param variables Optional measured universe. Extra IDs are audited.
 #' @param codebook Optional variable labels.
 #' @param tiers Optional function returning one tier per evidence row.
 #' @param cutoff Significance threshold for primary adjusted probabilities.
 #' @param plot_n Maximum features to display, ordered by number of linked terms.
-#' @return EvidenceTable, Membership, Summary, Agreement, Network, Plots, Diagnostics and Metadata.
+#' @section Reading the results:
+#' `Terms` counts distinct combinations of evidence type, term and source.
+#' `Collections` counts distinct nonmissing sources. `LeadingEdges` and
+#' `EnrichedSets` count significant GSEA and ORA sets, respectively, in
+#' which the feature contributed. These counts are NA if the corresponding
+#' analysis was not supplied.
+#'
+#' In the example, IL6 belongs to two pathways in the same panel. Its
+#' coefficient decreases from 0.32 to 0.26 after adjustment and stays positive.
+#' The two pathway memberships describe the same protein. They do not
+#' establish that the association was replicated in two independent samples.
+#'
+#' @return A list with one row per feature in `EvidenceTable`. Use `Membership`
+#'   for individual links and `Summary` for counts. In `Agreement`, TRUE means
+#'   the estimates are on the same side of the reference value or both equal
+#'   it. Check `Comparable` before interpreting agreement. `Diagnostics` lists
+#'   unmatched features, missing primary results, duplicate links and conflicts.
+#'   The list also includes `Network`, `Plots` and `Metadata`.
 #' @export
+#' @seealso [PlotFeatureEvidence()], [FeatureSet_AnnotateSignatures()],
+#'   [MakeUnivariateRegressionTable()]
+#' @examples
+#' # Example regression results for one outcome
+#' df_Primary <- data.frame(Variable = c("IL6", "CRP", "TNF"),
+#'   Estimate = c(0.32, 0.18, -0.04), FDR = c(0.01, 0.04, 0.65))
+#' df_Adjusted <- data.frame(Variable = c("IL6", "CRP", "TNF"),
+#'   Estimate = c(0.26, 0.12, 0.02), FDR = c(0.03, 0.09, 0.87))
+#' df_Links <- data.frame(Variable = c("IL6", "CRP", "IL6", "TNF"),
+#'   Term = c("Inflammatory response", "Inflammatory response",
+#'            "Cytokine signaling", "Cytokine signaling"),
+#'   Type = "Pathway", Source = "Example panel")
+#'
+#' evidence <- CreateFeatureEvidenceObj(primary = df_Primary,
+#'   sensitivity = list(Adjusted = df_Adjusted), membership = df_Links)
+#' evidence$EvidenceTable
+#' evidence$Membership
+#' # TNF changes direction after adjustment. Both estimates are close to zero.
+#' evidence$Agreement
+#' evidence$Diagnostics
 CreateFeatureEvidenceObj <- function(
   primary = NULL, sensitivity = list(), gsea = NULL, ora = NULL, signatures = list(),
   modules = NULL, scores = NULL, importance = NULL, membership = NULL, variables = NULL, codebook = NULL, tiers = NULL, cutoff = .05, plot_n = 20

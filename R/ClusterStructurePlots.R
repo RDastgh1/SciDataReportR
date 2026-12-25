@@ -44,7 +44,7 @@
   df_Edges <- ctx$edges
   df_Edges$Var1 <- ctx$nodes$Label[match(df_Edges$Var1, ctx$nodes$Variable)]
   df_Edges$Var2 <- ctx$nodes$Label[match(df_Edges$Var2, ctx$nodes$Variable)]
-  df_Edges$Mark <- ifelse(df_Edges$Meaningful %in% TRUE, "\u25cf", ifelse(df_Edges$P_Holm < ctx$alpha, "\u00b7", ""))
+  df_Edges$Mark <- ifelse(df_Edges$Meaningful %in% TRUE, "*", ifelse(df_Edges$P_Holm < ctx$alpha, ".", ""))
   df_Reverse <- df_Edges; df_Reverse$Var1 <- df_Edges$Var2; df_Reverse$Var2 <- df_Edges$Var1
   ggplot2::ggplot(rbind(df_Edges, df_Reverse), ggplot2::aes(.data$Var1, .data$Var2, fill = .data$PcorDiff)) +
     ggplot2::geom_tile(colour = "white") + ggplot2::geom_text(ggplot2::aes(label = .data$Mark), size = 5) +
@@ -54,8 +54,9 @@
       axis.text.x = ggplot2::element_text(angle = 45, hjust = 1),
       plot.caption = ggplot2::element_text(hjust = 0), plot.caption.position = "plot") +
     ggplot2::labs(x = NULL, y = NULL, title = ctx$title %||% "Marker relationship differences",
-      fill = paste0("Difference in partial correlation (", ctx$labels[1], " \u2212 ", ctx$labels[2], ")"),
-      caption = stringr::str_wrap(sprintf("\u25cf meaningful (Holm P < %.2g and |difference| > %.3f); \u00b7 Holm P < %.2g only", ctx$alpha, ctx$delta, ctx$alpha), width = 70))
+      fill = paste0("Difference in partial correlation (", ctx$labels[1], " - ", ctx$labels[2], ")"),
+      caption = sprintf("* Holm P < %.2g and |difference| > %.3f\n. Holm P < %.2g only",
+                        ctx$alpha, ctx$delta, ctx$alpha))
 }
 
 .StructurePairLabels <- function(df_Edges) {

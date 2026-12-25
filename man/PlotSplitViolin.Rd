@@ -38,7 +38,8 @@ PlotSplitViolin(
 \arguments{
 \item{data}{A data frame containing \code{Var}, \code{Group}, and optional covariates.}
 
-\item{Var}{Numeric outcome variable (tidy-eval).}
+\item{Var}{Numeric outcome variable (tidy-eval).
+Ordered measurements use level ranks (1, 2, 3, ...).}
 
 \item{group_var}{Grouping variable (<= 2 unique values).}
 
@@ -95,16 +96,8 @@ exact \code{"p_value"}, or \code{"both"}.}
 \item{Pthresh}{Significance threshold, default \code{0.05}. An explicitly supplied
 value takes precedence over a legacy significance threshold argument.}
 
-\item{PVar}{P-value column used for significance decisions. Defaults to raw
-\code{"PValue"}; select \code{"PValueFDR"} to use Benjamini-Hochberg adjusted values.
-Explicit legacy p-column names remain accepted. Existing, explicitly named
-FDR plots and adjusted-value columns are retained.
-
-Explicit \code{Pthresh} takes precedence over \code{Alpha}, \code{FDRAlpha}, \code{label_q}, or
-\code{adjusted_significance_threshold}. Pairwise \code{star_p = "adjusted"} retains
-its legacy adjustment method unless \code{PVar} is supplied; \code{PVar = "PValueFDR"}
-always selects BH. \code{star_p = "none"} suppresses legacy pairwise stars.
-Stars retain conventional p-value tiers within the requested cutoff.}
+\item{PVar}{P-values used to determine significance. Use \code{"PValue"} for
+raw p-values or \code{"PValueFDR"} for Benjamini-Hochberg (BH) adjusted p-values.}
 }
 \value{
 A ggplot2 object. The exact test result is available from
@@ -130,19 +123,35 @@ and existing restrictions on the required number of groups still apply.
 }
 \section{Statistical results and provenance}{
 
-See \link{inference-results} for the shared \code{Results} and \code{Metadata} contract.
+See \link{inference-results} for the columns in \code{Results} and the model settings in \code{Metadata}.
 }
 
 \examples{
 data(SampleData)
 data(SampleVariableTypes)
 
-Labelled <- RevalueData(SampleData, SampleVariableTypes)$RevaluedData
+df_All <- RevalueData(SampleData, SampleVariableTypes)$RevaluedData
 
 # Ab_42 has a clear Diagnosis-group difference in the bundled teaching data.
-PlotSplitViolin(Labelled, Var = "Ab_42", group_var = "Diagnosis")
+PlotSplitViolin(df_All, Var = "Ab_42", group_var = "Diagnosis")
 
 # Pre-specify the direction through factor order before requesting a one-sided test.
-Labelled$Diagnosis <- factor(Labelled$Diagnosis, levels = c("Control", "Impaired"))
-PlotSplitViolin(Labelled, Var = "Ab_42", group_var = "Diagnosis", alternative = "greater")
+df_All$Diagnosis <- factor(df_All$Diagnosis, levels = c("Control", "Impaired"))
+PlotSplitViolin(df_All, Var = "Ab_42", group_var = "Diagnosis", alternative = "greater")
+}
+\references{
+The half violins use code adapted from Frederik Tiedemann's
+\code{gghalves::geom_half_violin()}. The parametric comparison uses \code{emmeans}.
+
+Tiedemann F (2022). gghalves: Compose Half-Half Plots Using Your
+Favourite Geoms. R package version 0.1.4.
+\doi{10.32614/CRAN.package.gghalves}
+
+Lenth R, Piaskowski J (2026). emmeans: Estimated Marginal Means, aka
+Least-Squares Means. R package version 2.0.3.
+\doi{10.32614/CRAN.package.emmeans}
+}
+\seealso{
+\code{\link[=PlotGroupBoxplot]{PlotGroupBoxplot()}},
+\code{\link[=PlotContinuousDistributions]{PlotContinuousDistributions()}}
 }

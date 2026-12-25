@@ -14,6 +14,8 @@
 #' @param predictor_vars Character vector of categorical or binary diagnostic predictor names.
 #' @param positive_level Optional outcome-positive level specification: `NULL`, one
 #'   level for all outcomes, or a named vector keyed by outcome variable.
+#'   Unspecified variables use their second observed level in factor order
+#'   or sorted order for other inputs.
 #' @param predictor_positive_level Optional positive-result specification for binary
 #'   predictors: `NULL`, one level for all predictors, or a named vector.
 #' @param stratify_by Optional character vector of variables defining strata.
@@ -26,19 +28,17 @@
 #'   tables (`FormattedTable`, `LargeTable`, `BinaryFormattedTable`, and
 #'   `BinaryLargeTable`), and `Metadata`.
 #'
-#' @seealso [PlotDiagnosticLRHeatmap()] for matrix views and
-#'   [PlotDiagnosticLRForest()] for estimate-and-interval views.
+#' @seealso [DiagnosticLR_PlotHeatmap()] for matrix views and
+#'   [DiagnosticLR_PlotForest()] for estimate-and-interval views.
 #'
 #' @examples
 #' data(SampleData)
 #' data(SampleVariableTypes)
 #' df_Labelled <- RevalueData(SampleData, SampleVariableTypes)$RevaluedData
-#' df_Labelled$DiagnosisBinary <- factor(df_Labelled$Diagnosis,
-#'   levels = c("Control", "Impaired"))
-#' lr <- DiagnosticLikelihoodRatioTable(df_Labelled, "DiagnosisBinary",
-#'   c("sex", "Genotype"))
+#' lr <- DiagnosticLR_CreateTable(df_Labelled, "Diagnosis",
+#'   c("sex", "Genotype"), positive_level = "Impaired")
 #' lr$FormattedTable
-#' PlotDiagnosticLRHeatmap(lr)
+#' DiagnosticLR_PlotHeatmap(lr)
 #' @details
 #' Categorical input safeguards apply to `predictor_vars` and `stratify_by`.
 #' Numeric columns are converted locally to factors, with a warning, only when
@@ -53,13 +53,13 @@
 #' @export
 #' @inheritParams inference-results
 #' @section Statistical results and provenance:
-#' See [inference-results] for the shared `Results` and `Metadata` contract.
-DiagnosticLikelihoodRatioTable <- function(data, outcome_vars, predictor_vars,
+#' See [inference-results] for the columns in `Results` and the model settings in `Metadata`.
+DiagnosticLR_CreateTable <- function(data, outcome_vars, predictor_vars,
     positive_level = NULL, predictor_positive_level = NULL, stratify_by = NULL,
     confidence_level = 0.95, continuity_correction = NULL, Relabel = TRUE,
     Pthresh = 0.05,
     PVar = "PValue") {
-  .scidr_inference <- ScidrStartInference("DiagnosticLikelihoodRatioTable", match.call(), environment())
+  .scidr_inference <- ScidrStartInference("DiagnosticLR_CreateTable", match.call(), environment())
   on.exit({
     if (!is.null(returnValue())) {
       return(ScidrFinishInference(returnValue(), .scidr_inference, environment()))
@@ -79,13 +79,15 @@ DiagnosticLikelihoodRatioTable <- function(data, outcome_vars, predictor_vars,
   all_vars <- unique(c(outcome_vars, predictor_vars, stratify_by))
   missing_vars <- setdiff(all_vars, names(data))
   if (length(missing_vars)) stop("Variables not found in data: ", paste(missing_vars, collapse = ", "), call. = FALSE)
-  if (!requireNamespace("gt", quietly = TRUE)) stop("Package 'gt' is required by DiagnosticLikelihoodRatioTable().", call. = FALSE)
+  if (!requireNamespace("gt", quietly = TRUE)) stop("Package 'gt' is required by DiagnosticLR_CreateTable().", call. = FALSE)
   data <- ScidrPrepareCategorical(data, predictor_vars, "predictor_vars")
   data <- ScidrPrepareCategorical(data, stratify_by, "stratify_by")
 
   # Prepare data
 
   display_labels <- ScidrDisplayLabels(data, all_vars, Relabel)
+  ScidrCheckPositiveLevels(positive_level, outcome_vars)
+  ScidrCheckPositiveLevels(predictor_positive_level, predictor_vars)
   outcome_levels <- lapply(outcome_vars, function(variable) {
     if (length(ScidrDiagnosticObservedLevels(data[[variable]])) < 2L) {
       for (predictor in predictor_vars) ScidrRecordInferenceFailure(variable, predictor, "Outcome has fewer than two usable levels.")
@@ -160,16 +162,16 @@ DiagnosticLikelihoodRatioTable <- function(data, outcome_vars, predictor_vars,
     }
   }
   if (length(warning_messages)) warning(paste(unique(warning_messages), collapse = "\n"), call. = FALSE)
-  if (!length(results)) return(ScidrEmptyLegacyInference("DiagnosticLikelihoodRatioTable"))
+  if (!length(results)) return(ScidrEmptyLegacyInference("DiagnosticLR_CreateTable"))
   Results <- purrr::list_rbind(results)
   BinarySummary <- if (length(binary_summary)) purrr::list_rbind(binary_summary) else tibble::tibble()
 
   # Build outputs
 
-  FormattedTable <- ScidrDiagnosticLRGtTable(Results, formatted = TRUE)
-  LargeTable <- ScidrDiagnosticLRGtTable(Results, formatted = FALSE)
-  BinaryFormattedTable <- if (nrow(BinarySummary)) ScidrDiagnosticBinaryGtTable(BinarySummary, formatted = TRUE) else NULL
-  BinaryLargeTable <- if (nrow(BinarySummary)) ScidrDiagnosticBinaryGtTable(BinarySummary, formatted = FALSE) else NULL
+  FormattedTable <- ScidrDiagnosticLRGtTable(Results, formatted = TRUE, confidence_level = confidence_level)
+  LargeTable <- ScidrDiagnosticLRGtTable(Results, formatted = FALSE, confidence_level = confidence_level)
+  BinaryFormattedTable <- if (nrow(BinarySummary)) ScidrDiagnosticBinaryGtTable(BinarySummary, formatted = TRUE, confidence_level = confidence_level) else NULL
+  BinaryLargeTable <- if (nrow(BinarySummary)) ScidrDiagnosticBinaryGtTable(BinarySummary, formatted = FALSE, confidence_level = confidence_level) else NULL
   Metadata <- list(OutcomeLevels = outcome_levels, PredictorLevels = predictor_levels, BinaryPredictorLevels = binary_levels, OutcomeVariables = outcome_vars, PredictorVariables = predictor_vars, StratifyBy = stratify_by, ConfidenceLevel = confidence_level, ContinuityCorrection = continuity_correction, Relabel = Relabel)
 
   # Return result
@@ -202,10 +204,20 @@ ScidrDiagnosticObservedLevels <- function(x) {
   sort(unique(as.character(values)))
 }
 
+ScidrCheckPositiveLevels <- function(specification, variables) {
+  if (is.null(specification)) return(invisible(NULL))
+  keys <- names(specification)
+  if (!is.atomic(specification) || !length(specification) || anyNA(specification) ||
+      (is.null(keys) && length(specification) != 1L) ||
+      (!is.null(keys) && (anyDuplicated(keys) || !all(keys %in% variables)))) {
+    stop("Supply a single positive level or a vector named by distinct requested variables.", call. = FALSE)
+  }
+}
+
 ScidrDiagnosticResolveLevels <- function(x, variable, specification, role) {
   observed <- ScidrDiagnosticObservedLevels(x)
   if (length(observed) != 2) stop(role, " variable '", variable, "' must have exactly two observed levels. Observed levels: ", paste(observed, collapse = ", "), call. = FALSE)
-  requested <- if (!is.null(specification) && !is.null(names(specification)) && variable %in% names(specification)) as.character(specification[[variable]]) else if (!is.null(specification) && length(specification) == 1) as.character(specification) else observed[[2]]
+  requested <- if (!is.null(specification) && !is.null(names(specification)) && variable %in% names(specification)) as.character(specification[[variable]]) else if (is.null(names(specification)) && length(specification) == 1) as.character(specification) else observed[[2]]
   if (!requested %in% observed) stop("Requested positive level '", requested, "' was not found in ", role, " variable '", variable, "'. Observed levels: ", paste(observed, collapse = ", "), call. = FALSE)
   list(positive = requested, negative = setdiff(observed, requested), levels = observed)
 }
@@ -217,18 +229,20 @@ ScidrDiagnosticFormatLR <- function(estimate, lower, upper) {
   paste0(formatC(estimate, digits = 3, format = "fg"), " (", formatC(lower, digits = 3, format = "fg"), ", ", formatC(upper, digits = 3, format = "fg"), ")")
 }
 
-ScidrDiagnosticLRGtTable <- function(results, formatted = TRUE) {
+ScidrDiagnosticLRGtTable <- function(results, formatted = TRUE, confidence_level = 0.95) {
   table_data <- results %>% dplyr::mutate(`Diagnostic result` = paste0(.data$PredictorLabel, ": ", .data$ResultLevel), `Case %` = 100 * .data$CaseProbability, `Control %` = 100 * .data$ControlProbability, `Likelihood ratio (95% CI)` = mapply(ScidrDiagnosticFormatLR, .data$LikelihoodRatio, .data$LRLowerCI, .data$LRUpperCI))
   columns <- if (formatted) c("Stratum", "OutcomeLabel", "Diagnostic result", "N", "Case %", "Control %", "Likelihood ratio (95% CI)") else c("Stratum", "Outcome", "OutcomeLabel", "OutcomePositiveLevel", "Predictor", "PredictorLabel", "ResultLevel", "N", "NCase", "NControl", "CaseWithResult", "ControlWithResult", "CaseWithoutResult", "ControlWithoutResult", "CaseProbability", "ControlProbability", "LikelihoodRatio", "LRLowerCI", "LRUpperCI", "Log2LR", "ZeroCell", "Corrected")
   table_data <- table_data %>% dplyr::select(dplyr::all_of(columns))
+  names(table_data) <- sub("95% CI", paste0(100 * confidence_level, "% CI"), names(table_data), fixed = TRUE)
   table <- gt::gt(table_data, groupname_col = if (dplyr::n_distinct(table_data$Stratum) > 1) "Stratum" else NULL) %>% gt::tab_header(title = if (formatted) "Diagnostic likelihood ratios" else "Diagnostic likelihood ratios: expanded results") %>% gt::opt_row_striping()
   if (formatted) table %>% gt::fmt_number(columns = c(`Case %`, `Control %`), decimals = 1) %>% gt::cols_label(OutcomeLabel = "Outcome", N = "N") else table %>% gt::fmt_number(columns = c(CaseProbability, ControlProbability, LikelihoodRatio, LRLowerCI, LRUpperCI, Log2LR), decimals = 3)
 }
 
-ScidrDiagnosticBinaryGtTable <- function(results, formatted = TRUE) {
+ScidrDiagnosticBinaryGtTable <- function(results, formatted = TRUE, confidence_level = 0.95) {
   table_data <- results %>% dplyr::mutate(Sensitivity = 100 * .data$Sensitivity, Specificity = 100 * .data$Specificity, `LR+ (95% CI)` = mapply(ScidrDiagnosticFormatLR, .data$LRPositive, .data$LRPositiveLowerCI, .data$LRPositiveUpperCI), `LR- (95% CI)` = mapply(ScidrDiagnosticFormatLR, .data$LRNegative, .data$LRNegativeLowerCI, .data$LRNegativeUpperCI))
   columns <- if (formatted) c("Stratum", "OutcomeLabel", "PredictorLabel", "PositiveTestLevel", "NegativeTestLevel", "N", "Sensitivity", "Specificity", "LR+ (95% CI)", "LR- (95% CI)") else names(results)
   table_data <- table_data %>% dplyr::select(dplyr::all_of(columns))
+  names(table_data) <- sub("95% CI", paste0(100 * confidence_level, "% CI"), names(table_data), fixed = TRUE)
   table <- gt::gt(table_data, groupname_col = if (dplyr::n_distinct(table_data$Stratum) > 1) "Stratum" else NULL) %>% gt::tab_header(title = if (formatted) "Binary diagnostic test performance" else "Binary diagnostic test performance: expanded results") %>% gt::opt_row_striping()
   if (formatted) table %>% gt::fmt_number(columns = c(Sensitivity, Specificity), decimals = 1) %>% gt::cols_label(OutcomeLabel = "Outcome", PredictorLabel = "Predictor", PositiveTestLevel = "Positive result", NegativeTestLevel = "Negative result", N = "N", Sensitivity = "Sensitivity (%)", Specificity = "Specificity (%)") else table
 }

@@ -1,0 +1,20 @@
+test_that("only missing measurements exclude a pair from agreement estimates", {
+  skip_if_not_installed("BlandAltmanLeh")
+  df_Methods <- data.frame(A = c(11, 17, 16, 20, 12, NA), B = c(10, 15, 19, 18, NA, 22))
+  paired <- PlotBlandAltman(df_Methods, "A", "B")
+  df_Methods$Site <- c("West", NA, NA, "East", NA, "West")
+  result <- PlotBlandAltman(df_Methods, "A", "B")
+  expect_equal(result$Results, paired$Results)
+  expect_equal(result$stats, paired$stats)
+  expect_equal(result$plot$data, paired$plot$data)
+  differences <- c(1, 2, -3, 2)
+  expect_equal(result$plot$data$Diffs, differences)
+  expect_equal(result$Results$N, rep(4, 3))
+  expect_equal(result$Results$Estimate,
+               mean(differences) + c(-1.96, 0, 1.96) * sd(differences))
+  expect_equal(nrow(ggplot2::ggplot_build(result$plot)$data[[1]]), 3L)
+  expect_warning(small <- PlotBlandAltman(df_Methods[3:6, ], "A", "B"),
+                 "Too few complete paired observations")
+  expect_equal(small$Results$N, 2)
+  expect_true(is.na(small$Results$Estimate))
+})

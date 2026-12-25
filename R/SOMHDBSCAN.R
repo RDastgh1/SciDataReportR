@@ -1,11 +1,34 @@
 #' Fit HDBSCAN clusters on a frozen self-organizing map
 #'
-#' @description Trains the same frozen SOM used by
-#'   [CreateClusterModel_SOM_MClust()],
-#' then applies HDBSCAN to its node prototypes. Participants inherit the cluster
-#' (or noise) label of their best-matching node. This is a node-based phenotype
-#' model: projected participants are mapped to the original nodes and are not
-#' refit with HDBSCAN.
+#' @description Fit a self-organizing map (SOM), then group its nodes using HDBSCAN on the node
+#'   profiles.
+#'
+#' @section Data requirements:
+#' Name ordered factors explicitly in `variables` to include them. The model uses
+#' their level ranks and applies the same ranks to new participants.
+#'
+#' Use one row per participant and numeric columns on comparable scales. Check the
+#'   number of complete rows available to train the map.
+#'
+#' @section Choosing the number of clusters:
+#' HDBSCAN determines the number of clusters. Use `method = "exploratory"` to compare
+#'   `minPts_range` and `cluster_selection_epsilon_range`. With `method = "finalize"`,
+#'   specify `final_minPts` and `final_cluster_selection_epsilon`.
+#'
+#' @section Evaluating cluster quality:
+#' Check how many nodes and participants are classified as noise. Compare the size
+#'   and stability of the remaining groups. Use `stability_resamples` to assess how
+#'   often the groups recur in subsamples.
+#'
+#' @section Assigning new participants:
+#' Pass the fitted model and the new data to [Cluster_Project()]. Find each
+#'   participant’s best-matching node on the training map and use its saved cluster or
+#'   noise label.
+#'
+#' @section Limitations:
+#' Density is measured across nodes. A densely populated node can still be classified
+#'   as noise.
+#'
 #' @param data Data frame used to train the SOM and node-level HDBSCAN model.
 #' @param variables Numeric variables used for SOM training.
 #' @param method Either `"exploratory"` or `"finalize"`.
@@ -42,7 +65,23 @@
 #'   SOM (934521), node-clustering (93421) and cross-fit (934523) streams.
 #'   The derived stability seed defaults to 93422; all seeds are stored in Specification.
 #' @inheritParams CreateClusterModel_SOM_MClust
+#'
+#' @references
+#' The model uses `kohonen::supersom()` for the map and `dbscan::hdbscan()`
+#' for clustering.
+#'
+#' Wehrens R, Kruisselbrink J (2018). Flexible Self-Organizing Maps in
+#' kohonen 3.0. Journal of Statistical Software, 87(7), 1-18.
+#' \doi{10.18637/jss.v087.i07}
+#'
+#' Hahsler M, Piekenbrock M, Doran D (2019). dbscan: Fast Density-Based
+#' Clustering with R. Journal of Statistical Software, 91(1), 1-30.
+#' \doi{10.18637/jss.v091.i01}
+#'
 #' @export
+#' @seealso [Cluster_Project()],
+#'   [Cluster_CompareModels()],
+#'   [Cluster_CompareMethodStability()]
 CreateClusterModel_SOM_HDBSCAN <- function (data, variables = NULL, method = c("exploratory", "finalize"), minPts_range = 2:10, cluster_selection_epsilon_range = c(0,
     0.05, 0.1), final_minPts = NULL, final_cluster_selection_epsilon = NULL, ClusterVariableName = "Cluster",
     seed = 23492L, som_xdim = NULL, som_ydim = NULL, map_from = NULL, grid_screen_args = list(),
@@ -129,7 +168,7 @@ CreateClusterModel_SOM_HDBSCAN <- function (data, variables = NULL, method = c("
       best_fit_name = paste0(
         "hdbscan_minPts_", grid$MinPts[[best_i]],
         "_epsilon_", grid$Epsilon[[best_i]]),
-      fit_plot = PlotClusterFitReview(review$fit_table, x = "MinPts"))
+      fit_plot = Cluster_PlotFitReview(review$fit_table, x = "MinPts"))
   }
 
   # Reuse the established, tested SOM fitting and frozen scaling workflow.
@@ -209,7 +248,7 @@ CreateClusterModel_SOM_HDBSCAN <- function (data, variables = NULL, method = c("
 #' @param object A `CreateClusterModel_SOM_HDBSCAN()` result.
 #' @param data New cases to map to the frozen SOM nodes.
 #' @param ClusterVariableName Name of the projected cluster column.
-#' @param ... Additional arguments passed to [ProjectCluster()].
+#' @param ... Additional arguments passed to [Cluster_Project()].
 #' @return A `Project_SOMHDBSCAN` result. Assignment is inherited from the
 #'   projected case's frozen best-matching SOM node; it is not a native
 #'   HDBSCAN prediction.
@@ -219,7 +258,7 @@ CreateClusterModel_SOM_HDBSCAN <- function (data, variables = NULL, method = c("
 
 #' @noRd
 #' @export
-ProjectCluster.Pipeline_SOM_HDBSCAN <- function (object, data, ClusterVariableName = object$ClusterVariableName, unusual_alpha = 0.01, outlier_alpha = 0.001, group_screen_alpha = 0.05, novel_group_min_n = 10L, novel_group_min_screens = 2L, novel_group_min_overlap = 0.5, benchmark_resamples = 500L, seed = 23492L, missing_variables = NULL, mask_recovery_threshold = 0.8, vars_cluster = NULL, min_observed = 0.5, ...) {
+Cluster_Project.Pipeline_SOM_HDBSCAN <- function (object, data, ClusterVariableName = object$ClusterVariableName, unusual_alpha = 0.01, outlier_alpha = 0.001, group_screen_alpha = 0.05, novel_group_min_n = 10L, novel_group_min_screens = 2L, novel_group_min_overlap = 0.5, benchmark_resamples = 500L, seed = 23492L, missing_variables = NULL, mask_recovery_threshold = 0.8, vars_cluster = NULL, min_observed = 0.5, ...) {
   .ProjectClusterNoExtraArgs(...)
   .ClusterRunProjection(match.call(expand.dots = FALSE), .ProjectCluster.Pipeline_SOM_HDBSCAN, environment())
 }
@@ -228,7 +267,7 @@ ProjectCluster.Pipeline_SOM_HDBSCAN <- function (object, data, ClusterVariableNa
     ClusterVariableName = object$ClusterVariableName, ...) {
 
   # The canonical SOM + Mclust projector accepts the inherited class.
-  projected <- ProjectCluster.Pipeline_SOM_MClust(
+  projected <- Cluster_Project.Pipeline_SOM_MClust(
     object, data, ClusterVariableName = ClusterVariableName, ...
   )
   node_cluster <- object$ModelInfo_HDBSCAN$node_cluster

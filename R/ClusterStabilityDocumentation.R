@@ -1,6 +1,8 @@
 #' Shared clustering stability-output reference
 #'
 #' @name cluster-stability-output
+#' @seealso [Cluster_CompareMethodStability()],
+#'   [Cluster_ConfirmMethodStability()]
 #' @title Interpret stability output from a finalized clustering model
 #' @description This shared section is included in the reference documentation
 #'   for every finalized clustering constructor. `Stability` is `NULL` when

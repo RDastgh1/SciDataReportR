@@ -12,12 +12,40 @@
 # package treats out-of-support projection input, instead of failing outright.
 #' Fit a projectable latent class model for categorical measures
 #'
-#' @description Use latent class analysis when the clustering variables are
-#' nominal or ordinal questionnaire, symptom, diagnosis, or assay-call items.
-#' It estimates class-specific response probabilities and posterior membership.
-#' @references Lazarsfeld PF, Henry NW. *Latent Structure Analysis*. Houghton
-#' Mifflin; 1968. Linzer DA, Lewis JB. poLCA: An R package for polytomous
-#' variable latent class analysis. *J Stat Softw.* 2011;42(10):1-29.
+#' @description Fit a latent class model to group participants with similar response patterns.
+#'
+#' @section Data requirements:
+#' Use one categorical response per item and one row per participant. Ordered
+#'   responses are treated as categories.
+#'
+#' @section Choosing the number of clusters:
+#' Use `method = "exploratory"` to compare cluster counts in `k_range`. Use `method =
+#'   "finalize"` with `final_k` to fit the selected solution.
+#'
+#' @section Evaluating cluster quality:
+#' Compare information criteria, class sizes and item response probabilities. Repeat
+#'   the fit with multiple starting values. Use `stability_resamples` to assess how
+#'   often the groups recur in subsamples.
+#'
+#' @section Assigning new participants:
+#' Pass the fitted model and the new data to [Cluster_Project()]. Use the fitted item
+#'   probabilities to calculate each participant’s probability of membership in each
+#'   class.
+#'
+#' @section Limitations:
+#' The model assumes responses are independent within a class. Nearly duplicate items
+#'   can affect the selected number of classes.
+#'
+#' @references
+#' `poLCA::poLCA()` fits the latent class models.
+#'
+#' Linzer DA, Lewis JB (2011). poLCA: An R Package for Polytomous Variable
+#' Latent Class Analysis. Journal of Statistical Software, 42(10), 1-29.
+#' \doi{10.18637/jss.v042.i10}
+#'
+#' Lazarsfeld PF, Henry NW. *Latent Structure Analysis*. Houghton
+#' Mifflin; 1968.
+#'
 #' @param data Data frame containing categorical variables.
 #' @param variables Variables included in the latent class model.
 #' @param k_range Candidate class counts.
@@ -25,7 +53,7 @@
 #' @param ClusterVariableName Output class column name.
 #' @param nrep Number of random starts per candidate.
 #' @param seed Root random seed; stability uses seed + 1. Random seed controlling latent-class random starts.
-#' @param method Either `"exploratory"`/`"explore"` or `"finalize"`.
+#' @param method Either `"exploratory"` or `"finalize"`.
 #' @param stability_resamples Number of 90% participant subsample refits.
 #' @param stability_progress Whether to print subsample progress messages.
 #' @param stability_cores Number of workers for stability refits. `NULL` uses
@@ -45,30 +73,6 @@
 #'   available. If its variance calculation fails with a matrix-size error,
 #'   the same seeded fit is retried without standard errors; estimates and
 #'   posterior membership remain available, with the failure reason recorded.
-#' @examples
-#' \donttest{
-#' data("SimulatedPhenotypeData")
-#' df_Training <- dplyr::filter(SimulatedPhenotypeData, .data$Cohort == "Training")
-#' df_Projection <- dplyr::filter(SimulatedPhenotypeData, .data$Cohort == "Projection")
-#' vars_Categorical <- paste0("CatVar", 1:3)
-#' review <- CreateClusterModel_LatentClass(
-#'   df_Training, vars_Categorical, k_range = 2:4, nrep = 5,
-#'   stability_resamples = 2
-#' )
-#' review$ModelInfo_LatentClass$fit_table
-#' review$ModelInfo_LatentClass$AHP$recommendation
-#' review$plots$fit_plot
-#' review$plots$bic
-#' model <- CreateClusterModel_LatentClass(
-#'   df_Training, vars_Categorical, method = "finalize", final_k = 4,
-#'   nrep = 5, stability_resamples = 2
-#' )
-#' model$plots$response_probabilities
-#' model$plots$item_profiles
-#' model$ModelFit$plots$confidence_density
-#' projected <- ProjectCluster(model, df_Projection)
-#' projected$ProjectionFit$plots$projection_fit_class_bar
-#' }
 #' @inheritSection cluster-native-output Native output scheme
 #' @param k Selected cluster count for finalize, accepted directly from Specification$selected; do not also supply final_k.
 #' @param boundary_margin_threshold Boundary diagnostic threshold: margin below this value (default 0.2). Defines boundary membership after the cross-fitted distance-fit priority.
@@ -78,6 +82,9 @@
 #'   selected returned model is calibrated; each fold refits the finalized
 #'   specification and preprocessing without re-selection. Candidate, stability
 #'   and benchmark refits do not recursively calibrate.
+#' @seealso [Cluster_Project()],
+#'   [Cluster_CompareModels()],
+#'   [Cluster_CompareMethodStability()]
 CreateClusterModel_LatentClass <- function (data, variables = NULL, method = c("exploratory", "finalize"), k_range = 2:10, final_k = NULL,
     ClusterVariableName = "Cluster", nrep = 20L, seed = 23492L, stability_resamples = 0L, stability_progress = FALSE,
     stability_cores = NULL,
@@ -213,7 +220,7 @@ CreateClusterModel_LatentClass <- function (data, variables = NULL, method = c("
   p_posterior_map <- if (ncol(best$posterior) >= 2L) {
     posterior_plot <- as.data.frame(best$posterior)
     posterior_plot$Cluster <- best$predclass
-    PlotClusterMap(
+    Cluster_PlotMap(
       posterior_plot, names(posterior_plot)[[1]], names(posterior_plot)[[2]],
       "Cluster", title = "Training cluster review map",
 
@@ -239,19 +246,19 @@ CreateClusterModel_LatentClass <- function (data, variables = NULL, method = c("
     item_profiles = p_item_profiles,
     bic = .ClusterCandidateCurve(rows, "BIC", "Bayesian information criterion"),
     entropy = .ClusterCandidateCurve(rows, "Entropy", "Classification entropy"),
-    categorical_composition = PlotClusterComposition(
+    categorical_composition = Cluster_PlotComposition(
       base$DataWithClusters, variables, base$DataWithClusters[[ClusterVariableName]]),
-    categorical_composition_by_cluster = PlotClusterComposition(
+    categorical_composition_by_cluster = Cluster_PlotComposition(
       base$DataWithClusters, variables, base$DataWithClusters[[ClusterVariableName]],
       facet_by = "cluster"),
-    categorical_enrichment = PlotClusterComposition(
+    categorical_enrichment = Cluster_PlotComposition(
       base$DataWithClusters, variables, base$DataWithClusters[[ClusterVariableName]],
       style = "enrichment")))
   base$ModelInfo <- ModelInfo
   base$ModelFit <- .ClusterModelFit(
     individual, "MembershipProbability", "Posterior probability for the assigned class")
   if (!is.null(Stability)) Stability$plots <- .ClusterStabilityPlots(Stability)
-  out <- c(list(method = method, vars_used = variables, ClusterVariableName = ClusterVariableName, Preprocessing = list(Scaling = "Categorical", levels = levels_used), fit_plot = PlotClusterFitReview(rows)), base)
+  out <- c(list(method = method, vars_used = variables, ClusterVariableName = ClusterVariableName, Preprocessing = list(Scaling = "Categorical", levels = levels_used), fit_plot = Cluster_PlotFitReview(rows)), base)
   out$Stability <- Stability
   out$ModelInfo_LatentClass <- out$ModelInfo
   out$Specification <- .ClusterSpecification(
@@ -264,29 +271,15 @@ CreateClusterModel_LatentClass <- function (data, variables = NULL, method = c("
 }
 
 #' Project data onto a latent class model
-#' @inheritParams ProjectCluster
+#' @inheritParams Cluster_Project
 #' @return A full-length projection containing posterior class probabilities,
 #'   uncertainty, and assignments. `ProjectionFit` triages every projected case
 #'   against the frozen training uncertainty reference and holds the projected
 #'   uncertainty histogram, the `posterior_map`, the fit-class summaries and
 #'   method-specific projection diagnostics.
-#' @examples
-#' \donttest{
-#' data("SimulatedPhenotypeData")
-#' df_Training <- dplyr::filter(SimulatedPhenotypeData, .data$Cohort == "Training")
-#' df_Projection <- dplyr::filter(SimulatedPhenotypeData, .data$Cohort == "Projection")
-#' model <- CreateClusterModel_LatentClass(
-#'   df_Training, paste0("CatVar", 1:3), method = "finalize",
-#'   final_k = 4, nrep = 5, stability_resamples = 2
-#' )
-#' projected <- ProjectCluster(model, df_Projection)
-#' head(projected$DataWithClusters)
-#' projected$ProjectionFit$plots$posterior_map
-#' projected$ProjectionFit$plots$projection_fit_class_bar
-#' }
 #' @noRd
 #' @export
-ProjectCluster.Pipeline_LatentClass <- function (object, data, ClusterVariableName = object$ClusterVariableName, seed = 23492L, unusual_alpha = 0.01, outlier_alpha = 0.001, missing_variables = NULL, mask_recovery_threshold = 0.8, vars_cluster = NULL, min_observed = 0.5, ...) {
+Cluster_Project.Pipeline_LatentClass <- function (object, data, ClusterVariableName = object$ClusterVariableName, seed = 23492L, unusual_alpha = 0.01, outlier_alpha = 0.001, missing_variables = NULL, mask_recovery_threshold = 0.8, vars_cluster = NULL, min_observed = 0.5, ...) {
   .ProjectClusterNoExtraArgs(...)
   .ClusterRunProjection(match.call(expand.dots = FALSE), .ProjectCluster.Pipeline_LatentClass, environment())
 }
@@ -321,7 +314,7 @@ ProjectCluster.Pipeline_LatentClass <- function (object, data, ClusterVariableNa
   p_posterior_map <- if (ncol(posterior) >= 2L) {
     posterior_plot <- as.data.frame(posterior)
     posterior_plot$Cluster <- cl
-    PlotClusterMap(
+    Cluster_PlotMap(
       posterior_plot, names(posterior_plot)[[1]], names(posterior_plot)[[2]],
       "Cluster", title = "Projected cluster review map",
 
@@ -348,12 +341,53 @@ ProjectCluster.Pipeline_LatentClass <- function (object, data, ClusterVariableNa
 
 #' Fit MCA followed by Mclust for nominal categorical data
 #'
-#' @description Use this pipeline for many nominal categorical variables when a
-#' lower-dimensional category space is useful before mixture clustering.
-#' @references Greenacre M. *Correspondence Analysis in Practice*. 3rd ed.
-#' Chapman and Hall/CRC; 2017. Scrucca L et al. mclust 5. *J Stat Softw.* 2016;71(11):1-29.
+#' @description Use multiple correspondence analysis (MCA) to summarize categorical responses,
+#'   then fit a Gaussian mixture to the coordinates.
+#'
+#' @section Data requirements:
+#' Use categorical variables. Each row represents one participant. Use the same
+#'   category coding in both cohorts.
+#'
+#' @section Choosing the number of clusters:
+#' Use `method = "exploratory"` to compare cluster counts in `k_range` and covariance
+#'   structures in `models`. Use `method = "finalize"` with `final_k` and `final_model`
+#'   to fit the selected solution.
+#'
+#' @section Evaluating cluster quality:
+#' Review the retained dimensions, class sizes and posterior probabilities. Use
+#'   `stability_resamples` to assess how often the groups recur in subsamples.
+#'
+#' @section Assigning new participants:
+#' Pass the fitted model and the new data to [Cluster_Project()]. Calculate
+#'   coordinates with the training MCA and apply the fitted mixture. Check that new
+#'   categories occurred in training.
+#'
+#' @section Limitations:
+#' Rare categories can have a large influence on the coordinates.
+#'
+#' @references
+#' `FactoMineR::MCA()` calculates the component scores.
+#' `tidyLPA::estimate_profiles()` fits the mixture models with `mclust`.
+#'
+#' Lê S, Josse J, Husson F (2008). FactoMineR: A Package for Multivariate
+#' Analysis. Journal of Statistical Software, 25(1), 1-18.
+#' \doi{10.18637/jss.v025.i01}
+#'
+#' Rosenberg J, Beymer P, Anderson D, Van Lissa C, Schmidt J (2018).
+#' tidyLPA: An R Package to Easily Carry Out Latent Profile Analysis (LPA)
+#' Using Open-Source or Commercial Software. Journal of Open Source
+#' Software, 3(30), 978. \doi{10.21105/joss.00978}
+#'
+#' Scrucca L, Fraley C, Murphy TB, Raftery AE (2023). Model-Based
+#' Clustering, Classification, and Density Estimation Using mclust in R.
+#' Chapman and Hall/CRC. ISBN 978-1032234953. \doi{10.1201/9781003277965}
+#'
+#' Greenacre M. *Correspondence Analysis in Practice*. 3rd ed.
+#' Chapman and Hall/CRC; 2017. Scrucca L et al. mclust 5. *J Stat Softw.* 2016;71(4):1-29. \doi{10.18637/jss.v071.i04}
+#'
 #' @inheritParams CreateClusterModel_MClust
-#' @param mca_variance_threshold Cumulative MCA inertia percentage retained.
+#' @param variance_threshold Proportion of cumulative inertia to retain when `n_components` is NULL.
+#' @param mca_variance_threshold Deprecated. Use `variance_threshold` as a proportion instead of a percentage.
 #' @inheritSection cluster-stability-output Stability output
 #' @details Projection recomputes MCA coordinates from the new item categories
 #'   with the frozen MCA model before evaluating the mixture. Identical response
@@ -368,33 +402,11 @@ ProjectCluster.Pipeline_LatentClass <- function (object, data, ClusterVariableNa
 #'   and `loadings`, followed by the mixture-model structure figures in MCA
 #'   score space and `categorical_composition` restated on the original items.
 #'   BIC/ICL/AIC, entropy, and uncertainty use the same interpretation as Mclust.
-#' @examples
-#' \donttest{
-#' data("SimulatedPhenotypeData")
-#' df_Training <- dplyr::filter(SimulatedPhenotypeData, .data$Cohort == "Training")
-#' df_Projection <- dplyr::filter(SimulatedPhenotypeData, .data$Cohort == "Projection")
-#' vars_Categorical <- paste0("CatVar", 1:3)
-#' review <- CreateClusterModel_MCA_MClust(
-#'   df_Training, vars_Categorical, k_range = 2:4, models = 1,
-#'   stability_resamples = 2
-#' )
-#' review$ModelInfo_MClust$fit_table
-#' review$ModelInfo_MClust$AHP$recommendation
-#' review$plots$fit_plot
-#' review$plots$scree
-#' model <- CreateClusterModel_MCA_MClust(
-#'   df_Training, vars_Categorical, method = "finalize", final_k = 4,
-#'   final_model = 1, stability_resamples = 2
-#' )
-#' model$plots$loadings
-#' model$plots$categorical_composition
-#' projected <- ProjectCluster(model, df_Projection)
-#' projected$ProjectionFit$plots$projection_fit_class_bar
-#' }
 #' @inheritSection cluster-native-output Native output scheme
 #' @param k Selected cluster count for finalize, accepted directly from Specification$selected; do not also supply final_k.
 #' @param model Selected covariance-model number for finalize; do not also supply final_model.
-#' @param components Number of retained reduction components for finalize; NULL retains the variance-threshold rule.
+#' @param components Deprecated. Use `n_components`.
+#' @param n_components Number of retained reduction components for finalize; NULL retains the variance-threshold rule.
 #' @param boundary_margin_threshold Boundary diagnostic threshold: margin below this value (default 0.2). Defines boundary membership after the cross-fitted distance-fit priority.
 #' @param boundary_entropy_threshold Boundary diagnostic threshold: normalized entropy above this value (default 0.6). Defines boundary membership after the cross-fitted distance-fit priority.
 #' @export
@@ -402,10 +414,14 @@ ProjectCluster.Pipeline_LatentClass <- function (object, data, ClusterVariableNa
 #'   selected returned model is calibrated; each fold refits the finalized
 #'   specification and preprocessing without re-selection. Candidate, stability
 #'   and benchmark refits do not recursively calibrate.
+#' @seealso [Cluster_Project()],
+#'   [Cluster_CompareModels()],
+#'   [Cluster_CompareMethodStability()]
 CreateClusterModel_MCA_MClust <- function (data, variables, method = c("exploratory", "finalize"), k_range = 2:10, models = c(1L, 2L,
-    3L, 6L), final_k = NULL, final_model = NULL, ClusterVariableName = "Cluster", seed = 23492L, mca_variance_threshold = 75,
+    3L, 6L), final_k = NULL, final_model = NULL, ClusterVariableName = "Cluster", seed = 23492L, mca_variance_threshold = lifecycle::deprecated(),
     stability_resamples = 0L, stability_progress = FALSE, stability_cores = NULL,
-    k = NULL, model = NULL, components = NULL, boundary_margin_threshold = .2, boundary_entropy_threshold = .6, crossfit_folds = 5L)
+    k = NULL, model = NULL, n_components = NULL, boundary_margin_threshold = .2, boundary_entropy_threshold = .6, crossfit_folds = 5L,
+    components = lifecycle::deprecated(), variance_threshold = 0.75)
 .ClusterRunModel(match.call(expand.dots = FALSE), .CreateClusterModel_MCA_MClust, environment())
 
 .CreateClusterModel_MCA_MClust <- function(data, variables,
@@ -431,9 +447,9 @@ CreateClusterModel_MCA_MClust <- function (data, variables, method = c("explorat
   # saw, so a declared-but-unobserved level would make every later projection
   # fail. Freeze the MCA on observed categories only.
   data <- .DropUnusedClusterLevels(data, variables)
-  mca <- CreateMCAObject(
-    data = data, VarsToReduce = variables,
-    minThresh = mca_variance_threshold, numComponents = components, Relabel = FALSE)
+  mca <- MCA_CreateObject(
+    data = data, variables = variables,
+    variance_threshold = mca_variance_threshold / 100, n_components = components, Relabel = FALSE)
   scores <- as.data.frame(mca$Scores$coord)
   score_vars <- names(scores)
   review_model <- if (identical(method, "finalize")) {
@@ -495,7 +511,7 @@ CreateClusterModel_MCA_MClust <- function (data, variables, method = c("explorat
   model$ModelInfo$fit_table <- review$fit_table
   model$ModelInfo$AHP <- review$AHP
   model$Stability <- Stability
-  model$plots$fit_plot <- PlotClusterFitReview(review$fit_table)
+  model$plots$fit_plot <- Cluster_PlotFitReview(review$fit_table)
   df_scidr <- .AddClusterRowID(data)
   individual <- model$DataWithClusters
   model$DataWithClusters <- df_scidr
@@ -514,12 +530,12 @@ CreateClusterModel_MCA_MClust <- function (data, variables, method = c("explorat
     list(scree = mca$p_scree, loadings = mca$Lollipop),
     score_plots,
     list(
-      categorical_composition = PlotClusterComposition(
+      categorical_composition = Cluster_PlotComposition(
         df_scidr, variables, model$DataWithClusters$Cluster),
-      categorical_composition_by_cluster = PlotClusterComposition(
+      categorical_composition_by_cluster = Cluster_PlotComposition(
         df_scidr, variables, model$DataWithClusters$Cluster,
         facet_by = "cluster"),
-      categorical_enrichment = PlotClusterComposition(
+      categorical_enrichment = Cluster_PlotComposition(
         df_scidr, variables, model$DataWithClusters$Cluster,
         style = "enrichment"))))
   if (!is.null(Stability)) {
@@ -543,28 +559,14 @@ CreateClusterModel_MCA_MClust <- function (data, variables, method = c("explorat
 }
 
 #' Project data onto an MCA + Mclust model
-#' @inheritParams ProjectCluster
+#' @inheritParams Cluster_Project
 #' @return A full-length projection through the frozen MCA and Mclust layers,
 #'   with posterior membership in `ModelFit` and the projection triage in
 #'   `ProjectionFit`. Incomplete categorical rows are retained with `NA`
 #'   assignments.
-#' @examples
-#' \donttest{
-#' data("SimulatedPhenotypeData")
-#' df_Training <- dplyr::filter(SimulatedPhenotypeData, .data$Cohort == "Training")
-#' df_Projection <- dplyr::filter(SimulatedPhenotypeData, .data$Cohort == "Projection")
-#' model <- CreateClusterModel_MCA_MClust(
-#'   df_Training, paste0("CatVar", 1:3), method = "finalize",
-#'   final_k = 4, final_model = 1, stability_resamples = 2
-#' )
-#' projected <- ProjectCluster(model, df_Projection)
-#' head(projected$DataWithClusters)
-#' projected$ProjectionFit$plots$projection_fit_class_bar
-#' projected$ProjectionFit$plots$training_vs_projected_cluster_occupancy
-#' }
 #' @noRd
 #' @export
-ProjectCluster.Pipeline_MCA_MClust <- function (object, data, ClusterVariableName = object$ClusterVariableName, seed = 23492L, unusual_alpha = 0.01, outlier_alpha = 0.001, missing_variables = NULL, mask_recovery_threshold = 0.8, vars_cluster = NULL, min_observed = 0.5, ...) {
+Cluster_Project.Pipeline_MCA_MClust <- function (object, data, ClusterVariableName = object$ClusterVariableName, seed = 23492L, unusual_alpha = 0.01, outlier_alpha = 0.001, missing_variables = NULL, mask_recovery_threshold = 0.8, vars_cluster = NULL, min_observed = 0.5, ...) {
   .ProjectClusterNoExtraArgs(...)
   .ClusterRunProjection(match.call(expand.dots = FALSE), .ProjectCluster.Pipeline_MCA_MClust, environment())
 }
@@ -627,7 +629,7 @@ ProjectCluster.Pipeline_MCA_MClust <- function (object, data, ClusterVariableNam
     ModelFit$individual <- result$DataWithClusters
     ProjectionFit <- projected_scores$ProjectionFit
     ProjectionFit$individual <- result$DataWithClusters
-    ProjectionFit$plots$categorical_composition <- PlotClusterComposition(
+    ProjectionFit$plots$categorical_composition <- Cluster_PlotComposition(
       df_scidr, vars, result$DataWithClusters$Cluster)
   }
   projected <- c(list(

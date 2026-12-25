@@ -29,7 +29,7 @@ groups are defined by \code{outcome_ids}.}
 \code{fdr_scope = "per_outcome"}: \code{2} (default) if outcomes are columns, \code{1}
 if outcomes are rows. Ignored for \code{"matrix"} scope and for vector input.}
 
-\item{method}{Correction method passed to \code{\link[stats:p.adjust]{stats::p.adjust()}}. Default
+\item{method}{Correction method passed to \ifelse{latex}{\code{stats::p.adjust()}}{\code{\link[stats:p.adjust]{stats::p.adjust()}}}. Default
 \code{"fdr"} (Benjamini-Hochberg).}
 
 \item{outcome_ids}{Optional vector (same length as \code{pmat}) identifying the
@@ -57,35 +57,23 @@ An object of the same shape as \code{pmat} (matrix, data frame, or
 vector) containing adjusted p-values. Non-finite entries remain \code{NA}.
 }
 \description{
-Central helper used by the SciDataReportR heatmap/matrix family to apply
-multiple-comparison correction (FDR by default) with a selectable scope.
-All non-finite p-values (\code{NA}, \code{NaN}) are left untouched and excluded from
-the correction, matching the long-standing behavior of the plotting
-functions that now delegate to this helper.
+Adjust p-values across the entire matrix or separately for each outcome
+or predictor. Missing p-values are excluded from the adjustment.
 }
 \section{Symmetric matrices}{
 
-When a variable set is correlated against itself, the resulting p-value
-matrix is symmetric: every pair appears twice, above and below the diagonal,
-and the diagonal holds self-comparisons that were never tested. Correcting
-across every cell therefore describes a family of \code{n * (n - 1)} tests when
-only \code{n * (n - 1) / 2} were actually run - 90 instead of 45 for ten
-variables.
+If you correlate ten variables with each other, there are 45 pairs.
+Each pair appears twice in the matrix. The diagonal compares each
+variable with itself. By default, the adjustment uses the 45 pairs once.
 
-How much that matters depends on the method, and on what sits on the
-diagonal:
-\itemize{
-\item Benjamini-Hochberg (\code{method = "fdr"}, the default) is invariant to exact
-duplication, because doubling both a p-value's rank and the family size
-cancels out. Adjusted values are unchanged.
-\item \code{"bonferroni"}, \code{"holm"}, and \code{"hochberg"} are not invariant. Counting
-each pair twice made every adjusted p-value exactly twice as large as it
-should be.
-\item A diagonal carrying real values is the damaging case in every method. A
-self-correlation p-value of 0 enters the family as the most significant
-test there is, which drags the whole ranking down and makes the off-diagonal
-results look \emph{stronger} than they are.
-}
+Repeating every p-value the same number of times leaves the
+Benjamini-Hochberg results unchanged. Bonferroni, Holm and Hochberg
+adjustments can change. The size of the change depends on the method
+and the p-values. For example, Hochberg adjusts 0.06, 0.11 and 0.19 to
+0.18, 0.19 and 0.19. Counting each pair twice gives 0.19 for all six cells.
+
+Including zeros from the diagonal also changes the number of tests
+and can change their ranks. Leave the diagonal out for correlations.
 
 \code{symmetric = "auto"} (the default) detects symmetry and corrects the unique
 pairs once, then mirrors the adjusted values back into the lower triangle so
@@ -121,7 +109,7 @@ ApplyFDRCorrection(c(0.01, 0.04, 0.02, 0.03),
                    outcome_ids = c("y1", "y1", "y2", "y2"))
 
 # A symmetric matrix: six filled cells, but only three pairs tested
-vars <- c("mmse", "trails", "digit_span")
+vars <- c("CRP", "IL6", "TNF")
 pm_sym <- matrix(NA_real_, 3, 3, dimnames = list(vars, vars))
 pm_sym[lower.tri(pm_sym)] <- c(0.001, 0.020, 0.040)
 pm_sym[upper.tri(pm_sym)] <- t(pm_sym)[upper.tri(pm_sym)]
@@ -134,4 +122,17 @@ ApplyFDRCorrection(pm_sym)
 ApplyFDRCorrection(pm_sym, method = "bonferroni")
 ApplyFDRCorrection(pm_sym, method = "bonferroni", symmetric = FALSE)
 
+}
+\references{
+Multiple testing adjustments use \code{stats::p.adjust()}.
+
+R Core Team (2026). R: A Language and Environment for Statistical
+Computing. R Foundation for Statistical Computing, Vienna, Austria.
+}
+\seealso{
+\href{https://rdastgh1.github.io/SciDataReportR/articles/fdr-correction.html}{See full example}
+
+\code{\link[=MakeComparisonTable]{MakeComparisonTable()}},
+\code{\link[=MakePairwiseHeatmap]{MakePairwiseHeatmap()}},
+\code{\link[=MakeUnivariateRegressionTable]{MakeUnivariateRegressionTable()}}
 }

@@ -1,6 +1,6 @@
 #' Winsorize a numeric vector using SD or IQR thresholds
 #'
-#' This function performs winsorization on a numeric vector by capping extreme
+#' Perform winsorization on a numeric vector by capping extreme
 #' values at calculated lower and upper thresholds. Thresholds can be based on
 #' either standard deviation (assuming approximate normality) or interquartile
 #' range (robust to skewed distributions).
@@ -11,8 +11,20 @@
 #' @param iqrlim Numeric. Multiplier for the IQR when method = "iqr" (default 1.5).
 #' @param side Character string specifying which tail(s) to winsorize: "both"
 #'   (default), "right" for high values only, or "left" for low values only.
+#' @param ReturnDetailed Set to TRUE to review the limits and individual
+#'   observations that changed. Defaults to FALSE.
 #'
-#' @return A numeric vector with values winsorized to the specified thresholds.
+#' @return By default, a numeric vector of the same length and in the same order. Values beyond
+#'   the selected limits are capped. Missing values stay in their original positions.
+#'   With `ReturnDetailed = TRUE`, the result is a list with:
+#'   * `Values`: the same vector returned by the default call.
+#'   * `Thresholds`: named lower and upper limits (`Lower`, `Upper`). An unused
+#'     or undefined limit is NA.
+#'   * `NChanged`: number of observations capped.
+#'   * `Changes`: one row per change, with the original input position (`Row`,
+#'     starting at 1), `Original`, `Winsorized` and `Side`. An empty data
+#'     frame means no values changed.
+#'   * `Method` and `Side`: the settings used.
 #'
 #' @details
 #' Winsorization replaces extreme values with the nearest threshold value rather
@@ -29,30 +41,40 @@
 #' \doi{10.1214/aoms/1177705900}
 #'
 #' @examples
+#' # Keep the observed and capped values in separate columns.
+#' df_Labs <- data.frame(result = c(1, 2, 3, 4, 100, NA))
+#' df_Labs$capped <- Winsorize(df_Labs$result, method = "iqr")
+#' df_Labs
+#'
+#' # Which observations changed? Row 5 went from 100 to 7.
+#' review <- Winsorize(df_Labs$result, method = "iqr", ReturnDetailed = TRUE)
+#' review$Thresholds
+#' review$NChanged
+#' review$Changes
+#' identical(review$Values, df_Labs$capped)
+#'
 #' x <- c(rnorm(100), 10, 15, -12)
 #'
 #' # SD-based winsorization
-#' windsorize(x, method = "sd", sdlim = 2.5)
+#' Winsorize(x, method = "sd", sdlim = 2.5)
 #'
 #' # IQR-based winsorization
-#' windsorize(x, method = "iqr", iqrlim = 1.5)
+#' Winsorize(x, method = "iqr", iqrlim = 1.5)
 #'
 #' # Winsorize high-value outliers only
-#' windsorize(x, method = "iqr", iqrlim = 1.5, side = "right")
+#' Winsorize(x, method = "iqr", iqrlim = 1.5, side = "right")
 #'
-#' # Compare the distribution before and after winsorization. Both panels are
-#' # drawn on the raw data's x range, because free scales would rescale the
-#' # winsorized panel to its own narrower range and hide the very thing being
-#' # demonstrated.
+#' # Compare distributions on the same x-axis scale.
+#'
 #' set.seed(42)
 #' x <- c(rnorm(200, mean = 10, sd = 2), 30, 32, -8, -10)
-#' compare_df <- data.frame(
+#' df_Comparison <- data.frame(
 #'   raw        = x,
-#'   winsorized = windsorize(x, method = "iqr", iqrlim = 1.5)
+#'   winsorized = Winsorize(x, method = "iqr", iqrlim = 1.5)
 #' )
 #'
 #' df_Compare <- tidyr::pivot_longer(
-#'   compare_df,
+#'   df_Comparison,
 #'   cols = dplyr::everything(),
 #'   names_to = "Version",
 #'   values_to = "Value"
@@ -66,7 +88,7 @@
 #' ggplot2::ggplot(df_Compare, ggplot2::aes(x = Value)) +
 #'   ggplot2::geom_histogram(bins = 40, na.rm = TRUE) +
 #'   ggplot2::facet_wrap(~ Version, ncol = 1) +
-#'   ggplot2::coord_cartesian(xlim = range(compare_df$raw, na.rm = TRUE)) +
+#'   ggplot2::coord_cartesian(xlim = range(df_Comparison$raw, na.rm = TRUE)) +
 #'   ggplot2::labs(
 #'     title = "Winsorization pulls outliers to the limits",
 #'     subtitle = "Both panels share the raw data's x range",
@@ -76,27 +98,34 @@
 #'
 #' # The four extreme values are gone from the tails and have reappeared as
 #' # taller bars at the winsorized limits; nothing was dropped.
-#' range(compare_df$raw)
-#' range(compare_df$winsorized)
-#' length(compare_df$raw) == length(compare_df$winsorized)
+#' range(df_Comparison$raw)
+#' range(df_Comparison$winsorized)
+#' length(df_Comparison$raw) == length(df_Comparison$winsorized)
 #'
 #' @param Data \strong{Deprecated} (since 19.15.0). Use \code{data} instead.
 #' @export
-windsorize <- function(data,
+#' @seealso [IQROutliers()],
+#'   [PlotContinuousDistributions()]
+Winsorize <- function(data,
     sdlim = 2.5,
     iqrlim = 1.5,
     method = "sd",
     side = "both",
-    Data = lifecycle::deprecated()) {
+    Data = lifecycle::deprecated(),
+    ReturnDetailed = FALSE) {
   # Deprecated argument shims (SciDataReportR 19.15.0)
   if (lifecycle::is_present(Data)) {
-    lifecycle::deprecate_warn("19.15.0", "windsorize(Data)", "windsorize(data)")
+    lifecycle::deprecate_warn("19.15.0", "Winsorize(Data)", "Winsorize(data)")
     data <- Data
   }
   if (!missing(data)) Data <- data
 
 
   # Validate inputs
+  if (!is.logical(ReturnDetailed) || length(ReturnDetailed) != 1L ||
+      !is.null(dim(ReturnDetailed)) || is.na(ReturnDetailed)) {
+    stop("ReturnDetailed must be TRUE or FALSE.")
+  }
   if (!is.numeric(Data)) {
     stop("Data must be a numeric vector.")
   }
@@ -138,5 +167,24 @@ windsorize <- function(data,
     Data[Data > upper] <- upper
   }
 
-  return(Data)
+  if (!ReturnDetailed) return(Data)
+
+  changed <- which(data != Data)
+  df_Changes <- data.frame(
+    Row = unname(changed),
+    Original = data[changed],
+    Winsorized = Data[changed],
+    Side = c("left", "right")[1L + (data[changed] > Data[changed])],
+    row.names = NULL,
+    stringsAsFactors = FALSE
+  )
+  list(
+    Values = Data,
+    Thresholds = c(Lower = if (side == "right") NA_real_ else unname(lower),
+                   Upper = if (side == "left") NA_real_ else unname(upper)),
+    NChanged = length(changed),
+    Changes = df_Changes,
+    Method = method,
+    Side = side
+  )
 }

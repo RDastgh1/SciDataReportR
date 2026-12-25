@@ -1,5 +1,9 @@
 #' Fit participant feature-set scores
 #'
+#' @description Calculate a score for each participant and feature set. Save the fitted
+#' object to score another cohort using the same features and training
+#' parameters.
+#'
 #' @param data Training measurements in participant rows.
 #' @param feature_sets Named character lists, long FeatureSet and Variable columns,
 #' mapped FeatureSets, GSEA leading edges, ORA contributors, signature Groups or WGCNA modules.
@@ -19,6 +23,7 @@
 #' @param reference Named complete memberships or named sizes for coverage only.
 #' @param variables Eligible candidate panel including ssGSEA background.
 #'   Defaults to the union of requested members. Never include clinical metadata.
+#'   Ordered factors selected here use level ranks (1, 2, 3, ...).
 #' @param alpha,normalize GSVA rank exponent and range normalization. Ranks use
 #'   supplied measurements (including any prior transformation), without z scaling.
 #'   GSVA averages ties. A targeted panel changes the rank background. Range
@@ -28,18 +33,32 @@
 #'   ParticipantCoverage, exclusions, PCA summaries, MethodAgreement, Preprocessing,
 #'   Metadata and Plots. PCA points toward positive summed loadings. Near cancellation
 #'   uses the largest absolute loading as positive. Mixed signs merit inspection.
+#'
+#' @references
+#' The ssGSEA option uses `GSVA::ssgseaParam()` and `GSVA::gsva()`.
+#'
+#' Hänzelmann S, Castelo R, Guinney J (2013). GSVA: gene set variation
+#' analysis for microarray and RNA-Seq data. BMC Bioinformatics, 14, 7.
+#' \doi{10.1186/1471-2105-14-7}
+#'
 #' @examples
-#' fit <- CreateFeatureSetScoreObj(iris, list(Flower = names(iris)[1:4]),
+#' fit <- FeatureSet_CreateScoreObject(iris, list(Flower = names(iris)[1:4]),
 #'   methods = c("mean_z", "pca"))
-#' ProjectFeatureSetScores(fit, iris[1:3, ])
+#' FeatureSet_ProjectScores(fit, iris[1:3, ])
+#' @param ReturnCombinedData If TRUE, append scores to the original data in input order.
+#'   Excluded rows retain NA scores. Existing columns are preserved. New names
+#'   receive suffixes such as `_2` on conflict. See `ScoreNames` for the final names.
+#'   FALSE leaves `CombinedData` NULL and keeps the scores and fitted model.
 #' @export
 #' @param batch_size Optional positive integer limiting sets per fit. All batches share the panel. Normalized ssGSEA requires a single batch.
-CreateFeatureSetScoreObj <- function(
+#' @seealso [FeatureSet_AnalyzeOutcomes()],
+#'   [FeatureSet_ProjectScores()]
+FeatureSet_CreateScoreObject <- function(
   data, feature_sets, id_var = NULL, methods = "mean_z",
   min_features = 2L, min_coverage = 0, min_observed = .8, max_missing = 1,
   MissingDataStrategy = c("available", "complete", "impute"), ImputeMethod = c("median", "mean"),
   codebook = NULL, reference = NULL, variables = NULL, alpha = .25, normalize = FALSE,
-  plot_sets = NULL, batch_size = NULL, method_strategies = NULL, exploratory = FALSE
+  plot_sets = NULL, batch_size = NULL, method_strategies = NULL, exploratory = FALSE, ReturnCombinedData = TRUE
 ) {
   methods <- unique(match.arg(methods, c("mean_z", "pca", "ssgsea"), several.ok = TRUE))
   strategy <- match.arg(MissingDataStrategy)
@@ -95,12 +114,19 @@ CreateFeatureSetScoreObj <- function(
       if ("ssgsea" %in% methods && normalize) stop("Normalized ssGSEA requires one batch.")
       chunks <- split(keys, ceiling(seq_along(keys) / batch_size))
       batches <- unname(lapply(chunks, function(k) {
-        part <- CreateFeatureSetScoreObj(data, feature_sets[k], id_var, methods,
+        part <- FeatureSet_CreateScoreObject(data, feature_sets[k], id_var, methods,
           min_features, min_coverage, min_observed, max_missing, strategy, impute,
-          codebook, reference, variables, alpha, normalize, plot_sets = character(), method_strategies = strategies, exploratory = exploratory)
+          codebook, reference, variables, alpha, normalize, plot_sets = character(), method_strategies = strategies, exploratory = exploratory, ReturnCombinedData = FALSE)
         part$CombinedData <- part$Plots <- NULL
         part
       }))
+      used <- names(data)
+      for (i in seq_along(batches)) {
+        part <- batches[[i]]
+        resolved <- .ResolveScoreNames(part$ScoreNames, used)
+        batches[[i]] <- .RenameFeatureScores(part, resolved)
+        used <- c(used, resolved)
+      }
       obj <- batches[[1]]
       obj$Metadata$feature_sets <- feature_sets
       obj$Metadata$plot_sets <- if (is.null(plot_sets)) utils::head(keys, 10) else plot_sets
@@ -115,11 +141,17 @@ CreateFeatureSetScoreObj <- function(
       extra <- lapply(batches, function(b) b$Scores[, setdiff(names(b$Scores), id_var), drop = FALSE])
       df_values <- do.call(cbind, extra)
       obj$Scores <- if (is.null(id_var)) df_values else cbind(data[id_var], df_values)
-      obj$CombinedData <- cbind(data, df_values)
+      output <- .ScoreOutput(data, df_values, ReturnCombinedData)
+      obj$ScoreNames <- output$ScoreNames
+      obj$Diagnostics <- output$Diagnostics
+      obj["CombinedData"] <- list(output$CombinedData)
       obj$Plots <- FeatureScorePlots(obj)
       return(obj)
     }
   }
+  df_original <- data
+  maps <- .OrdinalMaps(data, variables)
+  data <- .ApplyOrdinalMaps(data, maps)
   Reason <- function(v) {
     if (!v %in% names(data)) {
       return("Unavailable")
@@ -180,7 +212,7 @@ CreateFeatureSetScoreObj <- function(
     for (m in methods) {
       strategy <- strategies[[m]]
       name <- make.names(paste(k, m, sep = "_"))
-      if (name %in% c(names(data), names(obj$Preprocessing))) stop("Score name collision: ", name)
+      name <- .ResolveScoreNames(name, c(names(data), names(obj$Preprocessing)))
       failure <- NULL
       if (n < min_features) {
         failure <- "Too few eligible features"
@@ -195,7 +227,7 @@ CreateFeatureSetScoreObj <- function(
         if (nrow(x) < 2) {
           failure <- "Insufficient complete participants"
         } else {
-          transform <- CreateZScoreObject(as.data.frame(x, optional = TRUE), vars_set, RetainLabels = FALSE)
+          transform <- ZScore_CreateObject(as.data.frame(x, optional = TRUE), vars_set, RetainLabels = FALSE)
           if (any(!is.finite(transform$Parameters$SD) | transform$Parameters$SD <= 0)) failure <- "Insufficient variation"
         }
       }
@@ -229,7 +261,8 @@ CreateFeatureSetScoreObj <- function(
   }
   obj$ExcludedFeatures <- obj$Membership[!is.na(obj$Membership$Reason), ]
   class(obj) <- "feature_set_score_obj"
-  ApplyFeatureScores(obj, data)
+  obj$OrdinalScores <- maps
+  ApplyFeatureScores(obj, df_original, ReturnCombinedData)
 }
 
 CheckScoreData <- function(data, id) {
@@ -243,22 +276,59 @@ ScoreMatrix <- function(data, vars_fit, fill) {
 }
 
 #' Apply fitted feature-set transformations without refitting
-#' @param object Object from [CreateFeatureSetScoreObj()].
+#'
+#' @description Apply the feature sets and scoring parameters from
+#' [FeatureSet_CreateScoreObject()] to a new cohort. Check coverage before
+#' comparing scores across cohorts.
+#' @param object Object from [FeatureSet_CreateScoreObject()].
 #' @param data New participant rows with training feature names.
 #' @return Updated scoring object with new scores and coverage.
+#'
+#' @references
+#' For ssGSEA, `GSVA::gsva()` calculates scores for the new samples.
+#'
+#' Hänzelmann S, Castelo R, Guinney J (2013). GSVA: gene set variation
+#' analysis for microarray and RNA-Seq data. BMC Bioinformatics, 14, 7.
+#' \doi{10.1186/1471-2105-14-7}
+#'
 #' @examples
-#' fit <- CreateFeatureSetScoreObj(iris,list(Flower=names(iris)[1:4]))
-#' ProjectFeatureSetScores(fit,iris[1,])
+#' fit <- FeatureSet_CreateScoreObject(iris,list(Flower=names(iris)[1:4]))
+#' FeatureSet_ProjectScores(fit,iris[1,])
+#' @param ReturnCombinedData If TRUE, append scores to the original data in input order.
+#'   Projections use the fitted score names. Excluded rows retain NA scores.
+#'   If a column already exists, the score gets a suffix such as `_2`. See `ScoreNames`.
+#'   FALSE leaves `CombinedData` NULL and keeps the scores and fitted model.
 #' @export
-ProjectFeatureSetScores <- function(object, data) {
+#' @seealso [FeatureSet_AnalyzeOutcomes()],
+#'   [FeatureSet_CreateScoreObject()]
+FeatureSet_ProjectScores <- function(object, data, ReturnCombinedData = TRUE) {
   meta <- object$Metadata
   CheckScoreData(data, meta$id_var)
   if (meta$normalize && "ssgsea" %in% meta$methods) stop("Cohort-normalized ssGSEA cannot be projected.")
-  if (any(names(object$Preprocessing) %in% names(data))) stop("Score name collision.")
-  ApplyFeatureScores(object, data)
+  resolved <- .ResolveScoreNames(names(object$Preprocessing), names(data))
+  object <- .RenameFeatureScores(object, resolved)
+  ApplyFeatureScores(object, data, ReturnCombinedData)
 }
 
-ApplyFeatureScores <- function(obj, data) {
+.RenameFeatureScores <- function(obj, resolved) {
+  old <- names(obj$Preprocessing)
+  if (!length(old) || identical(old, resolved)) return(obj)
+  Rename <- function(values) resolved[match(values, old)]
+  names(obj$Preprocessing) <- resolved
+  obj$Codebook$Variable <- Rename(obj$Codebook$Variable)
+  if (!is.null(obj$Scores)) names(obj$Scores)[match(old, names(obj$Scores))] <- resolved
+  if (nrow(obj$ParticipantCoverage) > 0L) obj$ParticipantCoverage$Variable <- Rename(obj$ParticipantCoverage$Variable)
+  if (nrow(obj$MethodAgreement) > 0L) {
+    obj$MethodAgreement$First <- Rename(obj$MethodAgreement$First)
+    obj$MethodAgreement$Second <- Rename(obj$MethodAgreement$Second)
+  }
+  obj$ScoreNames <- resolved
+  obj
+}
+
+ApplyFeatureScores <- function(obj, data, ReturnCombinedData) {
+  df_original <- data
+  data <- .ApplyOrdinalMaps(data, obj$OrdinalScores)
   meta <- obj$Metadata
   fits <- obj$Preprocessing
   Strategy <- function(m) if (is.null(meta$strategies)) meta$strategy else meta$strategies[[m]]
@@ -285,7 +355,7 @@ ApplyFeatureScores <- function(obj, data) {
       if (any(ok)) score[ok] <- enrichment[name, ]
     } else {
       df_x <- as.data.frame(ScoreMatrix(data, v, if (Strategy(fit$method) == "impute") obj$Fill), optional = TRUE)
-      z <- as.matrix(ProjectZScore(df_x, v, fit$parameters, RetainLabels = FALSE)$ZScores)
+      z <- as.matrix(ZScore_Project(df_x, v, fit$parameters, RetainLabels = FALSE)$ZScores)
       score <- if (fit$method == "pca") drop(z %*% fit$weights) else rowMeans(z, na.rm = Strategy(fit$method) == "available")
     }
     score[prop < meta$min_observed | !is.finite(score)] <- NA_real_
@@ -298,7 +368,10 @@ ApplyFeatureScores <- function(obj, data) {
   }
   obj$ParticipantCoverage <- dplyr::bind_rows(coverage_rows)
   obj$Scores <- df_scores
-  obj$CombinedData <- cbind(data, df_scores[, as.character(names(fits)), drop = FALSE])
+  output <- .ScoreOutput(df_original, df_scores[, as.character(names(fits)), drop = FALSE], ReturnCombinedData)
+  obj$ScoreNames <- output$ScoreNames
+  obj$Diagnostics <- output$Diagnostics
+  obj["CombinedData"] <- list(output$CombinedData)
   obj$MethodAgreement <- dplyr::bind_rows(lapply(unique(obj$Codebook$Category), function(k) {
     vars_scores <- obj$Codebook$Variable[obj$Codebook$Category == k]
     if (length(vars_scores) < 2) {

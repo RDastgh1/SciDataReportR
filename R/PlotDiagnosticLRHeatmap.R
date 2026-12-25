@@ -1,11 +1,11 @@
 #' Plot a diagnostic likelihood-ratio heatmap
 #'
-#' Visualizes results created by [DiagnosticLikelihoodRatioTable()] without
+#' Visualizes results created by [DiagnosticLR_CreateTable()] without
 #' recomputing statistics. Tile fill is log2(LR), so reciprocal evidence is
 #' equally distant from LR 1. Multi-outcome input can return a compact screening
 #' overview alongside outcome-specific diagnostic panels.
 #'
-#' @param x An object returned by [DiagnosticLikelihoodRatioTable()], or a tidy
+#' @param x An object returned by [DiagnosticLR_CreateTable()], or a tidy
 #'   data frame compatible with its `Results` element.
 #' @param result Diagnostic result levels to display: `"all"`, `"positive"`, or
 #'   `"negative"`. Positive and negative selections require the result object.
@@ -28,21 +28,28 @@
 #'   `DiagnosticMatrixData`. Split multi-outcome displays contain `Overview`,
 #'   `ByOutcome`, `DiagnosticMatrices`, and their corresponding tidy data.
 #'
-#' @seealso [DiagnosticLikelihoodRatioTable()] to calculate displayed LRs.
+#' @seealso [DiagnosticLR_CreateTable()] to calculate displayed LRs.
 #'
 #' @examples
 #' data(SampleData)
 #' data(SampleVariableTypes)
 #' df_Labelled <- RevalueData(SampleData, SampleVariableTypes)$RevaluedData
-#' df_Labelled$DiagnosisBinary <- factor(df_Labelled$Diagnosis,
-#'   levels = c("Control", "Impaired"))
-#' lr <- DiagnosticLikelihoodRatioTable(df_Labelled, "DiagnosisBinary",
-#'   c("sex", "Genotype"))
-#' plots <- PlotDiagnosticLRHeatmap(lr)
+#' lr <- DiagnosticLR_CreateTable(df_Labelled, "Diagnosis",
+#'   c("sex", "Genotype"), positive_level = "Impaired")
+#' plots <- DiagnosticLR_PlotHeatmap(lr)
 #' plots$DiagnosticLR
 #' plots$DiagnosticMatrices
 #' @export
-PlotDiagnosticLRHeatmap <- function(x, result = c("all", "positive", "negative"),
+#'
+#' @section Reading the plot:
+#' * **Rows** show predictor results with `orientation = "predictors_rows"`.
+#' * **Columns** show outcomes in that orientation.
+#' * **Color** shows the log2 likelihood ratio. A likelihood ratio of 1 is neutral.
+#' * **Shape and size** are fixed for the tiles. An asterisk indicates that the
+#'   unadjusted confidence interval excludes 1.
+#' * **Missing cells**. Check the underlying counts for unavailable estimates. In the
+#'   diagnostic matrices, the columns show outcome status and color shows probability.
+DiagnosticLR_PlotHeatmap <- function(x, result = c("all", "positive", "negative"),
     predictor_order = c("original", "alphabetical", "strength", "cluster"),
     outcome_order = c("original", "alphabetical", "strength", "cluster"),
     orientation = c("auto", "predictors_rows", "outcomes_rows"),
@@ -62,7 +69,7 @@ PlotDiagnosticLRHeatmap <- function(x, result = c("all", "positive", "negative")
   Results <- if (is_lr_object) x$Results else x
   BinarySummary <- if (is_lr_object) x$BinarySummary else NULL
   required_columns <- c("Outcome", "OutcomeLabel", "Predictor", "PredictorLabel", "PredictorLevels", "ResultLevel", "Stratum", "N", "NCase", "NControl", "CaseWithResult", "ControlWithResult", "CaseWithoutResult", "ControlWithoutResult", "CaseProbability", "ControlProbability", "LikelihoodRatio", "LRLowerCI", "LRUpperCI", "Log2LR")
-  if (!is.data.frame(Results) || length(setdiff(required_columns, names(Results)))) stop("x must be a DiagnosticLikelihoodRatioTable() result or a compatible Results data frame.", call. = FALSE)
+  if (!is.data.frame(Results) || length(setdiff(required_columns, names(Results)))) stop("x must be a DiagnosticLR_CreateTable() result or a compatible Results data frame.", call. = FALSE)
   if (!is.character(na_color) || length(na_color) != 1 || is.na(na_color)) stop("na_color must be one color string.", call. = FALSE)
 
   # Prepare data
@@ -70,7 +77,7 @@ PlotDiagnosticLRHeatmap <- function(x, result = c("all", "positive", "negative")
   if (result == "all") {
     plot_data <- Results %>% dplyr::mutate(RowId = paste(.data$Predictor, .data$ResultLevel, sep = "\r"), RowLabel = paste0(.data$PredictorLabel, ": ", .data$ResultLevel))
   } else {
-    if (is.null(BinarySummary) || !nrow(BinarySummary)) stop("result = '", result, "' requires binary diagnostic predictors in a DiagnosticLikelihoodRatioTable() result.", call. = FALSE)
+    if (is.null(BinarySummary) || !nrow(BinarySummary)) stop("result = '", result, "' requires binary diagnostic predictors in a DiagnosticLR_CreateTable() result.", call. = FALSE)
     selected_levels <- BinarySummary %>% dplyr::transmute(Outcome, Predictor, Stratum, SelectedResultLevel = if (result == "positive") .data$PositiveTestLevel else .data$NegativeTestLevel)
     plot_data <- Results %>% dplyr::inner_join(selected_levels, by = c("Outcome", "Predictor", "Stratum")) %>% dplyr::filter(.data$ResultLevel == .data$SelectedResultLevel) %>% dplyr::select(-tidyselect::all_of("SelectedResultLevel")) %>% dplyr::mutate(RowId = .data$Predictor, RowLabel = .data$PredictorLabel)
   }

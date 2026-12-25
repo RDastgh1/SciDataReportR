@@ -44,6 +44,16 @@ multiple sheets, metadata rows, unnamed columns, duplicate column names, and
 workbook formatting can change how the data should be interpreted.
 }
 \details{
-This function does not modify the file or the imported data. It only reports
+The file and imported data remain unchanged. The report lists
 what it finds.
+}
+\examples{
+fn_Data <- tempfile(fileext = ".csv")
+utils::write.csv(head(iris), fn_Data, row.names = FALSE)
+InspectFile(fn_Data, preview_rows = 3)
+unlink(fn_Data)
+}
+\seealso{
+\code{\link[=ReadSciData]{ReadSciData()}},
+\code{\link[=Codebook_CreateTemplate]{Codebook_CreateTemplate()}}
 }

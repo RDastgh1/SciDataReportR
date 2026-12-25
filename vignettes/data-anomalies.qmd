@@ -26,6 +26,59 @@ vignette: >
 library(SciDataReportR)
 ```
 
+# Distributional outliers {#distributional-outliers}
+
+Start with one measurement per participant. Which ferritin values are worth
+checking against the original lab report?
+
+```{r}
+#| label: LoadData
+#| echo: true
+data(SampleData)
+data(SampleVariableTypes)
+```
+
+::: callout-note
+The data and codebook are `SampleData` and `SampleVariableTypes`.
+The participant IDs below are for this example only.
+:::
+
+```{r}
+#| label: FlagFerritin
+#| echo: true
+df_All <- RevalueData(SampleData, SampleVariableTypes)$RevaluedData
+df_All$ParticipantID <- sprintf("P%03d", seq_len(nrow(df_All)))
+Outliers <- IQROutliers(df_All, "Ferritin", id_var = "ParticipantID")
+Outliers$outlierdf
+```
+
+Hover over a red point to see its participant ID and ferritin value. Two
+participants have the same high value. Check the IDs in the table before
+reviewing those records.
+
+```{r}
+#| label: InspectFerritin
+#| echo: true
+if (requireNamespace("plotly", quietly = TRUE) && knitr::is_html_output()) {
+  plotly::ggplotly(Outliers$p, tooltip = "text")
+} else {
+  Outliers$p
+}
+```
+
+Why use ferritin here? With these same limits, amyloid beta 42 has no
+flagged observations. That tells you nothing about whether the 100
+missing measurements are more common in one group. Review missingness
+separately.
+
+An outlier flag does not establish a data error. Check the value, units and
+collection date before deciding whether to change anything. Only include IDs
+in a shared interactive report if the recipients may see them.
+
+To display separate boxes by diagnosis, add `group = "Diagnosis"`. Red points
+still use the overall limits. Add `iqr_scope = "within_group"` to compare
+each participant with others in the same diagnostic group.
+
 # Synthetic review data
 
 ```{r}
@@ -56,7 +109,7 @@ these functions use its attached labels without recoding the data again.
 # Sending a review to collaborators
 
 If the goal is simply to hand someone the problems in their data,
-`CreateDataAnomalyReport()` is the whole workflow in one call. It screens the
+`Anomaly_CreateReport()` is the whole workflow in one call. It screens the
 data, builds the review queue, and writes two files:
 
 - a standalone HTML explorer, which opens in any browser with no R, no Quarto
@@ -65,26 +118,26 @@ data, builds the review queue, and writes two files:
   sends back.
 
 ```r
-review <- CreateDataAnomalyReport(
+review <- Anomaly_CreateReport(
   df_Example,
   variables = c("MeasurementA", "MeasurementB", "History", "Response"),
   id_var = "ID",
-  Title = "Cohort data review"
+  title = "Cohort data review"
 )
 review$Files
 ```
 
 Everything below is the same workflow in steps, for when you want to choose
 methods, inspect results in the console, or build the queue yourself.
-`CreateDataAnomalyReport()` adds no detection behaviour of its own; it calls
+`Anomaly_CreateReport()` adds no detection behaviour of its own; it calls
 exactly the functions in the following sections. Once decisions come back,
-`ImportAnomalyReviewDecisions()` copies them into the queue and
-`SummarizeAnomalyDecisions()` reports what reviewers concluded. Nothing is ever
+`Anomaly_ImportReviewDecisions()` copies them into the queue and
+`Anomaly_SummarizeDecisions()` reports what reviewers concluded. Nothing is ever
 corrected automatically.
 
 # Choosing a detector
 
-`DetectDataAnomalies()` requires explicit variable names. Identifiers and strata
+`Anomaly_Detect()` requires explicit variable names. Identifiers and strata
 are retained for review, not added to the model. `stratify_by` fits completely
 separate detectors; small groups are reported as unavailable, never pooled.
 
@@ -105,7 +158,7 @@ and `cellWise`. The `dates` method uses base R. Integer codes stay numeric; conv
 #| echo: true
 if (requireNamespace("outliertree", quietly = TRUE) &&
     requireNamespace("isotree", quietly = TRUE)) {
-  anomalies <- DetectDataAnomalies(
+  anomalies <- Anomaly_Detect(
     data = df_Example,
     variables = c("MeasurementA", "MeasurementB", "History", "Response"),
     id_var = "ID",
@@ -134,7 +187,7 @@ df_Dates <- data.frame(
 )
 df_Dates$SecondVisit <- df_Dates$FirstVisit + 100
 df_Dates$SecondVisit[1] <- df_Dates$FirstVisit[1] + 1000
-date_anomalies <- DetectDataAnomalies(
+date_anomalies <- Anomaly_Detect(
   df_Dates, variables = names(df_Dates), id_var = "StudyID", methods = "dates"
 )
 dplyr::filter(date_anomalies$DateResults, Flag %in% TRUE)
@@ -190,7 +243,7 @@ LOF and robust distance use complete rows. No automatic imputation occurs.
 #| label: DetectNumericInconsistency
 #| echo: true
 if (requireNamespace("robustbase", quietly = TRUE)) {
-  numeric_anomalies <- DetectDataAnomalies(
+  numeric_anomalies <- Anomaly_Detect(
     df_Example, c("MeasurementA", "MeasurementB"),
     id_var = "ID", methods = "distance"
   )
@@ -198,7 +251,7 @@ if (requireNamespace("robustbase", quietly = TRUE)) {
 }
 ```
 
-# Longitudinal review
+# Longitudinal review {#longitudinal-review}
 
 ```{r}
 #| label: CreateVisitExamples
@@ -207,20 +260,40 @@ df_Visits <- expand.grid(ID = seq_len(15), Time = c(0, 1, 3, 6))
 df_Visits$Measurement <- df_Visits$Time + rnorm(60)
 df_Visits$State <- factor(ifelse(df_Visits$ID == 1 & df_Visits$Time == 6,
                                "Changed", "Stable"))
-df_Visits$Measurement[20] <- 20
+df_Visits$Measurement[df_Visits$ID == 5 & df_Visits$Time == 1] <- 20
 attr(df_Visits$Measurement, "label") <- "Repeated measurement"
 attr(df_Visits$State, "label") <- "Recorded state"
 attr(df_Visits$Time, "label") <- "Elapsed months"
-longitudinal <- DetectLongitudinalAnomalies(
+longitudinal <- Anomaly_DetectLongitudinal(
   df_Visits, c("Measurement", "State"), "ID", "Time",
   methods = c("change", "transition")
 )
 longitudinal$Summary
 ```
 
+Participant 5 has a large increase between baseline and month 1. The
+change method flags both visits. Review both measurements and their dates
+before deciding whether either value needs correction.
+
+```{r}
+#| label: InspectFlaggedInterval
+#| echo: true
+df_Flagged <- subset(longitudinal$Results, Flag & Method == "change")
+df_Flagged[c("ID", "Time", "Score", "Flag")]
+plots <- Anomaly_PlotTrajectories(
+  longitudinal, participants = 5, variables = "Measurement",
+  top_n = length(unique(subset(longitudinal$Results, Flag)$.Row))
+)
+plots[[1]]
+```
+
+By default, the plot highlights the highest ranked records for review.
+This example includes as many records as there are flagged rows across methods.
+Use `Flag` to check which method identified a visit.
+
 Change scores describe consecutive observed values divided by actual elapsed time.
 They need ten intervals from five participants and nonzero MAD. Both endpoints
-are linked in `IntervalResults`; a suspicious interval cannot tell us which value
+are linked in `IntervalResults`; a suspicious interval cannot identify which value
 is wrong. Missing observations are bridged, and the gap remains visible.
 
 Transition scores estimate `1 - P(current | previous)` after excluding **all**
@@ -248,7 +321,7 @@ columns and `.Row` references without altering the input.
 #| label: ExploreVisitAnomalies
 #| echo: true
 if (requireNamespace("DT", quietly = TRUE)) {
-  ExploreDataAnomalies(longitudinal, TopN = 2)
+  Anomaly_Explore(longitudinal)
 }
 ```
 
@@ -256,7 +329,7 @@ The explorer keeps full scrollable tables. Select rows to inspect original
 values; details are generated only on selection.
 The record grid searches scores and context, not source values inside details.
 Set `IncludePlots = TRUE` to enable interactive figures on selection, or call
-`PlotDataAnomalyTrajectories()` separately for selected participants. Compare
+`Anomaly_PlotTrajectories()` separately for selected participants. Compare
 highlighted records against complete histories. Unusual biology, rare subgroups, batch effects, and errors
 can all produce flags. Review source records before making any corrections.
 Nothing is automatically corrected, removed, or saved.
@@ -264,14 +337,14 @@ Nothing is automatically corrected, removed, or saved.
 # Collaborator decisions in Excel
 
 The explorer now starts with an issue worklist. It converts detection results
-using `CreateAnomalyReviewQueue()` and preserves the original technical tables
+using `Anomaly_CreateReviewQueue()` and preserves the original technical tables
 underneath. Study IDs are optional. Without one, source rows identify records
 **within this detection snapshot**, not across reordered or revised datasets.
 
 ```{r}
 #| label: CreateCollaboratorQueue
 #| echo: true
-review_queue <- CreateAnomalyReviewQueue(date_anomalies)
+review_queue <- Anomaly_CreateReviewQueue(date_anomalies)
 review_queue$Issues
 ```
 
@@ -283,17 +356,17 @@ incorrect field. `Priority` starts as `Unassigned` and is set by reviewers;
 method scores are not averaged into an error probability.
 
 If an ID was not passed to detection but is retained in `ReviewData`, add it
-without refitting using `CreateAnomalyReviewQueue(result, id_var = "StudyID")`.
+without refitting using `Anomaly_CreateReviewQueue(result, id_var = "StudyID")`.
 Missing and duplicate IDs remain separate source rows. Additional
 `context_vars` must name retained columns; time and strata are included automatically.
 
 For several clinical groups, use a named list:
 
 ```r
-queue <- CreateAnomalyReviewQueue(
+queue <- Anomaly_CreateReviewQueue(
   list(BodyComposition = body_result, Metabolic = metabolic_result)
 )
-ExploreDataAnomalies(queue)
+Anomaly_Explore(queue)
 ```
 
 The analyses retain independent row namespaces. Evidence is consolidated only
@@ -308,25 +381,25 @@ Narrow what gets *listed* without narrowing what gets *modelled*. Pass the
 columns you want to work through to `variables`:
 
 ```r
-queue <- CreateAnomalyReviewQueue(anomalies, variables = c("BMI", "Weight"))
-ExploreDataAnomalies(anomalies, variables = c("BMI", "Weight"))
-CreateDataAnomalyReport(df_Data, review_variables = c("BMI", "Weight"))
+queue <- Anomaly_CreateReviewQueue(anomalies, variables = c("BMI", "Weight"))
+Anomaly_Explore(anomalies, variables = c("BMI", "Weight"))
+Anomaly_CreateReport(df_Data, review_variables = c("BMI", "Weight"))
 ```
 
 Detection is unaffected: the models were fitted on the full selection, so a
 listed finding is still conditioned on every screened column, and the coverage
 summary still describes the whole screen. This is the reason to filter here
-rather than restricting `variables` in `DetectDataAnomalies()`, which removes
+rather than restricting `variables` in `Anomaly_Detect()`, which removes
 the other columns from the comparison groups and changes the findings
 themselves. Findings with no attributed field concern a whole record and are
 always listed. Naming a column that was not screened is an error. In
-`CreateDataAnomalyReport()`, `review_variables` filters the HTML explorer only;
+`Anomaly_CreateReport()`, `review_variables` filters the HTML explorer only;
 the Excel workbook stays the complete record of findings.
 
 Export only when ready, to a location outside the package:
 
 ```r
-ExportAnomalyReviewQueue(queue, here::here("review", "AnomalyReview.xlsx"))
+Anomaly_ExportReviewQueue(queue, here::here("review", "AnomalyReview.xlsx"))
 # Optional: keep the exact queue for a later R session.
 # saveRDS(queue, here::here("review", "AnomalyReviewQueue.rds"))
 ```
@@ -338,12 +411,14 @@ the **Evidence** and **Read me** sheets and the snapshot manifest are not
 written, which also makes the file an order of magnitude smaller.
 
 That default cannot be read back into R. If collaborator decisions need to
-return to the queue through `ImportAnomalyReviewDecisions()`, export with
+return to the queue through `Anomaly_ImportReviewDecisions()`, export with
 `layout = "full"`, which writes every sheet and column as before:
 
 ```r
-ExportAnomalyReviewQueue(queue, "AnomalyReview.xlsx", layout = "full")
-``` Yellow review columns
+Anomaly_ExportReviewQueue(queue, "AnomalyReview.xlsx", layout = "full")
+```
+
+Yellow review columns
 are editable; original values remain unchanged. Status choices are `Unreviewed`,
 `Confirmed correct`, `Correction needed`, and `Definition clarification`.
 Priority choices are `Unassigned`, `High`, `Medium`, and `Low`. Use
@@ -353,10 +428,10 @@ Priority choices are `Unassigned`, `High`, `Medium`, and `Low`. Use
 After collaborators edit the workbook:
 
 ```r
-queue <- ImportAnomalyReviewDecisions(
+queue <- Anomaly_ImportReviewDecisions(
   queue, here::here("review", "AnomalyReview.xlsx")
 )
-ExploreDataAnomalies(queue)
+Anomaly_Explore(queue)
 ```
 
 Blank imported reviewer fields leave existing decisions unchanged. An explicit
@@ -371,8 +446,7 @@ require a new detection snapshot, even if participant IDs remain the same.
 Tables scroll inside a 500-pixel panel instead of using page buttons. Search and
 column filters operate across every retained row. Labels appear above variable
 names, so collaborators can find the corresponding dataframe column. Select a
-row to read its full evidence below the table. `TopN` is retained for compatibility
-with earlier previews; interactive figures are selected individually.
+row to review the measurements and plot for that observation.
 
 **Conditional pattern** means an unusual value within a learned subgroup, or
 within the whole column when no conditions were learned. The explanation names
@@ -382,7 +456,7 @@ are not clinical normal ranges or proof of an error. Older results without
 structured statistics retain their original explanation.
 
 ```r
-ExploreDataAnomalies(queue, TableHeight = 500, IncludePlots = TRUE)
+Anomaly_Explore(queue, TableHeight = 500, IncludePlots = TRUE)
 ```
 
 With optional `plotly` installed, selecting an issue draws an interactive
@@ -404,15 +478,9 @@ not change queue fingerprints or reviewer decisions.
 The source dataframe is never updated automatically. Confirm corrections and
 apply them through a separate, auditable cleaning workflow.
 
-```{r}
-#| label: Reproducibility
-#| include: false
-# save.image(here::here("DataAnomalyExamples.RData"))
-print(sessionInfo())
-```
 
 
-`DetectDataAnomalies(df_Raw)` selects all supported columns without requiring
+`Anomaly_Detect(df_Raw)` selects all supported columns without requiring
 `RevalueData()`. Supply `id_var` and `stratify_by` to keep those columns out of
 model inputs. Without a codebook, labels fall back to column names. Integer
 codes remain numeric; raw character dates must be parsed as Date/POSIXct first.
@@ -426,7 +494,7 @@ values have their own explorer review category without changing detection flags.
 
 ## Suggested review order and exploratory combinations
 
-`CreateAnomalyReviewQueue()` now includes up to ten unclassified scored records
+`Anomaly_CreateReviewQueue()` now includes up to ten unclassified scored records
 per analysis, method and stratum by default. Use `include_ranked = FALSE` for a
 flag-only queue, or `top_n` to change the number of exploratory records. These
 candidates have no invented flag or affected field. Existing queue objects retain
@@ -461,12 +529,12 @@ No model is refit or saved. The default uses fast, batched single-column
 replacements rather than expensive Monte Carlo SHAP:
 
 ```r
-anomalies <- DetectDataAnomalies(
+anomalies <- Anomaly_Detect(
   df_Raw,
   explanation_args = list(top_n = 10, background_n = 50,
                           replacements = 3, batch_size = 64)
 )
-ExploreDataAnomalies(anomalies)
+Anomaly_Explore(anomalies)
 ```
 
 Study ID remains optional. `digest` is required for explanation fingerprints;
@@ -501,7 +569,7 @@ findings are linked separately as additional evidence, not confirmation.
 For slower additive SHAP explanations, request them explicitly:
 
 ```r
-anomalies_shap <- DetectDataAnomalies(
+anomalies_shap <- Anomaly_Detect(
   df_Raw,
   explanation_args = list(method = "shap", rows = c(1, 23),
                           background_n = 50, nsim = 64, repeats = 3)
@@ -537,10 +605,10 @@ explorer and Excel. Matching uses raw variable names in `Variable`; `Label` and
 `Category` are optional. Study ID is still optional.
 
 ```r
-anomalies <- DetectDataAnomalies(df_All, codebook = VariableTypes)
-ExploreDataAnomalies(anomalies)
-queue <- CreateAnomalyReviewQueue(anomalies)
-# ExportAnomalyReviewQueue(queue, "AnomalyReview.xlsx")
+anomalies <- Anomaly_Detect(df_All, codebook = VariableTypes)
+Anomaly_Explore(anomalies)
+queue <- Anomaly_CreateReviewQueue(anomalies)
+# Anomaly_ExportReviewQueue(queue, "AnomalyReview.xlsx")
 ```
 
 Labels and categories supply presentation metadata. Explicit temporal declarations
@@ -556,17 +624,17 @@ Identical duplicate entries collapse; conflicting entries for a variable error.
 Existing detection results can receive a codebook without running detection again:
 
 ```r
-queue <- CreateAnomalyReviewQueue(anomalies, codebook = VariableTypes)
-ExploreDataAnomalies(queue)
+queue <- Anomaly_CreateReviewQueue(anomalies, codebook = VariableTypes)
+Anomaly_Explore(queue)
 # Or apply a temporary override just to this explorer:
-ExploreDataAnomalies(anomalies, codebook = VariableTypes)
+Anomaly_Explore(anomalies, codebook = VariableTypes)
 ```
 
 A queue-level codebook persists for subsequent Excel exports. An explorer-only
 override affects that view. Each analysis otherwise keeps its own saved catalog;
 a supplied common codebook overrides matching names across analyses.
 
-Giving the codebook once to `DetectDataAnomalies()` is enough for everything
+Giving the codebook once to `Anomaly_Detect()` is enough for everything
 downstream: the queue, the saved explorer and the Excel workbook all read the
 resolved catalog stored on the result, so `codebook` need not be repeated. It is
 also the only place where codebook `Type` declarations can change what is
@@ -645,12 +713,12 @@ df_Revalued <- RevalueData(
   codebook = VariableTypes
 )$RevaluedData
 
-d <- DetectDataAnomalies(
+d <- Anomaly_Detect(
   df_Revalued,
   variables = names(df_Revalued)[1:400],
   codebook = VariableTypes
 )
-ExploreDataAnomalies(d)
+Anomaly_Explore(d)
 ```
 
 Use names from the same dataframe passed to detection. No temporal meaning is
@@ -678,7 +746,7 @@ result <- RevalueData(
 )
 ```
 
-The same three named overrides are accepted by `DetectDataAnomalies()` for raw
+The same three named overrides are accepted by `Anomaly_Detect()` for raw
 inputs. Explicit overrides take precedence over temporal codebook declarations,
 then attached temporal metadata. The detector transforms only local copies;
 its `ReviewData` preserves original inputs and classes. Explorer-only codebook
@@ -721,7 +789,7 @@ remain usable; adding new temporal modeling requires a new detection run.
 
 ## Review variables and unexpected missingness
 
-`ExploreDataAnomalies()` starts with **Variables to review**. Select a variable
+`Anomaly_Explore()` starts with **Variables to review**. Select a variable
 (label and raw name are shown) to filter the individual findings. **Show all
 findings** resets that selection. Ranking uses the strongest supported finding;
 it is not a probability that the variable contains an error. Findings with no
@@ -778,7 +846,7 @@ design can still explain a blank.
 #| label: MissingnessScreeningExample
 #| eval: false
 
-d <- DetectDataAnomalies(
+d <- Anomaly_Detect(
   df_Revalued,
   codebook = VariableTypes,
   method_args = list(missingness = list(
@@ -787,13 +855,13 @@ d <- DetectDataAnomalies(
     maxdepth = 4
   ))
 )
-ExploreDataAnomalies(d)
+Anomaly_Explore(d)
 
 # Run only missingness screening, using the same result/explorer workflow.
-d_Missing <- DetectDataAnomalies(df_Revalued, methods = "missingness")
+d_Missing <- Anomaly_Detect(df_Revalued, methods = "missingness")
 
 # Keep the previous set of detectors without missingness screening.
-d_Values <- DetectDataAnomalies(
+d_Values <- Anomaly_Detect(
   df_Revalued,
   methods = c("conditional", "isolation", "dates")
 )
@@ -809,3 +877,12 @@ not calibrated confidence levels. All-missing variables and insufficient support
 are reported without inventing an expected value. Existing results can use the
 new presentation without refitting, but generating missingness evidence requires
 running detection again.
+
+# Reproducibility
+
+```{r}
+#| label: Reproducibility
+#| include: false
+# save.image(here::here("DataAnomalyExamples.RData"))
+print(sessionInfo())
+```

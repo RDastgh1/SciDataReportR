@@ -1,17 +1,40 @@
 #' Make comparison table with covariate adjustment, effect sizes, and pairwise contrasts
 #'
-#' Create a label-aware comparison table using `gtsummary::tbl_summary()` with
-#' optional global hypothesis tests, covariate-adjusted tests, effect sizes, and
-#' pairwise comparisons.
+#' This wrapper around Daniel Sjoberg and colleagues' `gtsummary` package
+#' summarizes a cohort or compares independent groups. With `group_var`,
+#' the function selects a test for each row based on the outcome type,
+#' number of groups, covariates and requested method. Use
+#' `covariates = c("age", "sex")` to adjust the comparisons and
+#' `AddEffectSize = TRUE` to display effect sizes. Group summaries
+#' describe the observed data. Each adjusted model uses its own complete cases.
 #'
 #' @details
 #' Continuous variables are numeric variables with more than two unique
 #' non-missing values. Numeric variables with exactly two unique values are
-#' treated as dichotomous categorical variables.
+#' treated as dichotomous categorical variables unless listed in `continuous_vars`.
+#' Comparisons assume independent participants. For repeated measures use a
+#' paired or longitudinal analysis. Summaries use available observations while
+#' each adjusted model uses its own complete cases. Failed adjusted tests return
+#' missing p-values and are excluded from BH correction. Binary logistic models
+#' fitted by maximum likelihood are checked for complete and quasi-complete
+#' separation by linear programming.
 #'
-#' When covariates are supplied, continuous outcomes are tested using ANCOVA
-#' with Type II tests. If `Parametric = FALSE`, robust HC3 covariance is used
-#' for the group-level Wald test and adjusted pairwise comparisons.
+#' For three or more independent groups, parametric comparisons use Welch
+#' ANOVA by default. With covariates the default is an HC3 Wald test of the
+#' group effect. Single contrasts use approximate Satterthwaite degrees of
+#' freedom obtained by matching the first two moments of the HC3 variance
+#' under a homoskedastic normal working model. Joint tests use an approximate Hotelling F
+#' with a scaled Wishart approximation matching the total variance of the
+#' standardized HC3 covariance under the same working model. These are approximate tests for independent rows.
+#' Effect sizes retain their usual pooled or model-based definitions.
+#'
+#' Diagnostics do not choose a test or remove observations. Review the
+#' outcome scale and group distributions before interpreting means. Consider
+#' a prespecified log scale for positive multiplicative outcomes, or rank
+#' tests for distributional questions. Different spreads can affect ranks
+#' even with equal medians. Investigate exclusions and perform sensitivity
+#' analyses when missingness may depend on the outcome. Small samples and
+#' limited overlap can leave a study underpowered.
 #'
 #' For parametric continuous outcomes, effect sizes are reported as absolute
 #' Cohen's d for two-group comparisons and Cohen's f for omnibus comparisons
@@ -24,8 +47,7 @@
 #' rank-sum comparisons report absolute rank-biserial correlation, while
 #' Kruskal-Wallis comparisons with more than two groups report Cohen's f on
 #' pooled average ranks: sqrt(epsilon_R^2 / (1 - epsilon_R^2)), where
-#' epsilon_R^2 = H / (n - 1). This is computed using
-#' `effectsize::rank_epsilon_squared()` and `effectsize::eta2_to_f()`.
+#' epsilon_R^2 = H / (n - 1).
 #' It describes separation on ranks, whereas ordinary Cohen's f describes
 #' separation on the analyzed measurement scale. Perfect rank separation
 #' returns Inf; undefined estimates return NA.
@@ -40,43 +62,27 @@
 #'
 #' Pairwise comparisons preserve non-standard group labels and variable names.
 #'
-#' @section Choosing the options:
-#' The defaults produce one test per variable, chosen from that variable's
-#' type: a t-test for continuous variables, a chi-squared test for categorical
-#' ones. The remaining arguments each answer a specific question the default
-#' table cannot.
+#' @section Reading the results:
+#' `Estimate`, `ConfLow` and `ConfHigh` describe the original test where
+#' available. For example, the two-sided Welch test reports the first group
+#' mean minus the second. The separate `effect_size` column gives the absolute
+#' effect. `signed_effect_size` uses the second group minus the first, regardless
+#' of `Referent`. See `Group1`, `Group2` and `ES_Method` for the order and method.
+#' If the levels are Control and Treatment, a signed d of -0.5 means the
+#' treatment mean is half a standard deviation lower. With covariates, the
+#' difference is adjusted and the standard deviation comes from the model.
+#' Cramer's V describes the observed counts in the analysis sample, even
+#' when the p-value comes from a regression model. It uses Pearson's
+#' chi-squared statistic without a continuity or small-sample bias correction.
 #'
-#' **`AddEffectSize`** adds the standardized magnitude beside the p-value. A
-#' p-value says whether a difference is detectable, not whether it is large,
-#' and effect sizes are what make two significant rows comparable to each
-#' other.
+#' @section Group comparisons:
+#' Use `AddEffectSize` to include effect sizes and `AddPairwise` to compare
+#' individual groups. Set `Referent` to limit comparisons to one reference
+#' group. `PairwiseMethod` controls adjustment within each outcome.
 #'
-#' **`AddPairwise`** matters as soon as there are more than two groups. The
-#' omnibus test only says "these groups are not all the same"; it never says
-#' which pair differs. Pairwise contrasts answer that, corrected across the
-#' contrasts so that hunting through them does not inflate the error rate.
-#' `PairwiseMethod` selects the correction - Bonferroni by default, `"fdr"`
-#' when there are many contrasts, `"none"` for exploratory work. `Referent`
-#' compares every group against one reference level instead of against each
-#' other, which is usually what a control group is for.
-#'
-#' **`addQ = TRUE`** adds Benjamini-Hochberg FDR q-values across the main
-#' outcome tests, counting each tested outcome once. Pairwise p-values retain
-#' their separate within-outcome correction selected by `PairwiseMethod`.
-#'
-#' **`covariates`** replaces the simple test with a model-based one that holds
-#' the named variables constant. An unadjusted group difference in a biomarker
-#' may only reflect that the groups differ in age or sex; adjusting reports the
-#' group difference that remains.
-#'
-#' **`Parametric = FALSE`** switches continuous comparisons to rank-based tests
-#' (Wilcoxon, or Kruskal-Wallis for more than two groups), which is the right
-#' choice for skewed measures or small, uneven groups.
-#'
-#' **`IncludeOverallN`** and **`IncludeMissing`** add an overall column and
-#' explicit missing-value counts, for a table that has to stand on its own in a
-#' manuscript.
-#'
+#' @param continuity_correction Apply Yates' correction to two-by-two
+#'   chi-squared p-values (default `FALSE`). This does not affect Cramer's V
+#'   or Fisher's exact test. Use the same setting when comparing functions.
 #' @param data A data frame.
 #' @param group_var Character scalar naming the grouping variable.
 #' @param variables Character vector of variables to summarize.
@@ -84,25 +90,69 @@
 #' @param covariates Optional character vector of covariates for adjusted models.
 #' @param value_digits Number of digits for descriptive statistics.
 #' @param p_digits Number of digits for p-values.
-#' @param AddEffectSize Logical; add effect-size columns.
+#' @param AddEffectSize Show effect sizes in the table. Changing this option
+#'   leaves the statistics in `$Results` unchanged.
+#' @param SignedEffectSize If `TRUE`, show signed two-group effects where
+#'   available. Positive values indicate higher values or ranks in the second
+#'   factor level. Cramer's V and Cohen's f are always unsigned.
 #' @param effect_size_digits Number of digits for effect sizes.
 #' @param AddPairwise Logical; add pairwise comparison columns.
-#' @param PairwiseMethod P-value adjustment method. Use `"none"` for no adjustment.
-#' @param Parametric Logical; use parametric tests for continuous outcomes.
+#' @param PairwiseMethod Within-outcome adjustment for valid pairwise tests.
+#' Pairwise columns, bolding and pairwise `Significant` flags use this method
+#' and `Pthresh`. `PVar` controls the main tests. `PValue` retains the original
+#' test, `AdjustedPValue` the displayed correction and `PValueFDR` separate BH
+#' values. Use `"none"` to show uncorrected pairwise p-values.
+#' @param Parametric Logical. Choose mean or rank tests without covariates.
+#' With covariates this sets the default display only.
+#' @param anova_method Unadjusted parametric comparisons with three or more
+#' groups use `"welch"` by default. Use `"classical"` for pooled ANOVA.
+#' @param ancova_method Adjusted continuous inference. Use `"HC3"` for robust
+#' inference with small-sample contrast degrees of freedom, `"classical"` for
+#' ordinary Type II ANCOVA, or `"HC3_residual"` for the previous HC3 tests
+#' (residual degrees of freedom for two-sided tests and normal one-sided tests).
+#' @param binary_method Adjusted binary models use `"standard"` maximum
+#' likelihood or `"firth"` penalized likelihood via the optional logistf
+#' package. Firth tests use penalized likelihood ratios and signed roots for
+#' directional tests. Select the method in advance. No automatic fallback.
+#' @param log_vars Optional names of strictly positive continuous outcomes.
+#' Use their natural logs throughout summaries, diagnostics, tests and effect
+#' sizes. This changes the estimand. Choose the scale before looking at results.
+#' Nonpositive or infinite values cause an error. Missing values stay missing.
+#' @param diagnostics Include group-level `Diagnostics` and flag concerns in
+#' analysis notes. Flags include fewer than 10 complete observations, 20%
+#' exclusions or a 10 percentage point gap, a twofold SD ratio, absolute
+#' standardized third moment of at least 1.5, observations beyond three IQRs
+#' from either quartile, observed or expected cells below five, and group
+#' indicator R-squared of at least 0.9 on the covariates. These are screening
+#' heuristics. SD and skew describe observed outcomes among complete cases.
 #' @param alternative Hypothesis alternative. Defaults to `"two.sided"`.
 #' For a two-level group factor, `"greater"` tests whether the second factor
 #' level is greater than the first; `"less"` tests the reverse. Directional
 #' hypotheses should be chosen before inspecting the data.
 #' @param ParametricDisplay Logical; display continuous summaries as mean (SD).
-#' If `FALSE`, display median [IQR]. Defaults to `Parametric`.
+#' If `FALSE`, display the median and interquartile range (IQR). Defaults to `Parametric`.
 #' @param IncludeOverallN Logical; add N column.
 #' @param IncludeMissing Logical; include missing rows in summaries.
 #' @param suppress_warnings Logical; suppress selected gtsummary warnings.
-#' @param Referent Optional reference group for pairwise comparisons.
+#' @param Referent Optional reference group. When specified, contrasts use
+#' comparison minus referent, as in [MakePairwiseHeatmap()]. One-sided
+#' hypotheses still follow factor order. With no referent, two-sided pairs
+#' retain the order of the factor levels.
 #' @param IncludeOverallStats Logical; add overall summary column.
 #' @param ShowPositiveBinaryOnLabel Logical; for binary variables, show only the
-#' positive level where identifiable.
-#' @param CatMethod Categorical test method. One of `"auto"`, `"chisq"`, `"fisher"`.
+#' second factor level (larger numeric value or TRUE), the event used for
+#' directional tests. Set to FALSE to display both levels.
+#' @param continuous_vars Optional names of numeric outcomes to treat as
+#' continuous even when only two distinct values are observed.
+#' @param id_var Optional participant ID column name. Rejects missing or
+#' repeated IDs when supplied.
+#' @param fisher_seed Local random seed for simulated Fisher tests on larger
+#' tables (10,000 replicates). Use NULL to follow the caller's random stream.
+#' @param CatMethod For two-sided unadjusted categorical comparisons, `"auto"`
+#'   selects Fisher's test when any expected count is below five. Otherwise it
+#'   uses Pearson's chi-squared test. Choose `"chisq"` or `"fisher"` to override
+#'   this rule. Fisher's test is exact for two-by-two tables and simulated for
+#'   larger tables. Check `Test` and `MinExpected` in `Results`.
 #' @param MultiCatAdjusted Adjusted multicategory method. Currently
 #' `"multinomial_LR"` or `"none"`.
 #' @param ShowNotes Whether to show the Analysis notes column. One of `"auto"`,
@@ -115,39 +165,88 @@
 #' @param addQ Logical; add Benjamini-Hochberg FDR q-values across valid main
 #' outcome tests. Defaults to `FALSE`. Uses the reported main p-values, including
 #' covariate adjustment when applicable. Missing tests are excluded. Q-values
-#' appear only on main outcome rows, with values <= 0.05 bolded independently
+#' appear only on main outcome rows, with values below `Pthresh` bolded independently
 #' of p-values. Pairwise columns are unchanged. Summary-only tables omit q-values.
+#' @param PVar Choose `"PValue"` for raw main tests or `"PValueFDR"` for
+#'   Benjamini–Hochberg (BH) adjustment across testable outcomes. `addQ = TRUE`
+#'   displays the q-value column. `PairwiseMethod` controls comparisons within each
+#'   outcome separately.
 #'
-#' @return A `gtsummary` object.
+#' @return Print `comparison` to see the table. Use `comparison$Results` for
+#' estimates, p-values and test status. Check `comparison$Diagnostics` for counts,
+#' exclusions and flags by outcome and group. `comparison$Metadata$Failed` records
+#' unavailable tests.
+#'
+#' Diagnostics are on by default for group comparisons. Summary-only calls,
+#' including a grouping variable with just one retained level, return before this
+#' component is added.
 #'
 #' @references
-#' This function wraps \pkg{gtsummary}. Please cite:
+#' `gtsummary::tbl_summary()` creates the descriptive table. Depending on
+#' the analysis, adjusted tests use `car`, `sandwich`, `nnet` or `logistf`.
+#' Pairwise contrasts use `emmeans`.
 #'
-#' Sjoberg, D. D., Whiting, K., Curry, M., Lavery, J. A., & Larmarange, J.
-#' (2021). Reproducible summary tables with the gtsummary package.
-#' \emph{The R Journal}, 13(1), 570-580. \doi{10.32614/RJ-2021-053}
+#' Sjoberg D, Whiting K, Curry M, Lavery J, Larmarange J (2021).
+#' Reproducible Summary Tables with the gtsummary Package. The R Journal,
+#' 13(1), 570-580. \doi{10.32614/RJ-2021-053}
+#'
+#' Fox J, Weisberg S (2019). An R Companion to Applied Regression, Third
+#' edition. Sage, Thousand Oaks CA.
+#'
+#' Zeileis A (2004). Econometric Computing with HC and HAC Covariance Matrix
+#' Estimators. Journal of Statistical Software, 11(10), 1-17.
+#' \doi{10.18637/jss.v011.i10}
+#'
+#' Lenth R, Piaskowski J (2026). emmeans: Estimated Marginal Means, aka
+#' Least-Squares Means. R package version 2.0.3.
+#' \doi{10.32614/CRAN.package.emmeans}
+#'
+#' Venables WN, Ripley BD (2002). Modern Applied Statistics with S, Fourth
+#' edition. Springer, New York. ISBN 0-387-95457-0.
+#' \doi{10.1007/978-0-387-21706-2}
+#'
+#' Heinze G, Ploner M, Jiricka L, Steiner G (2025). logistf: Firth's
+#' Bias-Reduced Logistic Regression. R package version 1.26.1.
+#' \doi{10.32614/CRAN.package.logistf}
 #'
 #' @examples
+#' library(dplyr)
+#'
+#' data(SampleData)
+#' data(SampleVariableTypes)
+#' df_All <- RevalueData(SampleData, SampleVariableTypes)$RevaluedData
+#'
+#' vars_Biomarkers <- c("AXL", "Adiponectin")
+#' comparison <- MakeComparisonTable(
+#'   data = df_All, group_var = "Diagnosis",
+#'   variables = vars_Biomarkers, addQ = TRUE
+#' )
+#' comparison
+#' comparison$Diagnostics
+#' comparison$Results %>%
+#'   dplyr::select(Outcome, N, Estimate, effect_size, signed_effect_size, PValueFDR)
+#' Plot2GroupStats(comparison, x_axis = "signed_effect")$plot
+#'
 #' \donttest{
 #' data(SampleData)
 #' data(SampleVariableTypes)
 #'
-#' Labelled <- RevalueData(SampleData, SampleVariableTypes)$RevaluedData
+#' df_All <- RevalueData(SampleData, SampleVariableTypes)$RevaluedData
 #'
 #' vars_Compare <- c("age", "sex", "AXL", "Adiponectin", "tau", "p_tau")
 #'
 #' # Two groups, default tests
 #' MakeComparisonTable(
-#'   data = Labelled,
+#'   data = df_All,
 #'   group_var = "Diagnosis",
 #'   variables = vars_Compare
 #' )
 #'
 #' # Pre-specified directional hypothesis: the second Diagnosis factor level
 #' # is greater than the first. Set the factor order deliberately before testing.
-#' Labelled$Diagnosis <- factor(Labelled$Diagnosis, levels = c("Control", "Impaired"))
+#' df_All$Diagnosis <- factor(df_All$Diagnosis, levels = c("Control", "Impaired"))
 #' MakeComparisonTable(
-#'   data = Labelled,
+#'   data = df_All,
 #'   group_var = "Diagnosis",
 #'   variables = c("AXL", "Adiponectin"),
 #'   alternative = "greater"
@@ -155,17 +254,17 @@
 #'
 #' # With effect sizes
 #' MakeComparisonTable(
-#'   data = Labelled,
+#'   data = df_All,
 #'   group_var = "Diagnosis",
 #'   variables = vars_Compare,
-#'   AddEffectSize = TRUE
+#'   AddEffectSize = TRUE, SignedEffectSize = TRUE
 #' )
 #'
 #' # Collapse the six APOE genotypes into three risk groups
-#' Labelled$ApoeGroup <- factor(
+#' df_All$ApoeGroup <- factor(
 #'   dplyr::case_when(
-#'     Labelled$Genotype %in% c("E2E2", "E2E3") ~ "E2 carrier",
-#'     Labelled$Genotype == "E3E3" ~ "E3/E3",
+#'     df_All$Genotype %in% c("E2E2", "E2E3") ~ "E2 carrier",
+#'     df_All$Genotype == "E3E3" ~ "E3/E3",
 #'     TRUE ~ "E4 carrier"
 #'   ),
 #'   levels = c("E2 carrier", "E3/E3", "E4 carrier")
@@ -173,7 +272,7 @@
 #'
 #' # Three groups, with pairwise contrasts
 #' MakeComparisonTable(
-#'   data = Labelled,
+#'   data = df_All,
 #'   group_var = "ApoeGroup",
 #'   variables = vars_Compare,
 #'   AddEffectSize = TRUE,
@@ -182,7 +281,7 @@
 #'
 #' # FDR instead of Bonferroni across the contrasts
 #' MakeComparisonTable(
-#'   data = Labelled,
+#'   data = df_All,
 #'   group_var = "ApoeGroup",
 #'   variables = c("age", "tau", "p_tau"),
 #'   AddPairwise = TRUE,
@@ -191,7 +290,7 @@
 #'
 #' # FDR across main outcomes, alongside within-outcome pairwise correction
 #' MakeComparisonTable(
-#'   data = Labelled,
+#'   data = df_All,
 #'   group_var = "ApoeGroup",
 #'   variables = vars_Compare,
 #'   AddPairwise = TRUE,
@@ -200,7 +299,7 @@
 #'
 #' # Every group against one reference level
 #' MakeComparisonTable(
-#'   data = Labelled,
+#'   data = df_All,
 #'   group_var = "ApoeGroup",
 #'   variables = c("age", "tau", "p_tau"),
 #'   AddPairwise = TRUE,
@@ -209,7 +308,7 @@
 #'
 #' # Adjusted for age and sex
 #' MakeComparisonTable(
-#'   data = Labelled,
+#'   data = df_All,
 #'   group_var = "Diagnosis",
 #'   variables = c("AXL", "Adiponectin", "tau", "p_tau"),
 #'   covariates = c("age", "sex")
@@ -217,7 +316,7 @@
 #'
 #' # Rank-based tests for the continuous variables
 #' MakeComparisonTable(
-#'   data = Labelled,
+#'   data = df_All,
 #'   group_var = "Diagnosis",
 #'   variables = vars_Compare,
 #'   Parametric = FALSE
@@ -225,14 +324,13 @@
 #'
 #' # Overall column and explicit missing counts
 #' MakeComparisonTable(
-#'   data = Labelled,
+#'   data = df_All,
 #'   group_var = "Diagnosis",
 #'   variables = vars_Compare,
 #'   IncludeOverallN = TRUE,
 #'   IncludeMissing = TRUE
 #' )
 #' }
-#'
 #' @param DataFrame \strong{Deprecated} (since 19.15.0). Use \code{data} instead.
 #' @param CompVariable \strong{Deprecated} (since 19.15.0). Use \code{group_var} instead.
 #' @param Variables \strong{Deprecated} (since 19.15.0). Use \code{variables} instead.
@@ -254,7 +352,12 @@
 #' @export
 #' @inheritParams inference-results
 #' @section Statistical results and provenance:
-#' See [inference-results] for the shared `Results` and `Metadata` contract.
+#' See [inference-results] for the columns in `Results` and the model settings in `Metadata`.
+#' @seealso [See full example](https://rdastgh1.github.io/SciDataReportR/articles/MakeComparisonTable.html)
+#' @seealso [ApplyFDRCorrection()],
+#'   [MakePairwiseHeatmap()],
+#'   [CreateStatisticsTable()],
+#'   [CreateSummaryTable()]
 MakeComparisonTable <- function(data,
     group_var = NULL,
     variables,
@@ -290,7 +393,34 @@ MakeComparisonTable <- function(data,
     EffectSizeDigits = lifecycle::deprecated(),
     addQ = FALSE,
     Pthresh = 0.05,
-    PVar = "PValue") {
+    PVar = "PValue",
+    continuous_vars = NULL,
+    id_var = NULL,
+    fisher_seed = 1L,
+    anova_method = c("welch", "classical"),
+    ancova_method = c("HC3", "classical", "HC3_residual"),
+    binary_method = c("standard", "firth"),
+    diagnostics = TRUE,
+    log_vars = NULL,
+    SignedEffectSize = FALSE,
+    continuity_correction = FALSE) {
+  if (!is.logical(continuity_correction) || length(continuity_correction) != 1L || is.na(continuity_correction)) {
+    stop("continuity_correction must be TRUE or FALSE.")
+  }
+  for (flag in list(AddEffectSize, SignedEffectSize)) {
+    if (!is.logical(flag) || length(flag) != 1L || is.na(flag)) {
+      stop("AddEffectSize and SignedEffectSize must each be TRUE or FALSE.")
+    }
+  }
+  anova_method <- match.arg(anova_method)
+  ancova_method <- match.arg(ancova_method)
+  binary_method <- match.arg(binary_method)
+  if (!is.logical(diagnostics) || length(diagnostics) != 1L || is.na(diagnostics)) {
+    stop("diagnostics must be TRUE or FALSE.")
+  }
+  if (binary_method == "firth" && !requireNamespace("logistf", quietly = TRUE)) {
+    stop("Install the logistf package to use binary_method = 'firth'.")
+  }
   .scidr_inference <- ScidrStartInference("MakeComparisonTable", match.call(), environment())
   on.exit({
     if (!is.null(returnValue())) {
@@ -322,7 +452,12 @@ MakeComparisonTable <- function(data,
     lifecycle::deprecate_warn("19.15.0", "MakeComparisonTable(Covariates)", "MakeComparisonTable(covariates)")
     covariates <- Covariates
   }
-  Covariates <- covariates
+  Covariates <- if (length(covariates)) unique(covariates) else NULL
+  if (!is.null(fisher_seed)) withr::local_seed(fisher_seed)
+  ComparisonCheckIDs(DataFrame, id_var)
+  .scidr_inference$InputRows <- nrow(DataFrame)
+  if (!is.null(id_var)) .scidr_inference$Participants <- length(unique(DataFrame[[id_var]]))
+  if (any(CompVariable %in% Covariates)) stop("group_var cannot also be a covariate.")
   if (lifecycle::is_present(ValueDigits)) {
     lifecycle::deprecate_warn("19.15.0", "MakeComparisonTable(ValueDigits)", "MakeComparisonTable(value_digits)")
     value_digits <- ValueDigits
@@ -367,7 +502,7 @@ MakeComparisonTable <- function(data,
 
   req_pkgs <- c(
     "gtsummary", "dplyr", "tidyr", "purrr", "tibble", "rlang",
-    "tidyselect", "car", "emmeans", "effectsize", "sandwich"
+    "tidyselect", "car", "emmeans", "sandwich"
   )
 
   ok <- vapply(req_pkgs, requireNamespace, logical(1), quietly = TRUE)
@@ -450,6 +585,9 @@ MakeComparisonTable <- function(data,
   DataFrame <- ordinal$data
   Variables <- ordinal$variables
   DataFrame <- ScidrApplyDisplayLabels(DataFrame, Variables, Relabel)
+  # Results must use the columns requested after ordinal expansion or exclusion.
+  data <- DataFrame
+  .scidr_inference$InputAxes$Outcome <- Variables
 
   as_factor_drop <- function(x) {
     if (is.factor(x)) return(droplevels(x))
@@ -465,17 +603,11 @@ MakeComparisonTable <- function(data,
     ScidrRegressionFormula(as.character(rhs_terms), outcome = lhs)
   }
 
-  norm <- function(x) {
-    gsub("\\s+", " ", trimws(as.character(x)))
-  }
-
   pair_label <- function(a, b) {
     paste(a, b, sep = " - ")
   }
 
-  pair_key <- function(a, b) {
-    paste(sort(c(norm(a), norm(b))), collapse = "||")
-  }
+  pair_key <- pair_label
 
   RecordPairwiseP <- function(df_Pairs, variable) {
     if (!nrow(df_Pairs)) return(invisible(NULL))
@@ -483,9 +615,15 @@ MakeComparisonTable <- function(data,
       index <- which(vapply(combos_all, function(cp) identical(pair_label(cp[1], cp[2]), label), logical(1)))
       if (length(index)) combos_all[[index[1]]] else character()
     })
-    n <- vapply(pairs, function(cp) sum(stats::complete.cases(df[, unique(c(variable, CompVariable, Covariates)), drop = FALSE]) & df[[CompVariable]] %in% cp), numeric(1))
+    covs <- if (variable %in% vars_adjusted) Covariates
+    complete <- stats::complete.cases(df[, unique(c(variable, CompVariable, covs)), drop = FALSE])
+    n <- vapply(pairs, function(cp) sum(complete & df[[CompVariable]] %in% cp), numeric(1))
+    if (length(covs) && treat_as_continuous[[variable]]) n[] <- sum(complete)
     .scidr_inference$PairwisePValues[[length(.scidr_inference$PairwisePValues) + 1L]] <- tibble::tibble(
       Outcome = variable, Predictor = CompVariable, Term = df_Pairs$contrast_label,
+      ReferenceLevel = vapply(pairs, function(cp) cp[2], character(1)),
+      ComparisonLevel = vapply(pairs, function(cp) cp[1], character(1)),
+      Test = df_Pairs[["Test"]], MinExpected = df_Pairs[["MinExpected"]],
       PValue = df_Pairs$p_val, N = n, TestRole = "Pairwise")
     invisible(NULL)
   }
@@ -496,84 +634,6 @@ MakeComparisonTable <- function(data,
     format.pval(p, digits = digits, eps = 10^-digits)
   }
 
-  clean_tab <- function(tab) {
-    tab <- tab[rowSums(tab) > 0, , drop = FALSE]
-    tab <- tab[, colSums(tab) > 0, drop = FALSE]
-    tab
-  }
-
-  cat_global_test <- function(tab, method = c("auto", "chisq", "fisher")) {
-    method <- match.arg(method)
-    tab <- clean_tab(tab)
-
-    if (nrow(tab) < 2 || ncol(tab) < 2) {
-      return(list(p = NA_real_, label = "Insufficient data"))
-    }
-
-    chi <- tryCatch(
-      suppressWarnings(ScidrObserveInference(stats::chisq.test(tab, correct = FALSE))),
-      error = function(e) NULL
-    )
-
-    if (method == "chisq") {
-      if (!is.null(chi) && !is.null(chi$p.value)) {
-        return(list(p = as.numeric(chi$p.value), label = "Pearson chi-squared"))
-      }
-      return(list(p = NA_real_, label = "Chi-squared failed"))
-    }
-
-    use_fisher <- method == "fisher" ||
-      is.null(chi) ||
-      any(chi$expected < 5)
-
-    if (use_fisher) {
-      fish <- tryCatch(
-        if (nrow(tab) == 2 && ncol(tab) == 2) {
-          ScidrObserveInference(stats::fisher.test(tab))
-        } else {
-          ScidrObserveInference(stats::fisher.test(tab, simulate.p.value = TRUE, B = 10000))
-        },
-        error = function(e) NULL
-      )
-
-      if (!is.null(fish) && !is.null(fish$p.value)) {
-        return(list(
-          p = as.numeric(fish$p.value),
-          label = if (nrow(tab) == 2 && ncol(tab) == 2) "Fisher exact" else "Fisher (sim.)"
-        ))
-      }
-
-      return(list(p = NA_real_, label = "Fisher failed"))
-    }
-
-    list(p = as.numeric(chi$p.value), label = "Pearson chi-squared")
-  }
-
-  cramers_v <- function(tab) {
-    tab <- clean_tab(tab)
-
-    if (nrow(tab) < 2 || ncol(tab) < 2) {
-      return(NA_real_)
-    }
-
-    if (requireNamespace("DescTools", quietly = TRUE)) {
-      return(as.numeric(DescTools::CramerV(tab, method = "bias.corrected")))
-    }
-
-    chi <- tryCatch(
-      suppressWarnings(ScidrObserveInference(stats::chisq.test(tab, correct = FALSE))$statistic),
-      error = function(e) NA_real_
-    )
-
-    n <- sum(tab)
-    m <- min(nrow(tab), ncol(tab)) - 1
-
-    if (!is.finite(chi) || m <= 0 || n <= 0) {
-      return(NA_real_)
-    }
-
-    sqrt(as.numeric(chi) / (n * m))
-  }
 
   robust_group_p <- function(fit_lm, group_term) {
     V <- tryCatch(sandwich::vcovHC(fit_lm, type = "HC3"), error = function(e) NULL)
@@ -611,6 +671,10 @@ MakeComparisonTable <- function(data,
     as.numeric(lh[2, "Pr(>F)"])
   }
 
+  ValidLinearFit <- ComparisonValidFit
+
+  LogisticProblem <- RegressionLogisticProblem
+
   multinom_lr_p <- function(df_cc, y, group, covs) {
     if (!requireNamespace("nnet", quietly = TRUE)) {
       return(list(p = NA_real_, label = "Multinomial LR (nnet missing)"))
@@ -628,14 +692,16 @@ MakeComparisonTable <- function(data,
     m_full <- tryCatch(ScidrObserveInference(nnet::multinom(f_full, data = df_cc, trace = FALSE)), error = function(e) NULL)
     m_red <- tryCatch(ScidrObserveInference(nnet::multinom(f_red, data = df_cc, trace = FALSE)), error = function(e) NULL)
 
-    if (is.null(m_full) || is.null(m_red)) {
+    if (is.null(m_full) || is.null(m_red) || m_full$convergence != 0 ||
+        m_red$convergence != 0 || m_full$rank < ncol(stats::coef(m_full)) ||
+        m_full$rank >= nrow(df_cc)) {
       return(list(p = NA_real_, label = "Multinomial LR (failed)"))
     }
 
     lr <- 2 * (as.numeric(stats::logLik(m_full)) - as.numeric(stats::logLik(m_red)))
     df_lr <- attr(stats::logLik(m_full), "df") - attr(stats::logLik(m_red), "df")
 
-    if (!is.finite(lr) || !is.finite(df_lr) || df_lr <= 0) {
+    if (!is.finite(lr) || lr < -1e-7 || !is.finite(df_lr) || df_lr <= 0) {
       return(list(p = NA_real_, label = "Multinomial LR (invalid)"))
     }
 
@@ -675,11 +741,17 @@ MakeComparisonTable <- function(data,
       f_full <- fmla(y, c(group, covs))
       f_red <- if (length(covs)) fmla(y, covs) else stats::as.formula(paste(btick(y), "~ 1"))
 
+      if (k == 2 && binary_method == "firth") {
+        return(tibble::tibble(
+          key = pair_key(a, b), contrast_label = pair_label(a, b),
+          p_val = ComparisonFirth(sub, f_full, sub[[group]], "two.sided")
+        ))
+      }
       if (k == 2) {
         m_full <- tryCatch(ScidrObserveInference(stats::glm(f_full, data = sub, family = stats::binomial())), error = function(e) NULL)
         m_red <- tryCatch(ScidrObserveInference(stats::glm(f_red, data = sub, family = stats::binomial())), error = function(e) NULL)
 
-        if (is.null(m_full) || is.null(m_red)) {
+        if (!is.null(LogisticProblem(m_full)) || !is.null(LogisticProblem(m_red))) {
           return(tibble::tibble(
             key = pair_key(a, b),
             contrast_label = pair_label(a, b),
@@ -697,33 +769,7 @@ MakeComparisonTable <- function(data,
         ))
       }
 
-      if (!requireNamespace("nnet", quietly = TRUE)) {
-        return(tibble::tibble(
-          key = pair_key(a, b),
-          contrast_label = pair_label(a, b),
-          p_val = NA_real_
-        ))
-      }
-
-      m_full <- tryCatch(ScidrObserveInference(nnet::multinom(f_full, data = sub, trace = FALSE)), error = function(e) NULL)
-      m_red <- tryCatch(ScidrObserveInference(nnet::multinom(f_red, data = sub, trace = FALSE)), error = function(e) NULL)
-
-      if (is.null(m_full) || is.null(m_red)) {
-        return(tibble::tibble(
-          key = pair_key(a, b),
-          contrast_label = pair_label(a, b),
-          p_val = NA_real_
-        ))
-      }
-
-      lr <- 2 * (as.numeric(stats::logLik(m_full)) - as.numeric(stats::logLik(m_red)))
-      df_lr <- attr(stats::logLik(m_full), "df") - attr(stats::logLik(m_red), "df")
-
-      p <- if (is.finite(lr) && is.finite(df_lr) && df_lr > 0) {
-        stats::pchisq(lr, df = df_lr, lower.tail = FALSE)
-      } else {
-        NA_real_
-      }
+      p <- multinom_lr_p(sub, y, group, covs)$p
 
       tibble::tibble(
         key = pair_key(a, b),
@@ -734,110 +780,19 @@ MakeComparisonTable <- function(data,
 
     RecordPairwiseP(out, y)
     if (!identical(PairwiseMethod, "none")) {
-      out$p_val <- stats::p.adjust(out$p_val, method = PairwiseMethod)
+      out$p_val <- ComparisonAdjust(out$p_val, PairwiseMethod)
     }
 
     out
   }
 
-  pairwise_cont_emmeans <- function(df_cc, var, group, covs, combos, PairwiseMethod, robust = FALSE) {
-    fit <- tryCatch(
-      ScidrObserveInference(stats::lm(fmla(var, c(group, covs)), data = df_cc)),
-      error = function(e) NULL
-    )
-
-    out_template <- purrr::map_dfr(combos, function(cp) {
-      tibble::tibble(
-        variable = var,
-        contrast_label = pair_label(cp[1], cp[2]),
-        key = pair_key(cp[1], cp[2]),
-        p_val = NA_real_
-      )
-    })
-
-    if (is.null(fit)) {
-      return(dplyr::select(out_template, "variable", "contrast_label", "p_val"))
-    }
-
-    V <- NULL
-    if (robust) {
-      V <- tryCatch(sandwich::vcovHC(fit, type = "HC3"), error = function(e) NULL)
-    }
-
-    emm <- tryCatch(
-      if (is.null(V)) {
-        emmeans::emmeans(fit, specs = stats::as.formula(paste0("~", btick(group))))
-      } else {
-        emmeans::emmeans(fit, specs = stats::as.formula(paste0("~", btick(group))), vcov. = V)
-      },
-      error = function(e) NULL
-    )
-
-    if (is.null(emm)) {
-      return(dplyr::select(out_template, "variable", "contrast_label", "p_val"))
-    }
-
-    emm_df <- tryCatch(as.data.frame(emm), error = function(e) NULL)
-    if (is.null(emm_df) || !(group %in% names(emm_df))) {
-      return(dplyr::select(out_template, "variable", "contrast_label", "p_val"))
-    }
-
-    emm_levels <- as.character(emm_df[[group]])
-
-    contrast_list <- list()
-
-    for (cp in combos) {
-      a <- cp[1]
-      b <- cp[2]
-
-      if (!(a %in% emm_levels) || !(b %in% emm_levels)) next
-
-      v <- rep(0, length(emm_levels))
-      v[match(a, emm_levels)] <- 1
-      v[match(b, emm_levels)] <- -1
-
-      contrast_list[[pair_key(a, b)]] <- v
-    }
-
-    if (!length(contrast_list)) {
-      return(dplyr::select(out_template, "variable", "contrast_label", "p_val"))
-    }
-
-    ctr <- tryCatch(
-      ScidrObserveInference(emmeans::contrast(emm, method = contrast_list)),
-      error = function(e) NULL
-    )
-
-    if (is.null(ctr)) {
-      return(dplyr::select(out_template, "variable", "contrast_label", "p_val"))
-    }
-
-    raw <- as.data.frame(summary(ctr, adjust = "none"))
-    RecordPairwiseP(tibble::tibble(contrast_label = out_template$contrast_label, p_val = raw$p.value[match(out_template$key, as.character(raw$contrast))]), var)
-    adj_method <- if (identical(PairwiseMethod, "none")) "none" else PairwiseMethod
-
-    res <- tryCatch(
-      as.data.frame(summary(ctr, adjust = adj_method)),
-      error = function(e) NULL
-    )
-
-    if (is.null(res) || !("p.value" %in% names(res))) {
-      return(dplyr::select(out_template, "variable", "contrast_label", "p_val"))
-    }
-
-    got <- tibble::tibble(
-      key = as.character(res$contrast),
-      p_val = as.numeric(res$p.value)
-    )
-
-    out_template %>%
-      dplyr::mutate(p_val = got$p_val[match(.data$key, got$key)]) %>%
-      dplyr::select("variable", "contrast_label", "p_val")
-  }
-
   cols <- c(Variables, Covariates)
   if (!overall_mode) cols <- c(CompVariable, cols)
 
+  if (length(log_vars)) {
+    DataFrame <- ComparisonLogData(DataFrame, setdiff(Variables, CompVariable), log_vars, Relabel, continuous_vars)
+    data <- DataFrame
+  }
   df <- dplyr::select(DataFrame, tidyselect::all_of(cols))
 
   if (!overall_mode) {
@@ -867,48 +822,30 @@ MakeComparisonTable <- function(data,
   n_unique <- vapply(Variables, function(v) length(unique(df[[v]][!is.na(df[[v]])])), integer(1))
   is_num <- vapply(Variables, function(v) is.numeric(df[[v]]), logical(1))
   is_dich <- n_unique == 2
-  treat_as_continuous <- is_num & !is_dich
+  if (length(continuous_vars) && !all(continuous_vars %in% Variables[is_num])) {
+    stop("continuous_vars must name nonconstant numeric outcomes.")
+  }
+  treat_as_continuous <- is_num & (!is_dich | Variables %in% continuous_vars)
+  vars_binary <- Variables[is_dich & !treat_as_continuous]
+  vars_adjusted <- if (is.null(Covariates)) character() else if (MultiCatAdjusted == "none") {
+    union(Variables[treat_as_continuous], vars_binary)
+  } else Variables
 
   numeric_cont <- Variables[treat_as_continuous]
-  dichotomous_numeric <- Variables[is_num & is_dich]
-
-  type_list <- NULL
-  if (length(numeric_cont) || length(dichotomous_numeric)) {
-    type_list <- c(
-      rlang::set_names(as.list(rep("continuous", length(numeric_cont))), numeric_cont),
-      rlang::set_names(as.list(rep("dichotomous", length(dichotomous_numeric))), dichotomous_numeric)
-    )
-  }
+  binary_type <- if (ShowPositiveBinaryOnLabel) "dichotomous" else "categorical"
+  type_list <- c(
+    rlang::set_names(as.list(rep("continuous", length(numeric_cont))), numeric_cont),
+    rlang::set_names(as.list(rep(binary_type, length(vars_binary))), vars_binary)
+  )
+  if (!length(type_list)) type_list <- NULL
 
   value_list <- NULL
-
-  if (isTRUE(ShowPositiveBinaryOnLabel)) {
-    pos_tokens <- c("TRUE", "True", "true", "1", "YES", "Yes", "yes")
-    vmap <- list()
-
-    for (v in Variables) {
-      x <- df[[v]]
-      ux <- unique(x[!is.na(x)])
-
-      if (length(ux) != 2) next
-
-      if (is.logical(x)) {
-        vmap[[v]] <- TRUE
-      } else if (is.numeric(x)) {
-        vals <- sort(unique(as.numeric(ux)))
-        vmap[[v]] <- if (any(vals == 1)) 1 else max(vals)
-      } else if (is.factor(x)) {
-        levs <- levels(droplevels(x))
-        hit <- levs[levs %in% pos_tokens]
-        if (length(hit) >= 1) vmap[[v]] <- hit[1]
-      } else {
-        levs <- sort(unique(as.character(ux)))
-        hit <- levs[levs %in% pos_tokens]
-        if (length(hit) >= 1) vmap[[v]] <- hit[1]
-      }
-    }
-
-    if (length(vmap)) value_list <- vmap
+  if (ShowPositiveBinaryOnLabel && length(vars_binary)) {
+    value_list <- lapply(df[vars_binary], function(x) {
+      if (is.logical(x)) return(TRUE)
+      if (is.numeric(x)) return(max(x, na.rm = TRUE))
+      levels(as_factor_drop(x))[2]
+    })
   }
 
   stat_cont <- if (ParametricDisplay) "{mean} ({sd})" else "{median} [{p25}, {p75}]"
@@ -979,6 +916,7 @@ MakeComparisonTable <- function(data,
   lvls_all <- levels(droplevels(as_factor_drop(df[[CompVariable]])))
 
   if (!identical(alternative, "two.sided") && length(lvls_all) != 2) {
+    alternative <- "two.sided"
     warning(
       "`alternative` is only available for two-group comparisons; retaining existing two-sided/global tests.",
       call. = FALSE
@@ -994,11 +932,17 @@ MakeComparisonTable <- function(data,
 
   combos_all <- if (!is.null(Referent)) {
     if (!Referent %in% lvls_all) stop("Referent level not found: ", Referent)
-    lapply(setdiff(lvls_all, Referent), function(x) c(Referent, x))
+    lapply(setdiff(lvls_all, Referent), function(x) c(x, Referent))
   } else {
-    utils::combn(lvls_all, 2, simplify = FALSE)
+    if (alternative != "two.sided") list(rev(lvls_all)) else utils::combn(lvls_all, 2, simplify = FALSE)
   }
 
+  if (AddPairwise && anyDuplicated(vapply(combos_all, function(cp) pair_label(cp[1], cp[2]), character(1)))) {
+    stop("Group names produce ambiguous pairwise labels. Rename the affected groups.")
+  }
+
+  # Reuse the fitted model for the standardized contrast.
+  adjusted_effects <- new.env(parent = emptyenv())
   pdat <- purrr::map_dfr(Variables, function(var) {
     is_cont <- isTRUE(treat_as_continuous[var])
     notes <- NA_character_
@@ -1047,7 +991,7 @@ MakeComparisonTable <- function(data,
 
         fit <- tryCatch(ScidrObserveInference(stats::lm(fmla(var, c(CompVariable, Covariates)), data = df_cc)), error = function(e) NULL)
 
-        if (is.null(fit)) {
+        if (!ValidLinearFit(fit)) {
           return(tibble::tibble(
             variable = var,
             p_unadj = NA_real_,
@@ -1057,6 +1001,10 @@ MakeComparisonTable <- function(data,
           ))
         }
 
+        adjusted_effects[[var]] <- tryCatch(
+          .ComparisonAdjustedEffect(fit, df_cc[[CompVariable]]),
+          error = function(e) NA_real_
+        )
         p_un <- if (directional && nlevels(df_cc[[CompVariable]]) == 2) {
           .ScidrDirectedContinuousP(df_cc[[var]], df_cc[[CompVariable]], Parametric, alternative)
         } else {
@@ -1066,7 +1014,7 @@ MakeComparisonTable <- function(data,
           )
         }
 
-        if (Parametric) {
+        if (ancova_method == "classical") {
           a2 <- tryCatch(car::Anova(fit, type = 2), error = function(e) NULL)
           group_row <- if (is.null(a2)) {
             NA_integer_
@@ -1093,7 +1041,14 @@ MakeComparisonTable <- function(data,
           ))
         }
 
-        p_rb <- if (directional && nlevels(df_cc[[CompVariable]]) == 2) {
+        small_df <- ancova_method == "HC3"
+        p_rb <- if (!ComparisonStableHC3(fit)) {
+          notes <- paste(na.omit(c(notes, "HC3 unavailable at unit leverage.")), collapse = " ")
+          NA_real_
+        } else if (small_df) {
+          tryCatch(ComparisonHC3(fit, df_cc[[CompVariable]], if (directional) alternative else "two.sided"),
+                   error = function(e) NA_real_)
+        } else if (directional && nlevels(df_cc[[CompVariable]]) == 2) {
           .ScidrDirectedCoefficientP(fit, CompVariable, alternative, robust = TRUE)
         } else {
           robust_group_p(fit, CompVariable)
@@ -1103,7 +1058,9 @@ MakeComparisonTable <- function(data,
           variable = var,
           p_unadj = p_un,
           p_adj = p_rb,
-          test_label = if (directional) "Robust ANCOVA directional contrast (HC3)" else "Robust ANCOVA (HC3 Wald)",
+          test_label = if (small_df) {
+            if (nlevels(df_cc[[CompVariable]]) == 2) "HC3 ANCOVA (Satterthwaite)" else "HC3 ANCOVA (approximate Hotelling F)"
+          } else if (directional) "Robust ANCOVA directional contrast (HC3)" else "Robust ANCOVA (HC3 Wald)",
           Notes = if (directional) paste(na.omit(c(notes, paste0("One-sided: ", .ScidrDirectionLabel(df_cc[[CompVariable]], alternative)))), collapse = " ") else notes
         ))
       }
@@ -1129,15 +1086,22 @@ MakeComparisonTable <- function(data,
         }
 
         p_un <- tryCatch(
-          summary(stats::aov(fmla(var, CompVariable), data = df_vg))[[1]][1, "Pr(>F)"],
+          # formula.tools (loaded by logistf) changes as.character.formula.
+          # Pass the underlying two-sided call so oneway.test sees all terms.
+          stats::oneway.test(unclass(fmla(var, CompVariable)), data = df_vg,
+                             var.equal = anova_method == "classical")$p.value,
           error = function(e) NA_real_
         )
+        if (!is.finite(p_un)) {
+          p_un <- NA_real_
+          notes <- "Omnibus test unavailable. Check group sizes and within-group variation."
+        }
 
         return(tibble::tibble(
           variable = var,
           p_unadj = p_un,
           p_adj = NA_real_,
-          test_label = "ANOVA",
+          test_label = if (anova_method == "welch") "Welch ANOVA" else "ANOVA",
           Notes = notes
         ))
       }
@@ -1167,21 +1131,21 @@ MakeComparisonTable <- function(data,
     tab <- table(x, g)
 
     directional_binary <- !identical(alternative, "two.sided") &&
-      nlevels(x) == 2 && nlevels(g) == 2
+      var %in% vars_binary && nlevels(x) == 2 && nlevels(g) == 2
     if (directional_binary) {
-      notes <- paste(na.omit(c(notes, paste0("One-sided: ", .ScidrDirectionLabel(g, alternative)))), collapse = " ")
+      notes <- paste(na.omit(c(notes, paste0("Event = ", levels(x)[2], ". One-sided: ", .ScidrDirectionLabel(g, alternative)))), collapse = " ")
     }
     tst <- if (directional_binary) {
       .ScidrDirectedBinaryP(x, g, alternative, method = CatMethod)
     } else {
-      cat_global_test(tab, method = CatMethod)
+      ScidrCategoricalTest(tab, CatMethod, continuity_correction)
     }
 
     p_un <- tst$p
     test_label <- tst$label
     p_adj <- NA_real_
 
-    if (!is.null(Covariates)) {
+    if (var %in% vars_adjusted) {
       cols_cc <- c(var, CompVariable, Covariates)
       df_cc <- df[stats::complete.cases(df[, cols_cc, drop = FALSE]), , drop = FALSE]
       df_cc[[CompVariable]] <- droplevels(as_factor_drop(df_cc[[CompVariable]]))
@@ -1197,13 +1161,14 @@ MakeComparisonTable <- function(data,
         )
       }
 
-      if (!is.null(Referent) && Referent %in% levels(df_cc[[CompVariable]])) {
-        df_cc[[CompVariable]] <- stats::relevel(df_cc[[CompVariable]], ref = Referent)
-      }
-
-      if (nlevels(df_cc[[var]]) == 2 &&
-          nlevels(df_cc[[CompVariable]]) >= 2 &&
-          nrow(df_cc) >= 5) {
+      test_label <- "Adjusted test unavailable"
+      if (nlevels(df_cc[[var]]) != n_unique[[var]] || nlevels(df_cc[[CompVariable]]) < 2) {
+        notes <- paste(na.omit(c(notes, "Insufficient groups or missing outcome levels after filtering.")), collapse = " ")
+      } else if (nlevels(df_cc[[var]]) == 2 && binary_method == "firth") {
+        p_adj <- ComparisonFirth(df_cc, fmla(var, c(CompVariable, Covariates)),
+                                 df_cc[[CompVariable]], if (directional_binary) alternative else "two.sided")
+        test_label <- if (directional_binary) "Firth logistic (signed root LR)" else "Firth logistic (penalized LR)"
+      } else if (nlevels(df_cc[[var]]) == 2 && nrow(df_cc) >= 5) {
         gm_full <- tryCatch(
           ScidrObserveInference(stats::glm(fmla(var, c(CompVariable, Covariates)), data = df_cc, family = stats::binomial())),
           error = function(e) NULL
@@ -1218,11 +1183,14 @@ MakeComparisonTable <- function(data,
           error = function(e) NULL
         )
 
-        if (!is.null(gm_full) && !is.null(gm_red)) {
-          if (!identical(alternative, "two.sided") && nlevels(df_cc[[CompVariable]]) == 2) {
+        problem <- LogisticProblem(gm_full)
+        if (is.null(problem)) problem <- LogisticProblem(gm_red)
+        if (!is.null(problem)) {
+          notes <- paste(na.omit(c(notes, problem)), collapse = " ")
+        } else {
+          if (directional_binary) {
             p_adj <- .ScidrDirectedCoefficientP(gm_full, CompVariable, alternative)
             test_label <- "One-sided logistic regression Wald"
-            notes <- paste(na.omit(c(notes, paste0("One-sided: ", .ScidrDirectionLabel(df_cc[[CompVariable]], alternative)))), collapse = " ")
           } else {
             an <- tryCatch(stats::anova(gm_red, gm_full, test = "Chisq"), error = function(e) NULL)
             if (!is.null(an) && "Pr(>Chi)" %in% names(an)) {
@@ -1233,8 +1201,8 @@ MakeComparisonTable <- function(data,
         }
       }
 
-      if (is.na(p_adj) &&
-          nlevels(df_cc[[var]]) >= 3 &&
+      if (is.na(p_adj) && nlevels(df_cc[[CompVariable]]) >= 2 &&
+          nlevels(df_cc[[var]]) == n_unique[[var]] && n_unique[[var]] >= 3 &&
           MultiCatAdjusted == "multinomial_LR") {
         mlr <- multinom_lr_p(df_cc, y = var, group = CompVariable, covs = Covariates)
         p_adj <- mlr$p
@@ -1247,9 +1215,46 @@ MakeComparisonTable <- function(data,
       p_unadj = p_un,
       p_adj = p_adj,
       test_label = test_label,
+      MinExpected = if (!directional_binary && !var %in% vars_adjusted) tst$MinExpected else NA_real_,
       Notes = notes
     )
   })
+
+  included_rows <- rep(FALSE, nrow(df))
+  pdat$analysis_n <- vapply(pdat$variable, function(var) {
+    covs <- if (var %in% vars_adjusted) Covariates
+    complete <- stats::complete.cases(df[, c(var, CompVariable, covs), drop = FALSE])
+    included_rows <<- included_rows | complete
+    sum(complete)
+  }, numeric(1), USE.NAMES = FALSE)
+  .scidr_inference$ExcludedRows <- which(!included_rows)
+  adjusted <- pdat$variable %in% vars_adjusted
+  pdat$p.value <- ifelse(adjusted, pdat$p_adj, pdat$p_unadj)
+  failed <- adjusted & !is.finite(pdat$p.value)
+  pdat$Notes[failed] <- trimws(paste(
+    dplyr::coalesce(pdat$Notes[failed], ""), "Adjusted test unavailable."
+  ))
+  pdat$Notes[adjusted] <- trimws(paste(
+    dplyr::coalesce(pdat$Notes[adjusted], ""), "Complete cases =", pdat$analysis_n[adjusted]
+  ))
+  if (ShowPositiveBinaryOnLabel && length(vars_binary)) {
+    for (var in vars_binary) {
+      i <- match(var, pdat$variable)
+      if (!grepl("Event = ", pdat$Notes[i], fixed = TRUE)) {
+        pdat$Notes[i] <- trimws(paste("Event =", value_list[[var]], dplyr::coalesce(pdat$Notes[i], "")))
+      }
+    }
+  }
+
+  if (diagnostics) {
+    df_Diagnostics <- purrr::map_dfr(Variables, function(var) {
+      ComparisonDiagnostics(df, var, CompVariable, if (var %in% vars_adjusted) Covariates,
+                            treat_as_continuous[[var]])
+    })
+    flags <- df_Diagnostics$Flags[match(pdat$variable, df_Diagnostics$Outcome)]
+    flagged <- nzchar(flags)
+    pdat$Notes[flagged] <- trimws(paste(dplyr::coalesce(pdat$Notes[flagged], ""), flags[flagged]))
+  }
 
   tbl <- tbl %>%
     gtsummary::modify_table_body(
@@ -1259,7 +1264,6 @@ MakeComparisonTable <- function(data,
         dplyr::mutate(.is_main_row = dplyr::row_number() == 1) %>%
         dplyr::ungroup() %>%
         dplyr::mutate(
-          p.value = dplyr::coalesce(.data$p_adj, .data$p_unadj),
           p.value_fmt = dplyr::if_else(
             .data$.is_main_row,
             vapply(.data$p.value, fmt_p, character(1), digits = pDigits),
@@ -1276,179 +1280,78 @@ MakeComparisonTable <- function(data,
   tbl <- tbl %>%
     gtsummary::modify_table_styling(
       columns = "p.value_fmt",
-      rows = .data$.is_main_row & !is.na(.data$p.value) & .data$p.value <= 0.05,
+      rows = .data$.is_main_row & !is.na(.data$p.value) & .data$p.value < !!Pthresh,
       text_format = "bold"
     )
 
+  df_Effects <- purrr::map_dfr(Variables, function(var) {
+    covs <- if (var %in% vars_adjusted) Covariates
+    keep <- stats::complete.cases(df[, c(var, CompVariable, covs), drop = FALSE])
+    g <- droplevels(df[[CompVariable]][keep])
+    y <- df[[var]][keep]
+    k <- nlevels(g)
+    two <- k == 2L
+    effect <- signed <- NA_real_
+    method <- "Insufficient groups"
+
+    if (isTRUE(treat_as_continuous[[var]]) && length(covs)) {
+      method <- "Adjusted effect unavailable"
+      value <- adjusted_effects[[var]]
+      if (length(value) && !is.na(value)) {
+        effect <- abs(value)
+        if (two) signed <- value
+        method <- if (two) "adjusted |d| (EMM / residual SD)" else "partial Cohen's f"
+      }
+    } else if (k >= 2L && !treat_as_continuous[[var]]) {
+      method <- "Cramer's V"
+      effect <- .CramersV(table(as_factor_drop(y), g))
+    } else if (two) {
+      first <- g == levels(g)[1]
+      n1 <- sum(first)
+      n2 <- sum(!first)
+      if (Parametric) {
+        method <- "|d|"
+        pooled <- sqrt(sum((y - stats::ave(y, g, FUN = mean))^2) / (length(y) - 2L))
+        if (is.finite(pooled) && pooled > 0) {
+          signed <- (mean(y[!first]) - mean(y[first])) / pooled
+        }
+      } else {
+        method <- "|rank-biserial r|"
+        if (length(unique(y)) > 1L) {
+          u_first <- sum(rank(y, ties.method = "average")[first]) - n1 * (n1 + 1) / 2
+          signed <- 1 - 2 * u_first / (as.double(n1) * n2)
+        }
+      }
+      effect <- abs(signed)
+    } else if (k > 2L) {
+      method <- if (Parametric) "Cohen's f" else "Cohen's f on ranks"
+      # The ratio of between- to within-group sums of squares is f squared.
+      if (!Parametric) y <- rank(y, ties.method = "average")
+      fitted <- stats::ave(y, g, FUN = mean)
+      within <- sum((y - fitted)^2)
+      between <- sum((fitted - mean(y))^2)
+      if (isTRUE(within > 0 || between > 0)) effect <- sqrt(between / within)
+    }
+
+    tibble::tibble(variable = var, effect_size = effect, signed_effect_size = signed,
+      ES_Method = method, Group1 = if (two) levels(g)[1] else NA_character_,
+      Group2 = if (two) levels(g)[2] else NA_character_)
+  })
   if (AddEffectSize) {
-    es_df <- purrr::map_dfr(Variables, function(var) {
-      df_vg <- df[stats::complete.cases(df[, c(var, CompVariable), drop = FALSE]), , drop = FALSE]
-      df_vg[[CompVariable]] <- droplevels(as_factor_drop(df_vg[[CompVariable]]))
-
-      if (nlevels(df_vg[[CompVariable]]) < 2) {
-        return(tibble::tibble(
-          variable = var,
-          effect_size = NA_real_,
-          es_method = "Insufficient groups"
-        ))
-      }
-
-      if (isTRUE(treat_as_continuous[var])) {
-        if (!is.null(Covariates)) {
-          cols_cc <- c(var, CompVariable, Covariates)
-          df_cc <- df[stats::complete.cases(df[, cols_cc, drop = FALSE]), , drop = FALSE]
-          df_cc[[CompVariable]] <- droplevels(as_factor_drop(df_cc[[CompVariable]]))
-
-          if (nlevels(df_cc[[CompVariable]]) < 2 || nrow(df_cc) < 3) {
-            return(tibble::tibble(
-              variable = var,
-              effect_size = NA_real_,
-              es_method = "Adjusted effect unavailable"
-            ))
-          }
-
-          fit <- tryCatch(ScidrObserveInference(stats::lm(fmla(var, c(CompVariable, Covariates)), data = df_cc)), error = function(e) NULL)
-          a2 <- tryCatch(car::Anova(fit, type = 2), error = function(e) NULL)
-          val <- NA_real_
-          k_cc <- nlevels(df_cc[[CompVariable]])
-
-          if (k_cc == 2) {
-            val <- tryCatch({
-              emm <- emmeans::emmeans(
-                fit,
-                specs = stats::as.formula(paste0("~", btick(CompVariable)))
-              )
-              emm_pair <- summary(ScidrObserveInference(emmeans::contrast(emm, method = "pairwise")))
-              abs(as.numeric(emm_pair$estimate[1]) / stats::sigma(fit))
-            }, error = function(e) NA_real_)
-
-            return(tibble::tibble(
-              variable = var,
-              effect_size = val,
-              es_method = "adjusted |d| (EMM / residual SD)"
-            ))
-          }
-
-          et <- tryCatch(effectsize::eta_squared(a2, partial = TRUE), error = function(e) NULL)
-
-          if (!is.null(et)) {
-            idx <- if ("Parameter" %in% names(et)) {
-              et$Parameter %in% c(CompVariable, btick(CompVariable))
-            } else {
-              rownames(et) %in% c(CompVariable, btick(CompVariable))
-            }
-
-            eta_partial <- suppressWarnings(et$Eta2_partial[idx][1])
-
-            if (length(eta_partial) && is.finite(eta_partial) &&
-                eta_partial >= 0 && eta_partial < 1) {
-              val <- sqrt(eta_partial / (1 - eta_partial))
-            }
-          }
-
-          return(tibble::tibble(
-            variable = var,
-            effect_size = val,
-            es_method = "partial Cohen's f"
-          ))
-        }
-
-        k <- nlevels(df_vg[[CompVariable]])
-
-        if (Parametric) {
-          if (k == 2) {
-            val <- tryCatch(
-              abs(effectsize::cohens_d(fmla(var, CompVariable), data = df_vg)$Cohens_d),
-              error = function(e) NA_real_
-            )
-
-            return(tibble::tibble(
-              variable = var,
-              effect_size = val,
-              es_method = "|d|"
-            ))
-          }
-
-          eta <- tryCatch(
-            effectsize::eta_squared(
-              stats::aov(fmla(var, CompVariable), data = df_vg),
-              partial = FALSE
-            )$Eta2[1],
-            error = function(e) NA_real_
-          )
-          val <- if (is.finite(eta) && eta >= 0 && eta < 1) {
-            sqrt(eta / (1 - eta))
-          } else {
-            NA_real_
-          }
-
-          return(tibble::tibble(
-            variable = var,
-            effect_size = val,
-            es_method = "Cohen's f"
-          ))
-        }
-
-        if (k == 2) {
-          group_levels <- levels(df_vg[[CompVariable]])
-          is_first_group <- df_vg[[CompVariable]] == group_levels[1]
-          n_first <- sum(is_first_group)
-          n_second <- sum(!is_first_group)
-          ranks <- rank(df_vg[[var]], ties.method = "average")
-          u_first <- sum(ranks[is_first_group]) - n_first * (n_first + 1) / 2
-          rank_biserial <- abs(2 * u_first / (n_first * n_second) - 1)
-
-          return(tibble::tibble(
-            variable = var,
-            effect_size = rank_biserial,
-            es_method = "|rank-biserial r|"
-          ))
-        }
-
-        rank_f <- tryCatch({
-          # Constant outcomes have no defined rank association.
-          if (length(unique(df_vg[[var]])) < 2) {
-            NA_real_
-          } else {
-            epsilon <- effectsize::rank_epsilon_squared(
-              fmla(var, CompVariable), data = df_vg, ci = NULL
-            )$rank_epsilon_squared[1]
-            if (is.finite(epsilon) && epsilon >= 0 &&
-                epsilon <= 1 + sqrt(.Machine$double.eps)) {
-              # Tie correction can put perfect separation just above one.
-              effectsize::eta2_to_f(min(epsilon, 1))
-            } else {
-              NA_real_
-            }
-          }
-        }, error = function(e) NA_real_)
-
-        return(tibble::tibble(
-          variable = var,
-          effect_size = rank_f,
-          es_method = "Cohen's f on ranks"
-        ))
-      }
-
-      tab <- table(
-        as_factor_drop(df_vg[[var]]),
-        as_factor_drop(df_vg[[CompVariable]])
-      )
-
-      tibble::tibble(
-        variable = var,
-        effect_size = cramers_v(tab),
-        es_method = "Cramer's V"
-      )
-    })
-
+    df_Display <- df_Effects[, c("variable", "effect_size", "ES_Method")]
+    if (SignedEffectSize) {
+      idx <- !is.na(df_Effects$signed_effect_size)
+      df_Display$effect_size[idx] <- df_Effects$signed_effect_size[idx]
+      df_Display$ES_Method[idx] <- paste0(gsub("|", "", df_Display$ES_Method[idx], fixed = TRUE),
+        " (", df_Effects$Group2[idx], " minus ", df_Effects$Group1[idx], ")")
+    }
     tbl <- tbl %>%
       gtsummary::modify_table_body(
         ~ .x %>%
-          dplyr::left_join(es_df, by = "variable") %>%
+          dplyr::left_join(df_Display, by = "variable") %>%
           dplyr::mutate(
             effect_size = dplyr::if_else(.data$.is_main_row, .data$effect_size, NA_real_),
-            ES_Method = dplyr::if_else(.data$.is_main_row, .data$es_method, NA_character_)
+            ES_Method = dplyr::if_else(.data$.is_main_row, .data$ES_Method, NA_character_)
           )
       ) %>%
       gtsummary::modify_fmt_fun(
@@ -1465,6 +1368,15 @@ MakeComparisonTable <- function(data,
     pw_long <- purrr::map_dfr(Variables, function(var) {
       is_cont <- isTRUE(treat_as_continuous[var])
 
+      if (is_cont) {
+        df_Pairs <- ComparisonPairs(df, var, CompVariable, Covariates, combos_all,
+                                    Parametric, alternative, ancova_method)$Results
+        df_Pairs$AdjustedPValue <- ComparisonAdjust(df_Pairs$PValue, PairwiseMethod)
+        .scidr_inference$PairwisePValues[[length(.scidr_inference$PairwisePValues) + 1L]] <- df_Pairs
+        return(tibble::tibble(variable = var, contrast_label = df_Pairs$Term,
+                              p_val = df_Pairs$AdjustedPValue))
+      }
+
       out_template <- purrr::map_dfr(combos_all, function(cp) {
         tibble::tibble(
           variable = var,
@@ -1474,27 +1386,14 @@ MakeComparisonTable <- function(data,
         )
       })
 
-      if (is_cont && !is.null(Covariates)) {
-        cols_cc <- c(var, CompVariable, Covariates)
-        df_cc <- df[stats::complete.cases(df[, cols_cc, drop = FALSE]), , drop = FALSE]
-        df_cc[[CompVariable]] <- droplevels(as_factor_drop(df_cc[[CompVariable]]))
-
-        if (nlevels(df_cc[[CompVariable]]) < 2 || nrow(df_cc) < 3) {
-          return(dplyr::select(out_template, "variable", "contrast_label", "p_val"))
-        }
-
-        return(pairwise_cont_emmeans(
-          df_cc = df_cc,
-          var = var,
-          group = CompVariable,
-          covs = Covariates,
-          combos = combos_all,
-          PairwiseMethod = PairwiseMethod,
-          robust = !Parametric
-        ))
+      # Reuse the same Monte Carlo draw for the sole categorical pair.
+      if (length(lvls_all) == 2) {
+        out_template$p_val <- pdat$p.value[match(var, pdat$variable)]
+        RecordPairwiseP(out_template, var)
+        return(dplyr::select(out_template, "variable", "contrast_label", "p_val"))
       }
 
-      if (!is_cont && !is.null(Covariates)) {
+      if (var %in% vars_adjusted) {
         cols_cc <- c(var, CompVariable, Covariates)
         df_cc <- df[stats::complete.cases(df[, cols_cc, drop = FALSE]), , drop = FALSE]
         df_cc[[CompVariable]] <- droplevels(as_factor_drop(df_cc[[CompVariable]]))
@@ -1516,42 +1415,6 @@ MakeComparisonTable <- function(data,
         )
       }
 
-      if (is_cont && is.null(Covariates)) {
-        df_vg <- df[stats::complete.cases(df[, c(var, CompVariable), drop = FALSE]), , drop = FALSE]
-        df_vg[[CompVariable]] <- droplevels(as_factor_drop(df_vg[[CompVariable]]))
-
-        if (nlevels(df_vg[[CompVariable]]) < 2) {
-          return(dplyr::select(out_template, "variable", "contrast_label", "p_val"))
-        }
-
-        out <- purrr::map_dfr(combos_all, function(cp) {
-          sub <- df_vg[df_vg[[CompVariable]] %in% cp, , drop = FALSE]
-          sub[[CompVariable]] <- droplevels(as_factor_drop(sub[[CompVariable]]))
-
-          p <- tryCatch(
-            if (Parametric) {
-              ScidrObserveInference(stats::t.test(fmla(var, CompVariable), data = sub, var.equal = FALSE))$p.value
-            } else {
-              ScidrObserveInference(stats::wilcox.test(fmla(var, CompVariable), data = sub))$p.value
-            },
-            error = function(e) NA_real_
-          )
-
-          tibble::tibble(
-            variable = var,
-            contrast_label = pair_label(cp[1], cp[2]),
-            p_val = as.numeric(p)
-          )
-        })
-
-        RecordPairwiseP(out, var)
-        if (!identical(PairwiseMethod, "none")) {
-          out$p_val <- stats::p.adjust(out$p_val, method = PairwiseMethod)
-        }
-
-        return(out)
-      }
-
       df_vg <- df[stats::complete.cases(df[, c(var, CompVariable), drop = FALSE]), , drop = FALSE]
       df_vg[[CompVariable]] <- droplevels(as_factor_drop(df_vg[[CompVariable]]))
 
@@ -1568,72 +1431,26 @@ MakeComparisonTable <- function(data,
           as_factor_drop(sub[[CompVariable]])
         )
 
-        tst <- cat_global_test(tab, method = CatMethod)
+        tst <- ScidrCategoricalTest(tab, CatMethod, continuity_correction)
 
         tibble::tibble(
           variable = var,
           contrast_label = pair_label(cp[1], cp[2]),
+          Test = tst$label, MinExpected = tst$MinExpected,
           p_val = as.numeric(tst$p)
         )
       })
 
       RecordPairwiseP(out, var)
+      out <- dplyr::select(out, "variable", "contrast_label", "p_val")
       if (!identical(PairwiseMethod, "none")) {
-        out$p_val <- stats::p.adjust(out$p_val, method = PairwiseMethod)
+        out$p_val <- ComparisonAdjust(out$p_val, PairwiseMethod)
       }
 
       out
     })
 
     if (nrow(pw_long) > 0) {
-      if (!identical(alternative, "two.sided") && length(lvls_all) == 2) {
-        pw_long <- pw_long %>%
-          dplyr::group_by(.data$variable) %>%
-          dplyr::mutate(
-            p_val = {
-              var <- .data$variable[[1]]
-              is_cont <- isTRUE(treat_as_continuous[[var]])
-              cols_test <- c(var, CompVariable, Covariates)
-              df_test <- df[stats::complete.cases(df[, cols_test, drop = FALSE]), , drop = FALSE]
-              df_test[[CompVariable]] <- droplevels(as_factor_drop(df_test[[CompVariable]]))
-
-              p_directional <- NA_real_
-              if (nlevels(df_test[[CompVariable]]) == 2) {
-                if (is_cont && is.null(Covariates)) {
-                  p_directional <- .ScidrDirectedContinuousP(
-                    df_test[[var]], df_test[[CompVariable]], Parametric, alternative
-                  )
-                } else if (is_cont) {
-                  fit <- tryCatch(ScidrObserveInference(stats::lm(fmla(var, c(CompVariable, Covariates)), data = df_test)), error = function(e) NULL)
-                  if (!is.null(fit)) {
-                    p_directional <- .ScidrDirectedCoefficientP(
-                      fit, CompVariable, alternative, robust = !Parametric
-                    )
-                  }
-                } else {
-                  df_test[[var]] <- droplevels(as_factor_drop(df_test[[var]]))
-                  if (nlevels(df_test[[var]]) == 2 && is.null(Covariates)) {
-                    p_directional <- .ScidrDirectedBinaryP(
-                      df_test[[var]], df_test[[CompVariable]], alternative, CatMethod
-                    )$p
-                  } else if (nlevels(df_test[[var]]) == 2) {
-                    fit <- tryCatch(
-                      ScidrObserveInference(stats::glm(fmla(var, c(CompVariable, Covariates)), data = df_test, family = stats::binomial())),
-                      error = function(e) NULL
-                    )
-                    if (!is.null(fit)) p_directional <- .ScidrDirectedCoefficientP(fit, CompVariable, alternative)
-                  }
-                }
-              }
-              if (is.finite(p_directional)) rep(p_directional, dplyr::n()) else .data$p_val
-            }
-          ) %>%
-          dplyr::ungroup()
-      }
-
-      if (!identical(alternative, "two.sided") && length(lvls_all) == 2) {
-        for (variable in unique(pw_long$variable)) RecordPairwiseP(pw_long[pw_long$variable == variable, , drop = FALSE], variable)
-      }
       # Unavailable contrasts also remain requested rows in the tidy result.
       recorded <- dplyr::bind_rows(.scidr_inference$PairwisePValues)
       for (variable in unique(pw_long$variable)) {
@@ -1689,7 +1506,7 @@ MakeComparisonTable <- function(data,
         # This is what MakeFacetCatComparisonTable() relies on.
         col_pronoun <- rlang::call2("$", rlang::sym(".data"), rlang::sym(col))
         rows_significant <- rlang::expr(
-          .data$.is_main_row & !is.na(!!col_pronoun) & !!col_pronoun <= 0.05
+          .data$.is_main_row & !is.na(!!col_pronoun) & !!col_pronoun < !!Pthresh
         )
 
         tbl <- tbl %>%
@@ -1752,21 +1569,23 @@ MakeComparisonTable <- function(data,
 
   categorical_method <- switch(
     CatMethod,
-    auto = "chi-square or Fisher's exact test, selected from expected counts",
+    auto = "chi-square or Fisher test, selected from expected counts",
     chisq = "Pearson chi-square test",
-    fisher = "Fisher's exact test"
+    fisher = "Fisher test (simulated for tables larger than 2 by 2)"
   )
 
   continuous_method <- if (is.null(Covariates)) {
     if (Parametric) {
-      "Welch t-test (two groups) or ANOVA (more than two groups)"
+      if (anova_method == "welch") "Welch t-test or Welch ANOVA" else "Welch t-test or classical ANOVA"
     } else {
       "Wilcoxon rank-sum test (two groups) or Kruskal-Wallis test (more than two groups)"
     }
-  } else if (Parametric) {
+  } else if (ancova_method == "classical") {
     "Type II ANCOVA"
+  } else if (ancova_method == "HC3") {
+    "HC3 robust Type II ANCOVA comparing adjusted means (Satterthwaite degrees of freedom for single contrasts, approximate Hotelling F for joint tests)"
   } else {
-    "HC3 robust Type II ANCOVA"
+    "HC3 robust Type II ANCOVA comparing adjusted means even when medians are displayed"
   }
 
   categorical_method <- if (is.null(Covariates)) {
@@ -1777,12 +1596,23 @@ MakeComparisonTable <- function(data,
     "logistic likelihood-ratio test for binary outcomes or multinomial likelihood-ratio test for multicategory outcomes"
   }
 
+  if (!is.null(Covariates) && binary_method == "firth") {
+    categorical_method <- sub("logistic likelihood-ratio", "Firth penalized logistic likelihood-ratio", categorical_method)
+  }
   methods_note <- paste0(
     "p-values use ", continuous_method,
     " for continuous outcomes and ", categorical_method,
     " for categorical outcomes."
   )
 
+  if (!is.null(Covariates)) {
+    methods_note <- paste(methods_note, "Summaries use available observations. Models use complete cases per outcome.")
+    if (alternative != "two.sided") methods_note <- paste(methods_note,
+      if (binary_method == "firth") "Directional binary tests use signed root penalized likelihood ratios." else "Directional binary tests use logistic Wald contrasts.")
+  }
+  if (alternative != "two.sided" && is.null(Covariates)) {
+    methods_note <- paste(methods_note, "Directional binary comparisons use one-sided proportion or Fisher tests.")
+  }
   if (AddPairwise) {
     pairwise_phrase <- if (PairwiseMethod == "none") {
       "unadjusted"
@@ -1804,7 +1634,7 @@ MakeComparisonTable <- function(data,
   if (length(covariate_labels)) {
     cap <- paste0(
       cap,
-      " p-values adjusted for ",
+      if (MultiCatAdjusted == "none") " Except for multicategory outcomes, p-values adjusted for " else " p-values adjusted for ",
       paste(covariate_labels, collapse = ", "),
       "."
     )
@@ -1844,11 +1674,12 @@ MakeComparisonTable <- function(data,
       ) %>%
       gtsummary::modify_table_styling(
         columns = "q.value",
-        rows = .data$.is_main_row & !is.na(.data$q.value) & .data$q.value <= 0.05,
+        rows = .data$.is_main_row & !is.na(.data$q.value) & .data$q.value < !!Pthresh,
         text_format = "bold"
       )
   }
 
+  if (diagnostics) tbl$Diagnostics <- df_Diagnostics
   tbl %>%
     gtsummary::modify_footnote(
       p.value_fmt ~ methods_note,

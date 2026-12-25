@@ -3,7 +3,7 @@
 #' Screen long-format repeated observations using empirical change rates,
 #' leave-one-participant-out categorical transitions, or in-sample mixed-model
 #' residuals. These diagnostics do not establish that either endpoint is wrong.
-#' @inheritParams DetectDataAnomalies
+#' @inheritParams Anomaly_Detect
 #' @param id_var Required participant identifier column name.
 #' @param thresholds Optional named cutoffs for change, trajectory, or transition
 #'   scores. Values at least the cutoff are flagged; otherwise flags are `NA`.
@@ -11,14 +11,14 @@
 #'   timestamps are converted to elapsed days; numeric times keep their units.
 #' @param methods Subset of `change`, `transition`, and `trajectory`.
 #' @param codebook Optional labels/categories for presentation. Temporal modeling
-#'   declarations apply to DetectDataAnomalies(), not this longitudinal detector.
+#'   declarations apply to Anomaly_Detect(), not this longitudinal detector.
 #'   Circular longitudinal outcomes and clock-only ordering are not supported.
 #' @param covariates Optional character vector of fixed-effect covariates for
 #'   trajectory models. Time is included automatically.
 #' @param method_args Named lists keyed by method. Change and transition have no
-#'   tunable settings. Trajectory accepts `control` for [nlme::lmeControl()].
+#'   tunable settings. Trajectory accepts `control` for \ifelse{latex}{\code{nlme::lmeControl()}}{\code{\link[nlme:lmeControl]{nlme::lmeControl()}}}.
 #' @return A `DataAnomalyResult` with the same components as
-#'   [DetectDataAnomalies()]. `IntervalResults` links both original endpoint
+#'   [Anomaly_Detect()]. `IntervalResults` links both original endpoint
 #'   rows. `CellResults` contains trajectory fitted values and residuals.
 #' @details Change scores use median and MAD of change per elapsed time, requiring
 #'   ten intervals from five participants. Zero MAD leaves scores unavailable.
@@ -31,28 +31,41 @@
 #'   participants. Scores are absolute in-sample Pearson residuals, not calibrated
 #'   prediction errors. Sparse histories and failed fits remain unavailable.
 #'   No score-based method flags observations unless a threshold is supplied.
+#'
+#' @references
+#' `nlme::lme()` fits the mixed models.
+#'
+#' Pinheiro J, Bates D, R Core Team (2026). nlme: Linear and Nonlinear Mixed
+#' Effects Models. R package version 3.1-169.
+#' \doi{10.32614/CRAN.package.nlme}
+#'
 #' @examples
 #' df_Visits <- expand.grid(ID = seq_len(12), Time = 0:3)
 #' df_Visits$Value <- sin(df_Visits$ID) + df_Visits$Time
-#' result <- DetectLongitudinalAnomalies(df_Visits, "Value", "ID", "Time",
+#' result <- Anomaly_DetectLongitudinal(df_Visits, "Value", "ID", "Time",
 #'   methods = "change")
 #' result$IntervalResults
 #' @param flag_percentile Default cutoff for score-only methods, as in
-#'   [DetectDataAnomalies()]; default 0.99. NULL leaves change, trajectory and
+#'   [Anomaly_Detect()]; default 0.99. NULL leaves change, trajectory and
 #'   transition scores unflagged.
 #' @family data anomalies
-#' @seealso [DetectDataAnomalies()], [CreateDataAnomalyReport()],
-#'   [PlotDataAnomalyTrajectories()]
+#' @seealso [Anomaly_Detect()], [Anomaly_CreateReport()],
+#'   [Anomaly_PlotTrajectories()]
 #' @export
-DetectLongitudinalAnomalies <- function(data, variables, id_var, time_var,
+Anomaly_DetectLongitudinal <- function(data, variables, id_var, time_var,
     stratify_by = NULL, methods = c("change", "transition"), covariates = NULL,
     thresholds = NULL, method_args = list(), Relabel = TRUE, seed = 23492L, codebook = NULL,
-    flag_percentile = 0.99) {
+    flag_percentile = 0.99, TreatOrdinalAs = "Categorical") {
+  TreatOrdinalAs <- match.arg(TreatOrdinalAs, c("Categorical", "Continuous"))
   codebook <- ScidrAnomalyCodebook(codebook)
   flag_percentile <- ScidrAnomalyPercentile(flag_percentile)
   if (missing(id_var) || is.null(id_var) || missing(time_var) || is.null(time_var)) stop("id_var and time_var are required.")
   setup <- ScidrAnomalySetup(data, variables, id_var, stratify_by, methods,
     c("change", "transition", "trajectory"), thresholds, method_args, Relabel, seed, time_var, covariates)
+  setup$ordinal_mode <- TreatOrdinalAs
+  variables <- setup$variables
+  covariates <- setup$covariates
+  if (TreatOrdinalAs == "Continuous") data <- .ScoreOrdinals(data, c(variables, covariates))
   if (!is.numeric(data[[time_var]]) && !inherits(data[[time_var]], c("Date", "POSIXct"))) stop("time_var must be numeric, Date, or POSIXct.")
   time <- if (inherits(data[[time_var]], "POSIXct")) as.numeric(data[[time_var]]) / 86400 else as.numeric(data[[time_var]])
   valid <- !is.na(data[[id_var]]) & is.finite(time) & !is.na(setup$groups)

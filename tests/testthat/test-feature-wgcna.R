@@ -1,10 +1,11 @@
-test_that("BuildFeatureWGCNA validates selected wide features", {
+test_that("WGCNA_CreateObject validates selected wide features", {
   skip_if_not_installed("WGCNA")
   skip_if_not_installed("dynamicTreeCut")
   set.seed(1)
   df_data <- data.frame(SampleID = paste0("S", seq_len(30)), matrix(rnorm(30 * 9), ncol = 9), check.names = FALSE)
   names(df_data)[-1] <- paste0("Protein", seq_len(9))
-  obj <- BuildFeatureWGCNA(df_data, variables = names(df_data)[-1], sample_id = "SampleID", soft_power = 4, min_module_size = 3, deep_split = 3, seed = 1)
+  obj <- WGCNA_CreateObject(df_data, variables = names(df_data)[-1], sample_id = "SampleID", soft_power = 4, min_module_size = 3, deep_split = 3, seed = 1)
+  expect_warning(expect_error(BuildFeatureWGCNA(df_data, c("Protein1", "Protein1", "Protein2")), "unique"), "deprecated")
   expect_named(obj$Plots, c("SoftThreshold","Dendrogram","ModuleSummary","TOMHeatmap","Network"))
   expect_null(obj$tom)
   for (p in obj$Plots) expect_silent(ggplot2::ggplot_build(p))
@@ -12,25 +13,25 @@ test_that("BuildFeatureWGCNA validates selected wide features", {
   expect_equal(nrow(obj$modules), 9)
   expect_equal(attr(obj$datExpr, "sample_ids"), df_data$SampleID)
   expect_equal(obj$params$deep_split, 3)
-  expect_error(BuildFeatureWGCNA(df_data, c("Protein1", "Protein1", "Protein2")), "unique")
-  expect_error(BuildFeatureWGCNA(df_data, names(df_data)[-1], soft_power = 4, min_module_size = 3, deep_split = 5), "deep_split")
+  expect_error(WGCNA_CreateObject(df_data, c("Protein1", "Protein1", "Protein2")), "unique")
+  expect_error(WGCNA_CreateObject(df_data, names(df_data)[-1], soft_power = 4, min_module_size = 3, deep_split = 5), "deep_split")
   df_data$Protein1 <- 1
-  expect_error(BuildFeatureWGCNA(df_data, names(df_data)[-1], soft_power = 4, min_module_size = 3), "constant")
+  expect_error(WGCNA_CreateObject(df_data, names(df_data)[-1], soft_power = 4, min_module_size = 3), "constant")
 })
 
-test_that("AnalyzeFeatureModuleTraits requires an exact sample-ID join", {
+test_that("eigengenes retain shuffled IDs and exclude grey features from the analysis table", {
   skip_if_not_installed("WGCNA")
   skip_if_not_installed("dynamicTreeCut")
   set.seed(2)
   df_data <- data.frame(SampleID = paste0("S", seq_len(30)), matrix(rnorm(30 * 9), ncol = 9), check.names = FALSE)
   names(df_data)[-1] <- paste0("Protein", seq_len(9))
-  obj <- BuildFeatureWGCNA(df_data, names(df_data)[-1], sample_id = "SampleID", soft_power = 4, min_module_size = 3)
-  df_traits <- data.frame(SampleID = rev(df_data$SampleID), Age = seq_len(30), Group = rep(c("A", "B"), 15))
-  result <- AnalyzeFeatureModuleTraits(obj, df_traits, sample_id = "SampleID", outcome = c("Age", "Group"))
-  expect_s3_class(result, "feature_module_trait_obj")
-  expect_true(all(result$join_audit$Matched))
-  df_traits$SampleID[1] <- "other"
-  expect_error(AnalyzeFeatureModuleTraits(obj, df_traits, sample_id = "SampleID", outcome = "Age"), "incomplete")
+  df_data <- df_data[sample(nrow(df_data)), ]
+  df_data$SampleID <- factor(df_data$SampleID)
+  obj <- WGCNA_CreateObject(df_data, names(df_data)[-1], sample_id = "SampleID", soft_power = 4, min_module_size = 3)
+  expect_identical(obj$EigengeneData$SampleID, df_data$SampleID)
+  expect_identical(names(obj$EigengeneData), c("SampleID", setdiff(names(obj$eigengenes), "MEgrey")))
+  for (v in names(obj$EigengeneData)[-1]) expect_equal(obj$EigengeneData[[v]], obj$eigengenes[[v]])
+  expect_equal(ncol(obj$EigengeneData), obj$n_modules + 1L)
 })
 
 CreateWGCNAFixture <- function() {
@@ -47,7 +48,7 @@ CreateWGCNAFixture <- function() {
 }
 
 FitWGCNAFixture <- function(fixture, ...) {
-  BuildFeatureWGCNA(fixture$data, names(fixture$data), soft_power = 4,
+  WGCNA_CreateObject(fixture$data, names(fixture$data), soft_power = 4,
                     min_module_size = 3, deep_split = 3, seed = 104, ...)
 }
 
@@ -165,6 +166,14 @@ test_that("resolution and child fits preserve the primary network",{
  skip_if_not_installed("mclust")
  fixture <- CreateWGCNAFixture()
  base <- FitWGCNAFixture(fixture,keep_tom=TRUE,n_modules=1)
+ df_Test <- fixture$data
+ df_Test[[base$ScoreNames[1]]] <- 0
+ compact <- WGCNA_CreateObject(df_Test, names(fixture$data), soft_power = 4,
+   min_module_size = 3, deep_split = 3, seed = 104, n_modules = 1, ReturnCombinedData = FALSE)
+ expect_null(compact$CombinedData)
+ expect_identical(compact$ScoreNames, paste0(base$ScoreNames, "_2"))
+ expect_identical(compact$eigengenes, base$eigengenes)
+ expect_equal(compact$Scores[[1]], base$CombinedData[[base$ScoreNames[1]]])
  obj <- FitWGCNAFixture(fixture,keep_tom=TRUE,n_modules=1,AssessResolution=TRUE,
  ResolutionSettings=data.frame(soft_power=c(4,6)),AnalyzeSubmodules=TRUE)
  expect_identical(obj$modules,base$modules)
@@ -175,4 +184,12 @@ test_that("resolution and child fits preserve the primary network",{
  expect_equal(obj$Resolution$Summary$MeanConnectivity[1],mean(rowSums(WGCNA::adjacency(obj$datExpr,type="signed",power=4))-1))
  expect_true(ncol(obj$Submodules$Eigengenes)>=2)
  expect_setequal(obj$Submodules$Assignments$Variable, base$modules$Variable[base$module_colors!="grey"])
+})
+
+test_that("module plots accept model results and saved objects", {
+  df_Test <- data.frame(Module = "blue", Trait = "Age", Effect = 0.2, FDR = 0.1)
+  old <- structure(list(results = df_Test), class = "feature_module_trait_obj")
+  expect_identical(WGCNA_PlotModuleTraitHeatmap(df_Test)$data, WGCNA_PlotModuleTraitHeatmap(old)$data)
+  expect_error(WGCNA_PlotModuleTraitHeatmap(rbind(df_Test, df_Test)), "one row")
+  expect_false("WGCNA_AnalyzeModuleTraits" %in% getNamespaceExports("SciDataReportR"))
 })

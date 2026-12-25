@@ -1,39 +1,60 @@
-#' Add r-values and significance stars to a correlations heatmap
+#' Annotate correlation and biomarker heatmaps
 #'
-#' Adds correlation coefficients and significance stars to a heatmap object
-#' returned by [PlotCorrelationsHeatmap()]. This is a downstream annotation
-#' helper for SciDataReportR correlation workflows, not a general-purpose
-#' plotting function.
+#' @name PlotAnnotations
+#' @seealso [PlotCorrelationsHeatmap()], [PlotCorrelationComparisons()]
+#' @description
+#' Add correlation coefficients, differences between correlations or
+#' biomarker performance measures to a heatmap.
 #'
-#' @param res The list returned by [PlotCorrelationsHeatmap()]. The object
-#'   should contain `Unadjusted$plot` and/or `FDRCorrected$plot` ggplot objects
-#'   with plot data columns such as `R`, `P`, `P_adj`, `stars`, or `stars_FDR`.
-#' @param star_from One of:
-#'   "existing" (use whatever the chosen plot already mapped as stars),
-#'   "raw" (use `stars` or compute from `P`),
-#'   "fdr" (use `stars_FDR` or compute from `P_adj`),
-#'   "P","P_adj" (compute from those columns),
-#'   "column" (use `star_col`).
-#' @param star_col Column name to use when star_from = "column"
-#' @param r_var Column name for correlation values (default "R")
-#' @param r_digits Decimal places for r labels
-#' @param r_size,star_size Text sizes for r and stars
-#' @param r_color,star_color Colors for r and stars
-#' @param r_nudge_y,star_nudge_y Vertical nudges (r down, stars up)
-#' @param remove_existing_stars If TRUE, remove any pre-existing star text layers
-#' @param p_breaks,p_labels Cutpoints/labels for computing stars from p
-#' @param IncludeTrendSymbol Logical; add a plus sign for `0.05 < p <= 0.10`.
-#' @return A ggplot with r-values and stars added.
+#' @param res For `add_r_and_stars()`, the result of [PlotCorrelationsHeatmap()].
+#'   For `add_delta_r_and_stars()`, the result of [PlotCorrelationComparisons()].
+#' @param star_from Use `"raw"` or `"fdr"` to select the source of the stars.
+#'   `add_delta_r_and_stars()` defaults to `"fdr"`. See Details for the
+#'   additional options in `add_r_and_stars()`.
+#' @param star_col Column containing the symbols for `star_from = "column"`.
+#' @param r_var Column containing correlation coefficients.
+#' @param r_digits,delta_digits Decimal places for correlations or differences.
+#' @param r_size,delta_size,star_size Text sizes for correlations, differences and stars.
+#' @param r_color,delta_color,star_color Text colors for correlations, differences and stars.
+#' @param r_nudge_y,delta_nudge_y,star_nudge_y Vertical offsets for the labels.
+#' @param remove_existing_stars Remove the previous star layer before adding labels.
+#' @param IncludeTrendSymbol Add a plus sign for `0.05 < p <= 0.10` when computing
+#'   symbols with the default cutoffs.
+#' @param p_breaks,p_labels Cutoffs and symbols for computing stars from p-values.
+#' @param plot The heatmap in `screen$Plots$Heatmap` from [Biomarker_ScreenPerformance()].
+#' @param value_var Column in `plot$data` containing the biomarker measure to display.
+#' @param digits,size,color Decimal places, text size and color for biomarker labels.
+#' @return A ggplot with the selected labels.
+#' @details
+#' `add_r_and_stars()` defaults to `"existing"` and checks the adjusted plot
+#' first. `"raw"` and `"fdr"` reuse the corresponding star columns when available.
+#' To recalculate stars, use `"P"` for raw p-values or `"P_adj"` for adjusted
+#' p-values. Use `"column"` for a custom set of symbols.
 #'
-#' @section Input requirements:
-#' `res` is expected to be the output of [PlotCorrelationsHeatmap()]. Use
-#' `star_from = "raw"` for unadjusted p-value stars, `star_from = "fdr"` for
-#' FDR-adjusted stars, or `star_from = "existing"` to use the star mapping
-#' already present in the selected heatmap.
+#' `add_delta_r_and_stars()` shows the comparison group correlation minus the
+#' reference group correlation. The stars refer to the test of that difference.
+#' @examples
+#' data(SampleData)
+#' data(SampleVariableTypes)
+#' df_All <- RevalueData(SampleData, SampleVariableTypes)$RevaluedData
+#' vars_Biomarkers <- c("AXL", "Adiponectin")
+#' correlations <- PlotCorrelationsHeatmap(df_All, predictor_vars = vars_Biomarkers)
+#' add_r_and_stars(correlations, star_from = "fdr")
 #'
-#' @section Common downstream use:
-#' Add [geom_starcaption()] to the returned plot to explain the star annotation
-#' thresholds in report-ready figures.
+#' comparison <- PlotCorrelationComparisons(
+#'   df_All, predictor_vars = "AXL", outcome_vars = "Adiponectin",
+#'   group_var = "Diagnosis", reference_group = "Control",
+#'   comparison_group = "Impaired"
+#' )
+#' add_delta_r_and_stars(comparison)
+#'
+#' screen <- Biomarker_ScreenPerformance(
+#'   df_All, outcome_vars = "Diagnosis", biomarker_vars = vars_Biomarkers,
+#'   covariates = "age", positive_level = "Impaired"
+#' )
+#' add_biomarker_values(screen$Plots$Heatmap)
+#' @rdname PlotAnnotations
+#' @order 1
 #' @export
 add_r_and_stars <- function(res,
                             star_from = c("existing","raw","fdr","P","P_adj","column"),

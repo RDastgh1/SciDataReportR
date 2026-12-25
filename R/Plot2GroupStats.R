@@ -1,65 +1,77 @@
-#' Plot & Summarize Group Stats via MakeComparisonTable
-#' (BH q from p; SHAPE by p; COLOR by Category (vector or data frame); stable point size; palette via paletteer)
+#' Compare two groups across several variables
 #'
-#' @param data data.frame
+#' Plot p-values or effect sizes from [MakeComparisonTable()]. On a signed axis,
+#' positive values indicate higher values or ranks in the second group. Shape shows the
+#' selected p-value category. Color shows the variable category if supplied, or the
+#' BH-adjusted p-value category. Set `PVar = "PValueFDR"` for BH-adjusted log axes, shapes and labels.
+#'
+#' The default x-axis shows signed -log10(p). Use `x_axis = "logp"`
+#' to include categorical tests. For an overall comparison across three
+#' or more groups, use [PlotPValueComparisons()].
+#'
+#' @param continuity_correction Apply Yates' correction to two-by-two
+#'   chi-squared p-values (default `FALSE`). This does not affect Cramer's V
+#'   or Fisher's exact test. Use the same setting when comparing functions.
+#' @param TreatOrdinalAs Use ordered levels as groups for outcomes by default.
+#'   Use `"Continuous"` to analyze their ranks (1, 2, 3, ...), or `"Both"`
+#'   to return separate categorical and rank results.
+#' @param data A data frame or a saved two-group [MakeComparisonTable()]
+#'   result. A saved comparison supplies the group order, tests, effect sizes
+#'   and adjusted p-values. Use `variables` to plot a subset.
 #' @param variables character vector of variables to analyze
-#' @param VariableCategories optional:
-#'        - data frame with columns Variable, Category; OR
-#'        - vector of categories (named by variable OR unnamed aligned to `Variables`)
-#' @param impClust,normalClust labels for the two groups (impClust plotted to the RIGHT for signed axes)
+#' @param VariableCategories A codebook with a `Variable` column, a vector named
+#'   by variable, or a vector in the same order as the requested variables.
+#' @param CategoryColumn Column in the codebook used to color the points.
+#'   Defaults to `"Category"`. Use `"Subcategory"` for the biomarker examples.
+#' @param impClust,normalClust Select the two groups in raw data. Factors keep
+#'   their level order. For character groups the order is `normalClust`, then
+#'   `impClust`. Omit both arguments when plotting a saved comparison.
 #' @param group_var column name in `Data` holding the group labels
-#' @param missing_threshold drop vars with > this fraction missing (default 0.80)
+#' @param max_missing drop vars with > this fraction missing (default 0.80)
 #' @param max_levels drop factors with > this many levels (default 10)
-#' @param label_q label threshold using q (default 0.05)
+#' @param label_q Deprecated. Use `Pthresh` and choose the p-value column with `PVar`.
 #' @param x_axis one of c("signed_logp","signed_effect","effect","logp")
 #' @param sort_by one of c("q","p","effect","signed_logp","signed_effect","none")
-#' @param mct_args list of extra args to SciDataReportR::MakeComparisonTable(); e.g., AddEffectSize=TRUE
+#' @param mct_args Additional arguments for [MakeComparisonTable()] with raw
+#'   data, such as `list(covariates = "age")`. Include the covariates in
+#'   `data`. Only list the outcomes in `variables`.
 #' @param palette Optional paletteer palette string for category colors. When
 #'   `NULL` (the default), the SciDataReportR palette is used. Passing a
 #'   paletteer string such as `"pals::alphabet"` still works as before.
 #' @param point_size numeric constant for point size (default 3.5)
 #'
-#' @return list(plot=ggplot, table=gtsummary, pvaltable=data.frame, data_used=tibble)
+#' @section Missing results:
+#' The plot omits rows without a finite value for the selected axis or
+#' p-value. Look in `Results` and `Metadata$Failed` for unavailable tests.
+#' `Metadata$Adjustment` gives the original correction and family sizes.
+#' @return A list with the plot, table, pvaltable, data_used, Results and
+#'   Metadata. For saved comparisons `data_used` is NULL. Use `$Results` for
+#'   the original estimates and p-values. Outcomes without a direction are
+#'   omitted from signed axes. Use `x_axis = "logp"` to include them.
 #' @param Data \strong{Deprecated} (since 19.15.0). Use \code{data} instead.
 #' @param Variables \strong{Deprecated} (since 19.15.0). Use \code{variables} instead.
 #' @param GroupVar \strong{Deprecated} (since 19.15.0). Use \code{group_var} instead.
+#'
+#' @references
+#' Group comparisons use `MakeComparisonTable()`, which builds its summary
+#' table with `gtsummary`.
+#'
+#' Sjoberg D, Whiting K, Curry M, Lavery J, Larmarange J (2021).
+#' Reproducible Summary Tables with the gtsummary Package. The R Journal,
+#' 13(1), 570-580. \doi{10.32614/RJ-2021-053}
+#'
 #' @examples
-#' \donttest{
 #' data(SampleData)
 #' data(SampleVariableTypes)
-#'
-#' # Attach labels and factor levels for readable output
-#' Labelled <- RevalueData(SampleData, SampleVariableTypes)$RevaluedData
-#'
-#' # A broad biomarker panel compared between Diagnosis groups
-#' vars <- c(
-#'   "age", "ACE_CD143_Angiotensin_Converti", "ACTH_Adrenocorticotropic_Hormon",
-#'   "AXL", "Adiponectin", "Alpha_1_Antichymotrypsin", "Alpha_1_Antitrypsin",
-#'   "Alpha_1_Microglobulin", "Alpha_2_Macroglobulin", "Angiopoietin_2_ANG_2",
-#'   "Angiotensinogen", "Apolipoprotein_A_IV", "Apolipoprotein_A1",
-#'   "Apolipoprotein_A2", "Apolipoprotein_B", "Apolipoprotein_CI",
-#'   "Apolipoprotein_CIII", "Apolipoprotein_D", "Apolipoprotein_E",
-#'   "Apolipoprotein_H", "B_Lymphocyte_Chemoattractant_BL", "BMP_6",
-#'   "Beta_2_Microglobulin", "Betacellulin", "C_Reactive_Protein", "CD40",
-#'   "CD5L", "Calbindin", "Calcitonin", "CgA", "GRO_alpha", "MMP10", "MMP7",
-#'   "NT_proBNP", "PAI_1", "TRAIL_R3", "VEGF", "Ab_42", "p_tau", "tau"
-#' )
-#'
+#' df_All <- RevalueData(SampleData, SampleVariableTypes)$RevaluedData
+#' vars_Biomarkers <- c("Ferritin", "Leptin", "Insulin", "IL_6", "IL_8", "MMP7")
+#' comparison <- MakeComparisonTable(df_All, "Diagnosis", vars_Biomarkers)
 #' result <- Plot2GroupStats(
-#'   Labelled,
-#'   variables = vars,
-#'   group_var = "Diagnosis",
-#'   impClust = "Impaired",
-#'   normalClust = "Control",
-#'   label_q = 0.0001
+#'   comparison, x_axis = "signed_effect", PVar = "PValueFDR",
+#'   VariableCategories = SampleVariableTypes, CategoryColumn = "Subcategory"
 #' )
-#'
-#' # Compact y-axis labels; full results stay in result$pvaltable
-#' result$plot + ggplot2::theme(
-#'   axis.text.y = ggplot2::element_text(size = 6),
-#'   plot.margin = ggplot2::margin(t = 20, r = 10, b = 10, l = 10)
-#' )
-#' }
+#' result$plot
+#' result$pvaltable
 #' @details
 #' Categorical input safeguards apply to `group_var`.
 #' Numeric columns are converted locally to factors, with a warning, only when
@@ -75,16 +87,19 @@
 #' @import dplyr ggplot2 gtsummary
 #' @inheritParams inference-results
 #' @section Statistical results and provenance:
-#' See [inference-results] for the shared `Results` and `Metadata` contract.
+#' See [inference-results] for the columns in `Results` and the model settings in `Metadata`.
+#' @seealso [PlotPValueComparisons()],
+#'   [MakeComparisonTable()]
+#' @param missing_threshold Deprecated. Use `max_missing`.
 Plot2GroupStats <- function(data,
-    variables,
+    variables = NULL,
     VariableCategories = NULL,
     impClust,
     normalClust,
     group_var,
-    missing_threshold = 0.8,
+    max_missing = 0.8,
     max_levels = 10,
-    label_q = 0.05,
+    label_q = lifecycle::deprecated(),
     x_axis = c("signed_logp", "signed_effect", "effect", "logp"),
     sort_by = c("q", "p", "effect", "signed_logp", "signed_effect", "none"),
     mct_args = list(),
@@ -94,7 +109,27 @@ Plot2GroupStats <- function(data,
     Variables = lifecycle::deprecated(),
     GroupVar = lifecycle::deprecated(),
     Pthresh = 0.05,
-    PVar = "PValue") {
+    PVar = "PValue",
+    missing_threshold = lifecycle::deprecated(),
+    TreatOrdinalAs = "Categorical",
+    continuity_correction = FALSE,
+    CategoryColumn = "Category") {
+  if (!is.logical(continuity_correction) || length(continuity_correction) != 1L || is.na(continuity_correction)) {
+    stop("continuity_correction must be TRUE or FALSE.")
+  }
+  if (!missing(missing_threshold)) {
+    if (!missing(max_missing)) stop("Supply only one of max_missing and missing_threshold.", call. = FALSE)
+    lifecycle::deprecate_warn("23.0.0", "Plot2GroupStats(missing_threshold)", "Plot2GroupStats(max_missing)")
+    max_missing <- missing_threshold
+  }
+  .ValidateProportion(max_missing, "max_missing", allow_zero = TRUE)
+
+
+  if (lifecycle::is_present(label_q)) {
+    if (!missing(Pthresh)) stop("Supply only one of Pthresh and label_q.")
+    lifecycle::deprecate_warn("23.0.0", "Plot2GroupStats(label_q)", "Plot2GroupStats(Pthresh)")
+    Pthresh <- label_q
+  }
   .scidr_inference <- ScidrStartInference("Plot2GroupStats", match.call(), environment())
   on.exit({
     if (!is.null(returnValue())) {
@@ -122,191 +157,135 @@ Plot2GroupStats <- function(data,
   x_axis  <- match.arg(x_axis)
   sort_by <- match.arg(sort_by)
 
-  # ---- helpers --------------------------------------------------------------
-  safe_num <- function(x) { if (is.character(x)) suppressWarnings(as.numeric(x)) else x }
-  parse_pvals <- function(x) {
-    if (is.numeric(x)) return(x)
-    y <- gsub(",", "", x); y <- gsub("^\\s*(<|<=)\\s*", "", y)
-    suppressWarnings(as.numeric(y))
-  }
-  # Return a named character vector Category[variable]
-  resolve_categories <- function(VariableCategories, variables_arg, vars_present){
-    if (is.null(VariableCategories))
-      return(stats::setNames(rep(NA_character_, length(vars_present)), vars_present))
-
-    if (is.data.frame(VariableCategories) &&
-        all(c("Variable","Category") %in% names(VariableCategories))) {
-      cat_map <- stats::setNames(as.character(VariableCategories$Category),
-                                 as.character(VariableCategories$Variable))
-      out <- unname(cat_map[vars_present])
-      return(stats::setNames(ifelse(is.na(out), NA_character_, out), vars_present))
-    }
-
-    if (is.atomic(VariableCategories)) {
-      v <- VariableCategories
-      # Named vector -> match by names
-      if (!is.null(names(v)) && any(nzchar(names(v)))) {
-        cat_map <- stats::setNames(as.character(v), names(v))
-        out <- unname(cat_map[vars_present])
-        return(stats::setNames(ifelse(is.na(out), NA_character_, out), vars_present))
-      }
-      # Unnamed vector: align to Variables first, else to present vars
-      if (length(v) == length(variables_arg)) {
-        cat_map <- stats::setNames(as.character(v), variables_arg)
-        out <- unname(cat_map[vars_present])
-        return(stats::setNames(ifelse(is.na(out), NA_character_, out), vars_present))
-      } else if (length(v) == length(vars_present)) {
-        return(stats::setNames(as.character(v), vars_present))
-      } else {
-        return(stats::setNames(rep(NA_character_, length(vars_present)), vars_present))
-      }
-    }
-
-    stats::setNames(rep(NA_character_, length(vars_present)), vars_present)
-  }
-
   # ---- checks ---------------------------------------------------------------
-  stopifnot(is.data.frame(Data), is.character(Variables), length(Variables) >= 1)
-  if (!GroupVar %in% names(Data)) stop("`GroupVar` not found in `Data`.")
-  miss <- setdiff(Variables, names(Data))
-  if (length(miss)) stop("Variables not in `Data`: ", paste(miss, collapse = ", "))
+  saved <- inherits(Data, "gtsummary")
+  if (saved) {
+    if (length(mct_args) || any(c("max_missing", "max_levels", "missing_threshold", "TreatOrdinalAs", "continuity_correction") %in%
+        names(.scidr_inference$Call))) stop("Supply raw data to change the analysis or filters.")
+    MCT <- Data
+    tData <- NULL
+    if (!missing(group_var) && !identical(group_var, MCT$Metadata$Arguments$group_var)) {
+      stop("group_var differs from the saved comparison.")
+    }
+  } else {
+    stopifnot(is.data.frame(Data), is.character(Variables), length(Variables) >= 1)
+    if (!GroupVar %in% names(Data)) stop("`GroupVar` not found in `Data`.")
+    miss <- setdiff(Variables, names(Data))
+    if (length(miss)) stop("Variables not in `Data`: ", paste(miss, collapse = ", "))
 
-  # ---- working data ---------------------------------------------------------
-  Data <- ScidrPrepareCategorical(Data, GroupVar, "group_var")
-  if (!length(stats::na.omit(Data[[GroupVar]]))) return(ScidrFailRequestedInference("Plot2GroupStats",
-    "Grouping variable has no observed non-missing levels.", GroupVar))
-  tData <- Data
-  tData$GroupVar <- Data[[GroupVar]]
-  tData <- tData %>%
-    dplyr::select(GroupVar, dplyr::all_of(Variables)) %>%
-    dplyr::filter(GroupVar %in% c(normalClust, impClust))
-  if (!all(c(normalClust, impClust) %in% unique(tData$GroupVar))) {
-    stop("After filtering, one of the groups is missing. Check `impClust` / `normalClust` and data.")
-  }
-  tData$GroupVar <- factor(tData$GroupVar, levels = c(normalClust, impClust))
-  tData <- tData %>% dplyr::mutate(dplyr::across(dplyr::where(is.character), factor))
+    # ---- working data ---------------------------------------------------------
+    Data <- ScidrPrepareCategorical(Data, GroupVar, "group_var")
+    if (!length(stats::na.omit(Data[[GroupVar]]))) return(ScidrFailRequestedInference("Plot2GroupStats",
+      "Grouping variable has no observed non-missing levels.", GroupVar))
 
-  # ---- pruning --------------------------------------------------------------
-  miss_prop <- colMeans(is.na(tData))
-  drop_missing <- setdiff(names(miss_prop[miss_prop > missing_threshold]), "GroupVar")
-  if (length(drop_missing)) tData <- dplyr::select(tData, -dplyr::all_of(drop_missing))
+    if (missing(normalClust) || missing(impClust) || identical(impClust, normalClust)) {
+      stop("For raw data, specify two different groups with normalClust and impClust.")
+    }
+    if (!is.null(mct_args$TreatOrdinalAs)) {
+      if (!missing(TreatOrdinalAs) && !identical(mct_args$TreatOrdinalAs, TreatOrdinalAs)) {
+        stop("Supply only one value of TreatOrdinalAs.")
+      }
+      TreatOrdinalAs <- mct_args$TreatOrdinalAs
+    }
+    TreatOrdinalAs <- match.arg(TreatOrdinalAs, c("Categorical", "Continuous", "Both"))
+    covariates <- unique(c(mct_args[["covariates"]], mct_args[["Covariates"]]))
+    vars_Extras <- unique(c(covariates, mct_args$id_var))
+    if (any(c("data", "variables", "group_var", "DataFrame", "Variables", "CompVariable") %in% names(mct_args))) {
+      stop("Supply data, variables and group_var directly, outside mct_args.")
+    }
+    tData <- Data
+    if (TreatOrdinalAs == "Continuous") tData <- .ScoreOrdinals(tData, Variables)
+    if (GroupVar %in% c(Variables, vars_Extras)) stop("Exclude the group column from outcomes and covariates.")
+    selected <- c(normalClust, impClust)
+    tData <- tData[tData[[GroupVar]] %in% selected, unique(c(GroupVar, Variables, vars_Extras)), drop = FALSE]
+    if (!all(selected %in% tData[[GroupVar]])) {
+      stop("After filtering, one of the groups is missing. Check impClust and normalClust.")
+    }
+    group <- tData[[GroupVar]]
+    tData[[GroupVar]] <- if (is.factor(group)) droplevels(group) else factor(group, levels = selected)
+    tData <- tData %>% dplyr::mutate(dplyr::across(dplyr::where(is.character), factor))
+    tData <- .RestoreComparisonLabels(tData, data)
 
-  fac_levels <- vapply(tData, function(x) if (is.factor(x)) nlevels(x) else NA_integer_, 1L)
-  drop_low  <- names(fac_levels[!is.na(fac_levels) & fac_levels < 2])
-  drop_high <- names(fac_levels[!is.na(fac_levels) & fac_levels > max_levels])
-  tData <- dplyr::select(tData, -dplyr::all_of(setdiff(c(drop_low, drop_high), "GroupVar")))
+    # ---- pruning --------------------------------------------------------------
+    miss_prop <- colMeans(is.na(tData))
+    drop_missing <- setdiff(names(miss_prop[miss_prop > max_missing]), c(GroupVar, vars_Extras))
+    if (length(drop_missing)) tData <- dplyr::select(tData, -dplyr::all_of(drop_missing))
 
-  num_sd <- vapply(tData, function(x) if (is.numeric(x)) stats::sd(x, na.rm = TRUE) else NA_real_, 1.0)
-  # Only numeric variables have a meaningful SD check. Keeping factors here is
-  # necessary both for categorical predictors and for categorical covariates
-  # passed through to MakeComparisonTable().
-  drop_nzv <- names(num_sd[!is.na(num_sd) & num_sd == 0])
-  tData <- dplyr::select(tData, -dplyr::all_of(setdiff(drop_nzv, "GroupVar")))
+    fac_levels <- vapply(tData, function(x) if (is.factor(x)) nlevels(x) else NA_integer_, 1L)
+    drop_low  <- names(fac_levels[!is.na(fac_levels) & fac_levels < 2])
+    drop_high <- names(fac_levels[!is.na(fac_levels) & fac_levels > max_levels])
+    tData <- dplyr::select(tData, -dplyr::all_of(setdiff(c(drop_low, drop_high), c(GroupVar, vars_Extras))))
 
-  vars_in <- setdiff(names(tData), "GroupVar")
-  if (length(vars_in) == 0) return(ScidrEmptyLegacyInference("Plot2GroupStats"))
+    num_sd <- vapply(tData, function(x) if (is.numeric(x)) stats::sd(x, na.rm = TRUE) else NA_real_, 1.0)
+    # Only numeric variables have a meaningful SD check. Keeping factors here is
+    # necessary both for categorical predictors and for categorical covariates
+    # passed through to MakeComparisonTable().
+    drop_nzv <- names(num_sd[!is.na(num_sd) & num_sd == 0])
+    tData <- dplyr::select(tData, -dplyr::all_of(setdiff(drop_nzv, c(GroupVar, vars_Extras))))
 
-  # ---- MakeComparisonTable --------------------------------------------------
-  mct_defaults <- list(
-    data      = tData,
-    variables = vars_in,
-    group_var = "GroupVar",
-    value_digits = 2,
-    p_digits  = 3
-  )
-  # Ask for absolute effect sizes unless user overrode; direction comes from data
-  if ("AddEffectSize" %in% names(formals(SciDataReportR::MakeComparisonTable)) &&
-      !"AddEffectSize" %in% names(mct_args)) {
+    vars_in <- setdiff(names(tData), c(GroupVar, vars_Extras))
+    for (var in setdiff(Variables, vars_in)) {
+      reason <- if (var %in% drop_missing) "Too much missing data" else if (var %in% drop_high) "Too many levels" else "No variation"
+      ScidrRecordInferenceFailure(var, GroupVar, reason, sum(!is.na(Data[[var]]) & Data[[GroupVar]] %in% selected), "filtering")
+    }
+    if (length(vars_in) == 0) return(ScidrEmptyLegacyInference("Plot2GroupStats"))
+
+    # ---- MakeComparisonTable --------------------------------------------------
+    mct_defaults <- list(
+      data      = tData,
+      variables = vars_in,
+      group_var = GroupVar,
+      TreatOrdinalAs = TreatOrdinalAs,
+      value_digits = 2,
+      p_digits  = 3
+    )
+    if (!missing(continuity_correction) && "continuity_correction" %in% names(mct_args)) {
+      stop("Supply continuity_correction only once.")
+    }
+    mct_defaults$continuity_correction <- continuity_correction
     mct_defaults$AddEffectSize <- TRUE
-  }
-  # Silence gtsummary warnings in the wrapper unless the caller explicitly opts out
-  if ("suppress_warnings" %in% names(formals(SciDataReportR::MakeComparisonTable)) &&
-      !"suppress_warnings" %in% names(mct_args)) {
     mct_defaults$suppress_warnings <- TRUE
+    mct_call <- utils::modifyList(mct_defaults, mct_args, keep.null = TRUE)
+    MCT <- do.call(MakeComparisonTable, mct_call)
+    # Preserve the historical data_used column name when it is available.
+    if (!"GroupVar" %in% names(tData)) names(tData)[names(tData) == GroupVar] <- "GroupVar"
   }
-  mct_call <- utils::modifyList(mct_defaults, mct_args, keep.null = TRUE)
 
-  MCT <- tryCatch(
-    do.call(SciDataReportR::MakeComparisonTable, mct_call),
-    error = function(e) {
-      fn <- try(get("MakeComparisonTable", asNamespace("SciDataReportR")), silent = TRUE)
-      if (!inherits(fn, "try-error")) {
-        valid <- names(formals(fn))
-        cleaned <- mct_call[intersect(names(mct_call), valid)]
-        do.call(SciDataReportR::MakeComparisonTable, cleaned)
-      } else stop(e)
-    }
-  )
-  if (!inherits(MCT, "gtsummary")) stop("MakeComparisonTable did not return a gtsummary table.")
-
-  # ---- extract p, compute BH q ---------------------------------------------
-  tb <- MCT$table_body
-  if (!all(c("row_type","variable") %in% names(tb))) {
-    stop("Unexpected structure from MakeComparisonTable$table_body (needs `row_type` and `variable`).")
+  display_source <- .ComparisonPlotData(MCT, if (saved) variables,
+    signed = startsWith(x_axis, "signed"), effect = grepl("effect", x_axis), two_groups = TRUE)
+  if (saved && ((!missing(impClust) && impClust != display_source$Groups[2]) ||
+                (!missing(normalClust) && normalClust != display_source$Groups[1]))) {
+    stop("Group labels must follow the saved factor order.")
   }
-  pvaltable <- tb %>%
-    dplyr::filter(.data$row_type == "label") %>%
-    dplyr::select(dplyr::any_of(c("variable","label","p.value","effect_size","es_method")))
-  if (!"p.value" %in% names(pvaltable)) {
-    stop("`p.value` is missing in MakeComparisonTable output.")
-  }
-  pnum <- pvaltable$p.value
-  if (!is.numeric(pnum)) pnum <- parse_pvals(pnum)
-  tiny <- .Machine$double.xmin
-  pnum <- pmax(pnum, tiny)
-  pvaltable$p.value <- pnum
-  pvaltable$q.value <- p.adjust(pnum, method = "BH")
-
-  # ---- absolute effect magnitude & direction -------------------------------
-  pvaltable$effect_abs <- safe_num(pvaltable$effect_size)
-
-  dir_from_data <- function(vname) {
-    if (!vname %in% names(tData)) return(NA_real_)
-    v <- tData[[vname]]; g <- tData$GroupVar
-    if (is.numeric(v)) {
-      return(sign(mean(v[g == impClust], na.rm = TRUE) -
-                    mean(v[g == normalClust], na.rm = TRUE)))
-    }
-    v <- as.factor(v)
-    lv <- levels(v); if (length(lv) < 1) return(NA_real_)
-    pdiff <- sapply(lv, function(l) {
-      mean(v[g == impClust] == l, na.rm = TRUE) -
-        mean(v[g == normalClust] == l, na.rm = TRUE)
-    })
-    sign(pdiff[which.max(abs(pdiff))])
-  }
-  pvaltable$effect_sign <- vapply(pvaltable$variable, dir_from_data, 1.0)
-
-  # ---- metrics & y-order ----------------------------------------------------
-  pvaltable$logp        <- -log10(pvaltable$p.value)
+  group_one <- display_source$Groups[1]
+  group_two <- display_source$Groups[2]
+  df_Main <- display_source$Results
+  if (is.null(variables)) Variables <- df_Main$Outcome
+  pvaltable <- tibble::tibble(
+    variable = df_Main$Outcome, label = df_Main$OutcomeLabel, p.value = df_Main$PValue,
+    q.value = df_Main$PValueFDR, effect_size = df_Main$effect_size, es_method = df_Main$ES_Method,
+    effect_abs = df_Main$effect_size, effect_sign = sign(df_Main$signed_effect_size),
+    signed_es = df_Main$signed_effect_size)
+  pvaltable$SelectedP <- df_Main[[PVar]]
+  pvaltable$logp <- -log10(pmax(pvaltable$SelectedP, .Machine$double.xmin))
   pvaltable$signed_logp <- pvaltable$logp * pvaltable$effect_sign
-  pvaltable$signed_es   <- pvaltable$effect_abs * pvaltable$effect_sign
 
   # `right = TRUE` makes each break an inclusive upper bound, so the labels read
   # "<=" to match the cut points actually applied (package-wide star convention).
   brks_p <- c(-Inf, 0.001, 0.01, 0.05, Inf); labs_p <- c("p<=0.001","p<=0.01","p<=0.05","ns")
-  pvaltable$SigP <- cut(pvaltable$p.value, breaks = brks_p, labels = labs_p, right = TRUE)
+  pvaltable$SigP <- cut(pvaltable$SelectedP, breaks = brks_p, labels = labs_p, right = TRUE)
 
   brks_q <- c(-Inf, 0.001, 0.01, 0.05, Inf); labs_q <- c("q<=0.001","q<=0.01","q<=0.05","ns")
   pvaltable$SigQ <- cut(pvaltable$q.value, breaks = brks_q, labels = labs_q, right = TRUE)
 
   vars_present <- as.character(pvaltable$variable)
-  cat_vec <- resolve_categories(VariableCategories, variables_arg = Variables,
-                                vars_present = vars_present)
-  pvaltable$Category <- unname(cat_vec[vars_present])
+  cat_vec <- ScidrVariableCategories(VariableCategories, CategoryColumn, Variables, vars_present)
+  pvaltable$Category <- unname(cat_vec)
 
-  # Make every human-facing plot label come from the labelled input or the
-  # comparison-table label column, never from a truncated variable name.
-  data_labels <- sjlabelled::get_label(tData[vars_present], def.value = vars_present)
-  label_lookup <- stats::setNames(as.character(data_labels), vars_present)
-  pvaltable$display_label <- if ("label" %in% names(pvaltable)) {
-    as.character(pvaltable$label)
-  } else {
-    unname(label_lookup[pvaltable$variable])
+  pvaltable$display_label <- make.unique(pvaltable$label, sep = " ")
+  if (startsWith(x_axis, "signed")) {
+    pvaltable <- pvaltable[!is.na(pvaltable$signed_es), , drop = FALSE]
   }
-  missing_labels <- is.na(pvaltable$display_label) | !nzchar(pvaltable$display_label)
-  pvaltable$display_label[missing_labels] <- unname(
-    label_lookup[pvaltable$variable[missing_labels]])
 
   order_key <- switch(
     sort_by,
@@ -320,18 +299,20 @@ Plot2GroupStats <- function(data,
   ord <- order(order_key, na.last = TRUE)
   pvaltable <- pvaltable[ord, , drop = FALSE]
   pvaltable$display_label <- factor(
-    pvaltable$display_label, levels = rev(pvaltable$display_label))
+    pvaltable$display_label, levels = rev(unique(pvaltable$display_label)))
 
   x_map <- switch(
     x_axis,
-    signed_logp   = list(var = "signed_logp",  lab = paste0("signed -log10(p)  (higher in ", impClust, ")"), signed = TRUE),
-    signed_effect = list(var = "signed_es",    lab = paste0("signed effect size  (higher in ", impClust, ")"), signed = TRUE),
+    signed_logp   = list(var = "signed_logp",  lab = "Signed -log10(p)", signed = TRUE),
+    signed_effect = list(var = "signed_es",    lab = "Signed effect size", signed = TRUE),
     effect        = list(var = "effect_abs",   lab = "absolute effect size",                                      signed = FALSE),
     logp          = list(var = "logp",         lab = "-log10(p)",                                                 signed = FALSE)
   )
+  if (PVar != "PValue") x_map$lab <- sub("log10(p)", "log10(BH-adjusted p)", x_map$lab, fixed = TRUE)
   pvaltable$xvar <- pvaltable[[x_map$var]]
+  pvaltable <- pvaltable[is.finite(pvaltable$xvar) & is.finite(pvaltable$SelectedP), , drop = FALSE]
 
-  label_p <- ScidrInferenceP(pvaltable$p.value, pvaltable$q.value)
+  label_p <- if (PVar == "PValue") pvaltable$p.value else pvaltable$q.value
   label_df <- pvaltable[!is.na(label_p) & label_p < Pthresh, , drop = FALSE]
 
   # ---- plot (stable point size; silent) ------------------------------------
@@ -348,31 +329,28 @@ Plot2GroupStats <- function(data,
     ggplot2::geom_point(size = point_size) +
     ggplot2::scale_y_discrete(drop = FALSE) +
     ggplot2::scale_shape_manual(
-      name   = "Significance (p)",
+      name   = if (PVar == "PValue") "Significance (p)" else "BH-adjusted p",
       values = c("p<=0.001" = 17, "p<=0.01" = 15, "p<=0.05" = 16, "ns" = 1)
     ) +
-    ggplot2::xlab(x_map$lab) +
+    ggplot2::xlab(if (x_map$signed) paste0(x_map$lab, " (", group_two, " minus ", group_one, ")") else x_map$lab) +
     ggplot2::ylab(NULL) +
-    ggplot2::ggtitle(paste("---> Higher in", impClust)) +
     ggplot2::theme_bw() +
     ggplot2::theme(plot.title = ggplot2::element_text(hjust = 1))
 
   # Dynamic category palette via paletteer (default pals::alphabet); robust fallback
   if (use_categories) {
-    ucat <- unique(stats::na.omit(pvaltable$Category))
+    ucat <- sort(unique(pvaltable$Category), na.last = NA)
     n_cat <- length(ucat)
     cols <- NULL
 
-    if (is.null(palette)) {
-      cols <- .SciDataColorValues(n_cat)
-    } else if (requireNamespace("paletteer", quietly = TRUE)) {
+    if (!is.null(palette) && requireNamespace("paletteer", quietly = TRUE)) {
       cols <- tryCatch(
         as.character(paletteer::paletteer_d(palette, n = n_cat)),
         error = function(e) NULL
       )
     }
     if (is.null(cols) || length(cols) < n_cat) {
-      cols <- .SciDataColorValues(n_cat)
+      cols <- ScidrCategoryColors(ucat, VariableCategories, CategoryColumn)
     }
     names(cols) <- ucat
     p <- p + ggplot2::scale_color_manual(name = "Category", values = cols, drop = FALSE)
@@ -396,6 +374,6 @@ Plot2GroupStats <- function(data,
     plot      = p,
     table     = MCT,
     pvaltable = pvaltable,
-    data_used = dplyr::as_tibble(tData)
+    data_used = if (!saved) dplyr::as_tibble(tData)
   )
 }

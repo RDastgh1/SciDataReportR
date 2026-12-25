@@ -12,9 +12,9 @@ MakePairwiseHeatmap(
   covariates = NULL,
   Parametric = TRUE,
   alternative = c("two.sided", "greater", "less"),
-  adjust_scope = c("per_group", "per_variable", "matrix", "none"),
-  p_adjust_method = c("fdr", "bonferroni", "holm", "none"),
-  star_p = c("raw", "adjusted", "none"),
+  adjust_scope = c("per_variable", "per_group", "matrix", "none"),
+  adjust_method = c("none", "bonferroni", "fdr", "holm"),
+  star_p = c("adjusted", "raw", "none"),
   adjusted_outline = FALSE,
   adjusted_significance_threshold = 0.05,
   adjusted_outline_color = "black",
@@ -34,7 +34,13 @@ MakePairwiseHeatmap(
   star_size = 4,
   IncludeTrendSymbol = FALSE,
   Pthresh = 0.05,
-  PVar = "PValue"
+  PVar = "PValue",
+  ancova_method = c("HC3", "classical", "HC3_residual"),
+  diagnostics = TRUE,
+  log_vars = NULL,
+  id_var = NULL,
+  continuous_vars = NULL,
+  p_adjust_method = lifecycle::deprecated()
 )
 }
 \arguments{
@@ -42,19 +48,20 @@ MakePairwiseHeatmap(
 
 \item{group_var}{Character scalar naming the grouping variable.}
 
-\item{variables}{Character vector of continuous outcome variables.}
+\item{variables}{Character vector of continuous outcome variables.
+Ordered factors selected here use level ranks (1, 2, 3, ...).}
 
 \item{Referent}{Character scalar naming the referent level of \code{group_var}.}
 
 \item{covariates}{Optional character vector of covariates.}
 
-\item{Parametric}{Logical. If \code{TRUE}, outcomes are Z-scored before modeling.}
+\item{Parametric}{Use Welch tests and Z-score colors when TRUE, or
+Wilcoxon rank-sum tests and M-score colors when FALSE. With covariates
+this selects only the color scale. Use \code{ancova_method} for inference.}
 
-\item{alternative}{Hypothesis alternative for an exact two-group contrast.
-\code{"greater"} tests the second factor level against the first. With a
-one-sided test, \code{Referent} must be the first factor level.
-If \code{FALSE}, outcomes are M-scored and HC3 robust covariance is used for
-estimated marginal mean contrasts.}
+\item{alternative}{For two groups, \code{"greater"} tests the second factor
+level against the first regardless of which group is displayed as the
+referent. With more groups, contrasts remain two-sided.}
 
 \item{adjust_scope}{Multiple-comparison correction scope. \code{"per_group"}
 adjusts across variables within each group-vs-referent contrast;
@@ -62,15 +69,16 @@ adjusts across variables within each group-vs-referent contrast;
 \code{"matrix"} adjusts across all displayed cells; \code{"none"} applies no
 correction.}
 
-\item{p_adjust_method}{Method passed to \code{\link[stats:p.adjust]{stats::p.adjust()}}. Use \code{"none"}
-for no correction.}
+\item{adjust_method}{Method passed to \ifelse{latex}{\code{stats::p.adjust()}}{\code{\link[stats:p.adjust]{stats::p.adjust()}}}. The default \code{"none"}
+leaves p-values uncorrected. Scope alone does not enable correction.}
 
-\item{star_p}{Which p-values should drive cell stars: raw, adjusted, or none.}
+\item{star_p}{By default, stars use \code{AdjustedPValue}. With \code{adjust_method = "none"} this equals the raw p-value. For BH across biomarkers within each
+group comparison, set \code{adjust_method = "fdr"} and \code{adjust_scope = "per_group"}. Use \code{star_p = "none"} to hide stars.}
 
 \item{adjusted_outline}{Logical; outline cells significant after adjustment.}
 
 \item{adjusted_significance_threshold}{Threshold for adjusted-significant
-outlines.}
+outlines. Defaults to \code{Pthresh} unless set separately.}
 
 \item{adjusted_outline_color, adjusted_outline_linewidth}{Appearance of the
 adjusted-significant outline.}
@@ -91,7 +99,8 @@ columns based on estimated mean differences.}
 
 \item{x_axis_text_angle}{Numeric angle for x-axis labels. Defaults to \code{0}.}
 
-\item{return_models}{Logical; include fitted model objects in the return.}
+\item{return_models}{Include analysis-scale linear models for adjusted
+comparisons. Unadjusted two-sample tests do not fit a linear model.}
 
 \item{star_color, star_size}{Appearance of p-value stars.}
 
@@ -100,36 +109,68 @@ columns based on estimated mean differences.}
 \item{Pthresh}{Significance threshold, default \code{0.05}. An explicitly supplied
 value takes precedence over a legacy significance threshold argument.}
 
-\item{PVar}{P-value column used for significance decisions. Defaults to raw
-\code{"PValue"}; select \code{"PValueFDR"} to use Benjamini-Hochberg adjusted values.
-Explicit legacy p-column names remain accepted. Existing, explicitly named
-FDR plots and adjusted-value columns are retained.
+\item{PVar}{Choose \code{"PValue"} for raw main tests or \code{"PValueFDR"} for
+Benjamini–Hochberg (BH) adjustment across testable outcomes. \code{addQ = TRUE}
+displays the q-value column. \code{PairwiseMethod} controls comparisons within each
+outcome separately.}
 
-Explicit \code{Pthresh} takes precedence over \code{Alpha}, \code{FDRAlpha}, \code{label_q}, or
-\code{adjusted_significance_threshold}. Pairwise \code{star_p = "adjusted"} retains
-its legacy adjustment method unless \code{PVar} is supplied; \code{PVar = "PValueFDR"}
-always selects BH. \code{star_p = "none"} suppresses legacy pairwise stars.
-Stars retain conventional p-value tiers within the requested cutoff.}
+\item{ancova_method}{Adjusted continuous inference. Use \code{"HC3"} for robust
+inference with small-sample contrast degrees of freedom, \code{"classical"} for
+ordinary Type II ANCOVA, or \code{"HC3_residual"} for the previous HC3 tests
+(residual degrees of freedom for two-sided tests and normal one-sided tests).}
+
+\item{diagnostics}{Include group-level \code{Diagnostics} and flag concerns in
+analysis notes. Flags include fewer than 10 complete observations, 20\%
+exclusions or a 10 percentage point gap, a twofold SD ratio, absolute
+standardized third moment of at least 1.5, observations beyond three IQRs
+from either quartile, observed or expected cells below five, and group
+indicator R-squared of at least 0.9 on the covariates. These are screening
+heuristics. SD and skew describe observed outcomes among complete cases.}
+
+\item{log_vars}{Optional names of strictly positive continuous outcomes.
+Use their natural logs throughout summaries, diagnostics, tests and effect
+sizes. This changes the estimand. Choose the scale before looking at results.
+Nonpositive or infinite values cause an error. Missing values stay missing.}
+
+\item{id_var}{Optional participant ID column name. Rejects missing or
+repeated IDs when supplied.}
+
+\item{continuous_vars}{Optional names of numeric outcomes to treat as
+continuous even when only two distinct values are observed.}
+
+\item{p_adjust_method}{Deprecated. Use \code{adjust_method}.}
 }
 \value{
-An object of class \code{"SciDataReportRPairwiseHeatmap"} with \code{Plot},
-\code{Results}, \code{Models}, \code{Settings}, \code{ScalingParameters}, and \code{Warnings}.
-\code{Results} includes readable audit columns such as \code{Test}, \code{Contrast},
-\code{Adjustment}, and \code{ModelFormula}.
+Use \verb{$Plot} for the heatmap and \verb{$Results} for individual contrasts.
+\code{AnalysisDifference} is in analysis units and \code{Estimate} is in referent units.
+Check \verb{$ScalingParameters}, \verb{$Diagnostics} when enabled, and \verb{$Warnings} for
+unavailable cells. The object also includes \verb{$Settings}, \verb{$AxisOrder}, \verb{$Models}
+and \verb{$Metadata}.
 }
 \description{
-Build a heatmap of pairwise group contrasts against a required referent
-group. Continuous outcomes are always transformed using the referent group
-before modeling: Z-scores when \code{Parametric = TRUE}, and M-scores when
-\code{Parametric = FALSE}.
+Compare each group with a named referent for continuous outcomes. Positive
+values mean the comparison group has a higher mean. Color shows the difference
+in referent SD or MAD units. Tests use the original analysis scale.
 }
 \details{
-Each cell is an estimated marginal mean contrast from the model
-\code{referent_scaled_outcome ~ group_var + covariates}, computed as
-\code{Group - Referent}. Scaling parameters are estimated in the referent group
-and projected onto the full dataset before modeling. With the defaults,
-adjusted p-values use FDR correction within each group-vs-referent contrast
-across variables.
+Each contrast is comparison group minus referent. Without covariates,
+only those two groups contribute observations. Adjusted comparisons use
+a common complete-case model per outcome across groups. The default HC3
+tests use approximate Satterthwaite degrees of freedom.
+
+\code{AnalysisDifference} is the mean difference on the analysis scale.
+\code{Estimate}, \code{EstimatedMeanDifference}, standard errors and two-sided 95\%
+intervals use the referent scale. For rank tests the displayed difference
+is descriptive and no mean-difference standard error or interval is given.
+Scaling uses observed referent values before covariate filtering. A zero
+or unavailable scale produces failed cells with zero fitted observations.
+
+By default stars use raw p-values and \code{AdjustedPValue} equals \code{PValue}.
+Set \code{adjust_method = "bonferroni"} to match the default table correction
+within each outcome. \code{PValueFDR}
+always gives BH within the requested scope (matrix if scope is none).
+For the previous correction and annotation settings use
+\verb{adjust_scope = "per_group", adjust_method = "fdr", star_p = "raw"}.
 
 Categorical input safeguards apply to \code{group_var}.
 Numeric columns are converted locally to factors, with a warning, only when
@@ -142,114 +183,63 @@ columns are accepted; more than 10 observed categories warn and continue.
 Entirely missing columns produce unavailable statistical requests; unsupported types error. Caller data are unchanged,
 and existing restrictions on the required number of groups still apply.
 }
-\section{When to use it}{
+\section{Comparing groups}{
 
-This plot earns its keep when the grouping has several levels. With only two
-groups it is a single column of cells and a comparison table says the same
-thing more compactly. A cluster assignment is the typical case: the clusters
-already exist, and the question is what actually distinguishes each one from
-the reference cluster.
-
-The result is one column per non-referent group and one row per measure, so
-a block structure in the cells \emph{is} the phenotype definition - each group
-standing apart on its own set of variables, and variables that separate
-nothing left blank across the whole row.
-
-Every cell is backed by an auditable row in \code{Results}: the contrast, the
-model that produced it, the group sizes, the raw and adjusted p-values, and
-the correction that was applied.
-}
-
-\section{Options that change the estimates}{
-
-\strong{\code{covariates}} turns each contrast into the group difference that survives
-holding the named variables constant.
-
-\strong{\code{Parametric = FALSE}} switches from Z-scores to M-scores with robust
-(HC3) standard errors, for outcomes with outliers or heavy tails.
-
-\strong{\code{adjust_scope}} decides what counts as one family of tests. The default
-corrects across variables within each group-vs-referent contrast;
-\code{"matrix"} corrects across every cell shown, which is stricter and
-appropriate when the whole heatmap is being scanned for anything
-significant.
-
-\strong{\code{cluster_rows}} groups variables that behave alike across contrasts, so
-the blocks can be read straight off the axis.
+Each column compares one group with the referent. \code{cluster_rows} changes
+the order of the variables. To compare results with \code{\link[=MakeComparisonTable]{MakeComparisonTable()}},
+use the same outcomes, reference group, covariates, analysis scale, test
+and adjustment method. Set \code{adjust_scope = "per_variable"} to adjust within
+each outcome.
 }
 
 \section{Statistical results and provenance}{
 
-See \link{inference-results} for the shared \code{Results} and \code{Metadata} contract.
+See \link{inference-results} for the columns in \code{Results} and the model settings in \code{Metadata}.
+}
+
+\section{Reading the plot}{
+
+\itemize{
+\item \strong{Rows} show measurements.
+\item \strong{Columns} show groups compared with \code{Referent}.
+\item \strong{Color} shows the signed difference on the reference group scale.
+\item \strong{Shape and size} are fixed for the tiles. Read the significance symbols
+separately from the direction of the difference.
+\item \strong{Missing cells}. A contrast requires data from both groups and a usable
+reference scale.
+}
 }
 
 \examples{
-\donttest{
-data(SimulatedPhenotypeData)
-
-vars_Numeric <- paste0("Var", 1:12)
-
+data(SampleData)
+data(SampleVariableTypes)
+df_All <- RevalueData(SampleData, SampleVariableTypes)$RevaluedData
+# Only two participants have E2E2.
+df_Genotypes <- subset(df_All, Genotype != "E2E2")
+vars_Biomarkers <- c("Apolipoprotein_E", "Ab_42", "tau", "p_tau")
 res <- MakePairwiseHeatmap(
-  data = SimulatedPhenotypeData,
-  group_var = "TruthCluster",
-  variables = vars_Numeric,
-  Referent = "Cluster 4"
+  df_Genotypes, group_var = "Genotype", variables = vars_Biomarkers,
+  Referent = "E3E3", adjust_method = "fdr", adjust_scope = "matrix"
 )
-
-# One column per non-referent cluster, one row per measure
 res$Plot
+head(res$Results)
 
-# The auditable row behind every cell
-htmltools::browsable(htmltools::HTML(as.character(
-  FreezeTableHeader(
-    dplyr::mutate(
-      dplyr::select(
-        res$Results,
-        Variable, Group, Referent, NGroup, NReferent,
-        EstimatedMeanDifference, PValue, AdjustedPValue,
-        SignificanceLabel, Test, Adjustment
-      ),
-      dplyr::across(dplyr::where(is.numeric), \(x) round(x, 4))
-    ),
-    height = "320px", full_width = TRUE
-  )
-)))
-
-# Adjusted for a covariate
-MakePairwiseHeatmap(
-  data = SimulatedPhenotypeData,
-  group_var = "TruthCluster",
-  variables = vars_Numeric,
-  Referent = "Cluster 4",
-  covariates = "DensityX"
-)$Plot
-
-# M-scores with robust (HC3) standard errors
-MakePairwiseHeatmap(
-  data = SimulatedPhenotypeData,
-  group_var = "TruthCluster",
-  variables = vars_Numeric,
-  Referent = "Cluster 4",
-  Parametric = FALSE
-)$Plot
-
-# Correct across every cell shown, rather than within each contrast
-MakePairwiseHeatmap(
-  data = SimulatedPhenotypeData,
-  group_var = "TruthCluster",
-  variables = vars_Numeric,
-  Referent = "Cluster 4",
-  adjust_scope = "matrix"
-)$Plot
-
-# Group variables that behave alike across contrasts
-MakePairwiseHeatmap(
-  data = SimulatedPhenotypeData,
-  group_var = "TruthCluster",
-  variables = vars_Numeric,
-  Referent = "Cluster 4",
-  cluster_rows = TRUE
-)$Plot
 }
+\references{
+Adjusted contrasts use \code{emmeans}. Robust standard errors use
+\code{sandwich::vcovHC()}.
 
+Lenth R, Piaskowski J (2026). emmeans: Estimated Marginal Means, aka
+Least-Squares Means. R package version 2.0.3.
+\doi{10.32614/CRAN.package.emmeans}
+
+Zeileis A (2004). Econometric Computing with HC and HAC Covariance Matrix
+Estimators. Journal of Statistical Software, 11(10), 1-17.
+\doi{10.18637/jss.v011.i10}
+}
+\seealso{
+\code{\link[=ApplyFDRCorrection]{ApplyFDRCorrection()}},
+\code{\link[=MakeComparisonTable]{MakeComparisonTable()}},
+\code{\link[=PlotPairwiseMiningMatrix]{PlotPairwiseMiningMatrix()}},
+\code{\link[=PlotMiningMatrix]{PlotMiningMatrix()}}
 }

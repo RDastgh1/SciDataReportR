@@ -18,24 +18,14 @@ vignette: >
   %\VignetteEncoding{UTF-8}
 ---
 
-## Overview
-
-`PlotCorrelationsHeatmap()` computes correlations or partial correlations and visualizes the results as a heatmap.
-
-This vignette demonstrates:
-
-* Correlations among biomarkers
-* Correlations between biomarkers and clinical variables
-* Pearson versus Spearman correlations
-* False discovery rate (FDR) correction
-* Covariate-adjusted correlations
-* Annotating heatmaps with correlation coefficients and significance stars
-* Interactive exploration using plotly
-* Follow-up visualization of significant correlations
+Which biomarkers are correlated with one another? How much do those
+correlations change after adjusting for age? Use the same panel for
+both analyses and check how many participants contribute to each estimate.
 
 ## Load packages
 
 ```{r}
+#| label: LoadPackages
 library(SciDataReportR)
 library(dplyr)
 library(plotly)
@@ -43,100 +33,154 @@ library(plotly)
 
 ## Load example data
 
-SciDataReportR includes an example dataset and variable type specification file.
-
 ```{r}
+#| label: LoadData
 data("SampleData")
 data("SampleVariableTypes")
 
-RevaluedObj <- RevalueData(
-  SampleData,
-  SampleVariableTypes
-)
+```
 
-df_Revalued <- RevaluedObj$RevaluedData
+::: callout-note
+The examples use `SampleData` and its codebook `SampleVariableTypes`.
+:::
+
+```{r}
+#| label: RevalueSampleData
+df_Revalued <- RevalueData(SampleData, SampleVariableTypes)$RevaluedData
 ```
 
 ## Select biomarkers
 
-For this vignette we will examine relationships among a panel of biomarkers.
-
 ```{r}
-biomarkers <- c(
-  "AXL",
-  "Calbindin",
-  "Ferritin",
-  "MMP7",
-  "MMP10",
-  "IL_6",
-  "VCAM_1",
-  "ICAM_1",
-  "C_Reactive_Protein",
-  "TNF_RII",
-  "MCP_1",
-  "tau",
-  "p_tau",
-  "Cystatin_C",
-  "Adiponectin"
-)
+#| label: SelectBiomarkers
+vars_Biomarkers <- c("AXL", "Calbindin", "Ferritin", "Adiponectin",
+                     "MMP7", "MMP10", "tau", "p_tau")
 ```
 
 ## Correlations among biomarkers
 
-When only `xVars` are supplied, a square correlation matrix is generated.
+Supply `predictor_vars` alone to put the same variables on both axes.
 
 ```{r}
+#| label: CorrelateBiomarkers
+#| fig-alt: "Correlations among eight biomarkers across all participants."
 CorrObj <- PlotCorrelationsHeatmap(
-  Data = df_Revalued,
-  xVars = biomarkers
+  data = df_Revalued,
+  predictor_vars = vars_Biomarkers
 )
 
-CorrObj$Unadjusted$plot
+CorrObj$FDRCorrected$plot
 ```
 
-Each tile represents the correlation coefficient between two biomarkers. Positive and negative correlations are represented by opposite ends of the color scale.
+Follow the tau row to phosphorylated tau. How many people had both
+measurements, and how precisely is the correlation estimated?
+
+```{r}
+#| label: CheckTauPair
+df_Pair <- df_Revalued %>% filter(complete.cases(tau, p_tau))
+nrow(df_Pair)
+cor.test(df_Pair$tau, df_Pair$p_tau)
+```
+
+The Pearson correlation is 0.91 (95% CI 0.89 to 0.93) in 233 participants.
+The interval and p-value from `cor.test()` describe this pair alone.
+The stars in the matrix account for the other pairs. Adding age as a
+covariate changes the correlation being estimated. Adjusting the
+p-values for multiple comparisons leaves the correlations unchanged.
+
+## Split correlation plot by sex {#split-by-sex}
+
+Each cell shows the same pair of biomarkers in females and males.
+Read the two triangles separately. A star in only one triangle does
+not establish that the correlations differ. Use `PlotCorrelationComparisons()`
+to test that difference.
+
+```{r}
+#| label: SplitBySex
+#| fig-alt: "Correlations for females and males shown in opposite triangles of the same matrix."
+fit <- PlotSplitCorrelationHeatmap(
+  data = df_Revalued, predictor_vars = vars_Biomarkers,
+  split_var = "sex", split_levels = c("Female", "Male")
+)
+fit$FDRCorrected$plot
+```
+
+## Differences in correlations by sex {#sex-differences}
+
+Subtract the correlation in females from the correlation in males.
+For example, if the correlations are 0.2 in females and 0.6 in males,
+the difference is +0.4. A negative difference means the correlation
+is lower in males, which can also mean it is more negative.
+
+The observed differences range from −0.12 to +0.19. The color scale
+covers −0.25 to +0.25 so those differences are visible. An outline
+indicates a change in sign. Check the stars separately for statistical
+significance.
+
+```{r}
+#| label: DifferenceFit
+differences <- PlotCorrelationComparisons(
+  df_Revalued, predictor_vars = vars_Biomarkers, group_var = "sex",
+  reference_group = "Female", comparison_group = "Male", triangle = "upper",
+  color_limits = c(-0.25, 0.25)
+)
+```
+
+```{r}
+#| label: DifferencePlot
+#| fig-alt: "Differences in correlations for males minus females with FDR-adjusted significance."
+differences$FDRCorrected$plot
+```
+
+```{r}
+#| label: DifferenceLabels
+#| fig-alt: "Each cell gives the correlation in males minus the correlation in females."
+add_delta_r_and_stars(differences, star_from = "fdr")
+```
 
 ## Correlations between biomarkers and clinical variables
 
-A rectangular correlation matrix can be created by supplying both `xVars` and `yVars`.
+Use continuous variables for this comparison. To include diagnosis and sex
+alongside age, see [Comparing different variable types](PlotMiningMatrix.html).
+
+Use `outcome_vars` to put age and insulin in the columns and leave the
+biomarkers in the rows.
 
 ```{r}
-clinical_vars <- c(
+#| label: SelectClinicalVariables
+vars_Clinical <- c(
   "age",
   "Insulin"
 )
 ```
 
 ```{r}
+#| label: CorrelateClinicalVariables
+#| fig-alt: "Correlations of the eight biomarkers with age and insulin."
 CorrObj_Clinical <- PlotCorrelationsHeatmap(
-  Data = df_Revalued,
-  xVars = biomarkers,
-  yVars = clinical_vars
+  data = df_Revalued,
+  predictor_vars = vars_Biomarkers,
+  outcome_vars = vars_Clinical
 )
 
 CorrObj_Clinical$Unadjusted$plot
 ```
 
-This approach is useful for screening biomarker-clinical relationships.
-
 ## Pearson versus Spearman correlations
 
-The choice of correlation method depends on the characteristics of the data.
-
-| Method | Recommended Use |
-|----------|----------|
-| Pearson | Approximately normal variables with linear relationships |
-| Spearman | Skewed variables, outliers, or monotonic relationships |
-| Kendall | Small samples or ordinal variables |
+Pearson correlation measures the strength of a linear relationship. Spearman
+correlation uses the ranks and can capture a monotonic relationship that
+curves. Kendall's tau measures agreement in the ordering of pairs. Kendall's
+tau is available for unadjusted analyses only.
 
 ### Pearson correlations
 
-Pearson correlation measures linear relationships between variables and is most appropriate when variables are approximately normally distributed.
-
 ```{r}
+#| label: PearsonCorrelations
+#| fig-alt: "Linear associations among eight biomarkers."
 PearsonObj <- PlotCorrelationsHeatmap(
-  Data = df_Revalued,
-  xVars = biomarkers,
+  data = df_Revalued,
+  predictor_vars = vars_Biomarkers,
   method = "pearson"
 )
 
@@ -145,19 +189,17 @@ PearsonObj$Unadjusted$plot
 
 ### Spearman correlations
 
-Spearman correlation is rank-based and is often preferred for biomarker data because it is more robust to skewed distributions and outliers.
-
 ```{r}
+#| label: SpearmanCorrelations
+#| fig-alt: "Rank correlations for the same eight biomarkers."
 SpearmanObj <- PlotCorrelationsHeatmap(
-  Data = df_Revalued,
-  xVars = biomarkers,
+  data = df_Revalued,
+  predictor_vars = vars_Biomarkers,
   method = "spearman"
 )
 
 SpearmanObj$Unadjusted$plot
 ```
-
-Researchers frequently compare both methods to determine whether findings are sensitive to distributional assumptions.
 
 ## Unadjusted versus FDR-corrected significance
 
@@ -166,16 +208,22 @@ Researchers frequently compare both methods to determine whether findings are se
 ### Unadjusted significance
 
 ```{r}
+#| label: RawSignificance
+#| fig-alt: "Matrix with stars based on unadjusted p-values."
 CorrObj$Unadjusted$plot
 ```
 
 ### FDR-corrected significance
 
 ```{r}
+#| label: AdjustedSignificance
+#| fig-alt: "Matrix with stars based on BH-adjusted p-values."
 CorrObj$FDRCorrected$plot
 ```
 
-When evaluating many correlations simultaneously, false discovery rate correction is recommended to reduce the likelihood of false positive findings.
+The default Benjamini-Hochberg correction includes each distinct testable
+pair once. The coefficients stay the same. The symbols reflect the adjusted
+p-values. See `vignette("fdr-correction", package = "SciDataReportR")`.
 
 ## Adding correlation coefficients and significance stars
 
@@ -184,6 +232,8 @@ The default heatmaps display significance stars. Additional annotations can be a
 ### Raw p-values
 
 ```{r}
+#| label: LabelRawCorrelations
+#| fig-alt: "Correlation coefficients and raw significance levels."
 add_r_and_stars(
   CorrObj,
   star_from = "raw"
@@ -193,13 +243,13 @@ add_r_and_stars(
 ### FDR-corrected p-values
 
 ```{r}
+#| label: LabelAdjustedCorrelations
+#| fig-alt: "Correlation coefficients and adjusted significance levels."
 add_r_and_stars(
   CorrObj,
   star_from = "fdr"
 )
 ```
-
-These annotated heatmaps are useful for presentations and publications.
 
 ## Adjusting for covariates
 
@@ -208,22 +258,28 @@ Partial correlations can be estimated by specifying one or more covariates.
 The example below adjusts all correlations for age.
 
 ```{r}
+#| label: AdjustForAge
+#| fig-alt: "Partial correlations between biomarkers after adjusting for age."
 CorrObj_AgeAdjusted <- PlotCorrelationsHeatmap(
-  Data = df_Revalued,
-  xVars = biomarkers,
-  covars = "age"
+  data = df_Revalued,
+  predictor_vars = vars_Biomarkers,
+  covariates = "age"
 )
 
 CorrObj_AgeAdjusted$FDRCorrected$plot
 ```
 
-When covariates are supplied, variables are residualized prior to correlation testing. This can help account for potential confounding factors.
+For each pair, the Pearson analysis uses participants with both measurements
+and a recorded age. It correlates the residuals after fitting each biomarker
+as a function of age. A difference from the unadjusted correlation can also
+reflect a change in the sample.
 
 ## Interactive heatmaps
 
 Heatmaps can be converted into interactive visualizations using plotly.
 
 ```{r}
+#| label: ExploreHeatmap
 #| eval: false
 
 # Not evaluated in the shipped vignette to keep it lightweight - run interactively
@@ -240,20 +296,22 @@ Interactive plots allow users to:
 
 ## Investigating significant correlations
 
-Significant correlations can be examined individually using `plotSigCorrelations()`.
+Significant correlations can be examined individually using `PlotSigCorrelations()`.
 
 ```{r}
+#| label: InspectSignificantPairs
 #| eval: false
-SigPlots <- plotSigCorrelations(
-  DataFrame = df_Revalued,
-  CorrelationHeatmapObject = CorrObj
+SigPlots <- PlotSigCorrelations(
+  data = df_Revalued,
+  CorrelationHeatmapObject = CorrObj,
+  PVar = "PValueFDR"
 )
 ```
 
-The resulting object contains a list of scatterplots for significant associations,
-one per significant heatmap cell.
+Here `PVar = "PValueFDR"` selects pairs with an adjusted p-value below 0.05.
 
 ```{r}
+#| label: CountPlots
 #| eval: false
 length(SigPlots)
 ```
@@ -261,6 +319,7 @@ length(SigPlots)
 These plots can be combined into a single figure.
 
 ```{r}
+#| label: AssembleScatterplots
 #| eval: false
 #| column: screen
 #| fig-height: 9
@@ -272,57 +331,40 @@ AssemblePlots(
 )
 ```
 
-> These `plotSigCorrelations()` / `AssemblePlots()` chunks are shown but not
+> These `PlotSigCorrelations()` / `AssemblePlots()` chunks are shown but not
 > executed when the vignette is built, because the underlying `ggstatsplot`
 > scatterplots require graphics fonts that are not available on all systems.
 > Run them interactively to reproduce the figures.
 
-This workflow provides a convenient way to visually inspect the relationships underlying significant heatmap cells.
-
 ## Accessing correlation results
 
-The returned object stores both correlation estimates and p-values.
+Check the coefficient and the number of complete observations together.
 
-### Unadjusted results
+### Correlations and sample sizes
 
 ```{r}
-head(
-  CorrObj$Unadjusted$r
-)
+#| label: ReviewSampleSizes
+head(CorrObj$Unadjusted$r)
+head(CorrObj$Unadjusted$npairs)
+head(CorrObj_AgeAdjusted$Unadjusted$npairs)
 ```
 
 ### FDR-corrected results
 
 ```{r}
+#| label: ReviewAdjustedPValues
 head(
   CorrObj$FDRCorrected$p
 )
 ```
 
-These results can be exported for reporting or used in downstream analyses.
+For a mix of categorical and continuous variables, see
+`vignette("PlotMiningMatrix", package = "SciDataReportR")`.
 
-## Summary
-
-`PlotCorrelationsHeatmap()` provides a comprehensive workflow for exploratory association analysis, including:
-
-* Pearson, Spearman, and Kendall correlations
-* Partial correlations using covariate adjustment
-* Automatic FDR correction
-* Label-aware visualization
-* Interactive heatmaps
-* Correlation coefficient annotation
-* Follow-up visualization of significant associations
-
-## Related functions
-
-* `add_r_and_stars()`
-* `plotSigCorrelations()`
-* `MakeComparisonTable()`
-* `PlotVolcanoEffects()`
-* `CreatePCA()`
-
-## Session information
+## Reproducibility
 
 ```{r}
-sessionInfo()
+#| label: Reproducibility
+# save.image()
+print(sessionInfo())
 ```

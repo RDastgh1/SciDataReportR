@@ -9,7 +9,7 @@ GroupedRegressionFixture <- function() {
 test_that("stratified models share pooled complete-case SDs and retain pooled adjustment", {
   df_Test <- GroupedRegressionFixture()
   df_Test$z[1:6] <- NA_real_
-  result <- MakeUnivariateRegressionTable(df_Test, "y", "x", "z", group_var = "g", Standardize = TRUE)
+  result <- MakeUnivariateRegressionTable(df_Test, "y", "x", "z", group_var = "g", standardize = TRUE)
   df_Pooled <- na.omit(df_Test)
   ratio <- sd(df_Pooled$x) / sd(df_Pooled$y)
   expect_setequal(result$Results$Group, c("Men", "Women", "Pooled"))

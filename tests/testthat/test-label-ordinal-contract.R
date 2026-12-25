@@ -16,6 +16,21 @@ test_that("RevalueData retains ordinal score metadata from numeric codebook code
   expect_equal(as.numeric(ConvertOrdinalToNumeric(out)$severity), c(1, 2, 3, NA_real_))
 })
 
+test_that("ReplaceMissingLabels fills absent, NA and blank labels and keeps valid labels", {
+  df_Visits <- data.frame(age = 45, crp = 3, visit = "Baseline", sex = factor("F"), bmi = 23)
+  attr(df_Visits$age, "label") <- "Age (years)"
+  attr(df_Visits$crp, "label") <- NA_character_
+  attr(df_Visits$visit, "label") <- ""
+  attr(df_Visits$sex, "label") <- " \t "
+  df_Labelled <- ReplaceMissingLabels(df_Visits)
+  expect_identical(unname(vapply(df_Labelled, attr, character(1), which = "label")),
+    c("Age (years)", "crp", "visit", "sex", "bmi"))
+  expect_identical(df_Labelled$age, df_Visits$age)
+  expect_identical(levels(df_Labelled$sex), levels(df_Visits$sex))
+  expect_null(attr(df_Visits$bmi, "label"))
+  expect_identical(ReplaceMissingLabels(df_Visits[0]), df_Visits[0])
+})
+
 test_that("ordinal rank scoring works when no numeric code mapping is available", {
   df_Test <- data.frame(severity = ordered(
     c("Mild", "Severe", NA), levels = c("Mild", "Moderate", "Severe")

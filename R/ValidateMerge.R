@@ -1,6 +1,6 @@
 #' Validate a merge between two source data frames and a merged result
 #'
-#' `ValidateMerge()` audits a completed merge by comparing the left/source data,
+#' `Merge_Validate()` audits a completed merge by comparing the left/source data,
 #' right/add-on data, and merged result. It checks key coverage, key uniqueness,
 #' expected merge relationship, row inflation, overlapping non-key variables,
 #' unresolved `.x`/`.y` or `_x`/`_y` columns, and duplicated-variable conflicts.
@@ -48,7 +48,7 @@
 #'
 #' merged <- dplyr::left_join(left, right, by = "record_id")
 #'
-#' validation <- ValidateMerge(
+#' validation <- Merge_Validate(
 #'   LeftData = left,
 #'   RightData = right,
 #'   MergedData = merged,
@@ -58,7 +58,11 @@
 #'
 #' validation$Summary
 #' @export
-ValidateMerge <- function(LeftData,
+#' @seealso [Merge_ByClosestTime()],
+#'   [Merge_FragmentedRecords()],
+#'   [Merge_SafeMerge()],
+#'   [Merge_ExploreValidation()]
+Merge_Validate <- function(LeftData,
                           RightData,
                           MergedData,
                           keys,
@@ -76,8 +80,8 @@ ValidateMerge <- function(LeftData,
   if (lifecycle::is_present(Keys)) {
     lifecycle::deprecate_warn(
       "19.15.0",
-      "ValidateMerge(Keys)",
-      "ValidateMerge(keys)"
+      "Merge_Validate(Keys)",
+      "Merge_Validate(keys)"
     )
     keys <- Keys
   }

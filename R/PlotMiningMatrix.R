@@ -1,17 +1,28 @@
-#' PlotMiningMatrix
+#' Screen associations between continuous and categorical variables
 #'
-#' Generate a matrix of statistical relationships between variables.
+#' Screen a mix of continuous and categorical variables in one matrix. The x-axis
+#' contains outcomes and the y-axis contains predictors. Color shows absolute
+#' effect size. Shape shows significance for the selected p-value.
 #'
 #' @param data A data frame.
-#' @param outcome_vars Outcome variables.
-#' @param predictor_vars Predictor variables. If NULL, uses OutcomeVars.
-#' @param covariates Optional variables to exclude from the tested axes.
+#' @param outcome_vars Variable names for the columns of the matrix.
+#' @param predictor_vars Variable names for the rows. If omitted, the same
+#'   variables appear on both axes.
+#' @param covariates Variable names to exclude from the tested axes. Listing a
+#'   covariate here does not adjust the individual models for that variable.
 #' @param Relabel Use labels instead of names.
 #' @param TreatOrdinalAs How ordinal variables are handled: `"Categorical"`,
-#' `"Continuous"`, `"Both"`, or `"Exclude"`.
+#' `"Continuous"`, `"Both"`, or `"Exclude"`. With `"Both"`, each ordered
+#' variable is tested as categories and as ranks against other variables.
+#' The two versions of the same variable are never compared with each other.
 #' @param Parametric Use parametric tests.
 #'
-#' @return List with tables and plots.
+#' @return `screen$Unadjusted$plot` contains the plot, including when `PVar =
+#' "PValueFDR"`. Inspect `screen$Unadjusted$PvalTable` for raw and BH values and
+#' `screen$Unadjusted$Missing` for requested pairs without finite p-values.
+#' `screen$Results` and `screen$Metadata` contain the numerical results and
+#' settings.
+#'
 #' @details Numeric pairs use Pearson correlation when `Parametric = TRUE`,
 #' and Spearman otherwise. Categorical/numeric pairs use ANOVA or Kruskal-Wallis
 #' in either orientation; categorical pairs use chi-squared tests. Logical
@@ -21,65 +32,75 @@
 #' square-root transformation to emphasize smaller effects. Values outside
 #' these limits are squished to the endpoints for color mapping only;
 #' legend labels and returned estimates remain in original effect-size units.
-#' Significance uses the p-values selected by `PVar`: circles for p > 0.05,
-#' triangles for 0.01 < p <= 0.05, squares for 0.001 < p <= 0.01, and
+#' Significance requires the selected p-value to be below `Pthresh`.
+#' At the default cutoff, circles represent p >= 0.05,
+#' triangles for 0.01 < p < 0.05, squares for 0.001 < p <= 0.01, and
 #' diamonds for p <= 0.001. With `IncludeTrendSymbol = TRUE`, plus signs
-#' represent 0.05 < p <= 0.10 and circles represent p > 0.10.
+#' represent 0.05 < p <= 0.10 and circles represent p = 0.05 or p > 0.10.
 #' Marker sizes are fixed across plots: circle 2, plus 2.7, triangle 3.5,
 #' square 4, and diamond 6. The legend includes all enabled bands at these sizes.
 #' `Unadjusted$Missing` lists requested non-self pairs without a finite p-value.
 #' @param fdr_scope One of `"matrix"`, `"per_outcome"`, or `"per_predictor"`.
-#' Correction uses the symmetrized table before selecting the displayed grid.
-#' `"matrix"` corrects all p-values together (historical behavior).
+#' Correction includes only requested pairs. Matrix scope counts each unordered pair once.
 #' `"per_outcome"` groups by x-axis outcome (`XVar`), correcting over predictors;
 #' `"per_predictor"` groups by y-axis predictor (`YVar`), correcting over outcomes.
 #' @param Data \strong{Deprecated} (since 19.15.0). Use \code{data} instead.
 #' @param OutcomeVars \strong{Deprecated} (since 19.15.0). Use \code{outcome_vars} instead.
 #' @param PredictorVars \strong{Deprecated} (since 19.15.0). Use \code{predictor_vars} instead.
 #' @param Covariates \strong{Deprecated} (since 19.15.0). Use \code{covariates} instead.
+#'
+#' @references
+#' For unadjusted group comparisons, `PlotAnovaRelationshipsMatrix()` uses
+#' `rstatix`.
+#'
+#' Kassambara A (2026). rstatix: Pipe-Friendly Framework for Basic
+#' Statistical Tests. R package version 1.1.0.
+#' \doi{10.32614/CRAN.package.rstatix}
+#'
 #' @examples
 #' data(SampleData)
 #' data(SampleVariableTypes)
+#' df_All <- RevalueData(SampleData, SampleVariableTypes)$RevaluedData
 #'
-#' # Attach labels and factor levels for readable axes
-#' Labelled <- RevalueData(SampleData, SampleVariableTypes)$RevaluedData
-#'
-#' # A mining matrix over 11 mixed-type variables (categorical + continuous)
-#' result <- PlotMiningMatrix(
-#'   Labelled,
-#'   outcome_vars   = c("Diagnosis", "sex", "age", "AXL", "Adiponectin"),
-#'   predictor_vars = c("Alpha_1_Antitrypsin", "Alpha_2_Macroglobulin",
-#'                      "Apolipoprotein_B", "C_Reactive_Protein",
-#'                      "Cortisol", "Insulin")
+#' vars_Biomarkers <- c("Ab_42", "Calbindin", "Cortisol", "Insulin",
+#'                      "Adiponectin", "Leptin", "Fibrinogen", "MMP7")
+#' vars_Clinical <- c("age", "sex", "Diagnosis")
+#' screen <- PlotMiningMatrix(
+#'   data = df_All,
+#'   predictor_vars = vars_Biomarkers,
+#'   outcome_vars = vars_Clinical,
+#'   fdr_scope = "matrix",
+#'   PVar = "PValueFDR"
 #' )
+#' screen$Unadjusted$plot
 #'
-#' # The relationship plot (point shape/size encode significance from raw p)
-#' result$Unadjusted$plot
-#'
-#' # The p-value table carries both unadjusted (p) and FDR-adjusted (p_adj)
-#' # p-values so results can be inspected with and without FDR correction
-#' result$Unadjusted$PvalTable[, c("XVar", "YVar", "p", "p_adj", "Test")]
-#'
-#' # Per-outcome FDR correction instead of matrix-wide
-#' result_perout <- PlotMiningMatrix(
-#'   Labelled,
-#'   outcome_vars   = c("Diagnosis", "sex", "age", "AXL", "Adiponectin"),
-#'   predictor_vars = c("Alpha_1_Antitrypsin", "Alpha_2_Macroglobulin",
-#'                      "Apolipoprotein_B", "C_Reactive_Protein",
-#'                      "Cortisol", "Insulin"),
-#'   fdr_scope = "per_outcome"
-#' )
-#'
-#' # An interactive version of the matrix
-#' if (requireNamespace("plotly", quietly = TRUE)) {
-#'   plotly::ggplotly(result$Unadjusted$plot)
-#' }
+#' # Does amyloid beta 42 vary with age, sex or diagnosis?
+#' df_Results <- screen$Results
+#' df_Results[df_Results$Predictor == "Ab_42",
+#'            c("OutcomeLabel", "Test", "N", "Estimate", "PValue", "PValueFDR")]
 #' @param IncludeTrendSymbol Logical; add a plus sign for `0.05 < p <= 0.10`.
 #' Defaults to FALSE; the trend legend entry is omitted when disabled.
 #' @export
 #' @inheritParams inference-results
 #' @section Statistical results and provenance:
-#' See [inference-results] for the shared `Results` and `Metadata` contract.
+#' See [inference-results] for the columns in `Results` and the model settings in `Metadata`.
+#'
+#' @section Reading the plot:
+#' * **Rows** show predictors.
+#' * **Columns** show outcomes.
+#' * **Color** shows the absolute effect size. Use [PlotCorrelationsHeatmap()]
+#'   to check whether a correlation is positive or negative.
+#' * **Shape and size** indicate the significance category for the selected
+#'   p-value. The example uses Benjamini-Hochberg correction across 24 tests.
+#' * **Missing cells**. Check `Unadjusted$Missing` for untested pairs. Grey points
+#'   have no effect size.
+#' @seealso [See full example](https://rdastgh1.github.io/SciDataReportR/articles/PlotMiningMatrix.html)
+#' @seealso See `vignette("PlotMiningMatrix", package = "SciDataReportR")`
+#' for a larger panel and a comparison of raw and adjusted p-values.
+#' [PlotAnovaRelationshipsMatrix()],
+#'   [PlotChiSqCovar()],
+#'   [PlotPairwiseMiningMatrix()],
+#'   [MakePairwiseHeatmap()]
 PlotMiningMatrix <- function(data,
     outcome_vars,
     predictor_vars = NULL,
@@ -154,13 +175,19 @@ PlotMiningMatrix <- function(data,
     attr(Data[[variable]], "label") <- label
   }
 
+  # Exclude covariates before expanding an ordinal variable into two columns.
+  OutcomeVars <- setdiff(OutcomeVars, Covariates)
+  PredictorVars <- setdiff(PredictorVars, Covariates)
   ordinal <- ConvertOrdinalToNumeric(
     Data, unique(c(OutcomeVars, PredictorVars)), TreatOrdinalAs = TreatOrdinalAs,
     Relabel = Relabel, ReturnMetadata = TRUE
   )
   Data <- ordinal$data
-  OutcomeVars <- unique(unlist(ordinal$variable_map[OutcomeVars], use.names = FALSE))
-  PredictorVars <- unique(unlist(ordinal$variable_map[PredictorVars], use.names = FALSE))
+  data <- Data
+  source_variable <- stats::setNames(rep(names(ordinal$variable_map), lengths(ordinal$variable_map)),
+    ordinal$variables)
+  OutcomeVars <- as.character(unique(unlist(ordinal$variable_map[OutcomeVars], use.names = FALSE)))
+  PredictorVars <- as.character(unique(unlist(ordinal$variable_map[PredictorVars], use.names = FALSE)))
 
   coalesce_p <- function(df) {
     out <- rep(NA_real_, nrow(df))
@@ -192,8 +219,8 @@ PlotMiningMatrix <- function(data,
     return(out)
   }
 
-  num_vars <- SciDataReportR::getNumVars(Data)
-  cat_vars <- SciDataReportR::getCatVars(Data)
+  num_vars <- SciDataReportR::GetNumVars(Data)
+  cat_vars <- SciDataReportR::GetCatVars(Data)
 
   num_Outcomes   <- intersect(OutcomeVars, num_vars)
   cat_Outcomes   <- intersect(OutcomeVars, cat_vars)
@@ -216,7 +243,9 @@ PlotMiningMatrix <- function(data,
     XVar = setdiff(OutcomeVars, Covariates),
     YVar = setdiff(PredictorVars, Covariates), stringsAsFactors = FALSE,
     KEEP.OUT.ATTRS = FALSE
-  ) %>% dplyr::filter(XVar != YVar)
+  ) %>% dplyr::filter(source_variable[XVar] != source_variable[YVar])
+  .scidr_inference$RequestedPairs <- dplyr::transmute(df_Requested,
+    Outcome = .data$XVar, Predictor = .data$YVar)
 
   MiningPairTable <- function(object, type) {
     if (is.data.frame(object$Results)) {
@@ -261,30 +290,36 @@ PlotMiningMatrix <- function(data,
     }
   }
 
-  # Test mixed pairs in both requested orientations.
+  # Batch continuous variables that can be compared with the same categories.
+  # Mirror mixed pairs only after testing, so each hypothesis is fitted once.
+  tested_mixed <- list()
   for (direction in c("forward", "reverse")) {
     vars_Categorical <- if (direction == "forward") cat_Predictors else cat_Outcomes
     vars_Continuous <- if (direction == "forward") num_Outcomes else num_Predictors
     if (length(vars_Categorical) == 0 || length(vars_Continuous) == 0) next
 
-    anova_res <- tryCatch(
-      SciDataReportR::PlotAnovaRelationshipsMatrix(
-        Data,
-        CatVars = vars_Categorical,
-        ContVars = vars_Continuous,
-        Relabel = FALSE,
-        Parametric = Parametric
-      ),
-      error = function(e) WarnBranch("ANOVA", c(vars_Categorical, vars_Continuous), e)
-    )
-
-    if (!is.null(anova_res)) {
-
-      df_anova <- MiningPairTable(anova_res, "ANOVA") %>%
-        dplyr::select(XVar, YVar, p, EffectSize, Test) %>%
-        dplyr::filter(XVar != YVar)
-
-      results_list[[length(results_list) + 1]] <- df_anova
+    eligible <- lapply(vars_Continuous, function(variable) {
+      candidates <- vars_Categorical[source_variable[vars_Categorical] != source_variable[variable]]
+      setdiff(candidates, tested_mixed[[variable]])
+    })
+    while (length(eligible)) {
+      categories <- eligible[[1L]]
+      batch <- vapply(eligible, identical, logical(1), y = categories)
+      measures <- vars_Continuous[batch]
+      eligible <- eligible[!batch]
+      vars_Continuous <- vars_Continuous[!batch]
+      if (!length(categories)) next
+      for (variable in measures) tested_mixed[[variable]] <- c(tested_mixed[[variable]], categories)
+      anova_res <- tryCatch(
+        SciDataReportR::PlotAnovaRelationshipsMatrix(
+          Data, CatVars = categories, ContVars = measures,
+          Relabel = FALSE, Parametric = Parametric
+        ),
+        error = function(e) WarnBranch("ANOVA", c(categories, measures), e)
+      )
+      if (!is.null(anova_res)) {
+        results_list[[length(results_list) + 1]] <- MiningPairTable(anova_res, "ANOVA")
+      }
     }
   }
 
@@ -324,16 +359,19 @@ PlotMiningMatrix <- function(data,
     ) %>%
     dplyr::group_by(VarA, VarB) %>%
     dplyr::summarise(
-      p = min(p, na.rm = TRUE),
-      EffectSize = if (any(is.finite(EffectSize))) max(abs(EffectSize[is.finite(EffectSize)])) else NA_real_,
+      p = dplyr::first(p),
+      EffectSize = abs(dplyr::first(EffectSize)),
       Test = dplyr::first(Test),
       .groups = "drop"
     )
 
+  # Matrix correction counts each unordered hypothesis once. Within-axis
+  # correction uses only orientations requested for that particular axis.
+  results$p_adj <- ComparisonAdjust(results$p, "BH")
   results <- dplyr::bind_rows(
-    results %>% dplyr::transmute(XVar = VarA, YVar = VarB, p, EffectSize, Test),
-    results %>% dplyr::transmute(XVar = VarB, YVar = VarA, p, EffectSize, Test)
-  )
+    results %>% dplyr::transmute(XVar = VarA, YVar = VarB, p, EffectSize, Test, p_adj = .data$p_adj),
+    results %>% dplyr::transmute(XVar = VarB, YVar = VarA, p, EffectSize, Test, p_adj = .data$p_adj)
+  ) %>% dplyr::semi_join(df_Requested, by = c("XVar", "YVar"))
 
   df_Missing <- dplyr::anti_join(df_Requested, results, by = c("XVar", "YVar"))
   if (nrow(df_Missing) > 0) {
@@ -343,11 +381,7 @@ PlotMiningMatrix <- function(data,
             call. = FALSE)
   }
 
-  # The pair table is symmetrized (each pair appears in both orientations)
-  # before correction; "matrix" scope reproduces the historical behavior on
-  # that duplicated table. For "per_outcome", p-values are grouped by XVar,
-  # the x-axis of the final plot, which is ordered by outcome_vars.
-  results$p_adj <- ApplyFDRCorrection(
+  if (fdr_scope != "matrix") results$p_adj <- ApplyFDRCorrection(
     results$p,
     fdr_scope = fdr_scope,
     outcome_ids = results$XVar,
@@ -355,7 +389,7 @@ PlotMiningMatrix <- function(data,
   )
 
   results$stars <- ScidrPValueStars(
-    ScidrInferenceP(results$p, results$p_adj), IncludeTrendSymbol = IncludeTrendSymbol
+    ScidrInferenceP(results$p, results$p_adj), Pthresh = Pthresh, IncludeTrendSymbol = IncludeTrendSymbol
   )
 
   # Safe label application
@@ -394,12 +428,16 @@ PlotMiningMatrix <- function(data,
   results$size_val <- size_map[as.character(results$stars)]
 
   shape_labels <- c(
-    "ns" = if (IncludeTrendSymbol) "ns (p > 0.10)" else "ns (p > 0.05)",
+    "ns" = if (IncludeTrendSymbol) "ns (p = 0.05 or p > 0.10)" else "ns (p >= 0.05)",
     "+" = "+ (0.05 < p <= 0.10)",
-    "*"  = "* (0.01 < p <= 0.05)",
+    "*"  = "* (0.01 < p < 0.05)",
     "**" = "** (0.001 < p <= 0.01)",
     "***"= "*** (p <= 0.001)"
   )
+  if (Pthresh != 0.05) {
+    shape_labels["ns"] <- "Not significant"
+    shape_labels["*"] <- paste0("* (p < ", Pthresh, ")")
+  }
   significance_bands <- if (IncludeTrendSymbol) names(shape_map) else setdiff(names(shape_map), "+")
 
   p <- ggplot2::ggplot(results, ggplot2::aes(x = XLabel, y = YLabel)) +
@@ -409,7 +447,7 @@ PlotMiningMatrix <- function(data,
     ) +
     ggplot2::scale_colour_gradient(
       low = "grey85", high = "#841B37", limits = c(0, 1),
-      trans = "sqrt", oob = scales::squish,
+      transform = "sqrt", oob = scales::squish,
       breaks = c(0, 0.25, 0.5, 0.75, 1),
       name = "Effect size", na.value = "grey70") +
     ggplot2::scale_shape_manual(

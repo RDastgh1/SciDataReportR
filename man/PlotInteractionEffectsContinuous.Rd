@@ -55,16 +55,8 @@ PlotInteractionEffectsContinuous(
 \item{Pthresh}{Significance threshold, default \code{0.05}. An explicitly supplied
 value takes precedence over a legacy significance threshold argument.}
 
-\item{PVar}{P-value column used for significance decisions. Defaults to raw
-\code{"PValue"}; select \code{"PValueFDR"} to use Benjamini-Hochberg adjusted values.
-Explicit legacy p-column names remain accepted. Existing, explicitly named
-FDR plots and adjusted-value columns are retained.
-
-Explicit \code{Pthresh} takes precedence over \code{Alpha}, \code{FDRAlpha}, \code{label_q}, or
-\code{adjusted_significance_threshold}. Pairwise \code{star_p = "adjusted"} retains
-its legacy adjustment method unless \code{PVar} is supplied; \code{PVar = "PValueFDR"}
-always selects BH. \code{star_p = "none"} suppresses legacy pairwise stars.
-Stars retain conventional p-value tiers within the requested cutoff.}
+\item{PVar}{P-values used to determine significance. Use \code{"PValue"} for
+raw p-values or \code{"PValueFDR"} for Benjamini-Hochberg (BH) adjusted p-values.}
 
 \item{adjust}{Display model-based covariate-adjusted partial residuals.}
 
@@ -103,7 +95,7 @@ Variable labels are used if available in the data frame.
 }
 \section{Statistical results and provenance}{
 
-See \link{inference-results} for the shared \code{Results} and \code{Metadata} contract.
+See \link{inference-results} for the columns in \code{Results} and the model settings in \code{Metadata}.
 }
 
 \examples{
@@ -111,11 +103,11 @@ data(SampleData)
 data(SampleVariableTypes)
 
 # Attach labels and factor levels for readable axis titles and legend
-Labelled <- RevalueData(SampleData, SampleVariableTypes)$RevaluedData
+df_All <- RevalueData(SampleData, SampleVariableTypes)$RevaluedData
 
 # Categorical moderator: one regression line per Diagnosis group
 PlotInteractionEffectsContinuous(
-  Labelled,
+  df_All,
   interVar = "Diagnosis",
   outcome_var = "AXL",
   predictor_var = "age"
@@ -123,9 +115,13 @@ PlotInteractionEffectsContinuous(
 
 # Continuous moderator: lines at mean and +/- 1 SD of the moderator
 PlotInteractionEffectsContinuous(
-  Labelled,
+  df_All,
   interVar = "Adiponectin",
   outcome_var = "AXL",
   predictor_var = "age"
 )
+}
+\seealso{
+\code{\link[=PlotInteractionEffectsMatrix]{PlotInteractionEffectsMatrix()}},
+\code{\link[=PlotSigInteractions]{PlotSigInteractions()}}
 }

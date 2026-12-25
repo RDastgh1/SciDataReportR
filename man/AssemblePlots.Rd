@@ -25,7 +25,8 @@ AssemblePlots(
   LabelSize = 14,
   SuggestedBaseWidth = 4,
   SuggestedBaseHeight = 4,
-  ReturnMetadata = FALSE
+  ReturnMetadata = FALSE,
+  CommonLimits = FALSE
 )
 }
 \arguments{
@@ -40,7 +41,8 @@ AssemblePlots(
 
 \item{RemoveNULL}{Logical; remove NULL plots before assembly.}
 
-\item{CollectLegend}{Logical; combine legends into a shared legend.}
+\item{CollectLegend}{Use the first plot's legend for all panels. Set to
+FALSE if the panels use different variables, palettes or legend labels.}
 
 \item{LegendPosition}{Position of shared legend. One of
 \code{"top"}, \code{"bottom"}, \code{"left"}, \code{"right"}, or \code{"none"}.}
@@ -76,6 +78,14 @@ figure dimensions.}
 figure dimensions.}
 
 \item{ReturnMetadata}{Logical; if \code{TRUE}, returns plot plus metadata.}
+
+\item{CommonLimits}{Use \code{"x"}, \code{"y"} or \code{"both"} to share axis limits.
+TRUE shares continuous axes and leaves categorical axes alone. To match
+point sizes or continuous colors, specify the scales together, e.g.,
+\code{c("x", "size", "color")} or \code{c("y", "fill")}. The default is FALSE.
+Use the same units and transformation in each panel. Axis limits use the
+plotted layers after applying \code{GlobalLayers}. Set manual limits consistently
+across panels or omit them. Only Cartesian axes are supported.}
 }
 \value{
 If \code{ReturnMetadata = FALSE}, returns a ggplot object.
@@ -88,11 +98,12 @@ If \code{ReturnMetadata = TRUE}, returns a list containing:
 \item{SuggestedWidth}{Suggested figure width}
 \item{SuggestedHeight}{Suggested figure height}
 \item{NumPlots}{Number of plots}
+\item{CommonLimits}{Shared ranges in data units, when requested.}
 }
 }
 \description{
-A SciDataReportR wrapper around \code{\link[cowplot:plot_grid]{cowplot::plot_grid()}} and
-\code{\link[cowplot:get_legend]{cowplot::get_legend()}}. Cowplot supplies the underlying grid layout,
+A SciDataReportR wrapper around \ifelse{latex}{\code{cowplot::plot_grid()}}{\code{\link[cowplot:plot_grid]{cowplot::plot_grid()}}} and
+\ifelse{latex}{\code{cowplot::get_legend()}}{\code{\link[cowplot:get_legend]{cowplot::get_legend()}}}. Cowplot supplies the underlying grid layout,
 alignment, panel-label, and shared-legend tools; \code{AssemblePlots()} packages
 them into one reporting-oriented workflow.
 }
@@ -138,4 +149,20 @@ AssemblePlots(
   Labels = c("A", "B")
 )
 
+# Compare fuel economy across transmission types.
+plots <- lapply(split(mtcars, mtcars$am), function(df_Cars) {
+  ggplot2::ggplot(df_Cars, ggplot2::aes(wt, mpg)) +
+    ggplot2::geom_point() +
+    ggplot2::labs(x = "Weight (1,000 lb)", y = "Miles per gallon")
+})
+AssemblePlots(plots, CommonLimits = TRUE, Labels = c("Automatic", "Manual"))
+
+}
+\references{
+Wilke C (2025). cowplot: Streamlined Plot Theme and Plot Annotations for
+'ggplot2'. R package version 1.2.0. \doi{10.32614/CRAN.package.cowplot}
+}
+\seealso{
+\code{\link[=PlotGroupHeatmap]{PlotGroupHeatmap()}},
+\code{\link[=PlotGroupBoxplot]{PlotGroupBoxplot()}}
 }

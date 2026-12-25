@@ -16,16 +16,18 @@ CreateClusterModel_PCA_MClust(
   Scaling = NULL,
   ClusterVariableName = "Cluster",
   seed = 23492L,
-  pca_variance_threshold = 0.85,
+  variance_threshold = 0.85,
   stability_resamples = 0L,
   stability_progress = FALSE,
   stability_cores = NULL,
   k = NULL,
   model = NULL,
-  components = NULL,
+  n_components = NULL,
   boundary_margin_threshold = 0.2,
   boundary_entropy_threshold = 0.6,
-  crossfit_folds = 5L
+  crossfit_folds = 5L,
+  components = lifecycle::deprecated(),
+  pca_variance_threshold = lifecycle::deprecated()
 )
 }
 \arguments{
@@ -56,7 +58,7 @@ require OpenMx and are not supported by these pipelines.}
 
 \item{seed}{Root random seed; stability uses seed + 1. Random seed retained for reproducibility.}
 
-\item{pca_variance_threshold}{Cumulative variance retained by the existing PCA workflow.}
+\item{variance_threshold}{Proportion of cumulative variance to retain when \code{n_components} is NULL.}
 
 \item{stability_resamples}{Number of 90\% participant subsample refits used
 to estimate candidate reproducibility. Subsamples are drawn without
@@ -73,7 +75,7 @@ this budget.}
 
 \item{model}{Selected covariance-model number for finalize; do not also supply final_model.}
 
-\item{components}{Number of retained reduction components for finalize; NULL retains the variance-threshold rule.}
+\item{n_components}{Number of retained reduction components for finalize; NULL retains the variance-threshold rule.}
 
 \item{boundary_margin_threshold}{Boundary diagnostic threshold: margin below this value (default 0.2). Defines boundary membership after the cross-fitted distance-fit priority.}
 
@@ -83,6 +85,10 @@ this budget.}
 selected returned model is calibrated; each fold refits the finalized
 specification and preprocessing without re-selection. Candidate, stability
 and benchmark refits do not recursively calibrate.}
+
+\item{components}{Deprecated. Use \code{n_components}.}
+
+\item{pca_variance_threshold}{Deprecated. Use \code{variance_threshold}.}
 }
 \value{
 A frozen PCA and Gaussian-mixture pipeline with full-pipeline
@@ -94,9 +100,44 @@ Candidate metrics and the advisory recommendation are in
 uncertainty use the same interpretation as Mclust.
 }
 \description{
-Best for correlated continuous measures when clustering a
-lower-dimensional, frozen PCA representation is preferable to raw features.
+Use PCA to summarize correlated variables, then fit a Gaussian mixture model to
+the component scores.
 }
+\section{Data requirements}{
+
+Name ordered factors explicitly in \code{variables} to include them. The model uses
+their level ranks and applies the same ranks to new participants.
+
+Use one row per participant and one numeric column per measurement. Standardize
+measurements recorded in different units.
+}
+
+\section{Choosing the number of clusters}{
+
+Use \code{method = "exploratory"} to compare cluster counts in \code{k_range} and covariance
+structures in \code{models}. Use \code{method = "finalize"} with \code{final_k} and \code{final_model}
+to fit the selected solution.
+}
+
+\section{Evaluating cluster quality}{
+
+Review the loadings and compare information criteria, group sizes and posterior
+probabilities across models. Use \code{stability_resamples} to assess how often the
+groups recur in subsamples.
+}
+
+\section{Assigning new participants}{
+
+Pass the fitted model and the new data to \code{\link[=Cluster_Project]{Cluster_Project()}}. Apply the training
+PCA, then calculate group membership probabilities from the fitted mixture.
+}
+
+\section{Limitations}{
+
+A component can explain little overall variance and still distinguish groups.
+Check how the result changes with the number retained.
+}
+
 \section{Stability output}{
 
 Stability assesses internal reproducibility by full-pipeline 90\% participant
@@ -237,12 +278,10 @@ consensus co-assignment.
 
 \section{Native output scheme}{
 
-The nine non-SOM pipelines retain their existing clustering, preprocessing,
-probability and distance calculations; novelty now determines fit labels. Person-level results live in DataWithClusters, with integer Cluster
-(HDBSCAN noise is 0), input order preserved, and incomplete people retained.
-Native MCA training retains its existing treatment of missing categories:
-such a training row can remain assigned. Incomplete projected rows remain
-unmapped. This cleanup does not change that training/projection distinction.
+\code{DataWithClusters} retains the input rows in order. The \code{Cluster}
+column contains integer assignments. HDBSCAN uses 0 for noise.
+MCA can retain missing categories during training. \code{\link[=Cluster_Project]{Cluster_Project()}}
+uses available measurements when the minimum coverage requirement is met.
 Probabilistic workflows (Mclust, PCA + Mclust, MCA + Mclust and latent class)
 provide MembershipProbability (largest assigned-class posterior), Prob_1,
 Prob_2, etc. (person-level class posteriors), Entropy (normalized to 0-1),
@@ -296,24 +335,27 @@ seed + 2 modulo the largest R integer and stored under Specification$seeds.
 The added calibration phase restores the caller's random stream.
 }
 
-\examples{
-\donttest{
-data("SimulatedPhenotypeData")
-df_Training <- dplyr::filter(SimulatedPhenotypeData, .data$Cohort == "Training")
-vars_Numeric <- paste0("Var", 1:12)
-review <- CreateClusterModel_PCA_MClust(
-  df_Training, vars_Numeric, k_range = 2:4, models = 1,
-  stability_resamples = 2
-)
-review$ModelInfo_MClust$fit_table
-review$ModelInfo_MClust$AHP$recommendation
-review$plots$fit_plot
-review$plots$scree
-review$plots$loadings
-review$plots$profiles
-}
-}
 \references{
+\code{stats::prcomp()} calculates the component scores.
+\code{tidyLPA::estimate_profiles()} fits the mixture models with \code{mclust}.
+
+R Core Team (2026). R: A Language and Environment for Statistical
+Computing. R Foundation for Statistical Computing, Vienna, Austria.
+
+Rosenberg J, Beymer P, Anderson D, Van Lissa C, Schmidt J (2018).
+tidyLPA: An R Package to Easily Carry Out Latent Profile Analysis (LPA)
+Using Open-Source or Commercial Software. Journal of Open Source
+Software, 3(30), 978. \doi{10.21105/joss.00978}
+
+Scrucca L, Fraley C, Murphy TB, Raftery AE (2023). Model-Based
+Clustering, Classification, and Density Estimation Using mclust in R.
+Chapman and Hall/CRC. ISBN 978-1032234953. \doi{10.1201/9781003277965}
+
 Jolliffe IT, Cadima J. Principal component analysis: a review
 and recent developments. \emph{Phil Trans R Soc A.} 2016;374:20150202.
+}
+\seealso{
+\code{\link[=Cluster_Project]{Cluster_Project()}},
+\code{\link[=Cluster_CompareModels]{Cluster_CompareModels()}},
+\code{\link[=Cluster_CompareMethodStability]{Cluster_CompareMethodStability()}}
 }

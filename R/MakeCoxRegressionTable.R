@@ -1,20 +1,36 @@
-#' Cox Proportional Hazards Regression Table
+#' Survival analysis with Cox regression or Kaplan-Meier curves
 #'
-#' Fits one Cox proportional hazards model per event-predictor pair and returns
-#' report-ready tables plus a tidy results dataframe compatible with
-#' [PlotForestFromTable()].
+#' Use Cox regression to estimate hazard ratios for one predictor at a time
+#' with optional covariates. Use Kaplan-Meier to estimate the probability
+#' of remaining event-free over time, overall or by group.
 #'
+#' @param method `"cox"` (default) or `"kaplan_meier"`.
+#' @param group_var Optional categorical grouping variable for Kaplan-Meier.
+#'   Supply one event and omit `predictor_vars` and `covariates` for this method.
+#' @param log_rank Compare the groups with an unadjusted log-rank test.
+#'   Requires at least two observed groups and events with overlapping follow-up.
 #' @details
-#' Each model has the form `Surv(time_var, event) ~ predictor + covariates`.
-#' Without `design`, models are fit with [survival::coxph()]. When `design` is
+#' Supply one row per participant with follow-up to the event or last contact.
+#' Kaplan-Meier uses `survival::survfit()` and optionally `survival::survdiff()`
+#' with rho = 0. Each group contributes a curve up to its last observation.
+#' A missing median means the curve never reached 0.5. Use [Survival_Plot()]
+#' to display the curves or a forest plot of hazard ratios.
+#'
+#' Each Cox model has the form `Surv(time_var, event) ~ predictor + covariates`.
+#' Without `design`, models are fit with \ifelse{latex}{\code{survival::coxph()}}{\code{\link[survival:coxph]{survival::coxph()}}}. When `design` is
 #' a `survey.design`, the corresponding design variables are used and models
-#' are fit with [survey::svycoxph()]. `N` and `Events` are unweighted analytic
-#' row counts in both cases.
+#' are fit with \ifelse{latex}{\code{survey::svycoxph()}}{\code{\link[survey:svycoxph]{survey::svycoxph()}}}. `N` and `Events` are unweighted analytic
+#' row counts in both cases. Survey intervals use the design-based covariance.
+#' A warning flags fewer than 30 effective events per fitted coefficient
+#' using the Kish effective sample size of the event weights. This heuristic
+#' does not assess clustering or guarantee small-sample coverage.
 #'
 #' Numeric events must be coded 0/1. Logical events use `TRUE` as the event.
 #' For two-level factors, the second factor level is the event. Character event
 #' variables are deliberately rejected so the event ordering is never implicit.
 #'
+#' @param Standardize Deprecated. Use `standardize`.
+#' @param ReturnModels Deprecated. Use `return_models`.
 #' @param data Data frame containing the time, event, predictor, and covariate
 #'   variables. When `design` is supplied, `data` provides the variable-label
 #'   contract and the design variables provide the modeling data.
@@ -23,72 +39,129 @@
 #' @param predictor_vars Character vector naming predictors.
 #' @param covariates Optional character vector naming adjustment variables.
 #' @param design Optional `survey.design` whose variables contain all model
-#'   variables. Models are fit with [survey::svycoxph()] when supplied.
+#'   variables. Models are fit with \ifelse{latex}{\code{survey::svycoxph()}}{\code{\link[survey:svycoxph]{survey::svycoxph()}}} when supplied.
 #' @param reference_levels Optional named list or named character vector giving
 #'   the reference level for categorical predictors. Unspecified predictors
 #'   retain their first factor level.
-#' @param Standardize Logical. If `TRUE`, standardize numeric predictors and
+#' @param standardize Logical. If `TRUE`, standardize numeric predictors and
 #'   covariates within each model's complete-case analysis set.
 #' @param FDR Logical. If `TRUE`, add `FDR`, adjusted across all returned rows
 #'   using [ApplyFDRCorrection()].
 #' @param FDRAlpha Legacy significance-threshold alias, retained in metadata.
 #'   An explicitly supplied `Pthresh` takes precedence; `PVar` selects the p-value source.
 #' @param IncludeTrendSymbol Logical; add a plus sign for `0.05 < p <= 0.10`.
-#' @param CheckPH Logical. If `TRUE`, calculate the global [survival::cox.zph()]
+#' @param CheckPH Logical. If `TRUE`, calculate the global \ifelse{latex}{\code{survival::cox.zph()}}{\code{\link[survival:cox.zph]{survival::cox.zph()}}}
 #'   p-value for ordinary Cox models. Survey models return `NA`.
-#' @param ReturnModels Logical. If `TRUE`, retain fitted models in
+#' @param return_models Logical. If `TRUE`, retain fitted models in
 #'   `ModelSummaries`.
 #' @param Relabel Logical. If `TRUE`, use attached variable labels.
 #' @param TreatOrdinalAs How ordered predictors and covariates are handled.
 #'
-#' @return A list containing:
+#' @return For Kaplan-Meier, `Results` contains time, group, number at risk,
+#'   events, censored observations, survival estimates and 95% confidence limits.
+#'   `Summary` and `FormattedTable` report group sizes, events and median
+#'   survival time. `LogRank` contains the requested
+#'   test or NULL. `ModelSummaries` optionally retains the fitted curve.
+#'   Both methods include `Diagnostics` for coverage and `Metadata` for settings.
+#'   Cox regression returns the following components.
 #' * `FormattedTable`: a report-facing `gt` table.
 #' * `LargeTable`: a detailed `gt` table.
 #' * `Results`: one row per predictor coefficient, with the tidy regression
 #'   fields used by [MakeUnivariateRegressionTable()] plus `Events`,
 #'   `Concordance`, `PH_PValue`, and (when requested) `FDR`.
-#' * `ModelSummaries`: fitted models when `ReturnModels = TRUE`, otherwise
+#' * `ModelSummaries`: fitted models when `return_models = TRUE`, otherwise
 #'   `NULL`.
 #' * `Metadata`: event coding, modeling engine, and analysis settings.
 #'
-#' @examples
-#' lung <- survival::lung
-#' lung$event <- lung$status == 2
-#' attr(lung$age, "label") <- "Age"
+#' @references
+#' Standard models use `survival::coxph()`. Survey models use
+#' `survey::svycoxph()`.
 #'
-#' cox_results <- MakeCoxRegressionTable(
-#'   data = lung,
-#'   time_var = "time",
-#'   event_vars = "event",
-#'   predictor_vars = c("age", "sex")
-#' )
-#' cox_results$FormattedTable
-#' PlotForestFromTable(cox_results$Results)
+#' Therneau T (2026). A Package for Survival Analysis in R. R package
+#' version 3.8-6. \doi{10.32614/CRAN.package.survival}
+#'
+#' Lumley T (2026). survey: analysis of complex survey samples. R package
+#' version 4.5. \doi{10.32614/CRAN.package.survey}
+#'
+#' @examples
+#' df_Lung <- survival::lung
+#' df_Lung$event <- df_Lung$status == 2
+#' df_Lung$sex <- factor(df_Lung$sex, levels = 1:2, labels = c("Male", "Female"))
+#' attr(df_Lung$time, "label") <- "Follow-up (days)"
+#' attr(df_Lung$sex, "label") <- "Sex"
+#' attr(df_Lung$event, "label") <- "Death"
+#'
+#' # How long did it take for half of each group to experience the event?
+#' km <- Survival_Analyze(df_Lung, "time", "event", method = "kaplan_meier",
+#'   group_var = "sex", log_rank = TRUE)
+#' km$FormattedTable
+#' km$LogRank
+#' Survival_Plot(km)
+#'
+#' # How does the hazard compare after accounting for age?
+#' cox <- Survival_Analyze(df_Lung, "time", "event", predictor_vars = "sex",
+#'   covariates = "age")
+#' cox$FormattedTable
+#' Survival_Plot(cox)
 #'
 #' @seealso [MakeUnivariateRegressionTable()], [PlotForestFromTable()],
 #'   [ApplyFDRCorrection()]
 #' @export
 #' @inheritParams inference-results
 #' @section Statistical results and provenance:
-#' See [inference-results] for the shared `Results` and `Metadata` contract.
-MakeCoxRegressionTable <- function(data,
+#' For Cox models see [inference-results] for the columns in `Results` and the model settings in `Metadata`.
+Survival_Analyze <- function(data,
     time_var,
     event_vars,
-    predictor_vars,
+    predictor_vars = NULL,
     covariates = NULL,
     design = NULL,
     reference_levels = NULL,
-    Standardize = FALSE,
+    standardize = FALSE,
     FDR = TRUE,
     FDRAlpha = 0.05,
     IncludeTrendSymbol = FALSE,
     CheckPH = TRUE,
-    ReturnModels = FALSE,
+    return_models = FALSE,
     Relabel = TRUE,
     TreatOrdinalAs = "Categorical",
     Pthresh = 0.05,
-    PVar = "PValue") {
-  .scidr_inference <- ScidrStartInference("MakeCoxRegressionTable", match.call(), environment())
+    PVar = "PValue",
+    Standardize = lifecycle::deprecated(),
+    ReturnModels = lifecycle::deprecated(),
+    method = c("cox", "kaplan_meier"),
+    group_var = NULL,
+    log_rank = FALSE) {
+  method <- match.arg(method)
+  ScidrCoxValidateFlag(log_rank, "log_rank")
+  if (lifecycle::is_present(Standardize)) {
+    if (!missing(standardize)) stop("Supply only one of Standardize and standardize.")
+    lifecycle::deprecate_warn("23.0.0", "Survival_Analyze(Standardize)", "Survival_Analyze(standardize)")
+    standardize <- Standardize
+  }
+  Standardize <- standardize
+  if (lifecycle::is_present(ReturnModels)) {
+    if (!missing(return_models)) stop("Supply only one of ReturnModels and return_models.")
+    lifecycle::deprecate_warn("23.0.0", "Survival_Analyze(ReturnModels)", "Survival_Analyze(return_models)")
+    return_models <- ReturnModels
+  }
+  ReturnModels <- return_models
+  if (method == "kaplan_meier") {
+    if (!is.null(predictor_vars) || !is.null(covariates) || !is.null(design) ||
+        !is.null(reference_levels) || !identical(standardize, FALSE)) {
+      stop("Kaplan-Meier is unadjusted. Use group_var for groups and method = 'cox' for predictors, covariates or survey designs.")
+    }
+    if (!missing(FDR) || !missing(FDRAlpha) || !missing(IncludeTrendSymbol) ||
+        !missing(CheckPH) || !missing(TreatOrdinalAs) || !missing(Pthresh) || !missing(PVar)) {
+      stop("Cox model settings do not apply to Kaplan-Meier. Use log_rank = TRUE to compare groups.")
+    }
+    return(ScidrKaplanMeier(data, time_var, event_vars, group_var, log_rank,
+      return_models, Relabel, match.call()))
+  }
+  if (!is.null(group_var) || log_rank) {
+    stop("group_var and log_rank require method = 'kaplan_meier'.")
+  }
+  .scidr_inference <- ScidrStartInference("Survival_Analyze", match.call(), environment())
   on.exit({
     if (!is.null(returnValue())) {
       return(ScidrFinishInference(returnValue(), .scidr_inference, environment()))
@@ -124,7 +197,7 @@ MakeCoxRegressionTable <- function(data,
   }
   if (!requireNamespace("survival", quietly = TRUE)) {
     stop(
-      "Package 'survival' is required by MakeCoxRegressionTable(). ",
+      "Package 'survival' is required by Survival_Analyze(). ",
       "Install it with install.packages('survival').",
       call. = FALSE
     )
@@ -138,12 +211,14 @@ MakeCoxRegressionTable <- function(data,
   }
   if (!requireNamespace("gt", quietly = TRUE)) {
     stop(
-      "Package 'gt' is required by MakeCoxRegressionTable(). ",
+      "Package 'gt' is required by Survival_Analyze(). ",
       "Install it with install.packages('gt').",
       call. = FALSE
     )
   }
 
+  .CheckModelRoles(c(time_var, event_vars), predictor_vars, covariates)
+  if (time_var %in% event_vars) stop("Use different columns for time and event.")
   all_model_vars <- unique(c(time_var, event_vars, predictor_vars, covariates))
   missing_vars <- setdiff(all_model_vars, names(data))
   if (length(missing_vars) > 0) {
@@ -171,7 +246,7 @@ MakeCoxRegressionTable <- function(data,
     c("Categorical", "Continuous", "Both", "Exclude")
   )
   if (TreatOrdinalAs == "Both") {
-    stop("TreatOrdinalAs = 'Both' is not meaningful for MakeCoxRegressionTable().", call. = FALSE)
+    stop("TreatOrdinalAs = 'Both' is not meaningful for Survival_Analyze().", call. = FALSE)
   }
   ordinal_vars <- unique(c(predictor_vars, covariates))
   ordinal_data <- if (is.null(design)) data else design$variables
@@ -221,6 +296,10 @@ MakeCoxRegressionTable <- function(data,
   }
 
   modeling_data <- if (is.null(design)) data else design$variables
+  follow_up <- modeling_data[[time_var]]
+  if (any(!is.na(follow_up) & (!is.finite(follow_up) | follow_up < 0))) {
+    stop("Follow-up time must be finite and non-negative.")
+  }
   event_info <- lapply(event_vars, function(event_var) {
     ScidrCoxPrepareEvent(modeling_data[[event_var]], event_var)
   })
@@ -234,12 +313,15 @@ MakeCoxRegressionTable <- function(data,
   }
 
   results_list <- list()
+  input_rows <- if (is.null(design)) nrow(data) else nrow(design$variables)
+  included <- rep(FALSE, input_rows)
   model_list <- list()
   engine <- if (is.null(design)) "coxph" else "svycoxph"
 
   for (event_var in event_vars) {
     event_models <- list()
     for (predictor in predictor_vars) {
+      n_model <- NA_integer_
       model_vars <- unique(c(time_var, event_var, predictor, covariates))
       tryCatch(expr = {
         if (is.null(design)) {
@@ -254,12 +336,12 @@ MakeCoxRegressionTable <- function(data,
           events_model <- sum(df_Model[[event_var]])
           ScidrCoxValidateAnalysisSet(n_model, events_model)
           formula <- ScidrCoxFormula(time_var, event_var, c(predictor, covariates))
-          model <- ScidrObserveInference(survival::coxph(
+          model <- RegressionCoxFit(ScidrObserveInference(survival::coxph(
             formula = formula,
             data = df_Model,
             model = ReturnModels,
             x = ReturnModels
-          ))
+          )))
         } else {
           complete_rows <- stats::complete.cases(design$variables[, model_vars, drop = FALSE])
           design_model <- design[complete_rows, ]
@@ -272,9 +354,19 @@ MakeCoxRegressionTable <- function(data,
           events_model <- sum(design_model$variables[[event_var]])
           ScidrCoxValidateAnalysisSet(n_model, events_model)
           formula <- ScidrCoxFormula(time_var, event_var, c(predictor, covariates))
-          model <- ScidrObserveInference(survey::svycoxph(formula = formula, design = design_model))
+          model <- RegressionCoxFit(ScidrObserveInference(survey::svycoxph(formula = formula, design = design_model)))
         }
 
+        if (!is.null(design)) {
+          w <- stats::weights(design_model, type = "sampling")[design_model$variables[[event_var]] == 1]
+          effective_events <- sum(w)^2 / sum(w^2)
+          if (effective_events < 30 * length(stats::coef(model))) {
+            warning("Sparse weighted Cox fit for ", event_var, " and ", predictor,
+                    ". Effective events = ", round(effective_events, 1),
+                    ". Wald intervals and p-values may be unreliable.", call. = FALSE)
+          }
+        }
+        included <- included | complete_rows
         # summary.svycoxph() prints the survey design; capture it so reports stay clean
         utils::capture.output(model_summary <- summary(model))
         coefficient_table <- as.data.frame(model_summary$coefficients)
@@ -291,10 +383,13 @@ MakeCoxRegressionTable <- function(data,
         }
 
         raw_estimate <- coefficient_table[["coef"]]
-        std_error <- coefficient_table[["se(coef)"]]
+        std_error <- unname(sqrt(diag(stats::vcov(model)))[predictor_indices])
         estimate <- exp(raw_estimate)
         conf_low <- exp(raw_estimate - stats::qnorm(0.975) * std_error)
         conf_high <- exp(raw_estimate + stats::qnorm(0.975) * std_error)
+        if (any(!is.finite(c(estimate, conf_low, conf_high))) || any(std_error <= 0)) {
+          stop("Invalid Cox coefficient uncertainty")
+        }
         p_value <- coefficient_table[["Pr(>|z|)"]]
         predictor_label <- display_labels[[predictor]]
         source_data <- if (is.null(design)) df_Model else design_model$variables
@@ -346,6 +441,7 @@ MakeCoxRegressionTable <- function(data,
           event_models[[predictor]] <- model
         }
       }, error = function(e) {
+        ScidrRecordInferenceFailure(event_var, predictor, conditionMessage(e), n_model)
         warning(
           "Error processing event '", event_var, "' and predictor '", predictor,
           "': ", conditionMessage(e),
@@ -380,6 +476,7 @@ MakeCoxRegressionTable <- function(data,
     )
   }))
   metadata <- list(
+    InputRows = input_rows, ExcludedRows = which(!included),
     Outcomes = outcomes_metadata,
     AnalysisSettings = list(
       Method = engine,
@@ -461,7 +558,7 @@ ScidrCoxPrepareEvent <- function(x, event_var) {
     return(list(Value = as.integer(x), ReferenceLevel = "FALSE", EventLevel = "TRUE"))
   }
   if (is.factor(x)) {
-    observed <- droplevels(non_missing)
+    observed <- if (nlevels(x) == 2L && length(non_missing)) non_missing else droplevels(non_missing)
     if (nlevels(observed) != 2) {
       stop("Event variable '", event_var, "' must be a two-level factor.", call. = FALSE)
     }
@@ -483,7 +580,6 @@ ScidrCoxPrepareEvent <- function(x, event_var) {
 ScidrCoxValidateAnalysisSet <- function(n_model, events_model) {
   if (n_model == 0) stop("no complete cases remain")
   if (events_model == 0) stop("no events remain after removing missing values")
-  if (events_model == n_model) stop("no censored observations remain after removing missing values")
 }
 
 ScidrCoxStandardizeData <- function(data, variables, Standardize) {

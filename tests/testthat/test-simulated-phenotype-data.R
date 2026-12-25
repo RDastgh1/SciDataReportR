@@ -45,11 +45,11 @@ test_that("categorical benchmark supports truth-known LCA and MCA examples", {
   model_LCA <- CreateClusterModel_LatentClass(
     df_Training, vars_Categorical, method = "finalize", final_k = 4,
     nrep = 5)
-  projected_LCA <- ProjectCluster(model_LCA, df_Projection)
+  projected_LCA <- Cluster_Project(model_LCA, df_Projection)
   model_MCA <- CreateClusterModel_MCA_MClust(
     df_Training, vars_Categorical, method = "finalize", final_k = 4,
     final_model = 1)
-  projected_MCA <- ProjectCluster(model_MCA, df_Projection)
+  projected_MCA <- Cluster_Project(model_MCA, df_Projection)
 
   expect_gte(mclust::adjustedRandIndex(
     df_Training$TruthCluster,

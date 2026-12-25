@@ -1,0 +1,72 @@
+.sdr-topics, .sdr-topics p, .sdr-links, #sdr-filter:not([hidden]) {
+  display: flex;
+  align-items: center;
+  flex-wrap: wrap;
+  gap: .6rem 1rem;
+}
+.sdr-topics { margin: 1rem 0 2rem; }
+.sdr-topics a {
+  display: inline-block;
+  line-height: 1.4;
+  padding: .35rem .7rem;
+  border: 1px solid currentColor;
+  border-radius: .35rem;
+  text-decoration: none;
+}
+.sdr-topics a:hover { text-decoration: underline; }
+#sdr-query {
+  flex: 1 1 15rem;
+  min-width: 0;
+  border: 1px solid #788692;
+  border-radius: .35rem;
+  padding: .45rem .7rem;
+}
+.sdr-grid {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(min(100%, 19rem), 1fr));
+  gap: 1.2rem;
+  align-items: start;
+}
+.sdr-figure, .sdr-section, #visualization-gallery { scroll-margin-top: 6rem; }
+.sdr-figure {
+  padding: 1rem;
+  border: 1px solid #bfcbd1;
+  border-radius: .5rem;
+  min-width: 0;
+  overflow-wrap: anywhere;
+}
+.sdr-figure h4 { font-size: 1.08rem; margin: 0 0 .7rem; line-height: 1.4; }
+.sdr-preview { cursor: zoom-in; }
+.sdr-preview img { display: block; width: 100%; height: auto; background: white; }
+.sdr-caption { font-size: .94rem; line-height: 1.45; margin: .7rem 0 0; }
+.sdr-links { font-size: .9rem; margin-top: .75rem; }
+.sdr-links code { white-space: normal; overflow-wrap: anywhere; }
+.sdr-figure details { border-top: 1px solid #bbc9d1; margin-top: .8rem; padding-top: .5rem; }
+.sdr-figure pre, .sdr-install pre { white-space: pre-wrap; overflow-wrap: anywhere; margin-top: .75rem; }
+.sdr-figure summary, .sdr-install summary { font-weight: 600; cursor: pointer; }
+.sdr-top { display: inline-block; margin: 1rem 0; font-size: .9rem; }
+.sdr-section h3 { margin: 1.6rem 0 1rem; }
+.sdr-grid .sdr-figure:has(details[open]) { grid-column: 1 / -1; }
+.sdr-figure:has(details[open]) img { max-width: 44rem; margin: auto; }
+.sdr-topics p { margin-bottom: 0; }
+.sdr-section, .sdr-topics, .sdr-links { hyphens: none; }
+.sdr-topics a[hidden], .sdr-section[hidden], .sdr-figure[hidden] { display: none; }
+@media (max-width: 480px) {
+  .sdr-topics p { gap: .5rem; }
+  .sdr-topics a { font-size: .86rem; padding: .3rem .45rem; }
+  #sdr-query { flex-basis: 100%; }
+}
+#gallery-PlotPairwiseMiningMatrix, #gallery-PlotMiningMatrix { grid-column: 1 / -1; }
+.sdr-interactive {
+  display: inline-block;
+  margin-left: .6rem;
+  padding: .2rem .45rem;
+  font-size: .75rem;
+  color: #125d63;
+  background: #e2f5f1;
+  border-radius: .3rem;
+}
+.sdr-merge { max-width: 44rem; margin-bottom: 1.7rem; }
+.sdr-merge h4 { font-size: 1rem; }
+.sdr-merge details { margin-top: .65rem; }
+.sdr-merge pre { white-space: pre-wrap; overflow-wrap: anywhere; }

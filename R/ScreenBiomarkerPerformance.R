@@ -1,64 +1,86 @@
 #' Screen biomarker performance across outcomes
 #'
-#' Applies [EvaluateBiomarkerPerformance()] across many candidate biomarkers and
-#' one or more binary or continuous outcomes. Each biomarker-outcome pair uses
-#' all complete observations available for that pair and the requested
-#' covariates. The function returns comparison tables and screening plots,
+#' Applies [Biomarker_EvaluatePerformance()] across many candidate biomarkers and
+#' one or more binary or continuous outcomes. The function returns comparison tables and screening plots,
 #' including an interactive-ready heatmap whose cells contain hover text.
 #'
+#' @param PositiveLevel Deprecated. Use `positive_level`.
+#' @param OutcomeType Deprecated. Use `outcome_type`.
+#' @param TreatOrdinalAs Compare ordered biomarkers as groups or use `"Continuous"` for their level ranks.
+#'   Use `outcome_type = "continuous"` to analyze an ordered outcome by rank.
 #' @param data A data frame.
+#' @param AnalysisSample By default, `"per_biomarker"` uses all complete
+#'   observations for each biomarker, outcome and covariates. Use `"common"`
+#'   to compare biomarkers in the same participants. For each outcome, include
+#'   rows with observed values for that outcome, every requested biomarker and
+#'   all covariates. Exclude nonfinite numeric values. Missing measurements for
+#'   other outcomes do not affect this comparison. Check the original row
+#'   numbers in each evaluation's `Predictions$Row` and `Metadata$ExcludedRows`.
 #' @param outcome_vars Character vector of outcome variable names.
 #' @param biomarker_vars Character vector of biomarker variable names.
 #' @param covariates Optional character vector of covariate variable names.
-#' @param PositiveLevel Optional positive level. Supply one value for all binary
+#' @param positive_level Optional positive level. Supply one value for all binary
 #'   outcomes or a named character vector with names matching `outcome_vars`.
-#' @param OutcomeType One of `"auto"`, `"binary"`, or `"continuous"`, applied
+#' @param outcome_type One of `"auto"`, `"binary"`, or `"continuous"`, applied
 #'   to all outcomes unless auto-detection is used.
 #' @param Validation One of `"none"`, `"bootstrap"`, or
 #'   `"cross_validation"`.
 #' @param BootstrapR Number of bootstrap resamples for internal validation.
+#' @param id_var Optional participant ID column. Visits from a participant
+#'   stay together during validation and bootstrap resampling. See
+#'   [Biomarker_EvaluatePerformance()] for how intervals are calculated.
 #' @param CVFolds Number of cross-validation folds.
 #' @param CIBootstrapR Number of bootstrap resamples for performance confidence
 #'   intervals.
 #' @param CILevel Confidence level. Default is `0.95`.
-#' @param HeatmapMetric Performance metric shown by the heatmap fill. Default is
-#'   `"AdjustedAUC"`. Common alternatives are `"AUC"`, `"DeltaAUC"`,
-#'   `"AdjustedR2"`, and `"DeltaR2"`.
+#' @param HeatmapMetric For binary outcomes, `"AdjustedAUC"` shows the AUC of the
+#'   adjusted model from `$PerformanceTable`. “Adjusted” refers to covariates. For
+#'   validation estimates, inspect the individual objects in `$Evaluations`.
 #' @param seed Random seed used for resampling.
 #' @param Relabel Logical indicating whether labels should be used when available.
 #' @param codebook Optional data frame with columns `Variable` and `Label`.
 #' @param cluster_rows,cluster_columns Logical; cluster heatmap rows and columns.
 #'
-#' @return A named list with `PerformanceTable`, `RegressionTable`,
-#'   `ThresholdTable`, `FailureTable`, `Evaluations`, `Plots`, and `Metadata`.
-#'   For binary outcomes, `Plots` also includes `BiomarkerPanels` (raw
-#'   outcome-stratified distributions for continuous biomarkers) and `ROCFacets`
-#'   (adjusted ROC curves), each annotated with pair-specific performance.
+#' @return `Validation` combines the validation metrics across pairs. For fold
+#'   or bootstrap details, see `ValidationDetails` within each entry of `Evaluations`.
+#'   Check `$FailureTable` and the sample size for each biomarker–outcome
+#' pair before comparing performance. Use `$PerformanceTable` for model metrics,
+#' `$Plots$Heatmap` for the overview and `$Evaluations` for individual fits. The
+#' result also includes `$RegressionTable`, `$ThresholdTable`, `$AxisOrder`,
+#' `$Results` and `$Metadata`.
+#'
+#' @references
+#' The ROC analysis for each biomarker uses `pROC`.
+#'
+#' Robin X, Turck N, Hainard A, Tiberti N, Lisacek F, Sanchez J, Müller M
+#' (2011). pROC: an open-source package for R and S+ to analyze and compare
+#' ROC curves. BMC Bioinformatics, 12, 77. \doi{10.1186/1471-2105-12-77}
 #'
 #' @examples
-#' \dontrun{
-#' screen <- ScreenBiomarkerPerformance(
-#'   data = df,
-#'   outcome_vars = c("DiseaseCohort", "Progression"),
-#'   biomarker_vars = c("NfL", "GFAP", "Acrocyanosis"),
-#'   covariates = c("Age", "Sex")
+#' data(SampleData)
+#' data(SampleVariableTypes)
+#' df_All <- RevalueData(SampleData, SampleVariableTypes)$RevaluedData
+#' screen <- Biomarker_ScreenPerformance(
+#'   df_All, outcome_vars = "Diagnosis", biomarker_vars = c("Ab_42", "tau"),
+#'   covariates = "age", positive_level = "Impaired", AnalysisSample = "common",
+#'   codebook = SampleVariableTypes
 #' )
-#'
-#' screen$PerformanceTable
-#' screen$Plots$Heatmap
-#' screen$Plots$Heatmap %>% add_biomarker_values()
-#' }
+#' screen$PerformanceTable[c("BiomarkerLabel", "N", "AdjustedAUC", "DeltaAUC")]
+#' screen$Plots$IncrementalAUC
 #' @export
 #' @inheritParams inference-results
 #' @section Statistical results and provenance:
-#' See [inference-results] for the shared `Results` and `Metadata` contract.
-ScreenBiomarkerPerformance <- function(
+#' See [inference-results] for the columns in `Results` and the model settings in `Metadata`.
+#' @seealso [See full example](https://rdastgh1.github.io/SciDataReportR/articles/BiomarkerPerformance.html)
+#' @seealso [Biomarker_EvaluatePerformance()],
+#'   [DiagnosticLR_CreateTable()]
+Biomarker_ScreenPerformance <- function(
     data,
     outcome_vars,
     biomarker_vars,
     covariates = NULL,
-    PositiveLevel = NULL,
-    OutcomeType = c("auto", "binary", "continuous"),
+    positive_level = NULL,
+    outcome_type = c("auto", "binary", "continuous"),
     Validation = c("none", "bootstrap", "cross_validation"),
     BootstrapR = 500,
     CVFolds = 10,
@@ -71,8 +93,26 @@ ScreenBiomarkerPerformance <- function(
     cluster_rows = FALSE,
     cluster_columns = FALSE,
     Pthresh = 0.05,
-    PVar = "PValue") {
-  .scidr_inference <- ScidrStartInference("ScreenBiomarkerPerformance", match.call(), environment())
+    PVar = "PValue",
+    TreatOrdinalAs = "Categorical",
+    PositiveLevel = lifecycle::deprecated(),
+    OutcomeType = lifecycle::deprecated(), id_var = NULL,
+    AnalysisSample = c("per_biomarker", "common")) {
+  AnalysisSample <- match.arg(AnalysisSample)
+  if (lifecycle::is_present(PositiveLevel)) {
+    if (!missing(positive_level)) stop("Supply only one of PositiveLevel and positive_level.")
+    lifecycle::deprecate_warn("23.0.0", "Biomarker_ScreenPerformance(PositiveLevel)", "Biomarker_ScreenPerformance(positive_level)")
+    positive_level <- PositiveLevel
+  }
+  PositiveLevel <- positive_level
+  if (lifecycle::is_present(OutcomeType)) {
+    if (!missing(outcome_type)) stop("Supply only one of OutcomeType and outcome_type.")
+    lifecycle::deprecate_warn("23.0.0", "Biomarker_ScreenPerformance(OutcomeType)", "Biomarker_ScreenPerformance(outcome_type)")
+    outcome_type <- OutcomeType
+  }
+  OutcomeType <- outcome_type
+  TreatOrdinalAs <- match.arg(TreatOrdinalAs, c("Categorical", "Continuous"))
+  .scidr_inference <- ScidrStartInference("Biomarker_ScreenPerformance", match.call(), environment())
   on.exit({
     if (!is.null(returnValue())) {
       return(ScidrFinishInference(returnValue(), .scidr_inference, environment()))
@@ -80,7 +120,7 @@ ScreenBiomarkerPerformance <- function(
   }, add = TRUE)
 
 
-  OutcomeType <- match.arg(OutcomeType)
+  OutcomeType <- match.arg(outcome_type)
   Validation <- match.arg(Validation)
   if (!is.logical(cluster_rows) || length(cluster_rows) != 1 || is.na(cluster_rows)) {
     stop("cluster_rows must be TRUE or FALSE.", call. = FALSE)
@@ -136,6 +176,11 @@ ScreenBiomarkerPerformance <- function(
     stop("No valid biomarker_vars remain.", call. = FALSE)
   }
 
+  .ResamplingIDs(data, id_var)
+  if (length(intersect(id_var, c(outcome_vars, biomarker_vars, covariates)))) {
+    stop("Use a separate ID column for resampling.")
+  }
+  ScidrCheckPositiveLevels(PositiveLevel, outcome_vars)
   positive_for_outcome <- function(outcome) {
     if (is.null(PositiveLevel)) return(NULL)
     if (length(PositiveLevel) == 1 && is.null(names(PositiveLevel))) {
@@ -157,17 +202,28 @@ ScreenBiomarkerPerformance <- function(
   failure_rows <- list()
 
   for (outcome in outcome_vars) {
+    df_Outcome <- data
+    if (AnalysisSample == "common") {
+      # Mask the outcome locally to keep input row numbers and validation IDs.
+      vars_Required <- unique(c(outcome, biomarker_vars, covariates))
+      df_Required <- data[, vars_Required, drop = FALSE]
+      keep <- stats::complete.cases(df_Required)
+      for (column in df_Required) if (is.numeric(column)) keep <- keep & is.finite(column)
+      df_Outcome[[outcome]][!keep] <- NA
+    }
     for (biomarker in biomarker_vars) {
       key <- paste(outcome, biomarker, sep = " :: ")
 
       evaluation <- tryCatch(
-        EvaluateBiomarkerPerformance(
-          data = data,
+        Biomarker_EvaluatePerformance(
+          data = df_Outcome,
+          id_var = id_var,
           outcome_var = outcome,
           biomarker_var = biomarker,
           covariates = covariates,
-          PositiveLevel = positive_for_outcome(outcome),
-          OutcomeType = OutcomeType,
+          positive_level = positive_for_outcome(outcome),
+          outcome_type = OutcomeType,
+          TreatOrdinalAs = TreatOrdinalAs,
           Validation = Validation,
           BootstrapR = BootstrapR,
           CVFolds = CVFolds,
@@ -176,7 +232,7 @@ ScreenBiomarkerPerformance <- function(
           seed = seed,
           Relabel = Relabel,
           codebook = codebook,
-          Verbose = FALSE
+          verbose = FALSE
         ),
         error = function(e) {
           failure_rows[[length(failure_rows) + 1]] <<- tibble::tibble(
@@ -267,6 +323,13 @@ ScreenBiomarkerPerformance <- function(
         )
       }
 
+      screen_row$NParticipants <- metadata$NParticipants
+      screen_row$ModelStatus <- adjusted_row$Status[1]
+      if (adjusted_row$Status[1] != "ok") {
+        failure_rows[[length(failure_rows) + 1L]] <- tibble::tibble(
+          Outcome = outcome, Biomarker = biomarker, Status = adjusted_row$Status[1],
+          Note = adjusted_row$Note[1])
+      }
       performance_rows[[length(performance_rows) + 1]] <- screen_row
 
       if (nrow(evaluation$RegressionTable) > 0) {
@@ -292,9 +355,11 @@ ScreenBiomarkerPerformance <- function(
   }
 
   if (length(performance_rows) == 0) {
-    out <- ScidrEmptyLegacyInference("ScreenBiomarkerPerformance")
+    out <- ScidrEmptyLegacyInference("Biomarker_ScreenPerformance")
     out$FailureTable <- dplyr::bind_rows(failure_rows)
     out$Evaluations <- evaluation_list
+    out$Metadata$AnalysisSample <- AnalysisSample
+    out$Metadata$PairwiseCompleteCases <- AnalysisSample == "per_biomarker"
     return(out)
   }
 
@@ -383,7 +448,7 @@ ScreenBiomarkerPerformance <- function(
           .data$BiomarkerLabel, "<br>",
           .data$OutcomeLabel, "<br><br>",
           "Adjusted AUC: ", sprintf("%.3f", .data$AdjustedAUC), "<br>",
-          "95% CI: ", sprintf("%.3f", .data$AdjustedAUC_Lower), " to ", sprintf("%.3f", .data$AdjustedAUC_Upper), "<br>",
+          format(100 * CILevel, trim = TRUE), "% CI: ", sprintf("%.3f", .data$AdjustedAUC_Lower), " to ", sprintf("%.3f", .data$AdjustedAUC_Upper), "<br>",
           "Biomarker AUC: ", sprintf("%.3f", .data$AUC), "<br>",
           "Covariate AUC: ", sprintf("%.3f", .data$CovariateAUC), "<br>",
           "Delta AUC: ", sprintf("%+.3f", .data$DeltaAUC), "<br>",
@@ -534,7 +599,7 @@ ScreenBiomarkerPerformance <- function(
     evaluation <- evaluation_list[[key]]
     metadata <- evaluation$Metadata
 
-    if (metadata$OutcomeType != "binary" ||
+    if (!nrow(evaluation$PerformanceTable) || metadata$OutcomeType != "binary" ||
         metadata$BiomarkerType != "continuous") {
       next
     }
@@ -542,7 +607,7 @@ ScreenBiomarkerPerformance <- function(
     adjusted_row <- evaluation$PerformanceTable %>%
       dplyr::filter(.data$Model == "Adjusted")
 
-    if (nrow(adjusted_row) != 1 || nrow(evaluation$Predictions) == 0) {
+    if (nrow(adjusted_row) != 1 || adjusted_row$Status[1] != "ok" || nrow(evaluation$Predictions) == 0) {
       next
     }
 
@@ -670,6 +735,11 @@ ScreenBiomarkerPerformance <- function(
     RegressionTable = RegressionTable,
     ThresholdTable = ThresholdTable,
     FailureTable = FailureTable,
+    Validation = dplyr::bind_rows(lapply(evaluation_list, function(x) {
+      if (!nrow(x$Validation)) return(NULL)
+      dplyr::mutate(x$Validation, Outcome = x$Metadata$OutcomeVariable,
+        Biomarker = x$Metadata$BiomarkerVariable, .before = 1)
+    })),
     AxisOrder = AxisOrder,
     Evaluations = evaluation_list,
     Plots = list(
@@ -682,6 +752,9 @@ ScreenBiomarkerPerformance <- function(
       ROCFacets = ROCFacets
     ),
     Metadata = list(
+      InputRows = nrow(data), IDVariable = id_var,
+      ExcludedRows = setdiff(seq_len(nrow(data)), unlist(lapply(evaluation_list, function(x) x$Predictions$Row))),
+      Participants = if (is.null(id_var)) NA_integer_ else length(unique(data[[id_var]])),
       OutcomeVariables = outcome_vars,
       BiomarkerVariables = biomarker_vars,
       Covariates = covariates,
@@ -689,7 +762,8 @@ ScreenBiomarkerPerformance <- function(
       HeatmapMetric = HeatmapMetric,
       CILevel = CILevel,
       Relabeled = Relabel,
-      PairwiseCompleteCases = TRUE
+      AnalysisSample = AnalysisSample,
+      PairwiseCompleteCases = AnalysisSample == "per_biomarker"
     )
   )
 }

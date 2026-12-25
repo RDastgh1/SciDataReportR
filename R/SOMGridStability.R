@@ -6,12 +6,13 @@
 #'   The legacy joint SOM + Mclust screen remains available with
 #'   `screen_scope = "joint"`.
 #'
-#'   The `"map"` scope is superseded by [ScreenSOMGrid()], which keeps every
+#'   The `"map"` scope is superseded by [SOM_ScreenGrid()], which keeps every
 #'   participant (seed and jitter refits instead of 90% subsamples), does not
 #'   use k or Mclust parameter counts, and selects a grid automatically.
 #'
 #' @param screen_scope `"map"` (default) for k-informed, Mclust-free SOM screening or
 #'   `"joint"` for the earlier grid-by-k Mclust workflow.
+#'
 #' @param data A data frame supplied to [CreateClusterModel_SOM_MClust()].
 #' @param variables Numeric clustering variables.
 #' @param k_range Requested profile counts. In `"map"` scope, the largest
@@ -43,11 +44,14 @@
 #'
 #' @return A `SOMGridStabilityScreen` object. Map scope returns a decision
 #'   table and per-refit `map_replicates`; joint scope returns the prior
-#'   grid-by-k Mclust decision table for [ConfirmSOMGridStability()].
+#'   grid-by-k Mclust decision table. Fit the selected grid and k with
+#'   [CreateClusterModel_SOM_MClust()].
 #' @param stability_seed Deprecated alias for `seed_stability`.
 #' @param seed Root random seed, default 23492L.
 #' @export
-ScreenSOMGridStability <- function(data,
+#' @seealso [SOM_RefitSensitivity()],
+#'   [CreateClusterModel_SOM_MClust()]
+SOM_ScreenGridStability <- function(data,
     variables = NULL,
     k_range = 2:10,
     models = c(1, 2, 3),
@@ -66,7 +70,7 @@ ScreenSOMGridStability <- function(data,
     stability_seed = lifecycle::deprecated(),
     ...) {
   if (lifecycle::is_present(stability_seed)) {
-    lifecycle::deprecate_warn("21.18.0", "ScreenSOMGridStability(stability_seed)", "ScreenSOMGridStability(seed_stability)")
+    lifecycle::deprecate_warn("21.18.0", "SOM_ScreenGridStability(stability_seed)", "SOM_ScreenGridStability(seed_stability)")
     seed_stability <- stability_seed
   }
 
@@ -328,10 +332,7 @@ ScreenSOMGridStability <- function(data,
   z_projection <- if (model$ZScoreType == "PreZScored") {
     df_scidr[, model$ZScoreVars, drop = FALSE]
   } else {
-    SciDataReportR::ProjectZScore(
-      data = df_scidr, variables = model$vars_used,
-      parameters = model$ZScoreObject, ParameterInputType = "ZScoreObj",
-      names_prefix = "Z_")$ZScores[, model$ZScoreVars, drop = FALSE]
+    .SOMProjectedZScores(model, df_scidr)
   }
   complete <- stats::complete.cases(z_projection)
   node <- rep(NA_integer_, nrow(df_scidr))
@@ -629,10 +630,10 @@ ScreenSOMGridStability <- function(data,
 #' Confirm selected SOM grid stability candidates
 #'
 #' @description Refit exact user-shortlisted rows from
-#'   `ScreenSOMGridStability(screen_scope = "joint")` with more 90% subsample
+#'   `SOM_ScreenGridStability(screen_scope = "joint")` with more 90% subsample
 #'   refits. For the default map-only screen, choose and freeze a map first,
-#'   then compare k with [CreateClusterModel_SOM_MClust()]. This function does
-#'   not select candidates: every requested joint-screen row is returned as a
+#'   then compare k with [CreateClusterModel_SOM_MClust()]. Each requested
+#'   combination of grid size and cluster count is returned as a
 #'   separate, projectable SOM + Mclust model.
 #'
 #' @param screen A `SOMGridStabilityScreen` object.
@@ -647,14 +648,14 @@ ScreenSOMGridStability <- function(data,
 #' @return A `SOMGridStabilityConfirmation` object with a decision table and
 #'   named, projectable candidate models.
 #' @param seed Root random seed for the refits, default 23492L.
-#' @export
+#' @noRd
 ConfirmSOMGridStability <- function(screen,
     candidates,
     confirm_resamples = 30L,
     distance_percentile = 0.95,
     inclusion_probability = 0.60, seed = 23492L) {
   if (!inherits(screen, "SOMGridStabilityScreen")) {
-    stop("screen must be returned by ScreenSOMGridStability().")
+    stop("screen must be returned by SOM_ScreenGridStability().")
   }
   if (identical(screen$settings$screen_scope, "map")) {
     stop("ConfirmSOMGridStability() confirms screen_scope = 'joint' rows. Choose a map from the map screen, then compare fixed-grid k values with .CreateClusterModel_SOM_MClust().")
@@ -746,6 +747,7 @@ ConfirmSOMGridStability <- function(screen,
 #'   records the excluded row IDs and stated reason in the returned object.
 #'
 #' @param object A confirmed or ordinary `Pipeline_SOM_MClust` object.
+#'
 #' @param data The original analysis data.
 #' @param exclude_row_ids Explicit `.row_id` values to exclude.
 #' @param exclusion_reason Human-readable reason recorded in provenance.
@@ -755,7 +757,9 @@ ConfirmSOMGridStability <- function(screen,
 #' @return A separate `Pipeline_SOM_MClust` sensitivity model.
 #' @param seed Root random seed for the refits, default 23492L.
 #' @export
-RefitSOMSensitivity <- function(object,
+#' @seealso [SOM_ScreenGridStability()],
+#'   [CreateClusterModel_SOM_MClust()]
+SOM_RefitSensitivity <- function(object,
     data,
     exclude_row_ids,
     exclusion_reason,

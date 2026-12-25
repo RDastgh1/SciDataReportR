@@ -1,20 +1,16 @@
-test_that("omics PCA signatures keep IDs, rotation, and projection parameters", {
+test_that("omics PCA preserves participant order and fitted projection parameters", {
   set.seed(451)
-  df_Data <- data.frame(id = seq_len(100), group = factor(rep(c("A", "B"), each = 50)),
-    outcome = factor(sample(c("no", "yes"), 100, TRUE), levels = c("no", "yes")),
-    x = rnorm(100), y = rnorm(100), z = rnorm(100))
+  df_Data <- data.frame(id = seq_len(100), x = rnorm(100), y = rnorm(100), z = rnorm(100))
   for (rotation in c("none", "varimax")) {
-    result <- AnalyzePCASignature(df_Data, c("x", "y", "z"), "id", "group", "A", "B", "outcome", c("RC1", "RC2"),
-      rotate = rotation, numComponents = 2, selection_ids = df_Data$id[1:20])
-    expect_identical(as.integer(result$Scores$id), df_Data$id)
-    expect_equal(result$Metadata$SelectionOverlapN, 20)
-    expect_match(result$Metadata$Interpretation, "exploratory")
-    projected <- ProjectPCA(df_Data, PCAInput = result$PCA, require_all_vars = TRUE)
-    expect_equal(as.matrix(projected$Scores), as.matrix(result$PCA$Scores), tolerance = 1e-6, ignore_attr = TRUE)
-    expect_error(ProjectPCA(df_Data[, names(df_Data) != "x"], PCAInput = result$PCA, require_all_vars = TRUE), "Missing fitted")
+    pca <- PCA_CreateObject(df_Data, variables = c("x", "y", "z"), Mode = "omics",
+                           backend = "prcomp", rotate = rotation, n_components = 2)
+    expect_identical(as.integer(pca$CombinedData$id), df_Data$id)
+    projected <- PCA_Project(df_Data, PCAInput = pca, require_all_vars = TRUE)
+    expect_equal(as.matrix(projected$Scores), as.matrix(pca$Scores),
+                 tolerance = 1e-6, ignore_attr = TRUE)
+    expect_error(PCA_Project(df_Data[, names(df_Data) != "x"], PCAInput = pca,
+                            require_all_vars = TRUE), "Missing fitted")
   }
-  df_Data$id[2] <- df_Data$id[1]
-  expect_error(AnalyzePCASignature(df_Data, c("x", "y", "z"), "id", "group", "A", "B", "outcome", "RC1", numComponents = 2), "unique")
 })
 
 test_that("selected association plots use heatmap inference and group labels", {
@@ -24,7 +20,7 @@ test_that("selected association plots use heatmap inference and group labels", {
   attr(df_Data$x, "label") <- "Feature label"
   attr(df_Data$group, "label") <- "Clinical group"
   heatmap <- PlotCorrelationsHeatmap(df_Data, predictor_vars = c("x", "other"), outcome_vars = "y")
-  plots <- plotSigCorrelations(df_Data, heatmap, selected_pairs = data.frame(XVar = "x", YVar = "y"), group_var = "group")
+  plots <- PlotSigCorrelations(df_Data, heatmap, selected_pairs = data.frame(XVar = "x", YVar = "y"), group_var = "group")
   expect_length(plots, 1)
   expect_equal(plots[[1]]$labels$x, "Feature label")
   expect_equal(plots[[1]]$labels$colour, "Clinical group")

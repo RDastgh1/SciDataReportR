@@ -1,16 +1,20 @@
 #' Apply a normative T-score model to new data
 #'
-#' Applies a previously fitted normative regression model to new data and
-#' computes predicted values, z-scores, and T-scores using the same
-#' preprocessing settings used during model development.
+#' Calculate predicted scores, z-scores and T-scores using the model and
+#' transformations saved by [NormativeTScore_CreateModel()].
 #'
-#' This function is designed to work with the output of
-#' `CreateNormativeTScoreModel()`. It uses the saved model and preprocessing
-#' settings to score new observations consistently.
+#' @details
+#' The z-score is the observed minus predicted score on the model scale,
+#' divided by the residual SD in the reference sample. The T-score is
+#' `50 + 10 * z`. A T-score of 40 is one residual SD below the predicted score.
+#'
+#' In the Trail Making A example, the model adjusts for age, education, sex
+#' and visit number. With `reverse_score = TRUE`, longer completion times
+#' correspond to lower T-scores.
 #'
 #' @param data A data frame containing the test variable, count variable, and
 #'   all predictors required by the normative model.
-#' @param normative_obj A list returned by `CreateNormativeTScoreModel()`.
+#' @param normative_obj A list returned by `NormativeTScore_CreateModel()`.
 #' @param score_prefix A character string prefix used when naming output
 #'   columns. Defaults to `"Norm"`.
 #'
@@ -24,13 +28,21 @@
 #'   \item{`{score_prefix}T`}{The T-score.}
 #' }
 #'
+#' Existing columns are preserved. Use `attr(result, "ScoreNames")` for the
+#' generated names and `attr(result, "Diagnostics")` to identify extrapolation,
+#' missing predictors or categories absent from the reference sample.
+#' `attr(result, "Diagnostics")` also distinguishes missing measurements
+#' from invalid transformations. `Scored` indicates whether the T-score is finite.
+#' Predictions outside a numeric reference range are retained. Unseen categories
+#' receive missing predictions and scores.
+#'
 #' @examples
 #' # A reference group and a clinical group tested on Trail Making A
 #' set.seed(206)
 #' n_reference <- 220
 #' n_clinical <- 80
 #'
-#' df <- tibble::tibble(
+#' df_All <- tibble::tibble(
 #'   Group = c(rep("Reference", n_reference), rep("Clinical", n_clinical)),
 #'   Age = round(c(
 #'     stats::rnorm(n_reference, 52, 12),
@@ -43,16 +55,16 @@
 #'   Sex = factor(sample(c("F", "M"), n_reference + n_clinical, replace = TRUE)),
 #'   Visit = sample(1:3, n_reference + n_clinical, replace = TRUE)
 #' )
-#' df$TrailsA <- round(1000 * exp(stats::rnorm(
-#'   nrow(df),
-#'   mean = log(28) + 0.011 * (df$Age - 52) - 0.05 * (df$Visit - 1) +
-#'     ifelse(df$Group == "Clinical", 0.35, 0),
+#' df_All$TrailsA <- round(1000 * exp(stats::rnorm(
+#'   nrow(df_All),
+#'   mean = log(28) + 0.011 * (df_All$Age - 52) - 0.05 * (df_All$Visit - 1) +
+#'     ifelse(df_All$Group == "Clinical", 0.35, 0),
 #'   sd = 0.22
 #' )))
 #'
 #' # Fit the norms on the reference group only
-#' norm_obj <- CreateNormativeTScoreModel(
-#'   data = df,
+#' norm_obj <- NormativeTScore_CreateModel(
+#'   data = df_All,
 #'   test_var = "TrailsA",
 #'   count_var = "Visit",
 #'   covariates = c("Age", "Education", "Sex"),
@@ -65,50 +77,36 @@
 #'   return_plots = FALSE
 #' )
 #'
-#' # Score everyone through the same model
-#' scored_df <- ApplyNormativeTScores(
-#'   data = df,
+#' # Apply the reference model to both groups
+#' df_Scored <- NormativeTScore_Apply(
+#'   data = df_All,
 #'   normative_obj = norm_obj
 #' )
 #'
-#' # Before: raw completion times, grouped by clinical status
-#' attr(scored_df$NormRaw, "label") <- "Trail Making A completion time (ms)"
+#' # Completion times by group
+#' attr(df_Scored$NormRaw, "label") <- "Trail Making A completion time (ms)"
 #' PlotContinuousDistributions(
-#'   scored_df, variables = "NormRaw", Fill = "Group", ncol = 1
+#'   df_Scored, variables = "NormRaw", Fill = "Group", ncol = 1
 #' )
 #'
-#' # After: demographically adjusted T-scores. The reference group is centered
-#' # near 50, and the clinical shift is now directly interpretable in SD units.
-#' attr(scored_df$NormT, "label") <- "Demographically adjusted Trail Making A T-score"
+#' # T-scores by group
+#'
+#' attr(df_Scored$NormT, "label") <- "Demographically adjusted Trail Making A T-score"
 #' PlotContinuousDistributions(
-#'   scored_df, variables = "NormT", Fill = "Group", ncol = 1
+#'   df_Scored, variables = "NormT", Fill = "Group", ncol = 1
 #' )
-#'
-#' @section What the example shows:
-#' The example builds a cohort with a healthy reference group and a clinical
-#' group tested on Trail Making A. Times are recorded in milliseconds, get
-#' slower with age, and improve a little each time the test is repeated. The
-#' norms are fitted on the reference group only, adjusting for demographics and
-#' for practice across visits, and then everyone is scored through that same
-#' model.
-#'
-#' The two density plots are the payoff. Raw completion times are right-skewed
-#' and in test-specific units, and whether 40 seconds is unusual depends on who
-#' the participant is, so the groups are hard to compare by eye. T-scores put
-#' everyone on one interpretable scale: the reference group is centered at 50
-#' with a standard deviation of 10 by construction, so the clinical group's
-#' shift can be read straight off the axis - here about 1.7 SD below
-#' expectation for their age, education, sex, and visit number.
 #'
 #' @param df \strong{Deprecated} (since 19.15.0). Use \code{data} instead.
 #' @export
-ApplyNormativeTScores <- function(data,
+#' @seealso [NormativeTScore_CreateModel()],
+#'   [ZScore_CreateObject()]
+NormativeTScore_Apply <- function(data,
     normative_obj,
     score_prefix = "Norm",
     df = lifecycle::deprecated()) {
   # Deprecated argument shims (SciDataReportR 19.15.0)
   if (lifecycle::is_present(df)) {
-    lifecycle::deprecate_warn("19.15.0", "ApplyNormativeTScores(df)", "ApplyNormativeTScores(data)")
+    lifecycle::deprecate_warn("19.15.0", "NormativeTScore_Apply(df)", "NormativeTScore_Apply(data)")
     data <- df
   }
   if (!missing(data)) df <- data
@@ -121,7 +119,7 @@ ApplyNormativeTScores <- function(data,
   }
 
   if (!is.list(normative_obj)) {
-    stop("`normative_obj` must be a list returned by `CreateNormativeTScoreModel()`.")
+    stop("`normative_obj` must be a list returned by `NormativeTScore_CreateModel()`.")
   }
 
   if (is.null(normative_obj$model) || !inherits(normative_obj$model, "lm")) {
@@ -132,13 +130,13 @@ ApplyNormativeTScores <- function(data,
     stop("`normative_obj$settings` must be present and must be a list.")
   }
 
-  if (!is.character(score_prefix) || length(score_prefix) != 1 || nchar(score_prefix) == 0) {
+  if (!is.character(score_prefix) || length(score_prefix) != 1 || is.na(score_prefix) || nchar(score_prefix) == 0) {
     stop("`score_prefix` must be a single non-empty character string.")
   }
 
   settings <- normative_obj$settings
   model <- normative_obj$model
-  sigma_resid <- summary(model)$sigma
+
 
   required_settings <- c(
     "test_var",
@@ -180,15 +178,23 @@ ApplyNormativeTScores <- function(data,
     )
   }
 
-  raw_col <- paste0(score_prefix, "Raw")
-  scaled_col <- paste0(score_prefix, "Scaled")
-  predicted_col <- paste0(score_prefix, "Predicted")
-  z_col <- paste0(score_prefix, "Z")
-  t_col <- paste0(score_prefix, "T")
+  if (!is.numeric(df[[settings$test_var]])) stop("The test variable must be numeric.")
+  fields <- c("Raw", "Scaled", "Predicted", "Z", "T")
+  preferred <- paste0(score_prefix, fields)
+  if (missing(score_prefix) && all(preferred %in% names(normative_obj$ScoreNames))) {
+    preferred <- unname(normative_obj$ScoreNames[preferred])
+  }
+  vars_scores <- .ResolveScoreNames(preferred, names(df))
+  raw_col <- vars_scores[1]
+  scaled_col <- vars_scores[2]
+  predicted_col <- vars_scores[3]
+  z_col <- vars_scores[4]
+  t_col <- vars_scores[5]
 
   # Prepare data
 
   df_scored <- df %>%
+    dplyr::ungroup() %>%
     dplyr::as_tibble() %>%
     dplyr::mutate(
       !!raw_col := .data[[settings$test_var]]
@@ -197,7 +203,7 @@ ApplyNormativeTScores <- function(data,
   if (isTRUE(settings$convert_seconds)) {
     df_scored <- df_scored %>%
       dplyr::mutate(
-        !!scaled_col := .data[[raw_col]] / settings$seconds_divisor
+        !!scaled_col := .data[[raw_col]] / .env$settings$seconds_divisor
       )
   } else {
     df_scored <- df_scored %>%
@@ -222,7 +228,7 @@ ApplyNormativeTScores <- function(data,
 
     df_scored <- df_scored %>%
       dplyr::mutate(
-        !!scaled_col := log10(.data[[scaled_col]])
+        !!scaled_col := log10(replace(.data[[scaled_col]], .data[[scaled_col]] <= 0, NA_real_))
       )
   }
 
@@ -233,24 +239,13 @@ ApplyNormativeTScores <- function(data,
       )
   }
 
-  valid_prediction_rows <- stats::complete.cases(
-    df_scored[, model_terms, drop = FALSE]
-  )
-
-  predicted <- rep(NA_real_, nrow(df_scored))
-  predicted[valid_prediction_rows] <- stats::predict(
-    model,
-    newdata = df_scored[valid_prediction_rows, , drop = FALSE]
-  )
-
-  # Return result
-
-  df_scored %>%
+  prediction <- .NormativePrediction(model, df_scored, model_terms)
+  df_output <- df_scored %>%
     dplyr::mutate(
-      !!predicted_col := predicted,
+      !!predicted_col := .env$prediction$Values,
       !!z_col := dplyr::if_else(
         is.finite(.data[[scaled_col]]) & is.finite(.data[[predicted_col]]),
-        (.data[[scaled_col]] - .data[[predicted_col]]) / sigma_resid,
+        (.data[[scaled_col]] - .data[[predicted_col]]) / .env$prediction$Sigma,
         NA_real_
       ),
       !!t_col := dplyr::if_else(
@@ -259,4 +254,47 @@ ApplyNormativeTScores <- function(data,
         NA_real_
       )
     )
+  attr(df_output, "ScoreNames") <- stats::setNames(vars_scores, fields)
+  attr(df_output, "Diagnostics") <- .NormativeScoreCoverage(prediction$Diagnostics,
+    df_output[[raw_col]], df_output[[scaled_col]], df_output[[t_col]])
+  df_output
+}
+
+.NormativePrediction <- function(model, data, predictors) {
+  df_Reference <- stats::model.frame(model)
+  sigma <- stats::sigma(model)
+  if (model$rank < length(stats::coef(model)) || !is.finite(sigma) ||
+      sigma <= 100 * .Machine$double.eps * max(abs(df_Reference[[1]]))) {
+    stop("The reference model needs full rank and positive residual variation.")
+  }
+  invalid <- unseen <- outside <- rep(FALSE, nrow(data))
+  for (var in unique(predictors)) {
+    x <- data[[var]]
+    ref <- df_Reference[[var]]
+    invalid <- invalid | is.na(x)
+    if (is.numeric(ref)) {
+      if (!is.numeric(x)) stop("Expected numeric predictor ", var)
+      invalid <- invalid | !is.finite(x)
+      outside <- outside | (is.finite(x) & (x < min(ref) | x > max(ref)))
+    } else {
+      unseen <- unseen | (!is.na(x) & !as.character(x) %in% as.character(ref))
+      if (is.factor(ref) || is.character(ref)) {
+        data[[var]] <- factor(as.character(x), levels = model$xlevels[[var]], ordered = is.ordered(ref))
+      }
+    }
+  }
+  if (any(unseen)) warning(sum(unseen), " rows have unseen reference categories. Scores are missing.", call. = FALSE)
+  valid <- !(invalid | unseen)
+  values <- rep(NA_real_, nrow(data))
+  if (any(valid)) values[valid] <- stats::predict(model, newdata = data[valid, , drop = FALSE])
+  list(Values = values, Sigma = sigma, Diagnostics = tibble::tibble(Row = seq_len(nrow(data)),
+    MissingPredictor = invalid, UnseenLevel = unseen, OutsideReferenceRange = outside))
+}
+
+.NormativeScoreCoverage <- function(coverage, raw, scaled, score) {
+  coverage$MissingMeasurement <- !is.finite(raw)
+  coverage$InvalidTransform <- is.finite(raw) & !is.finite(scaled)
+  coverage$Scored <- is.finite(score)
+  .DiagnosticTable(coverage, nrow(coverage), excluded = which(!coverage$Scored),
+    OutsideReferenceRows = coverage$Row[which(coverage$OutsideReferenceRange)])
 }

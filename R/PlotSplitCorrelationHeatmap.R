@@ -1,10 +1,9 @@
 #' Plot correlations within two strata as split triangles
 #'
-#' Each cell represents the same predictor-outcome pair in two strata of long
-#' data. The first selected stratum occupies the top-left triangle and the
-#' second occupies the bottom-right triangle. Correlations are calculated by
-#' [PlotCorrelationsHeatmap()] independently within each stratum, including
-#' covariate adjustment and FDR correction.
+#' Display within-group correlations for two groups in opposite halves of one
+#' matrix. BH correction is applied separately within each group. To test whether
+#' the correlations differ between independent groups, use
+#' `PlotCorrelationComparisons()`.
 #'
 #' @param data A long data frame with one column per measured variable and a
 #'   column identifying the stratum of each record.
@@ -24,7 +23,7 @@
 #'
 #' @details
 #' Stars test the correlation within each stratum, not the difference between
-#' strata. This function performs no between-stratum comparison test. Missing
+#' strata. No between-stratum test is performed. Missing
 #' split values are excluded with a warning. Unavailable correlations remain
 #' visible as gray triangles, with counts and status in `Results`.
 #' `Unadjusted` refers to raw p-values; requested covariate adjustment is
@@ -42,30 +41,30 @@
 #'   Optional widgets are in `Interactive$Plotly$Unadjusted` and
 #'   `Interactive$Plotly$FDRCorrected`.
 #' @author Aparna Bhattacharyya (original split-triangle wrapper).
+#'
+#' @references
+#' Interactive plots use `plotly::ggplotly()`.
+#'
+#' Sievert C (2020). Interactive Web-Based Data Visualization with R,
+#' plotly, and shiny. Chapman and Hall/CRC. ISBN 9781138331457.
+#' \doi{10.1201/9780429447273}
+#'
 #' @examples
-#' set.seed(42)
-#' df_Example <- data.frame(
-#'   Compartment = factor(rep(c("Plasma", "CSF"), each = 30)),
-#'   IL6 = rnorm(60), TNF = rnorm(60), Cognition = rnorm(60),
-#'   Age = runif(60, 25, 75)
+#' library(dplyr)
+#'
+#' data(SampleData)
+#' data(SampleVariableTypes)
+#' df_All <- RevalueData(SampleData, SampleVariableTypes)$RevaluedData
+#'
+#' vars_Biomarkers <- c("Ferritin", "Calbindin", "Cortisol", "Insulin",
+#'                     "Adiponectin", "Leptin", "Fibrinogen", "MMP7")
+#' fit <- PlotSplitCorrelationHeatmap(
+#'   data = df_All, predictor_vars = vars_Biomarkers,
+#'   split_var = "sex", split_levels = c("Female", "Male")
 #' )
-#' df_Example$IL6 <- sjlabelled::set_label(df_Example$IL6, "Interleukin-6")
-#' df_Example$TNF <- sjlabelled::set_label(df_Example$TNF, "Tumor necrosis factor")
-#' df_Example$Cognition <- sjlabelled::set_label(
-#'   df_Example$Cognition, "Cognitive score"
-#' )
-#' result <- PlotSplitCorrelationHeatmap(
-#'   df_Example, predictor_vars = c("IL6", "TNF"),
-#'   outcome_vars = "Cognition", split_var = "Compartment",
-#'   split_levels = c("Plasma", "CSF"), covariates = "Age"
-#' )
-#' result$FDRCorrected$plot
-#' # Optional interactive version:
-#' # result <- PlotSplitCorrelationHeatmap(
-#' #   df_Example, c("IL6", "TNF"), "Cognition", "Compartment",
-#' #   covariates = "Age", interactive = "plotly"
-#' # )
-#' # result$Interactive$Plotly$FDRCorrected
+#' fit$FDRCorrected$plot
+#' fit$Results %>% dplyr::select(Group, Outcome, Predictor, PValueFDR) %>% head()
+#'
 #' @details
 #' Categorical input safeguards apply to `split_var`.
 #' Numeric columns are converted locally to factors, with a warning, only when
@@ -80,7 +79,20 @@
 #' @export
 #' @inheritParams inference-results
 #' @section Statistical results and provenance:
-#' See [inference-results] for the shared `Results` and `Metadata` contract.
+#' See [inference-results] for the columns in `Results` and the model settings in `Metadata`.
+#'
+#' @section Reading the plot:
+#' * **Rows** show predictors.
+#' * **Columns** show outcomes.
+#' * **Color** shows the correlation within each stratum. Match each part of the tile
+#'   to the legend.
+#' * **Shape and size** are fixed for the tiles. Stars apply to each stratum
+#'   separately. Use [PlotCorrelationComparisons()] to test the difference.
+#' * **Missing cells**. A missing portion indicates an unavailable correlation in
+#'   that stratum.
+#' @seealso [PlotCorrelationComparisons()],
+#'   [PlotCorrelationsHeatmap()],
+#'   [PlotSigCorrelations()]
 PlotSplitCorrelationHeatmap <- function(
     data,
     predictor_vars = NULL,
@@ -150,7 +162,7 @@ PlotSplitCorrelationHeatmap <- function(
   # predictor and both source calls receive the same variable specification.
   if (is.null(predictor_vars)) {
     predictor_vars <- setdiff(
-      getNumVars(data, Ordinal = identical(TreatOrdinalAs, "Continuous")),
+      GetNumVars(data, Ordinal = identical(TreatOrdinalAs, "Continuous")),
       split_var
     )
   }
@@ -206,9 +218,13 @@ PlotSplitCorrelationHeatmap <- function(
     df_Cells$P <- result$Unadjusted$p[matrix_index]
     df_Cells$P_adj <- result$FDRCorrected$p[matrix_index]
     df_Cells$nPairs <- result$Unadjusted$npairs[matrix_index]
+    df_Cells$Reason <- result$Reason[matrix_index]
+    df_Cells$ConfLow <- result$ConfLow[matrix_index]
+    df_Cells$ConfHigh <- result$ConfHigh[matrix_index]
+    df_Cells$CovariateDf <- result$CovariateDf[matrix_index]
     df_Cells$Status <- ifelse(is.finite(df_Cells$R), "available", "unavailable")
-    df_Cells$stars <- .FormatPValueStars(ScidrInferenceP(df_Cells$P, df_Cells$P_adj), IncludeTrendSymbol = IncludeTrendSymbol)
-    df_Cells$stars_FDR <- .FormatPValueStars(df_Cells$P_adj, IncludeTrendSymbol = IncludeTrendSymbol)
+    df_Cells$stars <- CorrelationStars(ScidrInferenceP(df_Cells$P, df_Cells$P_adj), threshold = Pthresh, IncludeTrendSymbol = IncludeTrendSymbol)
+    df_Cells$stars_FDR <- CorrelationStars(df_Cells$P_adj, threshold = Pthresh, IncludeTrendSymbol = IncludeTrendSymbol)
     df_Cells$CellId <- match(df_Cells$XVar, vars_Rows) +
       (match(df_Cells$YVar, vars_Columns) - 1L) * length(vars_Rows)
     df_Cells$x <- match(df_Cells$YVar, vars_Columns)
@@ -295,7 +311,7 @@ PlotSplitCorrelationHeatmap <- function(
       ) +
       ggplot2::coord_fixed() +
       ggplot2::labs(x = NULL, y = NULL,
-        subtitle = if (star_column == "stars") "Significance: raw p-values (no multiple-comparison correction)" else ScidrAdjustedSignificanceSubtitle(fdr_scope, family = "separately within each stratum")) +
+        subtitle = if (star_column == "stars" && .scidr_inference$PVar != "PValueFDR") "Significance: raw p-values (no multiple-comparison correction)" else ScidrAdjustedSignificanceSubtitle(fdr_scope, family = "separately within each stratum")) +
       ggplot2::theme_bw(base_size = 11) +
       ggplot2::theme(
         plot.subtitle = ggplot2::element_text(size = 7, color = "grey40"),
