@@ -91,12 +91,12 @@ test uses no continuity correction.
 ## Details
 
 - **Two continuous variables**.
-  [`ggstatsplot::ggscatterstats()`](https://www.indrapatil.com/ggstatsplot/reference/ggscatterstats.html)
+  [`ggstatsplot::ggscatterstats()`](https://rdrr.io/pkg/ggstatsplot/man/ggscatterstats.html)
   plots `Var1` on the x-axis and `Var2` on the y-axis. The subtitle
   reports the Pearson correlation.
 
 - **Two categorical variables**.
-  [`ggstatsplot::ggbarstats()`](https://www.indrapatil.com/ggstatsplot/reference/ggbarstats.html)
+  [`ggstatsplot::ggbarstats()`](https://rdrr.io/pkg/ggstatsplot/man/ggbarstats.html)
   shows the distribution of `Var1` within each level of `Var2`. Each bar
   adds up to 100%. The subtitle tests whether the two variables are
   associated. For example, it compares diagnosis across all genotypes.
@@ -104,7 +104,7 @@ test uses no continuity correction.
   with equal proportions. These answer a different question.
 
 - **One categorical and one continuous variable**.
-  [`ggstatsplot::ggbetweenstats()`](https://www.indrapatil.com/ggstatsplot/reference/ggbetweenstats.html)
+  [`ggstatsplot::ggbetweenstats()`](https://rdrr.io/pkg/ggstatsplot/man/ggbetweenstats.html)
   plots the individual observations, boxplots and distributions by
   group. The categorical variable is always on the x-axis. The subtitle
   reports Welch's t-test for two groups or Welch's ANOVA for more than

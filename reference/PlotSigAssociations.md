@@ -1,7 +1,7 @@
 # Plot group differences selected from an ANOVA matrix
 
 This wrapper for
-[`ggstatsplot::ggbetweenstats()`](https://www.indrapatil.com/ggstatsplot/reference/ggbetweenstats.html)
+[`ggstatsplot::ggbetweenstats()`](https://rdrr.io/pkg/ggstatsplot/man/ggbetweenstats.html)
 plots the group comparisons that meet the p-value threshold in
 [`PlotAnovaRelationshipsMatrix()`](https://rdastgh1.github.io/SciDataReportR/reference/PlotAnovaRelationshipsMatrix.md).
 Each plot shows the individual observations and distributions by group.

@@ -4,7 +4,7 @@ Plot the pairs that meet the p-value threshold in
 [`PlotCorrelationsHeatmap()`](https://rdastgh1.github.io/SciDataReportR/reference/PlotCorrelationsHeatmap.md).
 For unadjusted Pearson correlations without a grouping variable, this
 function wraps
-[`ggstatsplot::ggscatterstats()`](https://www.indrapatil.com/ggstatsplot/reference/ggscatterstats.html).
+[`ggstatsplot::ggscatterstats()`](https://rdrr.io/pkg/ggstatsplot/man/ggscatterstats.html).
 Other plots use ggplot2.
 
 ## Usage
