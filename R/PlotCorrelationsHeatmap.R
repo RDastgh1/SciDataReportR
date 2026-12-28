@@ -538,18 +538,7 @@ PlotCorrelationsHeatmap <- function(data,
       ggplot2::scale_y_discrete(labels = x_axis_labels) +
 
       ggplot2::labs(subtitle = if (starvar == "stars" && .scidr_inference$PVar != "PValueFDR") "Significance: raw p-values (no multiple-comparison correction)" else ScidrAdjustedSignificanceSubtitle(fdr_scope)) +
-      ggplot2::theme_bw() +
-
-      ggplot2::theme(
-
-        plot.subtitle = ggplot2::element_text(size = 7, color = "grey40"),
-        axis.text.x = ggplot2::element_text(
-          angle = 90,
-          hjust = 1
-        ),
-        axis.title = ggplot2::element_blank(),
-        panel.grid = ggplot2::element_blank()
-      )
+      ScidrMatrixTheme()
   }
 
   P <- BuildPlot(

@@ -19,12 +19,16 @@ issues](https://img.shields.io/github/issues/RDastgh1/SciDataReportR)](https://g
 <!-- badges: end -->
 
 SciDataReportR is an R package for clinical data analysis and
-interactive reporting.
+interactive reporting. It grew out of repeating the same steps across
+studies and teaching trainees how to do them. Even a request to change a
+label meant tracking down every table and figure where it appeared.
 
-Define variable labels, categories and missing value codes in one
-codebook. Select variables by category for group comparisons and
-regression models. The same labels carry through to the tables and
-interactive figures you share with collaborators.
+**The pipeline is part of the science.** How a study codes a missed
+visit or defines a comparison group can change who gets included in an
+analysis. With SciDataReportR, the study team can review labels,
+variable types and missing value codes in one Excel file. Update the
+codebook, rerun the report from the original data and share the results
+with collaborators.
 
 ## Installation
 

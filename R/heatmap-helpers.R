@@ -451,3 +451,71 @@ ComparisonHeatmapRows <- function(data, group_var, variables, Referent, covariat
     Warnings = unique(warnings)
   )
 }
+
+# Tile edges separate cells on heatmaps. Point matrices need row and column guides.
+ScidrMatrixTheme <- function(points = FALSE, bottom = FALSE) {
+  ink <- "#20364B"
+  ggplot2::theme_minimal(base_size = 11) +
+    ggplot2::theme(
+      plot.background = ggplot2::element_rect(fill = "white", colour = NA),
+      plot.subtitle = ggplot2::element_text(size = 8.5, colour = "#475D70",
+                                            margin = ggplot2::margin(b = 10)),
+      axis.title = ggplot2::element_blank(),
+      axis.text = ggplot2::element_text(size = 9, colour = ink),
+      axis.text.x = ggplot2::element_text(angle = 45, hjust = 1, vjust = 1),
+      panel.grid.minor = ggplot2::element_blank(),
+      panel.grid.major = if (points) {
+        ggplot2::element_line(colour = "#E1E8EE", linewidth = 0.35)
+      } else {
+        ggplot2::element_blank()
+      },
+      legend.position = if (bottom) "bottom" else "right",
+      legend.title = ggplot2::element_text(size = 9.5, face = "bold", colour = ink),
+      legend.text = ggplot2::element_text(size = 8.5, colour = ink),
+      plot.margin = ggplot2::margin(10, 12, 10, 10)
+    )
+}
+
+ScidrMatrixSizes <- c("ns" = 2, "+" = 2.7, "*" = 3.5, "**" = 4, "***" = 6)
+
+ScidrMatrixBands <- function(stars) {
+  # Use a single diamond for both of the smallest p-value tiers.
+  bands <- as.character(stars)
+  bands[bands == "****"] <- "***"
+  factor(bands, levels = names(ScidrMatrixSizes))
+}
+
+ScidrMatrixSymbols <- function(IncludeTrendSymbol, Pthresh) {
+  shapes <- c("ns" = 16, "+" = 3, "*" = 17, "**" = 15, "***" = 18)
+  bands <- names(shapes)
+  if (!IncludeTrendSymbol) bands <- setdiff(bands, "+")
+  labels <- c(
+    "ns" = if (IncludeTrendSymbol) "ns (p = 0.05 or p > 0.10)" else "ns (p >= 0.05)",
+    "+" = "+ (0.05 < p <= 0.10)",
+    "*" = "* (0.01 < p < 0.05)",
+    "**" = "** (0.001 < p <= 0.01)",
+    "***" = "*** (p <= 0.001)"
+  )
+  if (Pthresh != 0.05) {
+    labels["ns"] <- "Not significant"
+    labels["*"] <- paste0("* (p < ", Pthresh, ")")
+  }
+  list(
+    ggplot2::scale_shape_manual(
+      values = shapes, labels = labels[bands], name = "Significance",
+      limits = bands, breaks = bands, drop = FALSE,
+      guide = ggplot2::guide_legend(order = 1, override.aes = list(
+        size = unname(ScidrMatrixSizes[bands]), colour = "#20364B", stroke = 1))),
+    ggplot2::scale_size_manual(values = ScidrMatrixSizes, limits = bands,
+                               drop = FALSE, guide = "none")
+  )
+}
+
+ScidrMatrixEffectScale <- function() {
+  ggplot2::scale_colour_gradientn(
+    colours = c("#98ADBD", "#368EAE", "#155485", "#101E56"),
+    limits = c(0, 1), transform = "sqrt", oob = scales::squish,
+    breaks = c(0, 0.25, 0.5, 0.75, 1), na.value = "grey70",
+    name = "Effect Size", guide = ggplot2::guide_colourbar(order = 2)
+  )
+}

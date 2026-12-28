@@ -43,6 +43,12 @@
 #' For Kruskal-Wallis, `eta2_H` is `(H - k + 1) / (n - k)` using complete
 #' observations for each pair. Covariate adjustment requires `Parametric = TRUE`.
 #'
+#' Rows follow `ContVars` from top to bottom. For ANOVA, color shows generalized
+#' eta squared on a fixed 0 to 1 square-root scale. Kruskal-Wallis plots use
+#' the selected p-value for color. Shapes and sizes match [PlotMiningMatrix()].
+#' At the default cutoff, diamonds combine the three- and four-star tiers
+#' (p <= 0.001). The tables retain both tiers.
+#'
 #' @param Data \strong{Deprecated} (since 19.15.0). Use \code{data} instead.
 #' @param Covariates \strong{Deprecated} (since 19.15.0). Use \code{covariates} instead.
 #'
@@ -394,75 +400,31 @@ PlotAnovaRelationshipsMatrix <- function(data,
 
   has_effect_size <- "ges" %in% names(stat.test)
 
-  p <- ggplot2::ggplot(
-    stat.test,
-    ggplot2::aes(y = YLabel, x = XLabel, shape = `p<.05`, text = PlotText)
-  ) +
-    ggplot2::theme(
-      plot.subtitle = ggplot2::element_text(size = 7, color = "grey40"),
-      axis.text.x = ggplot2::element_text(angle = 90),
-      axis.title.x = ggplot2::element_blank(),
-      axis.title.y = ggplot2::element_blank()
-    ) +
-    ggplot2::scale_shape_manual(values = c("ns" = 7, "+" = 3, "*" = 16, "**" = 17, "***" = 15, "****" = 18), drop = FALSE) +
-    ggplot2::guides(size = "none") +
-    ggplot2::labs(shape = "Significance", subtitle = if (PVar == "PValueFDR") ScidrAdjustedSignificanceSubtitle(fdr_scope) else "Significance: raw p-values (no multiple-comparison correction)") +
-    ggplot2::xlab("") +
-    ggplot2::ylab("")
+  BuildMatrix <- function(stars, adjusted) {
+    colour_column <- if (has_effect_size) "ges" else if (adjusted) "p.adj" else "p"
+    colour_scale <- if (has_effect_size) {
+      ScidrMatrixEffectScale()
+    } else {
+      scale_color_pvalue(name = if (adjusted) "FDR-adjusted P-value" else "P-value")
+    }
+    subtitle <- if (adjusted) ScidrAdjustedSignificanceSubtitle(fdr_scope) else
+      "Significance: raw p-values (no multiple-comparison correction)"
 
-  if (has_effect_size) {
-    p <- p +
-      ggplot2::geom_point(
-        ggplot2::aes(size = as.numeric(`p<.05`), colour = .data[["ges"]])
-      ) +
-      ggplot2::scale_colour_gradient(
-      low = "#c6dbef",   # light blue
-      high = "#08306b",  # dark blue
-      name = "Effect Size"
-    )
-  } else {
-    selected_col <- if (PVar == "PValueFDR") "p.adj" else "p"
-    p <- p +
-      ggplot2::geom_point(
-        ggplot2::aes(size = as.numeric(`p<.05`), colour = .data[[selected_col]])
-      ) +
-      scale_color_pvalue(name = if (PVar == "PValueFDR") "FDR-adjusted P-value" else "P-value")
+    ggplot2::ggplot(stat.test, ggplot2::aes(x = XLabel, y = YLabel, text = PlotText)) +
+      ggplot2::geom_point(ggplot2::aes(
+        shape = ScidrMatrixBands(.data[[stars]]),
+        size = ScidrMatrixBands(.data[[stars]]),
+        colour = .data[[colour_column]]
+      ), stroke = 1, show.legend = TRUE) +
+      ggplot2::scale_y_discrete(limits = rev) +
+      ScidrMatrixSymbols(IncludeTrendSymbol, Pthresh) +
+      colour_scale +
+      ggplot2::labs(subtitle = subtitle) +
+      ScidrMatrixTheme(points = TRUE)
   }
 
-  p_FDR <- ggplot2::ggplot(
-    stat.test,
-    ggplot2::aes(y = YLabel, x = XLabel, shape = p.adj.signif, text = PlotText)
-  ) +
-    ggplot2::theme(
-      plot.subtitle = ggplot2::element_text(size = 7, color = "grey40"),
-      axis.text.x = ggplot2::element_text(angle = 90),
-      axis.title.x = ggplot2::element_blank(),
-      axis.title.y = ggplot2::element_blank()
-    ) +
-    ggplot2::scale_shape_manual(values = c("ns" = 7, "+" = 3, "*" = 16, "**" = 17, "***" = 15, "****" = 18), drop = FALSE) +
-    ggplot2::guides(size = "none") +
-    ggplot2::labs(subtitle = ScidrAdjustedSignificanceSubtitle(fdr_scope)) +
-    ggplot2::scale_size_ordinal(guide = "none") +
-    ggplot2::xlab("") +
-    ggplot2::ylab("")
-
-  if (has_effect_size) {
-    p_FDR <- p_FDR +
-      ggplot2::geom_point(
-        ggplot2::aes(size = p.adj.signif, colour = .data[["ges"]])
-      ) +
-      ggplot2::scale_colour_gradient(
-      low = "#c6dbef",   # light blue
-      high = "#08306b",  # dark blue
-      name = "Effect Size"
-    )
-  } else {
-    p_FDR <- p_FDR +
-      ggplot2::geom_point(
-        ggplot2::aes(size = p.adj.signif, colour = .data[["p.adj"]])
-      ) +
-      scale_color_pvalue(name = "FDR-adjusted P-value")
-  }
+  p <- BuildMatrix("p<.05", PVar == "PValueFDR")
+  p_FDR <- BuildMatrix("p.adj.signif", TRUE)
 
   out <- list(
     Unadjusted = list(PvalTable = stat.test, plot = p),

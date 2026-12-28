@@ -3,9 +3,12 @@
 \name{not_in_operator}
 \alias{not_in_operator}
 \alias{\%notin\%}
+\alias{\%!in\%}
 \title{Check which values are absent from a vector}
 \usage{
 x \%notin\% y
+
+x \%!in\% y
 }
 \arguments{
 \item{x}{Values to check.}
@@ -18,6 +21,9 @@ A logical vector with one entry per value in \code{x}.
 \description{
 Return \code{TRUE} for each value in the first vector that is absent from the
 second. Use this to identify variables missing from a codebook.
+}
+\details{
+\verb{\%notin\%} and \verb{\%!in\%} are equivalent spellings.
 }
 \examples{
 c("age", "score") \%notin\% c("age", "sex")

@@ -40,6 +40,7 @@
 #' @param ShowPoints Logical; if TRUE, show points at each spoke in the static
 #'   ggplot version.
 #' @param LegendTitle Optional legend title. Defaults to `GroupVariable`.
+#'   The legend appears below the chart. Static facets omit the legend.
 #' @param plot_title Optional plot title.
 #' @param Subtitle Optional plot subtitle.
 #' @param Caption Optional plot caption.
@@ -883,7 +884,8 @@ PlotSpiderChart <- function(data,
         ),
         legend = list(
           title = list(text = LegendTitle),
-          orientation = "v"
+          orientation = "h", x = 0.5, xanchor = "center",
+          y = -0.15, yanchor = "top"
         ),
         annotations = InteractiveAnnotations
       )
@@ -1099,7 +1101,7 @@ PlotSpiderChart <- function(data,
     ) +
     ggplot2::theme_void() +
     ggplot2::theme(
-      legend.position = if (Facet) "none" else "right",
+      legend.position = if (Facet) "none" else "bottom",
       strip.text = ggplot2::element_text(size = StripTextSize),
       plot.margin = ggplot2::margin(
         t = PlotMarginTop,

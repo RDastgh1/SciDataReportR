@@ -146,7 +146,7 @@ ScidrAnomalyRasterTag <- function(object, display, analysis, multiple) {
     htmltools::tags$div(id = id, class = "scidr-raster"),
     htmltools::tags$p(class = "scidr-raster-note",
       paste0(length(map$cells), " of ", length(map$rows) * length(map$variables),
-        " values carry a reported anomaly across ", length(map$variables), " variables and ",
+        " cells mark review candidates across ", length(map$variables), " variables and ",
         length(map$rows), " records.",
         if (map$unplaced > 0) paste0(" ", map$unplaced,
           " further finding", if (map$unplaced > 1L) "s" else "",

@@ -96,7 +96,8 @@ such as \code{"Dark 3"} still works exactly as before.}
 \item{ShowPoints}{Logical; if TRUE, show points at each spoke in the static
 ggplot version.}
 
-\item{LegendTitle}{Optional legend title. Defaults to \code{GroupVariable}.}
+\item{LegendTitle}{Optional legend title. Defaults to \code{GroupVariable}.
+The legend appears below the chart. Static facets omit the legend.}
 
 \item{plot_title}{Optional plot title.}
 

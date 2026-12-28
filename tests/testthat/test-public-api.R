@@ -9,7 +9,7 @@ test_that("retired functions and internal helpers are private", {
 
 test_that("deprecated names stay callable and point to current functions", {
   replacements <- c(
-    "%!in%" = "%notin%", BuildFeatureWGCNA = "WGCNA_CreateObject",
+    BuildFeatureWGCNA = "WGCNA_CreateObject",
     CalcMScore = "MScore_CreateObject", CalcZScore = "ZScore_CreateObject",
     CreateMCATable = "MCA_CreateObject", CreateNormativeTScores = "NormativeTScore_CreateModel",
     CreatePCATable = "PCA_CreateObject",
@@ -27,9 +27,6 @@ test_that("deprecated names stay callable and point to current functions", {
     expect_true(replacements[[old]] %in% all.names(body(f)), info = old)
     expect_match(paste(deparse(body(f)), collapse = " "), "deprecate_(warn|soft)")
   }
-  withr::local_options(list(lifecycle_verbosity = "warning"))
-  expect_warning(answer <- 1:3 %!in% 2, "notin")
-  expect_identical(answer, 1:3 %notin% 2)
   expect_identical(formals(BuildFeatureWGCNA), formals(WGCNA_CreateObject))
 
   path <- system.file("rmarkdown/templates/quarto/skeleton", package = "SciDataReportR",
@@ -67,4 +64,14 @@ test_that("numeric preparation identifies missing fields and bad input", {
   expect_equal(PrepNumericData(df_Data), data.frame(x = c(4, 6, NA), y = c(NA, 3, NA)))
   df_Data$z <- c("1", "bad", NA)
   expect_error(PrepNumericData(df_Data), "in 'z'")
+})
+
+test_that("both negative membership operators work without deprecation warnings", {
+  withr::local_options(list(lifecycle_verbosity = "warning"))
+  expect_true(all(c("%notin%", "%!in%") %in% getNamespaceExports("SciDataReportR")))
+  vars_Data <- c("age", "score", NA_character_, "score")
+  vars_Codebook <- c("age", "sex")
+  expect_silent(result <- vars_Data %!in% vars_Codebook)
+  expect_identical(result, !(vars_Data %in% vars_Codebook))
+  expect_identical(result, vars_Data %notin% vars_Codebook)
 })

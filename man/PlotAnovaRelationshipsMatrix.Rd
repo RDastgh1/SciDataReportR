@@ -83,6 +83,12 @@ have similar shapes.
 For Kruskal-Wallis, \code{eta2_H} is \code{(H - k + 1) / (n - k)} using complete
 observations for each pair. Covariate adjustment requires \code{Parametric = TRUE}.
 
+Rows follow \code{ContVars} from top to bottom. For ANOVA, color shows generalized
+eta squared on a fixed 0 to 1 square-root scale. Kruskal-Wallis plots use
+the selected p-value for color. Shapes and sizes match \code{\link[=PlotMiningMatrix]{PlotMiningMatrix()}}.
+At the default cutoff, diamonds combine the three- and four-star tiers
+(p <= 0.001). The tables retain both tiers.
+
 Categorical input safeguards apply to \code{CatVars}.
 Numeric columns are converted locally to factors, with a warning, only when
 all observed values are finite whole-number codes and there are at most 10

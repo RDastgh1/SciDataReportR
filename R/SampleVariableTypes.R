@@ -7,7 +7,7 @@
 #'   \item{Variable}{Variable name, as listed in column name of data file.}
 #'   \item{Label}{Variable label, as desired in tables and figures.}
 #'   \item{Type}{How the variable should be treated, e.g., continuous (double) or categorical.}
-#'   \item{Category}{Optional for future filtering: the category type this variable belongs to.}
+#'   \item{Category}{Research category for selecting variables. Age and sex belong to Demographics. Biomarkers belong to Lab Measures.}
 #'   \item{Recode}{0 or 1, indicating whether or not this variable should be recoded.}
 #'   \item{Code}{If the variable should be recoded, how it should be recoded.}
 #'   \item{Notes}{Optional notes for the variable.}

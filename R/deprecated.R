@@ -5,7 +5,6 @@
 #'
 #' @name SciDataReportR-deprecated
 #' @keywords internal
-#' @aliases %!in%
 #' @aliases AnalyzeLongitudinalFeatures
 #' @aliases MakeCoxRegressionTable
 #' @aliases BuildFeatureWGCNA
@@ -31,7 +30,6 @@
 #' | --- | --- |
 #' | `ZScore_Plot()` | [PlotZScore()] |
 #' | `PlotClusterBoxplot` | [PlotGroupBoxplot()] |
-#' | `%!in%` | [`%notin%`][not_in_operator] |
 #' | `MakeCoxRegressionTable()` | [Survival_Analyze()] with `method = "cox"` |
 #' | `AnalyzeLongitudinalFeatures()` | [FitLongitudinalMixedModels()] |
 #' | `BuildFeatureWGCNA()` | [WGCNA_CreateObject()] |

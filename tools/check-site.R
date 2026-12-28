@@ -35,6 +35,20 @@ stopifnot(!any(grepl(held, df_Gallery$Function)),
 stopifnot(all(active %in% df_Gallery$Function), all(df_Gallery$Function %in% exports),
           !any(df_Gallery$Function %in% aliases), !anyDuplicated(df_Gallery$Name))
 home <- read_html(file.path(site,"index.html"))
+# Check the codebook, precomputed results and browser script as a unit.
+editor <- xml_find_all(home, "//*[@id='sdr-demo']")
+stopifnot(length(editor) == 1L,
+          length(xml_find_all(home, "//script[@src='codebook-demo.js']")) == 1L,
+          unname(tools::md5sum(file.path(site, "codebook-demo.js"))) ==
+            unname(tools::md5sum("pkgdown/assets/codebook-demo.js")))
+demo <- jsonlite::fromJSON(xml_attr(editor, "data-study"), simplifyVector = FALSE)
+buttons <- xml_attr(xml_find_all(editor, ".//button[@data-var]"), "data-var")
+source("tools/build-codebook-demo.R")
+expected <- jsonlite::fromJSON(jsonlite::toJSON(BuildCodebookDemo(), auto_unbox = TRUE,
+                                               digits = 12, null = "null"), simplifyVector = FALSE)
+stopifnot(identical(buttons, unname(vapply(demo$original, `[[`, character(1), "Variable"))),
+          isTRUE(all.equal(demo, expected, tolerance = 1e-8)))
+message("Checked codebook demo against SciDataReportR results")
 version <- read.dcf("DESCRIPTION")[1L, "Version"]
 displayed_version <- trimws(xml_text(xml_find_all(home, "//nav//*[contains(@class,'nav-text')]")))
 if (!version %in% displayed_version) {

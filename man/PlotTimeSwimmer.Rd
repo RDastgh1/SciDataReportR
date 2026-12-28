@@ -77,7 +77,10 @@ including \code{FALSE} and 0. Required for \code{TimeScale = "from_event"}.}
 \code{"first_time"}, \code{"state"}, or \code{"id"}.}
 
 \item{time_unit}{Character. One of \code{"auto"}, \code{"days"}, \code{"weeks"},
-\code{"months"}, \code{"years"}, or \code{"visits"}.}
+\code{"months"}, \code{"years"}, or \code{"visits"}.
+With \code{"auto"}, dates and explicit day names such as \code{Day},
+\code{DaysSinceBaseline}, \code{days_since_enrollment} and \code{StudyDay} use days.
+Other numeric time variables default to visits.}
 
 \item{Relabel}{Logical. If \code{TRUE}, use labels from \code{Codebook} or variable
 attributes when available.}

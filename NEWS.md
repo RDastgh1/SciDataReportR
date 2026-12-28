@@ -1,5 +1,13 @@
 # SciDataReportR 23.0.0
 
+* Association heatmaps share a white background, angled labels and consistent
+  legends. `PlotAnovaRelationshipsMatrix()` now follows the input row order
+  from top to bottom and uses the same significance symbols and effect-size
+  colors as `PlotMiningMatrix()`.
+
+* `SimulatedLongitudinalData` and `SimulatedLongitudinalVariableTypes` provide
+  fictional repeated visits and a codebook for teaching longitudinal analysis.
+
 * `Survival_Analyze()` replaces `MakeCoxRegressionTable()`. Existing calls
   still work. Use `method = "kaplan_meier"` for overall or group curves
   and `log_rank = TRUE` to compare groups. `Survival_Plot()` draws the

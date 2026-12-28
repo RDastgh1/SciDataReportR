@@ -325,7 +325,7 @@ PlotPhiHeatmap <- function(data,
     stat.test_display,
     ggplot2::aes(x = XOrder, y = YOrder, fill = Phi, text = PlotText)
   ) +
-    ggplot2::geom_tile() +
+    ggplot2::geom_tile(colour = "white", linewidth = 0.2) +
     ggplot2::geom_text(ggplot2::aes(label = `p<.05`), color = "black") +
     ggplot2::scale_fill_gradient2(
       limits = c(-1, 1),
@@ -336,20 +336,13 @@ PlotPhiHeatmap <- function(data,
     ) +
     ggplot2::scale_x_discrete(labels = x_axis_labels) +
     ggplot2::scale_y_discrete(labels = y_axis_labels) +
-    ggplot2::theme(
-      plot.subtitle = ggplot2::element_text(size = 7, color = "grey40"),
-      axis.title.x = ggplot2::element_blank(),
-      axis.title.y = ggplot2::element_blank(),
-      axis.text.y  = ggplot2::element_text(size = 7),
-      legend.text  = ggplot2::element_text(size = 15),
-      axis.text.x  = ggplot2::element_text(angle = 90, vjust = 0.5, hjust = 1)
-    )
+    ScidrMatrixTheme()
 
   p_FDR <- ggplot2::ggplot(
     stat.test_display,
     ggplot2::aes(x = XOrder, y = YOrder, fill = Phi, text = PlotText)
   ) +
-    ggplot2::geom_tile() +
+    ggplot2::geom_tile(colour = "white", linewidth = 0.2) +
     ggplot2::geom_text(ggplot2::aes(label = p.adj.signif), color = "black") +
     ggplot2::scale_fill_gradient2(
       limits = c(-1, 1),
@@ -360,14 +353,7 @@ PlotPhiHeatmap <- function(data,
     ) +
     ggplot2::scale_x_discrete(labels = x_axis_labels) +
     ggplot2::scale_y_discrete(labels = y_axis_labels) +
-    ggplot2::theme(
-      plot.subtitle = ggplot2::element_text(size = 7, color = "grey40"),
-      axis.title.x = ggplot2::element_blank(),
-      axis.title.y = ggplot2::element_blank(),
-      axis.text.y  = ggplot2::element_text(size = 7),
-      legend.text  = ggplot2::element_text(size = 15),
-      axis.text.x  = ggplot2::element_text(angle = 90, vjust = 0.5, hjust = 1)
-    )
+    ScidrMatrixTheme()
 
   # ---- return --------------------------------------------------------------
   p <- p + ggplot2::labs(subtitle = "Significance: raw p-values (no multiple-comparison correction)")

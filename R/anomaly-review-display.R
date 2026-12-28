@@ -25,6 +25,12 @@ ScidrReviewNarratives <- function(object, concise = TRUE) {
   for (i in seq_len(nrow(df_Evidence))) {
     e <- lapply(df_Evidence, function(x) if (is.list(x)) x[[i]] else x[i])
     source <- display_sources[[e$Analysis]]
+    longitudinal <- e$Method %in% c("change", "transition")
+    time_name <- source$Metadata$TimeVariable
+    if (longitudinal && identical(e$ElapsedUnit, "input units") && length(time_name) == 1L &&
+        grepl("^days?(since|from|after|$)", tolower(gsub("[_. -]", "", time_name)))) {
+      e$ElapsedUnit <- "days"
+    }
     Label <- function(variable) {
       label <- source$Metadata$Labels[variable]
       if (!Present(label)) variable else paste0(unname(label), " (", variable, ")")
@@ -91,6 +97,9 @@ ScidrReviewNarratives <- function(object, concise = TRUE) {
         details <- c(details, paste0("Dates: ", e$Observed, " to ", e$OtherObserved, ". A negative interval is not automatically invalid."))
       } else reason <- paste0("Recorded date ", e$Observed, " is outside the learned calendar screening boundaries [", e$ReferenceLower, ", ", e$ReferenceUpper, "].")
       details <- c(details, paste0("Reference observations: ", e$ReferenceN, ". Boundaries describe the observed distribution, not clinical normality."))
+    } else if (longitudinal && (!Present(e$OtherObserved) || !Present(e$Observed) ||
+               (e$Method == "change" && !Present(e$Elapsed)))) {
+      reason <- "Record selected for longitudinal review. This queue lacks interval details. Inspect the source history."
     } else if (e$Method == "change") {
       reason <- paste0("Value changed from ", Number(as.numeric(e$OtherObserved)), " to ", Number(as.numeric(e$Observed)), " over ", Text(e$Elapsed), " ", e$ElapsedUnit,
         "; the change rate is ", Number(native$Rate), " per time unit. Its absolute deviation from the reference median is ", Number(e$Score), " MAD units.")
@@ -153,7 +162,12 @@ ScidrReviewNarratives <- function(object, concise = TRUE) {
     cutoff <- source$Metadata$Thresholds[e$Method]
     if (length(cutoff) && is.finite(cutoff)) details <- c(details, paste0("Explicit score cutoff: ", Number(cutoff), "; larger scores are more anomalous."))
     if (concise) details <- c(reason, details)
-    df_Evidence$WhyFlagged[i] <- if (concise) ScidrReviewShortReason(e, source, reason) else reason
+    missing_pair <- longitudinal && (!Present(e$OtherObserved) || !Present(e$Observed) ||
+      (e$Method == "change" && !Present(e$Elapsed)))
+    summary_text <- if (concise && !missing_pair) ScidrReviewShortReason(e, source, reason) else reason
+    df_Evidence$WhyFlagged[i] <- if (longitudinal) {
+      paste(if (isTRUE(e$Flag)) "Flagged." else "Ranked candidate.", summary_text)
+    } else summary_text
     df_Evidence$ComparisonDetails[i] <- paste(details, collapse = "\n")
   }
   df_Issues <- ScidrReviewCategoryFields(object, object$Issues)

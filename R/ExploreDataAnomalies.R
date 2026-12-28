@@ -620,13 +620,22 @@ Anomaly_Explore <- function(AnomalyObj, title = "Data anomaly explorer",
         "Complete" = df_Completeness$Complete, "Grouping" = df_Completeness$Group,
         "Reported" = df_Completeness$Reported, check.names = FALSE))),
     htmltools::tags$h3("Anomaly map"),
-    htmltools::tags$p("One cell per modelled variable and record, in saved source-row order. Grey means no anomaly was reported for that value; a colour marks the kind of anomaly carried by the cell. Hover a cell for the record, the recorded value and the reason. A cell carrying several findings takes the colour of its most serious one. This is a map of what was reported, not of what is wrong."),
+    if (any(ReviewObj$Evidence$Kind == "interval")) {
+      df_Intervals <- ReviewObj$Evidence[ReviewObj$Evidence$Kind == "interval", , drop = FALSE]
+      interval_ids <- unique(df_Intervals$IssueID)
+      flagged_ids <- unique(df_Intervals$IssueID[df_Intervals$Flag %in% TRUE])
+      htmltools::tags$p(sprintf(
+        "Intervals under review: %d flagged and %d ranked only. The map marks the later endpoint of each interval. Review both observations together. Two flagged records can describe one interval.",
+        length(flagged_ids), length(setdiff(interval_ids, flagged_ids))))
+    },
+    htmltools::tags$p("One cell per modelled variable and record, in source order. Colour marks a review candidate. Grey means no finding is mapped to that cell. Hover for the value and the reason for review. If findings overlap, the map shows the highest priority finding."),
     if (IncludePlots) lapply(names(sources), function(analysis) ScidrAnomalyRasterTag(ReviewObj, display, analysis, length(sources) > 1L))
       else htmltools::tags$p("The map needs interactive plots. Use IncludePlots = TRUE and install plotly."),
     htmltools::tags$h3("Variables to review"),
     htmltools::tags$p("Ordered by the strongest supported finding, not error probability. Counts identify distinct affected source records, not repeated evidence. Red marks review values in within-stratum column distributions; these previews do not reproduce conditional subgroups. Select a variable to filter the findings below."),
     htmltools::tags$button(type = "button", class = "scidr-variable-reset", "Show all findings"),
-    Table(variable_review$Table, kind = "variables", source = neutral),
+    if (nrow(variable_review$Table)) Table(variable_review$Table, kind = "variables", source = neutral)
+    else htmltools::tags$p("No findings identify an individual variable. Review any record-level findings in the queue below."),
     htmltools::tags$h3("Potential data issues"),
     if (!nrow(ReviewObj$Issues)) htmltools::tags$p("No flagged issues were added. Score-only methods may still have ranked candidates; use Anomaly_CreateReviewQueue(include_ranked = TRUE) to add an explicitly exploratory queue."),
     if (!isTRUE(ReviewObj$Metadata$IncludeRanked) && any(df_Coverage$`Scored only` > 0)) htmltools::tags$p("This saved queue omits some score-only candidates. Its membership and decisions are unchanged. To create a new queue, use Anomaly_CreateReviewQueue(AnomalyObj, include_ranked = TRUE); retain this queue for its existing decisions."),

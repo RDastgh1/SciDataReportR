@@ -922,13 +922,7 @@ PlotCorrelationComparisons <- function(
       ggplot2::labs(x = NULL, y = NULL,
         subtitle = if (star_column == "stars" && .scidr_inference$PVar != "PValueFDR") "Significance: raw p-values (no multiple-comparison correction)" else ScidrAdjustedSignificanceSubtitle(fdr_scope)) +
       ggplot2::coord_fixed() +
-      ggplot2::theme_bw() +
-      ggplot2::theme(
-        plot.subtitle = ggplot2::element_text(size = 7, color = "grey40"),
-        panel.grid = ggplot2::element_blank(),
-        axis.text.x = ggplot2::element_text(angle = 90, hjust = 1),
-        legend.position = "right"
-      )
+      ScidrMatrixTheme()
   }
 
   raw_plot <- build_comparison_heatmap(results_display, "stars")

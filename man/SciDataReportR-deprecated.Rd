@@ -2,7 +2,6 @@
 % Please edit documentation in R/deprecated.R
 \name{SciDataReportR-deprecated}
 \alias{SciDataReportR-deprecated}
-\alias{\%!in\%}
 \alias{AnalyzeLongitudinalFeatures}
 \alias{MakeCoxRegressionTable}
 \alias{BuildFeatureWGCNA}
@@ -33,7 +32,6 @@ function in the second column. Select its name to see the current arguments.
    Deprecated \tab Use instead \cr
    \code{ZScore_Plot()} \tab \code{\link[=PlotZScore]{PlotZScore()}} \cr
    \code{PlotClusterBoxplot} \tab \code{\link[=PlotGroupBoxplot]{PlotGroupBoxplot()}} \cr
-   \verb{\%!in\%} \tab \code{\link[=not_in_operator]{\%notin\%}} \cr
    \code{MakeCoxRegressionTable()} \tab \code{\link[=Survival_Analyze]{Survival_Analyze()}} with \code{method = "cox"} \cr
    \code{AnalyzeLongitudinalFeatures()} \tab \code{\link[=FitLongitudinalMixedModels]{FitLongitudinalMixedModels()}} \cr
    \code{BuildFeatureWGCNA()} \tab \code{\link[=WGCNA_CreateObject]{WGCNA_CreateObject()}} \cr

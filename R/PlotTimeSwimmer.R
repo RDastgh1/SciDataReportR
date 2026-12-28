@@ -50,6 +50,9 @@
 #'   `"first_time"`, `"state"`, or `"id"`.
 #' @param time_unit Character. One of `"auto"`, `"days"`, `"weeks"`,
 #'   `"months"`, `"years"`, or `"visits"`.
+#'   With `"auto"`, dates and explicit day names such as `Day`,
+#'   `DaysSinceBaseline`, `days_since_enrollment` and `StudyDay` use days.
+#'   Other numeric time variables default to visits.
 #' @param Relabel Logical. If `TRUE`, use labels from `Codebook` or variable
 #'   attributes when available.
 #' @param codebook Optional codebook data frame with columns `Variable` and
@@ -363,8 +366,10 @@ PlotTimeSwimmer <- function(data,
   # Convert time units
 
   if (TimeUnit == "auto") {
-
-    if (is_date_time) {
+    # Restrict the inference to elapsed days, not weekday or day-of-month codes.
+    time_name <- tolower(gsub("[_. -]", "", time_var))
+    day_name <- grepl("^(days?|studyday|visitday|elapsedday(s)?|followupdays?|days?(since|from|after)[a-z0-9]+)$", time_name)
+    if (is_date_time || day_name) {
       TimeUnit <- "days"
     } else {
       TimeUnit <- "visits"

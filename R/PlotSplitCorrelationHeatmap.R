@@ -312,12 +312,7 @@ PlotSplitCorrelationHeatmap <- function(
       ggplot2::coord_fixed() +
       ggplot2::labs(x = NULL, y = NULL,
         subtitle = if (star_column == "stars" && .scidr_inference$PVar != "PValueFDR") "Significance: raw p-values (no multiple-comparison correction)" else ScidrAdjustedSignificanceSubtitle(fdr_scope, family = "separately within each stratum")) +
-      ggplot2::theme_bw(base_size = 11) +
-      ggplot2::theme(
-        plot.subtitle = ggplot2::element_text(size = 7, color = "grey40"),
-        panel.grid = ggplot2::element_blank(),
-        axis.text.x = ggplot2::element_text(angle = 45, hjust = 1)
-      )
+      ScidrMatrixTheme()
   }
   BuildBranch <- function(branch, star_column) {
     list(

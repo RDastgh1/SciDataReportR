@@ -414,57 +414,19 @@ PlotMiningMatrix <- function(data,
 
   results$EffectSizeAbs <- abs(results$EffectSize)
 
-  # rstatix also emits "****"; fold it into "***" so every band has a shape and
-  # the legend matches the four documented cutpoints.
-  results$stars <- as.character(results$stars)
-  results$stars[results$stars == "****"] <- "***"
-  results$stars <- factor(results$stars, levels = c("ns", "+", "*", "**", "***"))
-
-  # Sizes are compensated for the differing apparent area of shapes 15-18 so
-  # that the marker grows monotonically with significance.
-  size_map  <- c("ns" = 2, "+" = 2.7, "*" = 3.5, "**" = 4, "***" = 6)
-  shape_map <- c("ns" = 16, "+" = 3, "*" = 17, "**" = 15, "***" = 18)
-
-  results$size_val <- size_map[as.character(results$stars)]
-
-  shape_labels <- c(
-    "ns" = if (IncludeTrendSymbol) "ns (p = 0.05 or p > 0.10)" else "ns (p >= 0.05)",
-    "+" = "+ (0.05 < p <= 0.10)",
-    "*"  = "* (0.01 < p < 0.05)",
-    "**" = "** (0.001 < p <= 0.01)",
-    "***"= "*** (p <= 0.001)"
-  )
-  if (Pthresh != 0.05) {
-    shape_labels["ns"] <- "Not significant"
-    shape_labels["*"] <- paste0("* (p < ", Pthresh, ")")
-  }
-  significance_bands <- if (IncludeTrendSymbol) names(shape_map) else setdiff(names(shape_map), "+")
+  results$stars <- ScidrMatrixBands(results$stars)
+  results$size_val <- ScidrMatrixSizes[as.character(results$stars)]
 
   p <- ggplot2::ggplot(results, ggplot2::aes(x = XLabel, y = YLabel)) +
     ggplot2::geom_point(
       ggplot2::aes(colour = EffectSizeAbs, size = stars, shape = stars),
       stroke = 1, show.legend = TRUE
     ) +
-    ggplot2::scale_colour_gradient(
-      low = "grey85", high = "#841B37", limits = c(0, 1),
-      transform = "sqrt", oob = scales::squish,
-      breaks = c(0, 0.25, 0.5, 0.75, 1),
-      name = "Effect size", na.value = "grey70") +
-    ggplot2::scale_shape_manual(
-      values = shape_map, labels = shape_labels[significance_bands], name = "Significance",
-      limits = significance_bands, breaks = significance_bands, drop = FALSE,
-      guide = ggplot2::guide_legend(override.aes = list(
-        size = unname(size_map[significance_bands]), colour = "black", stroke = 1))) +
-    ggplot2::scale_size_manual(values = size_map, limits = significance_bands,
-                              drop = FALSE, guide = "none") +
+    ScidrMatrixEffectScale() +
+    ScidrMatrixSymbols(IncludeTrendSymbol, Pthresh) +
     ggplot2::labs(subtitle = if (PVar == "PValue")
       "Significance: raw p-values (no multiple-comparison correction)" else ScidrAdjustedSignificanceSubtitle(fdr_scope)) +
-    ggplot2::theme_bw() +
-    ggplot2::theme(
-      plot.subtitle = ggplot2::element_text(size = 7, color = "grey40"),
-      axis.text.x = ggplot2::element_text(angle = 45, hjust = 1),
-      axis.title = ggplot2::element_blank()
-    )
+    ScidrMatrixTheme(points = TRUE)
 
   out <- list(
     Unadjusted = list(PvalTable = results, plot = p, Missing = df_Missing),

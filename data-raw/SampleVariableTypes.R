@@ -2,6 +2,9 @@
 # when looking at a whole panel. These groups don't depend on the PCA fit.
 fn_Codebook <- here::here("data", "SampleVariableTypes.rda")
 load(fn_Codebook)
+vars_Demographic <- c("age", "sex")
+stopifnot(all(vars_Demographic %in% SampleVariableTypes$Variable))
+SampleVariableTypes$Category[SampleVariableTypes$Variable %in% vars_Demographic] <- "Demographics"
 marker_groups <- list(
   "Chemokines and cytokines" = c("Chemokine", "Cytokine"),
   "Coagulation factors" = "Coagulation factor",

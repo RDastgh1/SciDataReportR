@@ -113,6 +113,11 @@ ScidrReviewSummarize <- function(sources) {
 #'   study IDs do not authorize transferring decisions between snapshots.
 #'   Related methods on the same field set and rows are consolidated. Different
 #'   date pairs stay separate. Method agreement is not independent confirmation.
+#'   For percentile-based longitudinal change and transition screens, the queue
+#'   links selected records to the intervals attaining their maximum score.
+#'   Tied intervals are retained. Both endpoints of one interval can be flagged
+#'   while the interval appears only once. Ranked candidates remain separate
+#'   from cutoff flags. Previously saved queues retain their original evidence.
 #'   The explorer and Excel derive an unvalidated suggested review order from
 #'   evidence tiers, within-method/stratum midrank score percentiles, reference
 #'   counts and issue IDs. These presentation fields do not alter fingerprints,
@@ -293,6 +298,33 @@ Anomaly_CreateReviewQueue <- function(AnomalyObj, id_var = NULL, context_vars = 
       groups <- interaction(df_Records$Method[unclassified],
         if ("Stratum" %in% names(df_Records)) df_Records$Stratum[unclassified] else rep(1, length(unclassified)), drop = TRUE)
       for (rows in split(unclassified, groups)) eligible <- c(eligible, head(rows[order(-df_Records$Score[rows])], top_n))
+    }
+    # Percentile cutoffs are applied to record maxima. Recover the actual
+    # maximizing intervals, including ties, without flagging either endpoint
+    # independently. An interval selected by both rows enters the queue once.
+    pairs <- object$IntervalResults
+    if (is.data.frame(pairs) && nrow(pairs) > 0L && all(c("PreviousRow", "Variable", "Score") %in% names(pairs))) {
+      for (method in intersect(c("change", "transition"), unique(pairs$Method))) {
+        chosen <- eligible[df_Records$Method[eligible] == method]
+        if (!length(chosen)) next
+        indices <- which(pairs$Method == method & is.na(pairs$Flag) & is.finite(pairs$Score))
+        if ("Status" %in% names(pairs)) indices <- indices[pairs$Status[indices] %in% "evaluated"]
+        # Prefer a flagged endpoint if the other endpoint was only ranked.
+        chosen <- chosen[order(!(df_Records$Flag[chosen] %in% TRUE))]
+        by_endpoint <- split(rep(indices, 2), c(pairs$.Row[indices], pairs$PreviousRow[indices]))
+        seen <- logical(nrow(pairs))
+        for (k in chosen) {
+          hits <- by_endpoint[[as.character(df_Records$.Row[k])]]
+          for (j in hits[!seen[hits] & pairs$Score[hits] == df_Records$Score[k]]) {
+            variable <- as.character(pairs$Variable[j])
+            Add(pairs$.Row[j], method, "interval", variable, pairs$PreviousRow[j], variable,
+                score = pairs$Score[j], rank = ScidrReviewField(df_Records, "Rank", k, NA_real_),
+                flag = df_Records$Flag[k], native = as.list(pairs[j, , drop = FALSE]),
+                reference_n = ScidrReviewField(pairs, "ConditioningCount", j, NA_real_))
+            seen[j] <- TRUE
+          }
+        }
+      }
     }
     for (i in unique(eligible)) {
       row <- df_Records$.Row[i]

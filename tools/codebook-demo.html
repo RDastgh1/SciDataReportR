@@ -1,0 +1,29 @@
+<div class="cb-head">
+  <strong>Study codebook</strong><span>Fictional data</span>
+  <button type="button" id="cb-reset">↺ &nbsp;Reset</button>
+</div>
+<div class="cb-tabs" role="group" aria-label="Choose a variable to review">
+  <button type="button" data-var="wait">Wait time</button>
+  <button type="button" data-var="visit">Visit type</button>
+  <button type="button" data-var="age">Age</button>
+  <button type="button" data-var="fatigue">Fatigue</button>
+</div>
+<div class="cb-fields">
+  <label>Label<input id="cb-label" type="text" maxlength="60" autocomplete="off"></label>
+  <label>Type<select id="cb-type"><option value="Double">Numeric</option><option>Categorical</option></select></label>
+  <label>Missing code<select id="cb-missing"><option value="">None</option><option>999</option></select></label>
+  <label>Category<select id="cb-category"></select></label>
+</div>
+<div class="cb-note">
+  <div><strong id="cb-status"></strong><div id="cb-advice"></div></div>
+  <button id="cb-apply" type="button"></button>
+</div>
+<div class="cb-output" aria-live="polite" aria-atomic="true">
+  <div class="cb-title"><strong id="cb-heading"></strong><span id="cb-group"></span></div>
+  <div class="cb-body">
+    <div id="cb-chart"></div>
+    <table id="cb-summary"></table>
+  </div>
+  <div class="cb-test"><strong id="cb-method"></strong><span id="cb-prob"></span><span id="cb-effect"></span></div>
+  <div id="cb-explain"></div>
+</div>

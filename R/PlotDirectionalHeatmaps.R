@@ -604,26 +604,29 @@ PlotDirectionalHeatmaps <- function(data,
   if (nrow(dplyr::filter(df_Combined_plot_display, test == "pearson")) > 0) {
     p <- p +
       ggplot2::geom_tile(
+        colour = "white", linewidth = 0.2,
         data = dplyr::filter(df_Combined_plot_display, test == "pearson"),
         ggplot2::aes(x = XOrder, y = YOrder, fill = correlation)
       ) +
-      ggplot2::scale_fill_gradient2(limits = c(-1, 1), name = if (length(covariates)) "Partial correlation" else "r") +
+      ggplot2::scale_fill_gradient2(low = "#B2182B", high = "#2166AC", limits = c(-1, 1), name = if (length(covariates)) "Partial correlation" else "r") +
       ggnewscale::new_scale_fill()
   }
 
   if (nrow(dplyr::filter(df_Combined_plot_display, test == "spearman")) > 0) {
     p <- p +
       ggplot2::geom_tile(
+        colour = "white", linewidth = 0.2,
         data = dplyr::filter(df_Combined_plot_display, test == "spearman"),
         ggplot2::aes(x = XOrder, y = YOrder, fill = correlation)
       ) +
-      ggplot2::scale_fill_gradient2(limits = c(-1, 1), name = "\u03C1") +
+      ggplot2::scale_fill_gradient2(low = "#B2182B", high = "#2166AC", limits = c(-1, 1), name = "\u03C1") +
       ggnewscale::new_scale_fill()
   }
 
   if (nrow(dplyr::filter(df_Combined_plot_display, test == "Phi")) > 0) {
     p <- p +
       ggplot2::geom_tile(
+        colour = "white", linewidth = 0.2,
         data = dplyr::filter(df_Combined_plot_display, test == "Phi"),
         ggplot2::aes(x = XOrder, y = YOrder, fill = correlation)
       ) +
@@ -639,6 +642,7 @@ PlotDirectionalHeatmaps <- function(data,
   if (nrow(dplyr::filter(df_Combined_plot_display, test == "Point Correlation")) > 0) {
     p <- p +
       ggplot2::geom_tile(
+        colour = "white", linewidth = 0.2,
         data = dplyr::filter(df_Combined_plot_display, test == "Point Correlation"),
         ggplot2::aes(x = XOrder, y = YOrder, fill = correlation)
       ) +
@@ -663,17 +667,7 @@ PlotDirectionalHeatmaps <- function(data,
       ggplot2::aes(x = XOrder, y = YOrder, label = stars),
       color = "black"
     ) +
-    ggplot2::theme(
-      plot.subtitle = ggplot2::element_text(size = 7, color = "grey40"),
-      axis.title.x = ggplot2::element_blank(),
-      axis.title.y = ggplot2::element_blank(),
-      axis.text.y  = ggplot2::element_text(size = 7),
-      legend.position = "bottom",
-      legend.box = "horizontal",
-      legend.text  = ggplot2::element_text(size = 8),
-      axis.text.x  = ggplot2::element_text(angle = 90, vjust = 0.5, hjust = 1),
-      plot.margin = ggplot2::margin(5.5, 5.5, 26, 5.5)
-    )
+    ScidrMatrixTheme(bottom = TRUE)
 
   p_FDR <- p +
     ggplot2::geom_text(
@@ -681,17 +675,7 @@ PlotDirectionalHeatmaps <- function(data,
       ggplot2::aes(x = XOrder, y = YOrder, label = stars_FDR),
       color = "black"
     ) +
-    ggplot2::theme(
-      plot.subtitle = ggplot2::element_text(size = 7, color = "grey40"),
-      axis.title.x = ggplot2::element_blank(),
-      axis.title.y = ggplot2::element_blank(),
-      axis.text.y  = ggplot2::element_text(size = 7),
-      legend.position = "bottom",
-      legend.box = "horizontal",
-      legend.text  = ggplot2::element_text(size = 8),
-      axis.text.x  = ggplot2::element_text(angle = 90, vjust = 0.5, hjust = 1),
-      plot.margin = ggplot2::margin(5.5, 5.5, 26, 5.5)
-    )
+    ScidrMatrixTheme(bottom = TRUE)
 
   # ---- 6) Return ----------------------------------------------------------
   p_raw <- p_raw + ggplot2::labs(subtitle = "Significance: raw p-values (no multiple-comparison correction)")

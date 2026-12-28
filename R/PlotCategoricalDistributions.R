@@ -261,6 +261,8 @@ PlotCategoricalDistributions <- function(data,
       x = Variable,
       y = Value,
       fill = FillKey,
+      # Keep contrast text colours from changing the stack order.
+      group = FillKey,
       text = Tooltip
     )
   ) +
