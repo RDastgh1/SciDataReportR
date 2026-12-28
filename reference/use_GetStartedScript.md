@@ -36,6 +36,6 @@ side effect of creating the script file.
 ``` r
 # \donttest{
 use_GetStartedScript(filename = tempfile(fileext = ".R"))
-#> Template copied to /tmp/RtmpFWny1O/file25b46725eff4.R
+#> Template copied to /tmp/RtmpxGyCw6/file2a0a63ec1d8a.R
 # }
 ```

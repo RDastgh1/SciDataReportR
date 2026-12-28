@@ -203,7 +203,7 @@ print(sessionInfo())
 
     other attached packages:
     [1] plotly_4.12.1         ggplot2_4.0.5         dplyr_1.2.1
-    [4] SciDataReportR_23.0.0
+    [4] SciDataReportR_23.1.0
 
     loaded via a namespace (and not attached):
      [1] gtable_0.3.6           xfun_0.64              bayestestR_0.20.0

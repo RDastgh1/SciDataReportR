@@ -706,7 +706,7 @@ print(sessionInfo())
     [1] stats     graphics  grDevices utils     datasets  methods   base
 
     other attached packages:
-    [1] SciDataReportR_23.0.0 dplyr_1.2.1
+    [1] SciDataReportR_23.1.0 dplyr_1.2.1
 
     loaded via a namespace (and not attached):
      [1] ggstatsplot_1.1.4      tidyselect_1.2.1       sjlabelled_1.2.0

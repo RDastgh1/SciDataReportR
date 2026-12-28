@@ -806,7 +806,7 @@ print(sessionInfo())
     [1] stats     graphics  grDevices utils     datasets  methods   base
 
     other attached packages:
-    [1] dplyr_1.2.1           SciDataReportR_23.0.0
+    [1] dplyr_1.2.1           SciDataReportR_23.1.0
 
     loaded via a namespace (and not attached):
       [1] mnormt_2.1.2           polynom_1.4-1          gridExtra_2.3.1

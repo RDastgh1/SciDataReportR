@@ -39,7 +39,7 @@ working analysis.
 packageVersion("SciDataReportR")
 ```
 
-    ## [1] '23.0.0'
+    ## [1] '23.1.0'
 
 ``` r
 

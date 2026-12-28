@@ -34,6 +34,6 @@ side effect of creating the report file.
 ``` r
 # \donttest{
 use_EDATemplate(filename = tempfile(fileext = ".qmd"))
-#> Template copied to /tmp/RtmpFWny1O/file25b451573081.qmd
+#> Template copied to /tmp/RtmpxGyCw6/file2a0a7b138145.qmd
 # }
 ```
