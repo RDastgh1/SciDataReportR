@@ -11,7 +11,6 @@ arguments.
 | Deprecated | Use instead |
 | `ZScore_Plot()` | [`PlotZScore()`](https://rdastgh1.github.io/SciDataReportR/reference/PlotZScore.md) |
 | `PlotClusterBoxplot` | [`PlotGroupBoxplot()`](https://rdastgh1.github.io/SciDataReportR/reference/PlotGroupBoxplot.md) |
-| `%!in%` | [`%notin%`](https://rdastgh1.github.io/SciDataReportR/reference/not_in_operator.md) |
 | `MakeCoxRegressionTable()` | [`Survival_Analyze()`](https://rdastgh1.github.io/SciDataReportR/reference/Survival_Analyze.md) with `method = "cox"` |
 | `AnalyzeLongitudinalFeatures()` | [`FitLongitudinalMixedModels()`](https://rdastgh1.github.io/SciDataReportR/reference/FitLongitudinalMixedModels.md) |
 | `BuildFeatureWGCNA()` | [`WGCNA_CreateObject()`](https://rdastgh1.github.io/SciDataReportR/reference/WGCNA_CreateObject.md) |

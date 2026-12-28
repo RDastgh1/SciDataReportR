@@ -155,6 +155,11 @@ the test. Interpret it as a location shift only when the distributions
 have similar shapes.</p>
 <p>For Kruskal-Wallis, <code>eta2_H</code> is <code>(H - k + 1) / (n - k)</code> using complete
 observations for each pair. Covariate adjustment requires <code>Parametric = TRUE</code>.</p>
+<p>Rows follow <code>ContVars</code> from top to bottom. For ANOVA, color shows generalized
+eta squared on a fixed 0 to 1 square-root scale. Kruskal-Wallis plots use
+the selected p-value for color. Shapes and sizes match <code><a href="PlotMiningMatrix.html">PlotMiningMatrix()</a></code>.
+At the default cutoff, diamonds combine the three- and four-star tiers
+(p &lt;= 0.001). The tables retain both tiers.</p>
 <p>Categorical input safeguards apply to <code>CatVars</code>.
 Numeric columns are converted locally to factors, with a warning, only when
 all observed values are finite whole-number codes and there are at most 10

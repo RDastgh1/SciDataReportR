@@ -106,7 +106,9 @@ PlotTimeSwimmer(
 - time_unit:
 
   Character. One of `"auto"`, `"days"`, `"weeks"`, `"months"`,
-  `"years"`, or `"visits"`.
+  `"years"`, or `"visits"`. With `"auto"`, dates and explicit day names
+  such as `Day`, `DaysSinceBaseline`, `days_since_enrollment` and
+  `StudyDay` use days. Other numeric time variables default to visits.
 
 - Relabel:
 

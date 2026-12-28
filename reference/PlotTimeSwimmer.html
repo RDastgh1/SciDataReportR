@@ -145,7 +145,10 @@ including <code>FALSE</code> and 0. Required for <code>TimeScale = "from_event"<
 
 <dt id="arg-time-unit">time_unit<a class="anchor" aria-label="anchor" href="#arg-time-unit"></a></dt>
 <dd><p>Character. One of <code>"auto"</code>, <code>"days"</code>, <code>"weeks"</code>,
-<code>"months"</code>, <code>"years"</code>, or <code>"visits"</code>.</p></dd>
+<code>"months"</code>, <code>"years"</code>, or <code>"visits"</code>.
+With <code>"auto"</code>, dates and explicit day names such as <code>Day</code>,
+<code>DaysSinceBaseline</code>, <code>days_since_enrollment</code> and <code>StudyDay</code> use days.
+Other numeric time variables default to visits.</p></dd>
 
 
 <dt id="arg-relabel">Relabel<a class="anchor" aria-label="anchor" href="#arg-relabel"></a></dt>

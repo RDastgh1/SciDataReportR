@@ -287,7 +287,7 @@ for the columns in `Results` and the model settings in `Metadata`.
 ## References
 
 Adjusted contrasts use `emmeans`. Robust standard errors use
-[`sandwich::vcovHC()`](https://zeileis.codeberg.page/sandwich/reference/vcovHC.html).
+[`sandwich::vcovHC()`](https://rdrr.io/pkg/sandwich/man/vcovHC.html).
 
 Lenth R, Piaskowski J (2026). emmeans: Estimated Marginal Means, aka
 Least-Squares Means. R package version 2.0.3.

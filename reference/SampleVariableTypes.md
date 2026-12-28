@@ -28,8 +28,8 @@ A data frame with 12 columns and 138 rows:
 
 - Category:
 
-  Optional for future filtering: the category type this variable belongs
-  to.
+  Research category for selecting variables. Age and sex belong to
+  Demographics. Biomarkers belong to Lab Measures.
 
 - Recode:
 
@@ -157,7 +157,7 @@ FreezeTableHeader(
 #>    <td style="text-align:left;"> age </td>
 #>    <td style="text-align:left;"> Age </td>
 #>    <td style="text-align:left;"> Double </td>
-#>    <td style="text-align:left;"> NA </td>
+#>    <td style="text-align:left;"> Demographics </td>
 #>    <td style="text-align:left;"> NA </td>
 #>    <td style="text-align:left;"> NA </td>
 #>    <td style="text-align:left;"> NA </td>
@@ -171,7 +171,7 @@ FreezeTableHeader(
 #>    <td style="text-align:left;"> sex </td>
 #>    <td style="text-align:left;"> Sex </td>
 #>    <td style="text-align:left;"> Categorical </td>
-#>    <td style="text-align:left;"> NA </td>
+#>    <td style="text-align:left;"> Demographics </td>
 #>    <td style="text-align:left;"> yes </td>
 #>    <td style="text-align:left;"> 0 = Female; 1 = Male </td>
 #>    <td style="text-align:left;"> NA </td>

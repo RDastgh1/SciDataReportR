@@ -1,17 +1,61 @@
 # SciDataReportR
 
 SciDataReportR is an R package for clinical data analysis and
-interactive reporting.
+interactive reporting. It grew out of repeating the same steps across
+studies and teaching trainees how to do them. Even a request to change a
+label meant tracking down every table and figure where it appeared.
 
-Define variable labels, categories and missing value codes in one
-codebook. Select variables by category for group comparisons and
-regression models. The same labels carry through to the tables and
-interactive figures you share with collaborators.
+**The pipeline is part of the science.** How a study codes a missed
+visit or defines a comparison group can change who gets included in an
+analysis. With SciDataReportR, the study team can review labels,
+variable types and missing value codes in one Excel file. Update the
+codebook, rerun the report from the original data and share the results
+with collaborators.
 
 Install SciDataReportR from GitHub
 
     install.packages("remotes")
     remotes::install_github("RDastgh1/SciDataReportR")
+
+[Jump to the gallery ↓](#visualization-gallery)
+
+## How the codebook affects the analysis
+
+The first report shows an average wait of 54 minutes at Clinic A and 28
+minutes at Clinic B. A collaborator reviewing the figure asks about the
+999-minute wait.
+
+Mark 999 as missing in the codebook and compare the two clinics again.
+Then try editing the other variables.
+
+**Study codebook**Fictional data
+
+↺  Reset
+
+Wait time
+
+Visit type
+
+Age
+
+Fatigue
+
+Label TypeNumeric Categorical Missing codeNone 999 Category
+
+The study team supplied the coding rules for this example. In a real
+study, edit the codebook, run
+[`RevalueData()`](https://rdastgh1.github.io/SciDataReportR/reference/RevalueData.md)
+on the original data and render the Quarto report again. [See the full
+workflow](https://rdastgh1.github.io/SciDataReportR/articles/getting-started.md).
+
+The demo shows results calculated in advance in R with
+[`MakeComparisonTable()`](https://rdastgh1.github.io/SciDataReportR/reference/MakeComparisonTable.md),
+a wrapper for Daniel Sjoberg and colleagues’
+[gtsummary](https://www.danieldsjoberg.com/gtsummary/). It selects a
+test for each variable and can include effect sizes and covariates. [See
+which test it
+uses](https://rdastgh1.github.io/SciDataReportR/articles/MakeComparisonTable.html#test-selection),
+including nonparametric options.
 
 ## Visualization gallery
 

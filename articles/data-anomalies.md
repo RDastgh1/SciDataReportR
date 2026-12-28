@@ -460,16 +460,17 @@ them.
 
 #### Anomaly map
 
-One cell per modelled variable and record, in saved source-row order.
-Grey means no anomaly was reported for that value; a colour marks the
-kind of anomaly carried by the cell. Hover a cell for the record, the
-recorded value and the reason. A cell carrying several findings takes
-the colour of its most serious one. This is a map of what was reported,
-not of what is wrong.
+Intervals under review: 2 flagged and 16 ranked only. The map marks the
+later endpoint of each interval. Review both observations together. Two
+flagged records can describe one interval.
 
-0 of 120 values carry a reported anomaly across 2 variables and 60
-records. 22 further findings concern a whole record or a column outside
-the modelled set and cannot be placed on a cell.
+One cell per modelled variable and record, in source order. Colour marks
+a review candidate. Grey means no finding is mapped to that cell. Hover
+for the value and the reason for review. If findings overlap, the map
+shows the highest priority finding.
+
+18 of 120 cells mark review candidates across 2 variables and 60
+records.
 
 #### Variables to review
 
@@ -481,49 +482,44 @@ filter the findings below.
 
 Show all findings
 
-No results available.
-
 #### Potential data issues
 
 #### Coverage summary
 
 | Method | Records | Evaluated | Flagged | Unavailable | Scored only | Candidates shown | Classification |
 |----|----|----|----|----|----|----|----|
-| Change rate | 60 | 60 | 2 | 0 | 0 | 12 | Default top 1% cutoff |
-| Categorical transition | 60 | 60 | 2 | 0 | 0 | 12 | Default top 1% cutoff |
+| Change rate | 60 | 60 | 2 | 0 | 0 | 7 | Default top 1% cutoff |
+| Categorical transition | 60 | 60 | 2 | 0 | 0 | 11 | Default top 1% cutoff |
 
 #### Variables to review
 
 | Measure label | Measure | Extreme value | Severity tier | Anomaly type | Affected records | Common reasons |
 |----|----|----|----|----|----|----|
-|  |  |  |  |  |  |  |
+| Recorded state | State |  | 5 | Uncommon transition | 22 | Uncommon transition (11 records): Flagged. Uncommon transition: Stable → Changed. |
+| Repeated measurement | Measurement |  | 5 | Unexpected change over time | 12 | Unexpected change over time (7 records): Flagged. 1.16 → 20 over 1 input units; unusual change rate. |
 
 #### Complete review queue
 
 | Suggested review order | Record | Measure | Values | Reason | Codebook category |
 |----|----|----|----|----|----|
-| 1 | Source row 46; ID 1 | Record combination (no attributed field) | See retained record | Uncommon transition: NA → NA. | Whole record—category unspecified |
-| 2 | Source row 31; ID 1 | Record combination (no attributed field) | See retained record | Uncommon transition: NA → NA. | Whole record—category unspecified |
-| 3 | Source row 5; ID 5 | Record combination (no attributed field) | See retained record | NA → NA over unavailable input units; unusual change rate. | Whole record—category unspecified |
-| 4 | Source row 20; ID 5 | Record combination (no attributed field) | See retained record | NA → NA over unavailable input units; unusual change rate. | Whole record—category unspecified |
-| 5 | Source row 35; ID 5 | Record combination (no attributed field) | See retained record | NA → NA over unavailable input units; unusual change rate. | Whole record—category unspecified |
-| 6 | Source row 15; ID 15 | Record combination (no attributed field) | See retained record | NA → NA over unavailable input units; unusual change rate. | Whole record—category unspecified |
-| 7 | Source row 30; ID 15 | Record combination (no attributed field) | See retained record | NA → NA over unavailable input units; unusual change rate. | Whole record—category unspecified |
-| 8 | Source row 14; ID 14 | Record combination (no attributed field) | See retained record | NA → NA over unavailable input units; unusual change rate. | Whole record—category unspecified |
-| 9 | Source row 29; ID 14 | Record combination (no attributed field) | See retained record | NA → NA over unavailable input units; unusual change rate. | Whole record—category unspecified |
-| 10 | Source row 44; ID 14 | Record combination (no attributed field) | See retained record | NA → NA over unavailable input units; unusual change rate. | Whole record—category unspecified |
-| 11 | Source row 25; ID 10 | Record combination (no attributed field) | See retained record | NA → NA over unavailable input units; unusual change rate. | Whole record—category unspecified |
-| 12 | Source row 10; ID 10 | Record combination (no attributed field) | See retained record | NA → NA over unavailable input units; unusual change rate. | Whole record—category unspecified |
-| 13 | Source row 34; ID 4 | Record combination (no attributed field) | See retained record | NA → NA over unavailable input units; unusual change rate. | Whole record—category unspecified |
-| 14 | Source row 19; ID 4 | Record combination (no attributed field) | See retained record | NA → NA over unavailable input units; unusual change rate. | Whole record—category unspecified |
-| 15 | Source row 9; ID 9 | Record combination (no attributed field) | See retained record | Uncommon transition: NA → NA. | Whole record—category unspecified |
-| 16 | Source row 6; ID 6 | Record combination (no attributed field) | See retained record | Uncommon transition: NA → NA. | Whole record—category unspecified |
-| 17 | Source row 2; ID 2 | Record combination (no attributed field) | See retained record | Uncommon transition: NA → NA. | Whole record—category unspecified |
-| 18 | Source row 3; ID 3 | Record combination (no attributed field) | See retained record | Uncommon transition: NA → NA. | Whole record—category unspecified |
-| 19 | Source row 8; ID 8 | Record combination (no attributed field) | See retained record | Uncommon transition: NA → NA. | Whole record—category unspecified |
-| 20 | Source row 7; ID 7 | Record combination (no attributed field) | See retained record | Uncommon transition: NA → NA. | Whole record—category unspecified |
-| 21 | Source row 11; ID 11 | Record combination (no attributed field) | See retained record | Uncommon transition: NA → NA. | Whole record—category unspecified |
-| 22 | Source row 4; ID 4 | Record combination (no attributed field) | See retained record | Uncommon transition: NA → NA. | Whole record—category unspecified |
+| 1 | Source row 46; ID 1 | Recorded state (State); compared with Recorded state (State) | Changed; compared value: Stable | Flagged. Uncommon transition: Stable → Changed. | Uncategorized |
+| 2 | Source row 24; ID 9 | Recorded state (State); compared with Recorded state (State) | Stable; compared value: Stable | Ranked candidate. Uncommon transition: Stable → Stable. | Uncategorized |
+| 3 | Source row 19; ID 4 | Recorded state (State); compared with Recorded state (State) | Stable; compared value: Stable | Ranked candidate. Uncommon transition: Stable → Stable. | Uncategorized |
+| 4 | Source row 23; ID 8 | Recorded state (State); compared with Recorded state (State) | Stable; compared value: Stable | Ranked candidate. Uncommon transition: Stable → Stable. | Uncategorized |
+| 5 | Source row 25; ID 10 | Recorded state (State); compared with Recorded state (State) | Stable; compared value: Stable | Ranked candidate. Uncommon transition: Stable → Stable. | Uncategorized |
+| 6 | Source row 17; ID 2 | Recorded state (State); compared with Recorded state (State) | Stable; compared value: Stable | Ranked candidate. Uncommon transition: Stable → Stable. | Uncategorized |
+| 7 | Source row 22; ID 7 | Recorded state (State); compared with Recorded state (State) | Stable; compared value: Stable | Ranked candidate. Uncommon transition: Stable → Stable. | Uncategorized |
+| 8 | Source row 21; ID 6 | Recorded state (State); compared with Recorded state (State) | Stable; compared value: Stable | Ranked candidate. Uncommon transition: Stable → Stable. | Uncategorized |
+| 9 | Source row 20; ID 5 | Recorded state (State); compared with Recorded state (State) | Stable; compared value: Stable | Ranked candidate. Uncommon transition: Stable → Stable. | Uncategorized |
+| 10 | Source row 26; ID 11 | Recorded state (State); compared with Recorded state (State) | Stable; compared value: Stable | Ranked candidate. Uncommon transition: Stable → Stable. | Uncategorized |
+| 11 | Source row 18; ID 3 | Recorded state (State); compared with Recorded state (State) | Stable; compared value: Stable | Ranked candidate. Uncommon transition: Stable → Stable. | Uncategorized |
+| 12 | Source row 20; ID 5 | Repeated measurement (Measurement); compared with Repeated measurement (Measurement) | 20; compared value: 1.16 | Flagged. 1.16 → 20 over 1 input units; unusual change rate. | Uncategorized |
+| 13 | Source row 35; ID 5 | Repeated measurement (Measurement); compared with Repeated measurement (Measurement) | 2.5; compared value: 20 | Ranked candidate. 20 → 2.5 over 2 input units; unusual change rate. | Uncategorized |
+| 14 | Source row 30; ID 15 | Repeated measurement (Measurement); compared with Repeated measurement (Measurement) | 0.891; compared value: -3.27 | Ranked candidate. -3.27 → 0.891 over 1 input units; unusual change rate. | Uncategorized |
+| 15 | Source row 29; ID 14 | Repeated measurement (Measurement); compared with Repeated measurement (Measurement) | -1.06; compared value: 0.293 | Ranked candidate. 0.293 → -1.06 over 1 input units; unusual change rate. | Uncategorized |
+| 16 | Source row 44; ID 14 | Repeated measurement (Measurement); compared with Repeated measurement (Measurement) | 4.97; compared value: -1.06 | Ranked candidate. -1.06 → 4.97 over 2 input units; unusual change rate. | Uncategorized |
+| 17 | Source row 25; ID 10 | Repeated measurement (Measurement); compared with Repeated measurement (Measurement) | 1.4; compared value: -1.12 | Ranked candidate. -1.12 → 1.4 over 1 input units; unusual change rate. | Uncategorized |
+| 18 | Source row 34; ID 4 | Repeated measurement (Measurement); compared with Repeated measurement (Measurement) | 4.2; compared value: -0.606 | Ranked candidate. -0.606 → 4.2 over 2 input units; unusual change rate. | Uncategorized |
 
 Interactive plots are enabled. The first issue is selected
 automatically; select another row for its plot. Exploratory records
@@ -538,8 +534,8 @@ Coverage
 
 | Method | Records | Evaluated | Flagged | Unavailable | Scored only | Candidates shown | Classification |
 |----|----|----|----|----|----|----|----|
-| Change rate | 60 | 60 | 2 | 0 | 0 | 12 | Default top 1% cutoff |
-| Categorical transition | 60 | 60 | 2 | 0 | 0 | 12 | Default top 1% cutoff |
+| Change rate | 60 | 60 | 2 | 0 | 0 | 7 | Default top 1% cutoff |
+| Categorical transition | 60 | 60 | 2 | 0 | 0 | 11 | Default top 1% cutoff |
 
 The explorer keeps full scrollable tables. Select rows to inspect
 original values; details are generated only on selection. The record

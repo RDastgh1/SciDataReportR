@@ -362,6 +362,9 @@
   : Example Dataset: SampleVariableTypes
 - [`SciDataPalette()`](https://rdastgh1.github.io/SciDataReportR/reference/SciDataPalette.md)
   : SciDataReportR qualitative color palette
+- [`SimulatedLongitudinalData`](https://rdastgh1.github.io/SciDataReportR/reference/SimulatedLongitudinalData.md)
+  [`SimulatedLongitudinalVariableTypes`](https://rdastgh1.github.io/SciDataReportR/reference/SimulatedLongitudinalData.md)
+  : Fictional longitudinal observations and codebook
 - [`SimulatedPhenotypeData`](https://rdastgh1.github.io/SciDataReportR/reference/SimulatedPhenotypeData.md)
   : Neutral simulated clustering and phenotyping benchmark
 - [`SummarizeTransitions()`](https://rdastgh1.github.io/SciDataReportR/reference/SummarizeTransitions.md)
@@ -405,6 +408,7 @@
 - [`inference-results`](https://rdastgh1.github.io/SciDataReportR/reference/inference-results.md)
   : Reading Results and Metadata
 - [`` `%notin%` ``](https://rdastgh1.github.io/SciDataReportR/reference/not_in_operator.md)
+  [`` `%!in%` ``](https://rdastgh1.github.io/SciDataReportR/reference/not_in_operator.md)
   : Check which values are absent from a vector
 - [`plot(`*`<ClusterStructureComparison>`*`)`](https://rdastgh1.github.io/SciDataReportR/reference/plot.ClusterStructureComparison.md)
   **\[superseded\]** : Plot edge differences from a structure comparison

@@ -7,6 +7,8 @@ second. Use this to identify variables missing from a codebook.
 
 ``` r
 x %notin% y
+
+x %!in% y
 ```
 
 ## Arguments
@@ -22,6 +24,10 @@ x %notin% y
 ## Value
 
 A logical vector with one entry per value in `x`.
+
+## Details
+
+`%notin%` and `%!in%` are equivalent spellings.
 
 ## See also
 

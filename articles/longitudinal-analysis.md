@@ -284,7 +284,7 @@ print(sessionInfo())
       [7] fastmap_1.2.0          TH.data_1.1-5          bayestestR_0.20.0
      [10] labelled_2.16.1        digest_0.6.39          estimability_2.0.0
      [13] timechange_0.4.0       lifecycle_1.0.5        cluster_2.1.8.3
-     [16] survival_3.8-13        magrittr_2.0.5         dbscan_1.3.1
+     [16] survival_3.8-13        magrittr_2.0.5         dbscan_1.3.2
      [19] compiler_4.6.2         rlang_1.3.0            tools_4.6.2
      [22] yaml_2.3.12            rrcov_1.7-7            knitr_1.53
      [25] labeling_0.4.3         plyr_1.8.9             RColorBrewer_1.1-3

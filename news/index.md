@@ -2,6 +2,17 @@
 
 ## SciDataReportR 23.0.0
 
+- Association heatmaps share a white background, angled labels and
+  consistent legends.
+  [`PlotAnovaRelationshipsMatrix()`](https://rdastgh1.github.io/SciDataReportR/reference/PlotAnovaRelationshipsMatrix.md)
+  now follows the input row order from top to bottom and uses the same
+  significance symbols and effect-size colors as
+  [`PlotMiningMatrix()`](https://rdastgh1.github.io/SciDataReportR/reference/PlotMiningMatrix.md).
+
+- `SimulatedLongitudinalData` and `SimulatedLongitudinalVariableTypes`
+  provide fictional repeated visits and a codebook for teaching
+  longitudinal analysis.
+
 - [`Survival_Analyze()`](https://rdastgh1.github.io/SciDataReportR/reference/Survival_Analyze.md)
   replaces
   [`MakeCoxRegressionTable()`](https://rdastgh1.github.io/SciDataReportR/reference/SciDataReportR-deprecated.md).
