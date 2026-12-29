@@ -23,8 +23,7 @@
 #'   ggplot version and filled polygons in the interactive version.
 #' @param FillAlpha Numeric transparency for fills.
 #' @param Facet Logical; if TRUE and `GroupVariable` is supplied, facet by group
-#'   instead of overlaying all groups on one spider chart. Ignored when
-#'   `interactive = TRUE`.
+#'   instead of overlaying all groups. Faceted widgets use the ggplot layout.
 #' @param VariableOrder Character; one of `"input"`, `"discrimination"`,
 #'   `"hierarchical"`, `"greedy"`, or `"category_discrimination"`.
 #' @param VariableCategories Optional character vector of categories for
@@ -39,7 +38,7 @@
 #' @param point_size Numeric point size for the static ggplot version.
 #' @param ShowPoints Logical; if TRUE, show points at each spoke in the static
 #'   ggplot version.
-#' @param LegendTitle Optional legend title. Defaults to `GroupVariable`.
+#' @param LegendTitle Optional legend title. Defaults to the group label when available.
 #'   The legend appears below the chart. Static facets omit the legend.
 #' @param plot_title Optional plot title.
 #' @param Subtitle Optional plot subtitle.
@@ -156,6 +155,12 @@
 #' columns are accepted; more than 10 observed categories warn and continue.
 #' Entirely missing or unsupported columns error. Caller data are unchanged,
 #' and existing restrictions on the required number of groups still apply.
+#' @section Interactive visualization:
+#' Use `p <- PlotSpiderChart(iris, names(iris)[1:4], group_var = "Species")`
+#' followed by `MakeInteractive(p)`. The shortcut `interactive = TRUE` uses
+#' the same conversion. Plotly's polar traces preserve the spoke order,
+#' scale and group colors. Facets and added layers use the ggplot layout.
+#' Hover over a spoke for the summary, scale and non-missing count.
 #' @export
 #' @seealso [PlotGroupHeatmap()]
 PlotSpiderChart <- function(data,
@@ -245,7 +250,6 @@ PlotSpiderChart <- function(data,
     lifecycle::deprecate_warn("19.15.0", "PlotSpiderChart(MakeInteractive)", "PlotSpiderChart(interactive)")
     interactive <- MakeInteractive
   }
-  MakeInteractive <- interactive
 
 
   Data <- ScidrPrepareCategorical(Data, GroupVariable, "group_var")
@@ -307,8 +311,8 @@ PlotSpiderChart <- function(data,
     stop("WrapLabels must be TRUE or FALSE.")
   }
 
-  if (!is.logical(MakeInteractive) || length(MakeInteractive) != 1) {
-    stop("MakeInteractive must be TRUE or FALSE.")
+  if (!is.logical(interactive) || length(interactive) != 1 || is.na(interactive)) {
+    stop("interactive must be TRUE or FALSE.")
   }
 
   if (!is.numeric(FillAlpha) || length(FillAlpha) != 1 || FillAlpha < 0 || FillAlpha > 1) {
@@ -350,19 +354,11 @@ PlotSpiderChart <- function(data,
   }
 
   if (is.null(LegendTitle) && !is.null(GroupVariable)) {
-    LegendTitle <- GroupVariable
+    LegendTitle <- unname(ScidrDisplayLabels(Data, GroupVariable, Relabel))
   }
 
   if (is.null(LegendTitle) && is.null(GroupVariable)) {
     LegendTitle <- "Group"
-  }
-
-  if (MakeInteractive && !requireNamespace("plotly", quietly = TRUE)) {
-    stop("interactive = TRUE requires the plotly package to be installed.")
-  }
-
-  if (MakeInteractive && Facet) {
-    warning("Facet is ignored when interactive = TRUE.")
   }
 
   # Prepare data
@@ -721,177 +717,20 @@ PlotSpiderChart <- function(data,
   }
   names(PlotColors) <- GroupLevels
 
-  # Return interactive widget
-
-  if (MakeInteractive) {
-    InteractiveValues <- SummaryData$Value[is.finite(SummaryData$Value)]
-
-    if (length(InteractiveValues) == 0) {
-      stop("No finite summarized values available for the interactive plot.")
-    }
-
-    InteractiveMinAuto <- min(InteractiveValues, na.rm = TRUE)
-    InteractiveMaxAuto <- max(InteractiveValues, na.rm = TRUE)
-
-    if (all(TypeTable$Type[TypeTable$Variable %in% FinalVariables] == "binary")) {
-      InteractiveMinAuto <- 0
-      InteractiveMaxAuto <- max(100, InteractiveMaxAuto, na.rm = TRUE)
-    }
-
-    if (all(TypeTable$Type[TypeTable$Variable %in% FinalVariables] == "continuous") &&
-        ContinuousScaling == "minmax") {
-      InteractiveMinAuto <- 0
-      InteractiveMaxAuto <- max(1, InteractiveMaxAuto, na.rm = TRUE)
-    }
-
-    if (all(TypeTable$Type[TypeTable$Variable %in% FinalVariables] == "continuous") &&
-        ContinuousScaling == "none" &&
-        InteractiveMinAuto >= 0) {
-      InteractiveMinAuto <- 0
-    }
-
-    if (all(TypeTable$Type[TypeTable$Variable %in% FinalVariables] == "continuous") &&
-        ContinuousScaling == "zscore") {
-      InteractiveMinAuto <- floor(InteractiveMinAuto)
-      InteractiveMaxAuto <- ceiling(InteractiveMaxAuto)
-    }
-
-    if (InteractiveMinAuto == InteractiveMaxAuto) {
-      InteractiveMinAuto <- InteractiveMinAuto - 0.5
-      InteractiveMaxAuto <- InteractiveMaxAuto + 0.5
-    }
-
-    InteractiveRange <- InteractiveMaxAuto - InteractiveMinAuto
-
-    InteractiveAxisMinFinal <- if (is.null(InteractiveAxisMin)) {
-      InteractiveMinAuto
-    } else {
-      InteractiveAxisMin
-    }
-
-    InteractiveAxisMaxFinal <- if (is.null(InteractiveAxisMax)) {
-      InteractiveMaxAuto + 0.05 * InteractiveRange
-    } else {
-      InteractiveAxisMax
-    }
-
-    if (InteractiveAxisMinFinal >= InteractiveAxisMaxFinal) {
-      stop("InteractiveAxisMin must be less than InteractiveAxisMax.")
-    }
-
-    PlotlyData <- SummaryData %>%
-      dplyr::mutate(
-        SpokeLabelWrapped = if (WrapLabels) {
-          stringr::str_wrap(as.character(.data$SpokeLabel), width = LabelWrapWidth)
-        } else {
-          as.character(.data$SpokeLabel)
-        },
-        Variable = factor(.data$Variable, levels = FinalVariables)
-      ) %>%
-      dplyr::arrange(.data$.Group, .data$Variable)
-
-    ThetaLevels <- unique(if (WrapLabels) {
-      stringr::str_wrap(TypeTable$SpokeLabel[match(FinalVariables, TypeTable$Variable)], width = LabelWrapWidth)
-    } else {
-      TypeTable$SpokeLabel[match(FinalVariables, TypeTable$Variable)]
-    })
-
-    p_int <- plotly::plot_ly(height = InteractiveHeight, width = InteractiveWidth)
-
-    for (CurrentGroup in GroupLevels) {
-      GroupData <- PlotlyData %>%
-        dplyr::filter(.data$.Group == CurrentGroup) %>%
-        dplyr::arrange(.data$Variable)
-
-      ThetaVals <- GroupData$SpokeLabelWrapped
-      RVals <- GroupData$Value
-      RawVarNames <- as.character(GroupData$Variable)
-
-      ThetaClosed <- c(as.character(ThetaVals), as.character(ThetaVals[1]))
-      RClosed <- c(RVals, RVals[1])
-      RawVarClosed <- c(RawVarNames, RawVarNames[1])
-
-      HoverText <- paste0(
-        LegendTitle, ": ", CurrentGroup,
-        "<br>Variable: ", ThetaClosed,
-        "<br>Raw name: ", RawVarClosed,
-        "<br>Value: ", format(round(RClosed, TooltipDigits), nsmall = TooltipDigits)
-      )
-
-      p_int <- p_int %>%
-        plotly::add_trace(
-          type = "scatterpolar",
-          mode = if (ShowPoints) "lines+markers" else "lines",
-          r = RClosed,
-          theta = ThetaClosed,
-          name = CurrentGroup,
-          line = list(
-            color = PlotColors[[CurrentGroup]],
-            width = LineSize * 2
-          ),
-          marker = list(
-            color = PlotColors[[CurrentGroup]],
-            size = PointSize * 3
-          ),
-          fill = if (Fill) "toself" else "none",
-          fillcolor = grDevices::adjustcolor(PlotColors[[CurrentGroup]], alpha.f = FillAlpha),
-          text = HoverText,
-          hoverinfo = "text"
-        )
-    }
-
-    InteractiveAnnotations <- NULL
-
-    if (!is.null(Caption) && Caption != "") {
-      InteractiveAnnotations <- list(
-        list(
-          text = Caption,
-          x = 0,
-          y = -0.12,
-          xref = "paper",
-          yref = "paper",
-          xanchor = "left",
-          yanchor = "top",
-          showarrow = FALSE,
-          font = list(size = 11, color = "gray40")
-        )
-      )
-    }
-
-    p_int <- p_int %>%
-      plotly::layout(
-        title = list(
-          text = paste(
-            c(
-              PlotTitle,
-              if (!is.null(FinalSubtitle) && FinalSubtitle != "") paste0("<br><sup>", FinalSubtitle, "</sup>")
-            ),
-            collapse = ""
-          )
-        ),
-        polar = list(
-          radialaxis = list(
-            visible = TRUE,
-            range = c(InteractiveAxisMinFinal, InteractiveAxisMaxFinal)
-          ),
-          angularaxis = list(
-            direction = "clockwise",
-            rotation = 90,
-            categoryorder = "array",
-            categoryarray = ThetaLevels,
-            tickfont = list(size = AxisLabelSize)
-          )
-        ),
-        legend = list(
-          title = list(text = LegendTitle),
-          orientation = "h", x = 0.5, xanchor = "center",
-          y = -0.15, yanchor = "top"
-        ),
-        annotations = InteractiveAnnotations
-      )
-
-    return(p_int)
-  }
+  positive <- TypeTable$PositiveValue[match(SummaryData$Variable, TypeTable$Variable)]
+  scale_label <- switch(ContinuousScaling, zscore = "z-score", minmax = "min-max", none = "original scale")
+  metric <- ifelse(SummaryData$Type == "binary", paste0("Positive (", positive, ")"),
+                   paste0(ContinuousSummary, " (", scale_label, ")"))
+  value <- formatC(SummaryData$Value, digits = TooltipDigits, format = "f")
+  value <- ifelse(is.finite(SummaryData$Value),
+                  paste0(value, ifelse(SummaryData$Type == "binary", "%", "")), NA_character_)
+  SummaryData$HoverText <- paste0(
+    "<b>", ScidrHoverEscape(SummaryData$SpokeLabel), "</b>",
+    ScidrHoverField(LegendTitle, SummaryData$.Group),
+    ScidrHoverField("Category", SummaryData$VariableCategory),
+    ScidrHoverField(metric, value),
+    ScidrHoverField("Non-missing N", SummaryData$NonMissingN)
+  )
 
   # Build static plot data
 
@@ -1055,6 +894,8 @@ PlotSpiderChart <- function(data,
       lineend = "round"
     )
 
+  path_index <- length(p$layers)
+  p$layers[[path_index]]$mapping$text <- ggplot2::aes(text = .data$HoverText)$text
   if (ShowPoints) {
     p <- p +
       ggplot2::geom_point(
@@ -1066,6 +907,7 @@ PlotSpiderChart <- function(data,
         ),
         size = PointSize
       )
+    p$layers[[length(p$layers)]]$mapping$text <- ggplot2::aes(text = .data$HoverText)$text
   }
 
   p <- p +
@@ -1122,7 +964,213 @@ PlotSpiderChart <- function(data,
       ggplot2::facet_wrap(~.Group)
   }
 
-  # Return result
-
+  # Retain the summary and rendering options, never a closure over the input.
+  attr(p, "scidr_spider") <- list(
+    SummaryData = SummaryData,
+    TypeTable = TypeTable,
+    FinalVariables = FinalVariables,
+    ContinuousScaling = ContinuousScaling,
+    InteractiveAxisMin = InteractiveAxisMin,
+    InteractiveAxisMax = InteractiveAxisMax,
+    WrapLabels = WrapLabels,
+    LabelWrapWidth = LabelWrapWidth,
+    InteractiveHeight = InteractiveHeight,
+    InteractiveWidth = InteractiveWidth,
+    GroupLevels = GroupLevels,
+    ShowPoints = ShowPoints,
+    PlotColors = PlotColors,
+    LineSize = LineSize,
+    PointSize = PointSize,
+    Fill = Fill,
+    FillAlpha = FillAlpha,
+    AxisLabelSize = AxisLabelSize,
+    layer_count = length(p$layers),
+    original_theme = p$theme
+  )
+  if (interactive) return(ScidrConvertSpider(p))
   p
+}
+
+# The deprecated argument named MakeInteractive masks the converter in the caller.
+ScidrConvertSpider <- function(p) {
+  MakeInteractive(p)
+}
+
+ScidrSpiderWidget <- function(p, SummaryData, TypeTable,
+                          FinalVariables,
+                          ContinuousScaling,
+                          InteractiveAxisMin,
+                          InteractiveAxisMax,
+                          WrapLabels,
+                          LabelWrapWidth,
+                          InteractiveHeight,
+                          InteractiveWidth,
+                          GroupLevels,
+                          ShowPoints,
+                          PlotColors,
+                          LineSize,
+                          PointSize,
+                          Fill,
+                          FillAlpha,
+                          AxisLabelSize) {
+  PlotTitle <- p$labels$title
+  FinalSubtitle <- p$labels$subtitle
+  Caption <- p$labels$caption
+  LegendTitle <- p$labels$colour
+  InteractiveValues <- SummaryData$Value[is.finite(SummaryData$Value)]
+
+  if (length(InteractiveValues) == 0) {
+    stop("No finite summarized values available for the interactive plot.")
+  }
+
+  InteractiveMinAuto <- min(InteractiveValues, na.rm = TRUE)
+  InteractiveMaxAuto <- max(InteractiveValues, na.rm = TRUE)
+
+  if (all(TypeTable$Type[TypeTable$Variable %in% FinalVariables] == "binary")) {
+    InteractiveMinAuto <- 0
+    InteractiveMaxAuto <- max(100, InteractiveMaxAuto, na.rm = TRUE)
+  }
+
+  if (all(TypeTable$Type[TypeTable$Variable %in% FinalVariables] == "continuous") &&
+      ContinuousScaling == "minmax") {
+    InteractiveMinAuto <- 0
+    InteractiveMaxAuto <- max(1, InteractiveMaxAuto, na.rm = TRUE)
+  }
+
+  if (all(TypeTable$Type[TypeTable$Variable %in% FinalVariables] == "continuous") &&
+      ContinuousScaling == "none" &&
+      InteractiveMinAuto >= 0) {
+    InteractiveMinAuto <- 0
+  }
+
+  if (all(TypeTable$Type[TypeTable$Variable %in% FinalVariables] == "continuous") &&
+      ContinuousScaling == "zscore") {
+    InteractiveMinAuto <- floor(InteractiveMinAuto)
+    InteractiveMaxAuto <- ceiling(InteractiveMaxAuto)
+  }
+
+  if (InteractiveMinAuto == InteractiveMaxAuto) {
+    InteractiveMinAuto <- InteractiveMinAuto - 0.5
+    InteractiveMaxAuto <- InteractiveMaxAuto + 0.5
+  }
+
+  InteractiveRange <- InteractiveMaxAuto - InteractiveMinAuto
+
+  InteractiveAxisMinFinal <- if (is.null(InteractiveAxisMin)) {
+    InteractiveMinAuto
+  } else {
+    InteractiveAxisMin
+  }
+
+  InteractiveAxisMaxFinal <- if (is.null(InteractiveAxisMax)) {
+    InteractiveMaxAuto + 0.05 * InteractiveRange
+  } else {
+    InteractiveAxisMax
+  }
+
+  if (InteractiveAxisMinFinal >= InteractiveAxisMaxFinal) {
+    stop("InteractiveAxisMin must be less than InteractiveAxisMax.")
+  }
+
+  PlotlyData <- SummaryData %>%
+    dplyr::mutate(
+      SpokeLabelWrapped = if (WrapLabels) {
+        stringr::str_wrap(as.character(.data$SpokeLabel), width = LabelWrapWidth)
+      } else {
+        as.character(.data$SpokeLabel)
+      },
+      Variable = factor(.data$Variable, levels = FinalVariables)
+    ) %>%
+    dplyr::arrange(.data$.Group, .data$Variable)
+
+  ThetaLevels <- unique(if (WrapLabels) {
+    stringr::str_wrap(TypeTable$SpokeLabel[match(FinalVariables, TypeTable$Variable)], width = LabelWrapWidth)
+  } else {
+    TypeTable$SpokeLabel[match(FinalVariables, TypeTable$Variable)]
+  })
+
+  p_int <- plotly::plot_ly(height = InteractiveHeight, width = InteractiveWidth)
+
+  for (CurrentGroup in GroupLevels) {
+    GroupData <- PlotlyData %>%
+      dplyr::filter(.data$.Group == CurrentGroup) %>%
+      dplyr::arrange(.data$Variable)
+
+    ThetaVals <- GroupData$SpokeLabelWrapped
+    RVals <- GroupData$Value
+
+    ThetaClosed <- c(as.character(ThetaVals), as.character(ThetaVals[1]))
+    RClosed <- c(RVals, RVals[1])
+    HoverText <- c(GroupData$HoverText, GroupData$HoverText[1])
+
+    p_int <- p_int %>%
+      plotly::add_trace(
+        type = "scatterpolar",
+        mode = if (ShowPoints) "lines+markers" else "lines",
+        r = RClosed,
+        theta = ThetaClosed,
+        name = CurrentGroup,
+        line = list(
+          color = PlotColors[[CurrentGroup]],
+          width = LineSize * 2
+        ),
+        marker = if (ShowPoints) list(color = PlotColors[[CurrentGroup]], size = PointSize * 3),
+        fill = if (Fill) "toself" else "none",
+        fillcolor = grDevices::adjustcolor(PlotColors[[CurrentGroup]], alpha.f = FillAlpha),
+        text = HoverText,
+        hoverinfo = "text"
+      )
+  }
+
+  InteractiveAnnotations <- NULL
+
+  if (!is.null(Caption) && Caption != "") {
+    InteractiveAnnotations <- list(
+      list(
+        text = Caption,
+        x = 0,
+        y = -0.12,
+        xref = "paper",
+        yref = "paper",
+        xanchor = "left",
+        yanchor = "top",
+        showarrow = FALSE,
+        font = list(size = 11, color = "gray40")
+      )
+    )
+  }
+
+  p_int <- p_int %>%
+    plotly::layout(
+      title = list(
+        text = paste(
+          c(
+            PlotTitle,
+            if (!is.null(FinalSubtitle) && FinalSubtitle != "") paste0("<br><sup>", FinalSubtitle, "</sup>")
+          ),
+          collapse = ""
+        )
+      ),
+      polar = list(
+        radialaxis = list(
+          visible = TRUE,
+          range = c(InteractiveAxisMinFinal, InteractiveAxisMaxFinal)
+        ),
+        angularaxis = list(
+          direction = "clockwise",
+          rotation = 90,
+          categoryorder = "array",
+          categoryarray = ThetaLevels,
+          tickfont = list(size = AxisLabelSize)
+        )
+      ),
+      legend = list(
+        title = list(text = LegendTitle),
+        orientation = "h", x = 0.5, xanchor = "center",
+        y = -0.15, yanchor = "top"
+      ),
+      annotations = InteractiveAnnotations
+    )
+
+  p_int
 }

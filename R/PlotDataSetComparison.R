@@ -290,8 +290,7 @@
         levels = rev(DisplayCheck)
       ),
       HoverText = paste0(
-        "Check: ",
-        Check,
+        "<b>Check: ", ScidrHoverEscape(Check), "</b>",
         "<br>Status: ",
         Status,
         "<br>Count: ",
@@ -491,8 +490,7 @@
         levels = rev(Metric)
       ),
       HoverText = paste0(
-        "Metric: ",
-        Metric,
+        "<b>Metric: ", ScidrHoverEscape(Metric), "</b>",
         "<br>Value: ",
         Value,
         "<br>Group: ",
@@ -534,7 +532,7 @@
         )
       ),
       HoverText = paste0(
-        Category,
+        "<b>", ScidrHoverEscape(Category), "</b>",
         "<br>Count: ",
         Count,
         "<br><br>Examples:<br>",
@@ -559,8 +557,7 @@
           levels = rev(Variable)
         ),
         HoverText = paste0(
-          "Variable: ",
-          Variable,
+          "<b>Variable: ", ScidrHoverEscape(Variable), "</b>",
           "<br>Changes: ",
           Changes,
           "<br>Percent changed: ",
@@ -596,8 +593,7 @@
           levels = rev(Variable)
         ),
         HoverText = paste0(
-          "Variable: ",
-          Variable,
+          "<b>Variable: ", ScidrHoverEscape(Variable), "</b>",
           "<br>Changes: ",
           Changes,
           "<br>Percent changed: ",
@@ -849,42 +845,27 @@
   # Convert to interactive plots when requested
 
   if (interactive) {
-    checks_plot <- plotly::ggplotly(
-      checks_plot,
-      tooltip = "text"
-    ) %>%
+    checks_plot <- MakeInteractive(checks_plot, engine = "plotly") %>%
       plotly::config(
         displayModeBar = FALSE
       )
 
-    summary_metrics_plot <- plotly::ggplotly(
-      summary_metrics_plot,
-      tooltip = "text"
-    ) %>%
+    summary_metrics_plot <- MakeInteractive(summary_metrics_plot, engine = "plotly") %>%
       plotly::config(
         displayModeBar = FALSE
       )
 
-    structure_plot <- plotly::ggplotly(
-      structure_plot,
-      tooltip = "text"
-    ) %>%
+    structure_plot <- MakeInteractive(structure_plot, engine = "plotly") %>%
       plotly::config(
         displayModeBar = FALSE
       )
 
-    variable_changes_plot <- plotly::ggplotly(
-      variable_changes_plot,
-      tooltip = "text"
-    ) %>%
+    variable_changes_plot <- MakeInteractive(variable_changes_plot, engine = "plotly") %>%
       plotly::config(
         displayModeBar = FALSE
       )
 
-    top_changed_plot <- plotly::ggplotly(
-      top_changed_plot,
-      tooltip = "text"
-    ) %>%
+    top_changed_plot <- MakeInteractive(top_changed_plot, engine = "plotly") %>%
       plotly::config(
         displayModeBar = FALSE
       )

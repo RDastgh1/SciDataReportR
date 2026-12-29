@@ -189,6 +189,14 @@ covariates. Invalid predictor variables are removed with a warning.
 
 Continuous models use the original standardized fit. A positive linear conversion of the estimate, SE and interval preserves the p-value. Metadata contains the fitting audit and EffectScaling records the displayed units, with zero center and unit SD for unscaled columns.
 }
+\section{Interactive visualization}{
+
+For a single returned ggplot named \code{p}, use \code{SciDataReportR::MakeInteractive(p)}
+to inspect effect size, significance and sample size.
+Plotly supports zooming and inspection of individual marks.
+For direct Plotly conversion use \code{plotly::ggplotly(p, tooltip = "text")}.
+}
+
 \section{Statistical results and provenance}{
 
 See \link{inference-results} for the columns in \code{Results} and the model settings in \code{Metadata}.

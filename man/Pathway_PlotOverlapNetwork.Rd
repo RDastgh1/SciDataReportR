@@ -58,6 +58,13 @@ of 1/3. They remain in separate clusters at a cutoff of 0.5. Raising
 \code{min_shared_members} to 2 when calculating overlap would remove that line.
 }
 
+\section{Interactive visualization}{
+
+Pass the finished ggplot to \code{MakeInteractive(p)}.
+For a list, extract one plot first.
+For node plots, ggiraph keeps the edges and labels aligned. Native widgets can be used directly.
+}
+
 \examples{
 \donttest{
 df_Members <- data.frame(

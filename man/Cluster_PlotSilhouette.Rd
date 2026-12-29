@@ -32,6 +32,13 @@ Silhouette bars are sorted within clusters; the dashed line is the
 mean silhouette width. Confidence figures show a curve only when enough
 distinct probabilities exist; near-constant values are shown as points.
 }
+\section{Interactive visualization}{
+
+Pass the finished ggplot to \code{MakeInteractive(p)}.
+For a list, extract one plot first.
+Plotly supports zooming and inspection of the displayed values.
+}
+
 \seealso{
 \code{\link[=Cluster_PlotComposition]{Cluster_PlotComposition()}},
 \code{\link[=Cluster_PlotMap]{Cluster_PlotMap()}},

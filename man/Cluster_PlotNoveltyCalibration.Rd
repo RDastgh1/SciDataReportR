@@ -39,6 +39,13 @@ The reference scores come from cross-fitted maps. New participants are
 scored on the final map, so the observed proportion can differ from the
 threshold even in the same population.
 }
+\section{Interactive visualization}{
+
+Pass the finished ggplot to \code{MakeInteractive(p)}.
+For a list, extract one plot first.
+Plotly uses the displayed distribution and available summaries. Some custom layers may be omitted.
+}
+
 \seealso{
 \code{\link[=Cluster_ExportProbabilities]{Cluster_ExportProbabilities()}},
 \code{\link[=Cluster_PlotMembershipNovelty]{Cluster_PlotMembershipNovelty()}}

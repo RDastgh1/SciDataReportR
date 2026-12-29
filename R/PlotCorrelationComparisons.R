@@ -136,6 +136,11 @@
 #' columns are accepted; more than 10 observed categories warn and continue.
 #' Entirely missing columns produce unavailable statistical requests; unsupported types error. Caller data are unchanged,
 #' and existing restrictions on the required number of groups still apply.
+#' @section Interactive visualization:
+#' For a single returned ggplot named `p`, use `SciDataReportR::MakeInteractive(p)`
+#' to inspect group correlations, paired counts, differences and inference status.
+#' Supported tile maps use ggiraph to keep cell labels aligned.
+#' For direct Plotly conversion use `plotly::ggplotly(p, tooltip = "text")`.
 #' @export
 #' @inheritParams inference-results
 #' @section Statistical results and provenance:
@@ -743,47 +748,19 @@ PlotCorrelationComparisons <- function(
   results <- results %>%
     dplyr::mutate(
       HoverText = paste0(
-        PredictorLabel,
-        " x ",
-        OutcomeLabel,
-        "<br>",
-        comparison_group,
-        ": r = ",
-        sprintf("%.2f", RComparison),
-        ", n = ",
-        NComparison,
-        "<br>",
-        reference_group,
-        ": r = ",
-        sprintf("%.2f", RReference),
-        ", n = ",
-        NReference,
-        "<br>Delta r (",
-        comparison_group,
-        " - ",
-        reference_group,
-        ") = ",
-        sprintf("%.2f", DeltaR),
-        "<br>Cohen's q = ",
-        sprintf("%.2f", CohensQ),
-        "<br>Z = ",
-        sprintf("%.2f", FisherZ),
-        "<br>p = ",
-        format.pval(
-          PValue,
-          digits = 3,
-          eps = 0.001
-        ),
-        "<br>FDR p = ",
-        format.pval(
-          PAdjusted,
-          digits = 3,
-          eps = 0.001
-        ),
-        "<br>",
-        Direction,
-        "<br>",
-        InferenceStatus
+        "<b>", ScidrHoverEscape(PredictorLabel), " \u00d7 ", ScidrHoverEscape(OutcomeLabel), "</b>",
+        ScidrHoverField("Method", method),
+        ScidrHoverField(paste(comparison_group, "correlation"), RComparison),
+        ScidrHoverField(paste(comparison_group, "paired N"), NComparison),
+        ScidrHoverField(paste(reference_group, "correlation"), RReference),
+        ScidrHoverField(paste(reference_group, "paired N"), NReference),
+        ScidrHoverField(paste0("Delta r (", comparison_group, " - ", reference_group, ")"), DeltaR),
+        ScidrHoverField("Cohen's q", CohensQ),
+        ScidrHoverField("Z", FisherZ),
+        ScidrHoverField("p", PValue, TRUE),
+        ScidrHoverField("FDR p", PAdjusted, TRUE),
+        ScidrHoverField("Direction", Direction),
+        ScidrHoverField("Inference", InferenceStatus)
       ),
       ComparisonStatus = dplyr::case_when(
         TestAvailable ~ "Testable",
@@ -855,6 +832,7 @@ PlotCorrelationComparisons <- function(
       ggplot2::aes(x = OutcomeOrder, y = PredictorOrder, fill = DeltaR)
     )
 
+    if (backend == "static") p$mapping$text <- ggplot2::aes(text = .data$HoverText)$text
     if (backend == "girafe") {
       p <- p +
         ggiraph::geom_tile_interactive(
@@ -993,13 +971,13 @@ PlotCorrelationComparisons <- function(
       stop("Package 'plotly' is required for interactive = 'plotly' or 'both'.", call. = FALSE)
     }
     out$Interactive$Plotly <- list(
-      Unadjusted = plotly::ggplotly(
+      Unadjusted = MakeInteractive(
         build_comparison_heatmap(results_display, "stars", backend = "plotly", style = "outline"),
-        tooltip = "text"
+        engine = "plotly"
       ),
-      FDRCorrected = plotly::ggplotly(
+      FDRCorrected = MakeInteractive(
         build_comparison_heatmap(results_display, "stars_FDR", backend = "plotly", style = "outline"),
-        tooltip = "text"
+        engine = "plotly"
       )
     )
   }
@@ -1009,11 +987,13 @@ PlotCorrelationComparisons <- function(
       stop("Package 'ggiraph' is required for interactive = 'girafe' or 'both'.", call. = FALSE)
     }
     out$Interactive$Girafe <- list(
-      Unadjusted = ggiraph::girafe(
-        ggobj = build_comparison_heatmap(results_display, "stars", backend = "girafe", style = "outline")
+      Unadjusted = MakeInteractive(
+        build_comparison_heatmap(results_display, "stars", backend = "girafe", style = "outline"),
+        engine = "girafe"
       ),
-      FDRCorrected = ggiraph::girafe(
-        ggobj = build_comparison_heatmap(results_display, "stars_FDR", backend = "girafe", style = "outline")
+      FDRCorrected = MakeInteractive(
+        build_comparison_heatmap(results_display, "stars_FDR", backend = "girafe", style = "outline"),
+        engine = "girafe"
       )
     )
   }

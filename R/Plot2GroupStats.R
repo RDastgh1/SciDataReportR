@@ -44,6 +44,11 @@
 #' The plot omits rows without a finite value for the selected axis or
 #' p-value. Look in `Results` and `Metadata$Failed` for unavailable tests.
 #' `Metadata$Adjustment` gives the original correction and family sizes.
+#' @section Interactive visualization:
+#' Pass the finished ggplot to `MakeInteractive(p)`.
+#' For a list, extract one plot first.
+#' Plotly supports zooming and inspection of the displayed values.
+#'
 #' @return A list with the plot, table, pvaltable, data_used, Results and
 #'   Metadata. For saved comparisons `data_used` is NULL. Use `$Results` for
 #'   the original estimates and p-values. Outcomes without a direction are
@@ -321,7 +326,12 @@ Plot2GroupStats <- function(data,
 
   p <- ggplot2::ggplot(
     pvaltable,
-    ggplot2::aes(x = .data$xvar, y = .data$display_label, shape = .data$SigP)
+    ggplot2::aes(x = .data$xvar, y = .data$display_label, shape = .data$SigP,
+      text = FormatPlotTooltip(Variable = .data$display_label,
+        Contrast = paste(group_two, "minus", group_one),
+        Effect = .data$signed_es,
+        p = .data$p.value,
+        q = .data$q.value))
   ) +
     aes_color +
     { if (isTRUE(x_map$signed)) ggplot2::annotate("rect", xmin = 0, xmax = Inf, ymin = -Inf, ymax = Inf, alpha = 0.08) else NULL } +

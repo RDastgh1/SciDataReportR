@@ -90,6 +90,11 @@ ScidrKaplanMeier <- function(data, time_var, event_vars, group_var, log_rank,
 #' @param censor Show censoring marks on the curves.
 #' @param show_log_rank Display the previously calculated log-rank p-value.
 #' @param ... Additional arguments for [PlotForestFromTable()] for Cox models.
+#' @section Interactive visualization:
+#' Pass the finished ggplot to `MakeInteractive(p)`.
+#' For a list, extract one plot first.
+#' Plotly supports zooming and inspection of the displayed values.
+#'
 #' @return A ggplot object. The time axis and group legend use the labels
 #'   attached to the data when the model was fit.
 #' @examples
@@ -131,7 +136,13 @@ Survival_Plot <- function(fit, conf_int = TRUE, censor = TRUE, show_log_rank = F
   df_Curves <- df_Curves[order(df_Curves$Group, df_Curves$Time), ]
   colors <- stats::setNames(SciDataPalette(nrow(df_Start)), as.character(df_Start$Group))
   p <- ggplot2::ggplot(df_Curves, ggplot2::aes(x = .data$Time, y = .data$Estimate,
-    colour = .data$Group, group = .data$Group))
+    colour = .data$Group, group = .data$Group,
+      text = FormatPlotTooltip(Group = .data$Group,
+        Time = .data$Time,
+        Estimate = .data$Estimate,
+        Lower = .data$ConfLow,
+        Upper = .data$ConfHigh,
+        Censored = .data$Censored)))
   if (conf_int) {
     # Carry each interval to the next observation in the same group.
     df_Band <- dplyr::bind_rows(lapply(split(df_Curves, df_Curves$Group), function(df_Group) {

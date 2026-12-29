@@ -180,6 +180,11 @@ AssembleEmbedding <- function(data, input, coordinates, model, method, seed, Ret
 #' @param object PCA, PEER, UMAP or t-SNE result with Scores. Grouping requires CombinedData.
 #' @param group_var Optional numeric or categorical color column.
 #' @param component_indices Two distinct score names or positions.
+#' @section Interactive visualization:
+#' Pass the finished ggplot to `MakeInteractive(p)`.
+#' For a list, extract one plot first.
+#' Plotly supports zooming and inspection of the displayed values.
+#'
 #' @return A ggplot. Missing group values never alter the fitted embedding.
 #' @export
 #' @seealso [PEER_CreateObject()],
@@ -224,7 +229,12 @@ PlotEmbedding <- function(object, group_var = NULL, component_indices = 1:2,
       p <- p + .SciDataColourScale()
     }
   }
-  p + ggplot2::geom_point(na.rm = TRUE) + ggplot2::theme_bw() +
+  p$data$HoverText <- paste0(
+    "<b>", ScidrHoverEscape(component_indices[1]), ": ", signif(p$data$X, 5), "</b>",
+    ScidrHoverField(component_indices[2], p$data$Y),
+    if (!is.null(group_var)) ScidrHoverField(FeatureDisplayLabel(group_var, object$CombinedData), p$data$Group) else ""
+  )
+  p + ggplot2::aes(text = .data$HoverText) + ggplot2::geom_point(na.rm = TRUE) + ggplot2::theme_bw() +
     ggplot2::labs(x = component_indices[1], y = component_indices[2])
 }
 

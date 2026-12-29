@@ -53,6 +53,11 @@
 #'
 #' @param df \strong{Deprecated} (since 19.15.0). Use \code{data} instead.
 #' @param id \strong{Deprecated} (since 19.15.0). Use \code{id_var} instead.
+#' @section Interactive visualization:
+#' For a single returned ggplot named `p`, use `SciDataReportR::MakeInteractive(p)`
+#' to inspect observed value, group and outlier flag.
+#' Plotly supports zooming and inspection of individual marks.
+#' For direct Plotly conversion use `plotly::ggplotly(p, tooltip = "text")`.
 #' @export
 #' @seealso [Winsorize()],
 #'   [PlotContinuousDistributions()]
@@ -112,7 +117,8 @@ IQROutliers <- function(data,
   }
   df$.iqr_text <- paste0(
     if (!is.null(id)) paste0("ID: ", Escape(df[[id]]), "<br>"),
-    Escape(labels[[Variable]]), ": ", df[[Variable]],
+    "<b>", Escape(labels[[Variable]]), ":</b> ", df[[Variable]],
+    if (!is.null(group)) ScidrHoverField("Group", df$.group_for_plot) else "",
     "<br>Outlier: ", ifelse(df$.iqr_outlier, "Yes", "No")
   )
   scope_label <- if (within_group) "Outlier (within group)" else "Outlier (overall)"

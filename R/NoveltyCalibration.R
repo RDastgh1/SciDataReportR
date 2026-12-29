@@ -24,6 +24,11 @@
 #' @param thresholds Cutoffs between 0 and 1 for the table. The plot uses all
 #'   nonmissing scores regardless of the cutoffs.
 #' @param return_data Set to TRUE to return the calibration table with the plot.
+#' @section Interactive visualization:
+#' Pass the finished ggplot to `MakeInteractive(p)`.
+#' For a list, extract one plot first.
+#' Plotly uses the displayed distribution and available summaries. Some custom layers may be omitted.
+#'
 #' @return A ggplot. With `return_data = TRUE`, a list with `Plot` and
 #'   `CalibrationTable`. For each `threshold`, the table gives the proportion
 #'   at or below the cutoff (`observed_share`), the number of nonmissing scores

@@ -743,7 +743,8 @@ PCA_CreateObject <- function(data,
 
     p_scree <- ggplot2::ggplot(
       Vaccounted,
-      ggplot2::aes(x = Component)
+      ggplot2::aes(x = Component, text = FormatPlotTooltip(Component = Component,
+        Proportion = `Proportion Var`, Cumulative = `Cumulative Var`))
     ) +
       ggplot2::geom_line(
         ggplot2::aes(y = `Cumulative Var`, group = 1)
@@ -1104,6 +1105,7 @@ PCA_CreateObject <- function(data,
     ggplot2::aes(
       x = PlotLabel,
       y = value,
+      text = FormatPlotTooltip(Variable = PlotLabel, Component = name, Loading = value),
       alpha = as.numeric(TopContributor),
       color = color
     )

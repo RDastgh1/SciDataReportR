@@ -65,6 +65,11 @@
 #' columns are accepted; more than 10 observed categories warn and continue.
 #' Entirely missing columns produce unavailable statistical requests; unsupported types error. Caller data are unchanged,
 #' and existing restrictions on the required number of groups still apply.
+#' @section Interactive visualization:
+#' For a single returned ggplot named `p`, use `SciDataReportR::MakeInteractive(p)`
+#' to inspect variable labels, Cramer's V and p-values.
+#' Plotly supports zooming and inspection of individual marks.
+#' For direct Plotly conversion use `plotly::ggplotly(p, tooltip = "text")`.
 #' @export
 #' @inheritParams inference-results
 #' @section Statistical results and provenance:
@@ -292,12 +297,9 @@ PlotChiSqCovar <- function(data,
     stat.test$YLabel <- stat.test$YVar
   }
 
-  PlotText <- paste(
-    "</br>X:", stat.test$XLabel,
-    "</br>Y:", stat.test$YLabel,
-    "</br>p:", stat.test$pval, stat.test$pval.signif,
-    "</br>FDR p:", stat.test$pval.adj, stat.test$pval.adj.signif,
-    "</br>Cramer's V:", round(stat.test$cramers_v, 3)
+  stat.test$PlotText <- ScidrPairHover(
+    stat.test$XLabel, stat.test$YLabel, stat.test$pval, stat.test$pval.adj,
+    "Cramer's V", stat.test$cramers_v
   )
 
   # `drop = TRUE` keeps absent significance bands out of the guide: with

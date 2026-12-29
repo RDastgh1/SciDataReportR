@@ -40,7 +40,13 @@
   summary$Row <- factor(summary$Row, levels = rev(unique(summary$Row)))
   summary$Text <- ifelse(is.na(summary$Prevalence), "", paste0(
     formatC(100 * summary$Prevalence, format = "f", digits = digits), "%\n(", summary$N, ")"))
-  plot <- ggplot2::ggplot(summary, ggplot2::aes(x = .data$Cluster, y = .data$Row, fill = .data$Prevalence)) +
+  plot <- ggplot2::ggplot(summary, ggplot2::aes(x = .data$Cluster, y = .data$Row, fill = .data$Prevalence,
+      text = FormatPlotTooltip(Variable = .data$Row,
+        Cluster = .data$Cluster,
+        Present = .data$PresentN,
+        N = .data$N,
+        Prevalence = scales::percent(.data$Prevalence,
+        accuracy = 0.1)))) +
     ggplot2::geom_tile(colour = "white") +
     ggplot2::geom_text(ggplot2::aes(label = .data$Text, colour = .data$Prevalence > .55), size = 3, show.legend = FALSE) +
     ggplot2::scale_fill_gradient(low = "white", high = unname(.SciDataColorValues(1)), limits = c(0, 1),

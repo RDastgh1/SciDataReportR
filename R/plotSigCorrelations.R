@@ -17,6 +17,11 @@
 #' @details Each pair appears once. Adjusted plots show the residuals used
 #'   in the selected heatmap, including rank transformation for partial Spearman.
 #'   The data must reproduce the heatmap estimate and complete-case count.
+#' @section Interactive visualization:
+#' Pass the finished ggplot to `MakeInteractive(p)`.
+#' For a list, extract one plot first.
+#' Plotly supports zooming and inspection of the displayed values.
+#'
 #' @return A list of scatterplot objects for significant correlations.
 #' @importFrom dplyr filter
 #' @importFrom sjlabelled get_label
@@ -137,6 +142,17 @@ PlotSigCorrelations <- function(data,
     }
     if ((method == "pearson" && !is.null(group_var)) || length(covars)) {
       p <- p + ggplot2::geom_smooth(method = "lm", formula = y ~ x, colour = "grey30")
+    }
+
+    df_Plot$HoverText <- FormatPlotTooltip(
+      Predictor = ScidrDisplayLabels(DataFrame, vx, Relabeled)[[vx]], X = df_Plot$x,
+      Outcome = ScidrDisplayLabels(DataFrame, vy, Relabeled)[[vy]], Y = df_Plot$y,
+      Group = df_Plot[["group"]], Correlation = pair$r, Pairs = pair$n,
+      p = SigVarCombos$P[i], FDR = SigVarCombos$P_adj[i])
+    for (j in seq_along(p$layers)) {
+      if (inherits(p$layers[[j]]$geom, "GeomPoint")) {
+        p$layers[[j]]$mapping$text <- ggplot2::aes(text = !!df_Plot$HoverText)$text
+      }
     }
 
     # Customize subtitle with correlation information

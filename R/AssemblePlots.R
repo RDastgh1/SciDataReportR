@@ -60,6 +60,11 @@
 #'   plotted layers after applying `GlobalLayers`. Set manual limits consistently
 #'   across panels or omit them. Only Cartesian axes are supported.
 #'
+#' @section Interactive visualization:
+#' Pass the finished ggplot to `MakeInteractive(p)`.
+#' For a list, extract one plot first.
+#' Plotly rebuilds the panel grid from the individual plots. Shared legends and spacing can differ.
+#'
 #' @return
 #' If `ReturnMetadata = FALSE`, returns a ggplot object.
 #'
@@ -416,6 +421,10 @@ AssemblePlots <- function(
         )
       )
     }
+  }
+
+  if (all(vapply(Plots, inherits, logical(1), "ggplot"))) {
+    attr(final_plot, "scidr_panels") <- list(plots = Plots, rows = nrow)
   }
 
   # Estimate dimensions

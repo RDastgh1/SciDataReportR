@@ -59,6 +59,14 @@ Uncorrected zero and infinite likelihood ratios are shown as boundary arrows
 labelled \code{0} and \code{Inf}, because a finite confidence interval is unavailable.
 }
 
+\section{Interactive visualization}{
+
+For a single returned ggplot named \code{p}, use \code{SciDataReportR::MakeInteractive(p)}
+to inspect predictor, outcome, stratum and likelihood ratio.
+Plotly supports zooming and inspection of individual marks.
+For direct Plotly conversion use \code{plotly::ggplotly(p, tooltip = "text")}.
+}
+
 \examples{
 data(SampleData)
 data(SampleVariableTypes)

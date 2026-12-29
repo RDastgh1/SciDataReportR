@@ -36,6 +36,13 @@ The comparison uses training participants or a simulated reference for
 a shared model. It measures agreement with the full set of measurements.
 }
 
+\section{Interactive visualization}{
+
+Pass the finished ggplot to \code{MakeInteractive(p)}.
+For a list, extract one plot first.
+Plotly supports zooming and inspection of the displayed values.
+}
+
 \seealso{
 \code{\link[=Cluster_Project]{Cluster_Project()}},
 \code{\link[=Cluster_CreateShareableModel]{Cluster_CreateShareableModel()}},

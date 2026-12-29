@@ -134,6 +134,11 @@ Pathway_CalculateOverlap <- function(data, pathway_var, member_var,
 #' @param tooltip_var Optional tooltip for interactive conversion.
 #' @param reorder Order by effect for dot and bar plots.
 #' @return A ggplot without filtering the supplied results.
+#' @section Interactive visualization:
+#' For a single returned ggplot named `p`, use `SciDataReportR::MakeInteractive(p)`
+#' to inspect existing pathway results or the supplied tooltip_var values.
+#' Supported matrices use ggiraph to preserve tile labels. Other views use Plotly.
+#' For direct Plotly conversion use `plotly::ggplotly(p, tooltip = "text")`.
 #' @export
 #' @param collection_var Optional column to split into a named plot list.
 #' @param max_pathways,wrap_width Maximum unique sets ordered by lowest metric and optional label width.
@@ -204,11 +209,26 @@ Pathway_PlotEnrichment <- function(data, pathway_var, effect_var, metric_var = "
     value <- data[[outline_metric]]
     data$IsSignificant <- !is.na(value) & value <= cutoff
   }
+  if (is.null(tooltip_var)) {
+    tooltip_var <- utils::tail(make.unique(c(names(data), ".PathwayHover")), 1L)
+    display_var <- intersect(c("PathwayName", pathway_var), names(data))[1]
+    data[[tooltip_var]] <- FormatPlotTooltip(Pathway = data[[display_var]],
+      Outcome = if (!is.null(outcome_var)) data[[outcome_var]])
+    for (field in intersect(unique(c(effect_var, metric_var, size_var, "PValue", "FDR")), names(data))) {
+      label <- FeatureDisplayLabel(field, data)
+      label <- switch(label, NormalizedEnrichmentScore = "Normalized enrichment score",
+                      EnrichmentRatio = "Enrichment ratio", PValue = "p", label)
+      data[[tooltip_var]] <- paste0(data[[tooltip_var]], ScidrHoverField(
+        label, data[[field]], field %in% c("PValue", "FDR", "AdjustedPValue")))
+    }
+  }
   if (plot_type == "matrix") {
     if (is.null(outcome_var) || anyDuplicated(data[c(pathway_var, outcome_var)])) {
       stop("Provide one row per pathway and outcome.")
     }
-    return(ggplot2::ggplot(data, ggplot2::aes(.data[[outcome_var]], .data[[pathway_var]])) +
+    mapping <- ggplot2::aes(.data[[outcome_var]], .data[[pathway_var]])
+    if (!is.null(tooltip_var)) mapping$text <- ggplot2::aes(text = .data[[tooltip_var]])$text
+    return(ggplot2::ggplot(data, mapping) +
       ggplot2::geom_tile(ggplot2::aes(fill = .data[[effect_var]]), color = "white", linewidth = 0.3) +
       ggplot2::theme_bw() +
       ggplot2::labs(x = NULL, y = NULL, fill = FeatureDisplayLabel(effect_var, data)))
@@ -279,6 +299,11 @@ PathwayOutlineScales <- function(outline_metric, significance_outline_cutoff, ou
 #' The pathways share one of three proteins, so the line has a Jaccard weight
 #' of 1/3. They remain in separate clusters at a cutoff of 0.5. Raising
 #' `min_shared_members` to 2 when calculating overlap would remove that line.
+#'
+#' @section Interactive visualization:
+#' Pass the finished ggplot to `MakeInteractive(p)`.
+#' For a list, extract one plot first.
+#' For node plots, ggiraph keeps the edges and labels aligned. Native widgets can be used directly.
 #'
 #' @return A network plot. With `return_data = TRUE`, a list containing
 #'   `Plot`, the displayed `nodes` and `edges`, and the `Excluded` pathway IDs.
@@ -363,12 +388,19 @@ Pathway_PlotOverlapNetwork <- function(
     df_nodes$Size <- nodes[[size_var]][keep]
     mapping$size <- ggplot2::aes(size = .data$Size)$size
   }
+  df_nodes$HoverText <- FormatPlotTooltip(Pathway = labels[keep],
+    `Set size` = nodes[["SetSize"]][keep], Cluster = nodes[["Cluster"]][keep])
+  for (field in setdiff(c(color_var, size_var), c("SetSize", "Cluster"))) {
+    df_nodes$HoverText <- paste0(df_nodes$HoverText,
+      ScidrHoverField(FeatureDisplayLabel(field, nodes), nodes[[field]][keep]))
+  }
   graph <- igraph::graph_from_data_frame(edges[c("From", "To", "Weight")], directed = FALSE, vertices = df_nodes)
   p <- withr::with_seed(seed, ggraph::ggraph(graph, layout = layout)) +
     ggraph::geom_edge_link(ggplot2::aes(width = .data$Weight), alpha = 0.4) +
     do.call(ggraph::geom_node_point, c(list(mapping = mapping), args)) +
     ggraph::geom_node_text(ggplot2::aes(label = .data$Label), repel = TRUE, seed = seed, size = 3) +
     ggplot2::theme_void()
+  p$layers[[2]]$mapping$text <- ggplot2::aes(text = .data$HoverText)$text
   if (is.numeric(df_nodes$Colour)) p <- p + ggplot2::scale_colour_gradient2(midpoint = 0)
   if (!is.null(edge_width)) p <- p + ggraph::scale_edge_width(range = edge_width)
   if (!is.null(color_var)) p <- p + ggplot2::labs(colour = FeatureDisplayLabel(color_var, nodes))

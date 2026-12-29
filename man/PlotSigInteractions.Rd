@@ -59,6 +59,13 @@ Points, lines, and bands share a navy-teal-orange gradient saturated at
 those bounds. A separate fitted-line legend gives SD offsets and actual
 moderator values; the colourbar marks the saturated endpoints.
 }
+\section{Interactive visualization}{
+
+Pass the finished ggplot to \code{MakeInteractive(p)}.
+For a list, extract one plot first.
+Plotly supports zooming and inspection of the displayed values.
+}
+
 \examples{
 set.seed(1)
 df_Study <- data.frame(Group = rep(0:1, 60))

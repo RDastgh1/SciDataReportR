@@ -59,6 +59,11 @@
 #' columns are accepted; more than 10 observed categories warn and continue.
 #' Entirely missing or unsupported columns error. Caller data are unchanged,
 #' and existing restrictions on the required number of groups still apply.
+#' @section Interactive visualization:
+#' For a single returned ggplot named `p`, use `SciDataReportR::MakeInteractive(p)`
+#' to inspect level, count and percentage.
+#' Plotly supports zooming and inspection of individual marks.
+#' For direct Plotly conversion use `plotly::ggplotly(p, tooltip = "text")`.
 #' @export
 #' @seealso [CreateSummaryTable()], [PlotContinuousDistributions()]
 PlotCategoricalDistributions <- function(data,
@@ -209,8 +214,8 @@ PlotCategoricalDistributions <- function(data,
         TRUE ~ ""
       ),
       Tooltip = paste0(
-        "Variable: ", as.character(Variable),
-        "<br>Level: ", Level,
+        "<b>", ScidrHoverEscape(Variable), "</b>",
+        "<br>Level: ", ScidrHoverEscape(Level),
         "<br>Count: ", n,
         "<br>Percent: ", scales::percent(prop, accuracy = 0.1)
       )

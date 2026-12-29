@@ -10,6 +10,11 @@
 #'   NULL uses all model variables.
 #' @param top_n Positive integer limiting automatic selection to the first top_n
 #'   unique candidate records, not the number of visits in each plotted history.
+#' @section Interactive visualization:
+#' Pass the finished ggplot to `MakeInteractive(p)`.
+#' For a list, extract one plot first.
+#' Plotly supports zooming and inspection of the displayed values.
+#'
 #' @return A named list of ggplot objects, one per participant and variable. No
 #'   plots are saved. Names use participant IDs and codebook-derived labels.
 #' @family data anomalies
@@ -61,7 +66,10 @@ Anomaly_PlotTrajectories <- function(AnomalyObj, participants = NULL,
     df_History$.Series <- if (length(vars_Strata)) as.character(interaction(df_History[vars_Strata], drop = TRUE)) else "History"
     df_History$.Review <- ifelse(df_History$.Row %in% candidate_rows, "Review record", "Other visit")
     for (variable in variables) {
-      p <- ggplot2::ggplot(df_History, ggplot2::aes(x = .data[[time_var]], y = .data[[variable]], group = .data$.Series)) +
+      p <- ggplot2::ggplot(df_History, ggplot2::aes(x = .data[[time_var]], y = .data[[variable]], group = .data$.Series,
+        text = FormatPlotTooltip(Measure = !!AnomalyObj$Metadata$Labels[[variable]],
+          Participant = .data[[id_var]], Time = .data[[time_var]], Value = .data[[variable]],
+          Status = .data$.Review))) +
         ggplot2::geom_line(na.rm = TRUE, color = "grey60") +
         ggplot2::geom_point(ggplot2::aes(color = .data$.Review), size = 2.5, na.rm = TRUE) +
         ggplot2::scale_color_manual(values = c("Review record" = "#D55E00", "Other visit" = "#0072B2"), name = NULL) +

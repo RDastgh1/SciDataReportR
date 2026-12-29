@@ -59,6 +59,11 @@
 #' diagnostics$JoinAudit
 #' diagnostics$Agreement
 #' diagnostics$Conflicts
+#' @section Interactive visualization:
+#' For a single returned ggplot named `p`, use `SciDataReportR::MakeInteractive(p)`
+#' to inspect validation counts, key coverage and conflicts.
+#' Plotly supports zooming and inspection of individual marks.
+#' For direct Plotly conversion use `plotly::ggplotly(p, tooltip = "text")`.
 #' @export
 #' @seealso [Merge_Validate()],
 #'   [Merge_SafeMerge()],
@@ -167,8 +172,7 @@ join_role_colors <- c(
         levels = rev(Check)
       ),
       HoverText = paste0(
-        "Check: ",
-        as.character(Check),
+        "<b>Check: ", ScidrHoverEscape(as.character(Check)), "</b>",
         "<br>Status: ",
         Status,
         "<br>Count: ",
@@ -219,7 +223,7 @@ join_role_colors <- c(
         "%"
       ),
       HoverText = paste0(
-        Category,
+        "<b>", ScidrHoverEscape(Category), "</b>",
         "<br>Count: ",
         Count,
         "<br>Percent of displayed key groups: ",
@@ -244,8 +248,7 @@ join_role_colors <- c(
         levels = rev(Variable)
       ),
       HoverText = paste0(
-        "Variable: ",
-        Variable,
+        "<b>Variable: ", ScidrHoverEscape(Variable), "</b>",
         "<br>Role: ",
         JoinRole,
         "<br>Is key: ",
@@ -261,8 +264,7 @@ join_role_colors <- c(
     duplicate_df <- duplicate_df %>%
       dplyr::mutate(
         HoverText = paste0(
-          "Variable: ",
-          Variable,
+          "<b>Variable: ", ScidrHoverEscape(Variable), "</b>",
           "<br>Agreement: ",
           Agreement,
           "%",
@@ -475,30 +477,15 @@ join_role_colors <- c(
   # Convert to interactive plots when requested
 
   if (Interactive) {
-    checks_plot <- plotly::ggplotly(
-      checks_plot,
-      tooltip = "text"
-    )
+    checks_plot <- MakeInteractive(checks_plot, engine = "plotly")
 
-    coverage_plot <- plotly::ggplotly(
-      coverage_plot,
-      tooltip = "text"
-    )
+    coverage_plot <- MakeInteractive(coverage_plot, engine = "plotly")
 
-    join_audit_plot <- plotly::ggplotly(
-      join_audit_plot,
-      tooltip = "text"
-    )
+    join_audit_plot <- MakeInteractive(join_audit_plot, engine = "plotly")
 
-    agreement_plot <- plotly::ggplotly(
-      agreement_plot,
-      tooltip = "text"
-    )
+    agreement_plot <- MakeInteractive(agreement_plot, engine = "plotly")
 
-    conflict_plot <- plotly::ggplotly(
-      conflict_plot,
-      tooltip = "text"
-    )
+    conflict_plot <- MakeInteractive(conflict_plot, engine = "plotly")
   }
 
   # Build output list

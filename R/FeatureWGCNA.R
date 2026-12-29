@@ -253,6 +253,11 @@ BuildFeatureWGCNA <- function(
 #' @description Compare network fit and connectivity across candidate powers to help
 #' choose the soft threshold for WGCNA.
 #' @param wgcna_obj A fitted WGCNA object.
+#' @section Interactive visualization:
+#' Pass the finished ggplot to `MakeInteractive(p)`.
+#' For a list, extract one plot first.
+#' Plotly supports zooming and inspection of the displayed values.
+#'
 #' @return A ggplot object.
 #' @export
 #' @seealso [WGCNA_CreateObject()],
@@ -271,7 +276,8 @@ WGCNA_PlotSoftThreshold <- function(wgcna_obj) {
   if (!inherits(wgcna_obj, "feature_wgcna_obj")) stop("`wgcna_obj` must be a `feature_wgcna_obj`.", call. = FALSE)
   fit <- wgcna_obj$soft_threshold$fit_indices
   df_plot <- dplyr::bind_rows(tibble::tibble(Power = fit$Power, Value = -sign(fit$slope) * fit$SFT.R.sq, Metric = "Scale-free topology fit"), tibble::tibble(Power = fit$Power, Value = fit$mean.k., Metric = "Mean connectivity"))
-  ggplot2::ggplot(df_plot, ggplot2::aes(.data$Power, .data$Value)) + ggplot2::geom_line() + ggplot2::geom_point() + ggplot2::facet_wrap(~Metric, scales = "free_y") + ggplot2::theme_minimal()
+  ggplot2::ggplot(df_plot, ggplot2::aes(.data$Power, .data$Value, group = .data$Metric,
+    text = FormatPlotTooltip(Metric = .data$Metric, Power = .data$Power, Value = .data$Value))) + ggplot2::geom_line() + ggplot2::geom_point() + ggplot2::facet_wrap(~Metric, scales = "free_y") + ggplot2::theme_minimal()
 }
 
 
@@ -283,6 +289,11 @@ WGCNA_PlotSoftThreshold <- function(wgcna_obj) {
 #' @param module_trait_obj A data frame with one row per module and trait. Supply
 #'   Module, Trait, Effect and FDR. Use comparable effect estimates across cells.
 #'   Previously saved `feature_module_trait_obj` objects are also accepted.
+#' @section Interactive visualization:
+#' Pass the finished ggplot to `MakeInteractive(p)`.
+#' For a list, extract one plot first.
+#' For supported tile layers, ggiraph keeps labels aligned with cells. Other layouts use Plotly.
+#'
 #' @return A ggplot. Tile colour shows Effect and text shows the supplied FDR.
 #' @examples
 #' df_Results <- data.frame(Module = c("Blue", "Brown"), Trait = "Age",
@@ -311,7 +322,8 @@ WGCNA_PlotModuleTraitHeatmap <- function(module_trait_obj) {
   if (is.data.frame(module_trait_obj) && anyDuplicated(df_Results[c("Module", "Trait")])) {
     stop("Supply one row per module and trait.", call. = FALSE)
   }
-  ggplot2::ggplot(df_Results, ggplot2::aes(.data$Trait, .data$Module, fill = .data$Effect)) + ggplot2::geom_tile() + ggplot2::geom_text(ggplot2::aes(label = ifelse(is.na(.data$FDR), "", formatC(.data$FDR, digits = 2, format = "f"))), size = 3) + ggplot2::scale_fill_gradient2(na.value = "grey90") + ggplot2::theme_minimal()
+  ggplot2::ggplot(df_Results, ggplot2::aes(.data$Trait, .data$Module, fill = .data$Effect,
+    text = FormatPlotTooltip(Trait = .data$Trait, Module = .data$Module, Effect = .data$Effect, FDR = .data$FDR))) + ggplot2::geom_tile() + ggplot2::geom_text(ggplot2::aes(label = ifelse(is.na(.data$FDR), "", formatC(.data$FDR, digits = 2, format = "f"))), size = 3) + ggplot2::scale_fill_gradient2(na.value = "grey90") + ggplot2::theme_minimal()
 }
 
 WGCNAPlots <- function(obj, tom) {
@@ -332,9 +344,13 @@ WGCNAPlots <- function(obj, tom) {
   names(df_tree) <- c("X", "Y", "End", "Height")
   df_modules <- obj$modules
   df_modules$Order <- order(tree$order)
+  module_points <- ggplot2::geom_point(data = df_modules,
+    ggplot2::aes(.data$Order, 0, colour = .data$Module), shape = 15)
+  module_points$mapping$text <- ggplot2::aes(text = FormatPlotTooltip(
+    Feature = .data$Variable, Module = .data$Module, Membership = .data$ModuleMembership))$text
   dendro <- ggplot2::ggplot(df_tree) +
     ggplot2::geom_segment(ggplot2::aes(.data$X, .data$Y, xend = .data$End, yend = .data$Height)) +
-    ggplot2::geom_point(data = df_modules, ggplot2::aes(.data$Order, 0, colour = .data$Module), shape = 15) +
+    module_points +
     ggplot2::scale_colour_identity() + ggplot2::labs(x = "Feature order", y = "Dissimilarity") +
     ggplot2::theme_minimal()
   sizes <- ggplot2::ggplot(df_modules, ggplot2::aes(.data$Module, fill = .data$Module)) +
@@ -345,7 +361,11 @@ WGCNAPlots <- function(obj, tom) {
   idx <- idx[order(df_modules$Order[idx])]
   df_tom <- expand.grid(Row = seq_along(idx), Column = seq_along(idx))
   df_tom$TOM <- as.vector(tom[idx, idx])
-  heat <- ggplot2::ggplot(df_tom, ggplot2::aes(.data$Row, .data$Column, fill = .data$TOM)) +
+  df_tom$HoverText <- FormatPlotTooltip(
+    Feature = df_modules$Variable[idx[df_tom$Row]], Partner = df_modules$Variable[idx[df_tom$Column]],
+    `Topological overlap` = df_tom$TOM)
+  heat <- ggplot2::ggplot(df_tom, ggplot2::aes(.data$Row, .data$Column, fill = .data$TOM,
+    text = .data$HoverText)) +
     ggplot2::geom_raster() + ggplot2::scale_fill_viridis_c() + ggplot2::coord_equal() +
     ggplot2::labs(x = "Feature order", y = "Feature order") + ggplot2::theme_minimal()
   idx <- utils::head(ranked, 40L)
@@ -359,7 +379,11 @@ WGCNAPlots <- function(obj, tom) {
   pairs <- pairs[utils::head(order(mat[pairs], decreasing = TRUE), 2L * length(idx)), , drop = FALSE]
   df_edges <- data.frame(X = df_nodes$X[pairs[, 1]], Y = df_nodes$Y[pairs[, 1]],
                          EndX = df_nodes$X[pairs[, 2]], EndY = df_nodes$Y[pairs[, 2]], TOM = mat[pairs])
-  network <- ggplot2::ggplot(df_nodes, ggplot2::aes(.data$X, .data$Y)) +
+  df_nodes$HoverText <- FormatPlotTooltip(Feature = df_nodes$Variable, Module = df_nodes$Module,
+                                          Membership = df_nodes$ModuleMembership)
+  df_edges$HoverText <- FormatPlotTooltip(From = df_nodes$Variable[pairs[, 1]],
+    To = df_nodes$Variable[pairs[, 2]], `Topological overlap` = df_edges$TOM)
+  network <- ggplot2::ggplot(df_nodes, ggplot2::aes(.data$X, .data$Y, text = .data$HoverText)) +
     ggplot2::geom_segment(data = df_edges, ggplot2::aes(xend = .data$EndX, yend = .data$EndY, alpha = .data$TOM)) +
     ggplot2::geom_point(ggplot2::aes(colour = .data$Module), size = 3) +
     ggplot2::scale_colour_identity() + ggplot2::coord_equal() + ggplot2::theme_void()
@@ -374,6 +398,11 @@ WGCNAPlots <- function(obj, tom) {
 #' each feature identifies its assigned module. Grey indicates unassigned
 #' features.
 #' @param wgcna_obj A `feature_wgcna_obj`.
+#' @section Interactive visualization:
+#' Pass the finished ggplot to `MakeInteractive(p)`.
+#' For a list, extract one plot first.
+#' Plotly supports zooming and inspection of the displayed values.
+#'
 #' @return Invisibly returns `wgcna_obj` after drawing base graphics.
 #'
 #' @references

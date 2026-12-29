@@ -46,6 +46,11 @@
 #'   `"AdjustedPValue"` for the method selected by `adjust_method`. Without an
 #'   explicit `PVar`, `star_p` selects the source.
 #'
+#' @section Interactive visualization:
+#' Pass the finished ggplot to `MakeInteractive(p)`.
+#' For a list, extract one plot first.
+#' For supported tile layers, ggiraph keeps labels aligned with cells. Other layouts use Plotly.
+#'
 #' @return An object of class `"SciDataReportRPairwiseMiningMatrix"` with
 #'   `Plots`, `Results`, `ContinuousAudit`, `CategoryLevelResults`, `Settings`,
 #'   `Models`, and `Warnings`. `Plots$Continuous` displays absolute
@@ -226,7 +231,12 @@ PlotPairwiseMiningMatrix <- function(data,
       limits <- c(0, if (is.finite(max_value) && max_value > 0) max_value else 1)
     }
     if (length(limits) != 2 || limits[1] < 0 || limits[2] <= limits[1]) stop("Magnitude plotting limits must be two increasing non-negative values.")
-    plot <- ggplot2::ggplot(df_Results, ggplot2::aes(x = .data$ColumnLabel, y = .data$DisplayRowLabel, fill = .data$EffectMagnitude)) +
+    plot <- ggplot2::ggplot(df_Results, ggplot2::aes(x = .data$ColumnLabel, y = .data$DisplayRowLabel, fill = .data$EffectMagnitude,
+      text = FormatPlotTooltip(Variable = .data$DisplayRowLabel,
+        Group = .data$ColumnLabel,
+        Magnitude = .data$EffectMagnitude,
+        p = .data$PValue,
+        `Adjusted p` = .data$AdjustedPValue))) +
       ggplot2::geom_tile(color = "white", linewidth = 0.25) +
       ggplot2::scale_fill_gradient(low = "#F1F5F9", high = "#2166AC", limits = limits, oob = scales::squish, name = scale_name) +
       ggplot2::labs(subtitle = switch(star_p,

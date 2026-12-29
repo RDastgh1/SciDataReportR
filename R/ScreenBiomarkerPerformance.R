@@ -67,6 +67,11 @@
 #' )
 #' screen$PerformanceTable[c("BiomarkerLabel", "N", "AdjustedAUC", "DeltaAUC")]
 #' screen$Plots$IncrementalAUC
+#' @section Interactive visualization:
+#' For a single returned ggplot named `p`, use `SciDataReportR::MakeInteractive(p)`
+#' to inspect biomarker performance and sample size.
+#' Supported tile maps use ggiraph to keep cell labels aligned.
+#' For direct Plotly conversion use `plotly::ggplotly(p, tooltip = "text")`.
 #' @export
 #' @inheritParams inference-results
 #' @section Statistical results and provenance:
@@ -445,25 +450,28 @@ Biomarker_ScreenPerformance <- function(
       HeatmapValue = .data[[metric_column]],
       Tooltip = dplyr::case_when(
         .data$OutcomeType == "binary" ~ paste0(
-          .data$BiomarkerLabel, "<br>",
-          .data$OutcomeLabel, "<br><br>",
-          "Adjusted AUC: ", sprintf("%.3f", .data$AdjustedAUC), "<br>",
-          format(100 * CILevel, trim = TRUE), "% CI: ", sprintf("%.3f", .data$AdjustedAUC_Lower), " to ", sprintf("%.3f", .data$AdjustedAUC_Upper), "<br>",
-          "Biomarker AUC: ", sprintf("%.3f", .data$AUC), "<br>",
-          "Covariate AUC: ", sprintf("%.3f", .data$CovariateAUC), "<br>",
-          "Delta AUC: ", sprintf("%+.3f", .data$DeltaAUC), "<br>",
-          "Brier: ", sprintf("%.3f", .data$Brier), "<br>",
+          "<b>", ScidrHoverEscape(.data$BiomarkerLabel), "</b><br>",
+          ScidrHoverEscape(.data$OutcomeLabel), "<br>",
+          ifelse(is.na(.data$AdjustedAUC), "", paste0("Adjusted AUC: ", sprintf("%.3f", .data$AdjustedAUC), "<br>")),
+          ifelse(is.finite(.data$AdjustedAUC_Lower) & is.finite(.data$AdjustedAUC_Upper),
+                 paste0(format(100 * CILevel, trim = TRUE), "% CI: ",
+                        sprintf("%.3f", .data$AdjustedAUC_Lower), " to ",
+                        sprintf("%.3f", .data$AdjustedAUC_Upper), "<br>"), ""),
+          ifelse(is.na(.data$AUC), "", paste0("Biomarker AUC: ", sprintf("%.3f", .data$AUC), "<br>")),
+          ifelse(is.na(.data$CovariateAUC), "", paste0("Covariate AUC: ", sprintf("%.3f", .data$CovariateAUC), "<br>")),
+          ifelse(is.na(.data$DeltaAUC), "", paste0("Delta AUC: ", sprintf("%+.3f", .data$DeltaAUC), "<br>")),
+          ifelse(is.na(.data$Brier), "", paste0("Brier: ", sprintf("%.3f", .data$Brier), "<br>")),
           "N: ", .data$N
         ),
         TRUE ~ paste0(
-          .data$BiomarkerLabel, "<br>",
-          .data$OutcomeLabel, "<br><br>",
-          "Adjusted R2: ", sprintf("%.3f", .data$AdjustedR2), "<br>",
-          "Biomarker R2: ", sprintf("%.3f", .data$R2), "<br>",
-          "Covariate R2: ", sprintf("%.3f", .data$CovariateR2), "<br>",
-          "Delta R2: ", sprintf("%+.3f", .data$DeltaR2), "<br>",
-          "RMSE: ", sprintf("%.3f", .data$RMSE), "<br>",
-          "MAE: ", sprintf("%.3f", .data$MAE), "<br>",
+          "<b>", ScidrHoverEscape(.data$BiomarkerLabel), "</b><br>",
+          ScidrHoverEscape(.data$OutcomeLabel), "<br>",
+          ifelse(is.na(.data$AdjustedR2), "", paste0("Adjusted R2: ", sprintf("%.3f", .data$AdjustedR2), "<br>")),
+          ifelse(is.na(.data$R2), "", paste0("Biomarker R2: ", sprintf("%.3f", .data$R2), "<br>")),
+          ifelse(is.na(.data$CovariateR2), "", paste0("Covariate R2: ", sprintf("%.3f", .data$CovariateR2), "<br>")),
+          ifelse(is.na(.data$DeltaR2), "", paste0("Delta R2: ", sprintf("%+.3f", .data$DeltaR2), "<br>")),
+          ifelse(is.na(.data$RMSE), "", paste0("RMSE: ", sprintf("%.3f", .data$RMSE), "<br>")),
+          ifelse(is.na(.data$MAE), "", paste0("MAE: ", sprintf("%.3f", .data$MAE), "<br>")),
           "N: ", .data$N
         )
       )

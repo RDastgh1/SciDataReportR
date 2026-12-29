@@ -183,13 +183,17 @@ FeatureSet_AnnotateSignatures <- function(
     })
   }
   plots <- list(Enrichment = ora$Plots)
-  plots$Loadings <- ggplot2::ggplot(df_sel, ggplot2::aes(.data$Loading, .data$Label, fill = .data$Loading)) +
+  plots$Loadings <- ggplot2::ggplot(df_sel, ggplot2::aes(.data$Loading, .data$Label, fill = .data$Loading,
+      text = FormatPlotTooltip(Feature = .data$Label, Component = .data$Component,
+        Loading = .data$Loading))) +
     ggplot2::geom_col() +
     ggplot2::facet_wrap(~Component, scales = "free_y") +
     ggplot2::theme_bw()
   plots$Heatmap <- ggplot2::ggplot(
     df_all[df_all$Variable %in% df_sel$Variable, ],
-    ggplot2::aes(.data$Component, .data$Label, fill = .data$Loading)
+    ggplot2::aes(.data$Component, .data$Label, fill = .data$Loading,
+      text = FormatPlotTooltip(Feature = .data$Label, Component = .data$Component,
+        Loading = .data$Loading))
   ) +
     ggplot2::geom_tile() +
     ggplot2::scale_fill_gradient2() +
@@ -197,7 +201,8 @@ FeatureSet_AnnotateSignatures <- function(
   if ("Effect" %in% names(df_all)) {
     plots$Associations <- ggplot2::ggplot(
       df_all,
-      ggplot2::aes(.data$Loading, .data$Effect, color = .data$Component)
+      ggplot2::aes(.data$Loading, .data$Effect, color = .data$Component,
+        text = FormatPlotTooltip(Component = .data$Component, Loading = .data$Loading, Effect = .data$Effect))
     ) +
       ggplot2::geom_point() +
       ggplot2::theme_bw()

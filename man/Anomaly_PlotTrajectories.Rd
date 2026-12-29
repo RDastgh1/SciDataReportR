@@ -35,6 +35,13 @@ Create ordinary ggplot objects without Plotly or a browser runtime. Highlighted
 records are review candidates, not confirmed incorrect values. Full retained
 histories are shown, with separate lines for strata.
 }
+\section{Interactive visualization}{
+
+Pass the finished ggplot to \code{MakeInteractive(p)}.
+For a list, extract one plot first.
+Plotly supports zooming and inspection of the displayed values.
+}
+
 \examples{
 \donttest{
 df_Visits <- expand.grid(ID = 1:12, Visit = 0:3)

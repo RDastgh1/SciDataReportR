@@ -76,6 +76,14 @@ Use \verb{$Unadjusted$plot} or \verb{$FDRCorrected$plot} for the heatmap. Review
 Calculates point-biserial correlations (binary vs continuous) with explicit 0/1 coding
 where 1 == PositiveLevel from \code{CreateBinaryMapping()}, and renders heatmap-style tiles.
 }
+\section{Interactive visualization}{
+
+For a single returned ggplot named \code{p}, use \code{SciDataReportR::MakeInteractive(p)}
+to inspect binary coding, point-biserial correlation, paired count and p-values.
+Supported tile maps use ggiraph to keep cell labels aligned.
+For direct Plotly conversion use \code{plotly::ggplotly(p, tooltip = "text")}.
+}
+
 \section{Statistical results and provenance}{
 
 See \link{inference-results} for the columns in \code{Results} and the model settings in \code{Metadata}.

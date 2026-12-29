@@ -46,6 +46,13 @@ Each pair appears once. Adjusted plots show the residuals used
 in the selected heatmap, including rank transformation for partial Spearman.
 The data must reproduce the heatmap estimate and complete-case count.
 }
+\section{Interactive visualization}{
+
+Pass the finished ggplot to \code{MakeInteractive(p)}.
+For a list, extract one plot first.
+Plotly supports zooming and inspection of the displayed values.
+}
+
 \section{Statistical results and provenance}{
 
 See \link{inference-results} for the columns in \code{Results} and the model settings in \code{Metadata}.

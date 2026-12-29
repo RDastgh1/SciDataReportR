@@ -101,6 +101,13 @@ to the SOM nodes, so the sample size in BIC is the number of nodes in the
 mixture, not the number of participants. Compare them across candidates on
 the same map, never across grid sizes.
 }
+\section{Interactive visualization}{
+
+Pass the finished ggplot to \code{MakeInteractive(p)}.
+For a list, extract one plot first.
+Plotly supports zooming and inspection of the displayed values.
+}
+
 \seealso{
 \code{\link[=Cluster_ModelSelectionTable]{Cluster_ModelSelectionTable()}},
 \code{\link[=Cluster_CompareModels]{Cluster_CompareModels()}}

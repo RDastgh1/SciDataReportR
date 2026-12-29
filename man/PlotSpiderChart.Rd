@@ -72,8 +72,7 @@ ggplot version and filled polygons in the interactive version.}
 \item{FillAlpha}{Numeric transparency for fills.}
 
 \item{Facet}{Logical; if TRUE and \code{GroupVariable} is supplied, facet by group
-instead of overlaying all groups on one spider chart. Ignored when
-\code{interactive = TRUE}.}
+instead of overlaying all groups. Faceted widgets use the ggplot layout.}
 
 \item{VariableOrder}{Character; one of \code{"input"}, \code{"discrimination"},
 \code{"hierarchical"}, \code{"greedy"}, or \code{"category_discrimination"}.}
@@ -96,7 +95,7 @@ such as \code{"Dark 3"} still works exactly as before.}
 \item{ShowPoints}{Logical; if TRUE, show points at each spoke in the static
 ggplot version.}
 
-\item{LegendTitle}{Optional legend title. Defaults to \code{GroupVariable}.
+\item{LegendTitle}{Optional legend title. Defaults to the group label when available.
 The legend appears below the chart. Static facets omit the legend.}
 
 \item{plot_title}{Optional plot title.}
@@ -186,6 +185,15 @@ columns are accepted; more than 10 observed categories warn and continue.
 Entirely missing or unsupported columns error. Caller data are unchanged,
 and existing restrictions on the required number of groups still apply.
 }
+\section{Interactive visualization}{
+
+Use \code{p <- PlotSpiderChart(iris, names(iris)[1:4], group_var = "Species")}
+followed by \code{MakeInteractive(p)}. The shortcut \code{interactive = TRUE} uses
+the same conversion. Plotly's polar traces preserve the spoke order,
+scale and group colors. Facets and added layers use the ggplot layout.
+Hover over a spoke for the summary, scale and non-missing count.
+}
+
 \examples{
 data(SampleData)
 data(SampleVariableTypes)

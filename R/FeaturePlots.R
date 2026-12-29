@@ -13,6 +13,11 @@
 #' @param sample_id Optional column of unique sample labels. Defaults to the
 #'   row names of `data`.
 #'
+#' @section Interactive visualization:
+#' Pass the finished ggplot to `MakeInteractive(p)`.
+#' For a list, extract one plot first.
+#' For supported tile layers, ggiraph keeps labels aligned with cells. Other layouts use Plotly.
+#'
 #' @return A ggplot heatmap with samples and features in hierarchical-clustering
 #'   order.
 #' @examples
@@ -62,7 +67,10 @@ PlotFeatureHeatmap <- function(data, variables, scale_rows = TRUE, codebook = NU
     Label = factor(rep(feature_labels, each = nrow(matrix)), levels = feature_labels[order_features]),
     Value = as.vector(matrix)
   )
-  ggplot2::ggplot(df_plot, ggplot2::aes(x = .data$Label, y = .data$Sample, fill = .data$Value)) + ggplot2::geom_tile() + ggplot2::scale_fill_gradient2(low = "#2166AC", mid = "white", high = "#B2182B") + ggplot2::theme_bw() + ggplot2::theme(axis.text.x = ggplot2::element_text(angle = 90, hjust = 1)) + ggplot2::labs(x = NULL, y = NULL)
+  ggplot2::ggplot(df_plot, ggplot2::aes(x = .data$Label, y = .data$Sample, fill = .data$Value,
+    text = FormatPlotTooltip(Feature = .data$Label, Sample = .data$Sample,
+      `Standardized value` = if (scale_rows) .data$Value, Value = if (!scale_rows) .data$Value))) +
+    ggplot2::geom_tile() + ggplot2::scale_fill_gradient2(low = "#2166AC", mid = "white", high = "#B2182B") + ggplot2::theme_bw() + ggplot2::theme(axis.text.x = ggplot2::element_text(angle = 90, hjust = 1)) + ggplot2::labs(x = NULL, y = NULL)
 }
 
 #' Plot feature group comparisons
@@ -77,6 +85,11 @@ PlotFeatureHeatmap <- function(data, variables, scale_rows = TRUE, codebook = NU
 #'   Ordered factors selected here use level ranks (1, 2, 3, ...).
 #' @param group_var Grouping column.
 #' @param codebook Optional codebook.
+#'
+#' @section Interactive visualization:
+#' Pass the finished ggplot to `MakeInteractive(p)`.
+#' For a list, extract one plot first.
+#' Plotly supports zooming and inspection of the displayed values.
 #'
 #' @return A faceted ggplot.
 #' @examples
@@ -106,9 +119,13 @@ PlotFeatureGroupComparisons <- function(data, variables, group_var, codebook = N
       paste(variables[repeated], collapse = ", "), call. = FALSE)
   }
   df_long$Label <- unname(labels[df_long$Variable])
+  points <- ggplot2::geom_jitter(width = 0.1, alpha = 0.35)
+  # Explicit groups keep unique tooltip strings from splitting the jitter layer.
+  points$mapping <- ggplot2::aes(group = .data[[group_var]], text = FormatPlotTooltip(
+    Feature = .data$Label, Group = .data[[group_var]], Value = .data$Value))
   ggplot2::ggplot(df_long, ggplot2::aes(x = .data[[group_var]], y = .data$Value, fill = .data[[group_var]])) +
     ggplot2::geom_boxplot(outlier.alpha = 0.3) +
-    ggplot2::geom_jitter(width = 0.1, alpha = 0.35) +
+    points +
     ggplot2::facet_wrap(~Variable, scales = "free_y", labeller = ggplot2::as_labeller(labels)) +
     ggplot2::theme_bw() +
     ggplot2::labs(x = FeatureDisplayLabel(group_var, data, codebook)) +
@@ -125,6 +142,11 @@ PlotFeatureGroupComparisons <- function(data, variables, group_var, codebook = N
 #' @param id_var,time_var Participant and time column names.
 #' @param group_var Optional group column.
 #' @param codebook Optional Variable and Label table.
+#' @section Interactive visualization:
+#' Pass the finished ggplot to `MakeInteractive(p)`.
+#' For a list, extract one plot first.
+#' Plotly supports zooming and inspection of the displayed values.
+#'
 #' @return A trajectory ggplot or a list of sampling and density plots.
 #' @export
 #' @seealso [FitLongitudinalMixedModels()],
@@ -149,7 +171,9 @@ PlotFeatureTrajectories <- function(data, variables, id_var, time_var, group_var
   df_long <- dplyr::bind_rows(lapply(seq_along(variables), function(i) {
     data.frame(df_plot, Measurement = data[[variables[i]]], Feature = labels[i])
   }))
-  p <- ggplot2::ggplot(df_long, ggplot2::aes(.data$Time, .data$Measurement, group = .data$ID)) +
+  p <- ggplot2::ggplot(df_long, ggplot2::aes(.data$Time, .data$Measurement, group = .data$ID,
+    text = FormatPlotTooltip(Feature = .data$Feature, Participant = .data$ID,
+      Time = .data$Time, Group = if (!is.null(group_var)) .data$Group, Value = .data$Measurement))) +
     ggplot2::geom_line(alpha = 0.35) + ggplot2::geom_point(alpha = 0.6) + ggplot2::theme_bw() +
     ggplot2::labs(x = FeatureDisplayLabel(time_var, data, codebook), y = if (length(labels) == 1L) labels[[1]] else NULL)
   if (length(labels) > 1) p <- p + ggplot2::facet_wrap(~Feature, scales = "free_y")
@@ -169,7 +193,10 @@ PlotSamplingSchedule <- function(data, id_var, time_var, group_var = NULL, codeb
     ggplot2::theme_minimal() + ggplot2::labs(x = FeatureDisplayLabel(time_var, data, codebook))
   if (!is.null(group_var)) p <- p + ggplot2::aes(colour = .data[[group_var]]) +
     ggplot2::labs(colour = FeatureDisplayLabel(group_var, data, codebook))
-  list(sampling = p + ggplot2::geom_point(ggplot2::aes(y = .data$PatientDisplay), na.rm = TRUE) +
+  sampling <- p + ggplot2::aes(text = FormatPlotTooltip(
+    Participant = .data$PatientDisplay, Time = .data[[time_var]],
+    Group = if (!is.null(group_var)) .data[[group_var]]))
+  list(sampling = sampling + ggplot2::geom_point(ggplot2::aes(y = .data$PatientDisplay), na.rm = TRUE) +
          ggplot2::labs(y = "Participant"),
        density = p + ggplot2::geom_density(na.rm = TRUE) + ggplot2::labs(y = "Draw density"))
 }

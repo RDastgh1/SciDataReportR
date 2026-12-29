@@ -18,6 +18,11 @@
 #'   people (`Flag_BoundaryParticipant`), circles are not. Unmapped people are
 #'   dropped. Hover text (`aes(text)`) gives ID, cluster and `FitSummary` for
 #'   \ifelse{latex}{\code{plotly::ggplotly()}}{\code{\link[plotly:ggplotly]{plotly::ggplotly()}}} with `tooltip = "text"`.
+#' @section Interactive visualization:
+#' For a single returned ggplot named `p`, use `SciDataReportR::MakeInteractive(p)`
+#' to inspect membership, novelty and cluster.
+#' Plotly supports zooming and inspection of individual marks.
+#' For direct Plotly conversion use `plotly::ggplotly(p, tooltip = "text")`.
 #' @export
 #' @seealso [Cluster_ExportProbabilities()],
 #'   [Cluster_PlotNoveltyCalibration()]
@@ -36,9 +41,10 @@ Cluster_PlotMembershipNovelty <- function(object, unusual_alpha = .01, outlier_a
     Cluster = factor(people$Cluster),
     Boundary = factor(ifelse(boundary %in% TRUE, "Boundary", "Not boundary"),
       levels = c("Not boundary", "Boundary")),
-    HoverText = paste0("ID: ", id, "<br>Cluster: ", people$Cluster,
+    HoverText = paste0("<b>ID: ", ScidrHoverEscape(id), "</b><br>Cluster: ", ScidrHoverEscape(people$Cluster),
       "<br>Membership probability: ", signif(people$MembershipProbability, 3),
-      "<br>NoveltyP: ", signif(people$NoveltyP, 3), "<br>", summary))
+      ScidrHoverField("Novelty p", people$NoveltyP, TRUE),
+      ScidrHoverField("Fit", summary)))
   df_Plot <- df_Plot[is.finite(df_Plot$Membership) & is.finite(df_Plot$Distance) & !is.na(df_Plot$Cluster), , drop = FALSE]
   # Draw the cut-offs the labels actually use: with n reference people NoveltyP
   # cannot go below 1 / (n + 1), so a smaller alpha falls back to that minimum

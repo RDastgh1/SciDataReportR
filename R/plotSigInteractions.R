@@ -16,6 +16,11 @@
 #' @param standardize Scale axes using full fitted-sample SDs, pooled over groups.
 #' @param ncol Optional positive integer requesting a patchwork layout.
 #' @param max_plots Maximum number of plots, ordered by selected p-value.
+#' @section Interactive visualization:
+#' Pass the finished ggplot to `MakeInteractive(p)`.
+#' For a list, extract one plot first.
+#' Plotly supports zooming and inspection of the displayed values.
+#'
 #' @return Named list of ggplots, with selected interaction rows in attribute
 #'   Results. When ncol is supplied, attribute Layout holds a patchwork.
 #'   Empty selections return an empty list with a message.

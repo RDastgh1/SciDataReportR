@@ -42,6 +42,11 @@
 #' To compare your own assignments, supply a data frame with one column
 #' per solution and one row per participant, as in the first example.
 #'
+#' @section Interactive visualization:
+#' Pass the finished ggplot to `MakeInteractive(p)`.
+#' For a list, extract one plot first.
+#' Plotly displays the existing path counts as parallel categories by model.
+#'
 #' @return A list with `plot` (a ggplot) and `transitions` (a tibble with one
 #'   row per model and step).
 #'
@@ -105,6 +110,7 @@ Cluster_PlotSplits <- function(object, models = NULL, k_range = NULL,
     ggplot2::labs(title = title, x = "Number of clusters (k)", y = "Participants",
       fill = "Cluster (aligned to previous k)")
 
+  attr(plot, "scidr_cluster_flows") <- TRUE
   list(plot = plot, transitions = transitions)
 }
 

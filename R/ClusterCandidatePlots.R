@@ -22,6 +22,8 @@
   df_Plot$Alpha <- ifelse(df_Plot$Eligible %in% TRUE, 1, .25)
   df_Plot$Shape <- ifelse(df_Plot$Series == "MinProfileParticipantSharePct" & df_Plot$Flag_SmallCluster %in% TRUE, 1, 16)
   plot <- ggplot2::ggplot(df_Plot, ggplot2::aes(x = .data$Classes, y = .data$Value,
+    text = FormatPlotTooltip(Model = .data$Model, Classes = .data$Classes,
+      Metric = .data$Series, Value = .data$Value, Eligible = .data$Eligible),
     colour = .data$Model, group = interaction(.data$Model, .data$Series), alpha = .data$Alpha)) +
     ggplot2::geom_line(ggplot2::aes(linetype = .data$Line), alpha = 1) +
     ggplot2::geom_point(ggplot2::aes(shape = .data$Shape)) +

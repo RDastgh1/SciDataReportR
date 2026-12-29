@@ -183,6 +183,13 @@ columns are accepted; more than 10 observed categories warn and continue.
 Entirely missing columns produce unavailable statistical requests; unsupported types error. Caller data are unchanged,
 and existing restrictions on the required number of groups still apply.
 }
+\section{Interactive visualization}{
+
+Pass the finished ggplot to \code{MakeInteractive(p)}.
+For a list, extract one plot first.
+For supported tile layers, ggiraph keeps labels aligned with cells. Other layouts use Plotly.
+}
+
 \section{Comparing groups}{
 
 Each column compares one group with the referent. \code{cluster_rows} changes

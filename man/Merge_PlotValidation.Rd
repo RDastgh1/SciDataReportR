@@ -39,6 +39,14 @@ to quickly inspect whether a merged dataset appears trustworthy.
 The function expects the object returned by \code{Merge_Validate()}. It does not
 re-run any merge validation checks.
 }
+\section{Interactive visualization}{
+
+For a single returned ggplot named \code{p}, use \code{SciDataReportR::MakeInteractive(p)}
+to inspect validation counts, key coverage and conflicts.
+Plotly supports zooming and inspection of individual marks.
+For direct Plotly conversion use \code{plotly::ggplotly(p, tooltip = "text")}.
+}
+
 \examples{
 set.seed(1)
 

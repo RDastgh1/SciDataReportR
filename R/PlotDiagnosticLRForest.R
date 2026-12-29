@@ -43,6 +43,11 @@
 #'   c("sex", "Genotype"), positive_level = "Impaired")
 #' DiagnosticLR_PlotForest(lr)
 #' DiagnosticLR_PlotForest(lr, result = "positive")
+#' @section Interactive visualization:
+#' For a single returned ggplot named `p`, use `SciDataReportR::MakeInteractive(p)`
+#' to inspect predictor, outcome, stratum and likelihood ratio.
+#' Plotly supports zooming and inspection of individual marks.
+#' For direct Plotly conversion use `plotly::ggplotly(p, tooltip = "text")`.
 #' @export
 DiagnosticLR_PlotForest <- function(x, result = c("all", "positive", "negative"),
     predictor_order = c("original", "alphabetical", "strength"),
@@ -93,10 +98,10 @@ DiagnosticLR_PlotForest <- function(x, result = c("all", "positive", "negative")
         (.data$LRUpperCI < 1 | .data$LRLowerCI > 1),
       CIHighlight = ifelse(.data$CIExcludesOne, "CI excludes 1", "CI includes 1 or unavailable"),
       HoverText = paste0(
-        "Predictor: ", .data$PredictorLabel,
-        "<br>Result: ", .data$ResultLevel,
-        "<br>Outcome: ", .data$OutcomeLabel,
-        "<br>Stratum: ", .data$Stratum,
+        "<b>Predictor: ", ScidrHoverEscape(.data$PredictorLabel), "</b>",
+        ScidrHoverField("Result", .data$ResultLevel),
+        ScidrHoverField("Outcome", .data$OutcomeLabel),
+        ScidrHoverField("Stratum", .data$Stratum),
         "<br>LR: ", mapply(ScidrDiagnosticFormatLR, .data$LikelihoodRatio,
           .data$LRLowerCI, .data$LRUpperCI)
       )

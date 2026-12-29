@@ -573,7 +573,9 @@ plot.SOMGridScreen <- function(x, ncol = 1, base_size = 10, ...) {
     ggplot2::geom_text(data = df_Lab, ggplot2::aes(label = .data$Measure, colour = I(.data$Colour)),
       hjust = 0, nudge_x = .3, size = 2.7 * rel)
   }
-  plot <- ggplot2::ggplot(df_Mean, ggplot2::aes(.data$Side, .data$Mean, group = .data$Measure)) +
+  plot <- ggplot2::ggplot(df_Mean, ggplot2::aes(.data$Side, .data$Mean, group = .data$Measure,
+    text = FormatPlotTooltip(Measure = .data$Measure, Side = .data$Side, Mean = .data$Mean,
+      `First quartile` = .data$Lo, `Third quartile` = .data$Hi))) +
     ggplot2::annotate("rect", xmin = s$allowed[[1]] - .5, xmax = s$allowed[[2]] + .5,
       ymin = -Inf, ymax = Inf, fill = "grey93") +
     ggplot2::geom_vline(xintercept = s$target, colour = "grey60", linetype = 3) +

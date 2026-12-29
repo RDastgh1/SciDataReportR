@@ -59,6 +59,14 @@ A ggplot without filtering the supplied results.
 Plot enrichment results from a table with one row per pathway or pathway
 and outcome. Use a matrix to compare effects across outcomes.
 }
+\section{Interactive visualization}{
+
+For a single returned ggplot named \code{p}, use \code{SciDataReportR::MakeInteractive(p)}
+to inspect existing pathway results or the supplied tooltip_var values.
+Supported matrices use ggiraph to preserve tile labels. Other views use Plotly.
+For direct Plotly conversion use \code{plotly::ggplotly(p, tooltip = "text")}.
+}
+
 \section{Reading the plot}{
 
 \itemize{

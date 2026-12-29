@@ -14,6 +14,11 @@
 #'   Categorical ordinal outcomes are not supported by the linear models.
 #' @param Ordinal TRUE uses `TreatOrdinalAs = "Continuous"`. FALSE excludes ordered factors.
 #'
+#' @section Interactive visualization:
+#' Pass the finished ggplot to `MakeInteractive(p)`.
+#' For a list, extract one plot first.
+#' For supported tile layers, ggiraph keeps labels aligned with cells. Other layouts use Plotly.
+#'
 #' @return In coefficient mode, `Results` contains one interaction test per pair and `Coefficients` contains the individual terms. `C` and `pvals` contain estimates and raw p-values. `p` uses `PVar`. `p_FDR` and `pvals_FDR` use BH-adjusted p-values. Slope mode returns the following components:
 #' \describe{
 #'   \item{Unadjusted}{List with unadjusted results including:
@@ -627,7 +632,11 @@ PlotInteractionEffectsMatrix <- function(data,
     df_Plot$FillValue <- NA_real_
     df_Plot$FillValue[display] <- df_Plot$SlopeDeltaStd[display]
     df_Plot$Stars <- ifelse(display, df_Plot[[star_column]], "")
-    plot <- ggplot2::ggplot(df_Plot, ggplot2::aes(x = PredictorLabel, y = OutcomeLabel)) +
+    plot <- ggplot2::ggplot(df_Plot, ggplot2::aes(x = PredictorLabel, y = OutcomeLabel,
+      text = FormatPlotTooltip(Outcome = OutcomeLabel, Predictor = PredictorLabel,
+        Reference = ReferenceLevel, `Reference slope` = .data$Slope1Std,
+        Comparison = ComparisonLevel, `Comparison slope` = .data$Slope2Std,
+        `Standardized difference` = .data$SlopeDeltaStd, p = P, FDR = P_FDR, Status = Status))) +
       ggplot2::geom_tile(fill = "white", colour = "white", linewidth = 0.4) +
       ggplot2::geom_tile(data = df_Plot[df_Plot$Status == "failed", , drop = FALSE],
                         fill = "#BDBDBD", colour = "white", linewidth = 0.4) +

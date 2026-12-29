@@ -79,7 +79,8 @@ FeatureSet_AnalyzeOutcomes <- function(
     mat
   })
   plots <- lapply(panels, function(df) {
-    ggplot2::ggplot(df, ggplot2::aes(.data$OutcomeLabel, .data$Term, fill = .data$Value)) +
+    ggplot2::ggplot(df, ggplot2::aes(.data$OutcomeLabel, .data$Term, fill = .data$Value,
+      text = FormatPlotTooltip(Outcome = .data$OutcomeLabel, Term = .data$Term, Value = .data$Value))) +
       ggplot2::geom_tile() +
       ggplot2::scale_fill_gradient2(midpoint = if (analysis == "ORA" || (scores && all(df$ReferenceValue == 1))) 1 else 0) +
       ggplot2::theme_bw()

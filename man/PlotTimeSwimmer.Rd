@@ -131,6 +131,13 @@ States can either be displayed as continuous intervals extending forward
 until the next visit (\code{StateInterval = "forward"}) or shown only as visit
 points (\code{StateInterval = "point"}).
 }
+\section{Interactive visualization}{
+
+Pass the finished ggplot to \code{MakeInteractive(p)}.
+For a list, extract one plot first.
+Plotly supports zooming and inspection of the displayed values.
+}
+
 \section{Visit order and event timing}{
 
 State paths extend each state to the next visit, and ordering by duration

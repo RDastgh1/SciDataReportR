@@ -7,15 +7,27 @@
 PlotTimeDistribution(
   data,
   DateVariable = "Date",
-  Data = lifecycle::deprecated()
+  Data = lifecycle::deprecated(),
+  time_unit = NULL,
+  display_unit = NULL,
+  orientation = c("vertical", "horizontal")
 )
 }
 \arguments{
 \item{data}{The data frame containing the time-based data.}
 
-\item{DateVariable}{The name of the column in the data frame containing the date information. Default is "Date".}
+\item{DateVariable}{Name of a Date, POSIXt or numeric elapsed-time column.}
 
 \item{Data}{\strong{Deprecated} (since 19.15.0). Use \code{data} instead.}
+
+\item{time_unit}{Input unit for numeric values, one of days, weeks, months or years.
+When omitted, retain the original numbers and column label.}
+
+\item{display_unit}{Optional target unit. Requires time_unit. A week is 7 days,
+a month averages 30.4375 days and a year averages 365.25 days.}
+
+\item{orientation}{Vertical (earliest at top) or horizontal (earliest at left).
+Calendar dates are displayed as decimal years.}
 }
 \value{
 A ggplot object displaying the distribution of time-based data.
@@ -23,6 +35,13 @@ A ggplot object displaying the distribution of time-based data.
 \description{
 Plot the distribution of time-based data.
 }
+\section{Interactive visualization}{
+
+Pass the finished ggplot to \code{MakeInteractive(p)}.
+For a list, extract one plot first.
+Plotly uses the displayed distribution and available summaries. Some custom layers may be omitted.
+}
+
 \examples{
 set.seed(1)
 df <- data.frame(
@@ -30,6 +49,9 @@ df <- data.frame(
 )
 
 PlotTimeDistribution(df, DateVariable = "Date")
+df_Visits <- data.frame(elapsed = seq(0, 84, 7))
+PlotTimeDistribution(df_Visits, "elapsed", time_unit = "days",
+  display_unit = "weeks", orientation = "horizontal")
 }
 \references{
 The distribution and dot layers use \code{ggdist::stat_halfeye()} and

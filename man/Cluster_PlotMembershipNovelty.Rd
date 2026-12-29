@@ -35,6 +35,14 @@ clear member, typical; top right = clear member but far from the map (an
 extreme version of the cluster); bottom left = between clusters, typical;
 top left = between clusters and far from the map.
 }
+\section{Interactive visualization}{
+
+For a single returned ggplot named \code{p}, use \code{SciDataReportR::MakeInteractive(p)}
+to inspect membership, novelty and cluster.
+Plotly supports zooming and inspection of individual marks.
+For direct Plotly conversion use \code{plotly::ggplotly(p, tooltip = "text")}.
+}
+
 \seealso{
 \code{\link[=Cluster_ExportProbabilities]{Cluster_ExportProbabilities()}},
 \code{\link[=Cluster_PlotNoveltyCalibration]{Cluster_PlotNoveltyCalibration()}}

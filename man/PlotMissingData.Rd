@@ -59,6 +59,14 @@ the input row order. Set \code{facet_by = "Diagnosis"} to review missingness
 separately by diagnosis, or supply \code{x_var} to organize the plot by another
 variable.
 }
+\section{Interactive visualization}{
+
+For a single returned ggplot named \code{p}, use \code{SciDataReportR::MakeInteractive(p)}
+to inspect missingness status and requested row details.
+Supported tile maps use ggiraph to keep cell labels aligned.
+For direct Plotly conversion use \code{plotly::ggplotly(p, tooltip = "text")}.
+}
+
 \section{Reading the plot}{
 
 \itemize{

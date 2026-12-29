@@ -17,6 +17,13 @@ Inspect how features cluster together in the network. The color below
 each feature identifies its assigned module. Grey indicates unassigned
 features.
 }
+\section{Interactive visualization}{
+
+Pass the finished ggplot to \code{MakeInteractive(p)}.
+For a list, extract one plot first.
+Plotly supports zooming and inspection of the displayed values.
+}
+
 \examples{
 \donttest{
 set.seed(12)

@@ -84,6 +84,11 @@
 #' )
 #' rectangular$Unadjusted$plot
 #' @param IncludeTrendSymbol Logical; add a plus sign for `0.05 < p <= 0.10`.
+#' @section Interactive visualization:
+#' For a single returned ggplot named `p`, use `SciDataReportR::MakeInteractive(p)`
+#' to inspect method, coefficient, paired count, confidence bounds and p-values.
+#' Supported tile maps use ggiraph to keep cell labels aligned.
+#' For direct Plotly conversion use `plotly::ggplotly(p, tooltip = "text")`.
 #' @export
 
 #' @inheritParams inference-results
@@ -481,6 +486,17 @@ PlotCorrelationsHeatmap <- function(data,
   )
   AxisOrder <- triangle_display$AxisOrder
   plot.data_display <- triangle_display$PlotData
+  measure <- paste(switch(method, pearson = "Pearson", spearman = "Spearman",
+                          kendall = "Kendall"), "correlation")
+  if (length(covars)) measure <- paste("Partial", measure)
+  plot.data_display$PlotText <- paste0(
+    ScidrPairHover(plot.data_display$XLabel, plot.data_display$YLabel,
+                   plot.data_display$P, plot.data_display$P_adj, measure,
+                   plot.data_display$R, plot.data_display$nPairs),
+    ScidrHoverField("CI lower bound", plot.data_display$ConfLow),
+    ScidrHoverField("CI upper bound", plot.data_display$ConfHigh),
+    ScidrHoverField("Status", plot.data_display$Reason)
+  )
   if (Relabel) {
     x_axis_labels <- stats::setNames(xlabels[AxisOrder$rows], AxisOrder$rows)
     y_axis_labels <- stats::setNames(ylabels[AxisOrder$columns], AxisOrder$columns)
@@ -507,7 +523,7 @@ PlotCorrelationsHeatmap <- function(data,
       ggplot2::aes(
         x = YOrder,
         y = XOrder,
-        fill = R
+        fill = R, text = .data$PlotText
       )
     ) +
 

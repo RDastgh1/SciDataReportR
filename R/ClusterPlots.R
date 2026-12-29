@@ -44,6 +44,11 @@ NULL
 #'
 #' @param object A projection with one or more missingness patterns, or a model
 #'   with exactly one prepared mask.
+#' @section Interactive visualization:
+#' Pass the finished ggplot to `MakeInteractive(p)`.
+#' For a list, extract one plot first.
+#' Plotly supports zooming and inspection of the displayed values.
+#'
 #' @return A ggplot showing per-cluster recall and precision, with the recovery
 #'   threshold, faceted by pattern when needed.
 #' @export
@@ -57,7 +62,9 @@ Cluster_PlotMaskRecovery <- function(object) {
   if (is.null(check)) stop("No unique masked recovery check; pass a masked projection or a model with one prepared mask.", call. = FALSE)
   df_Plot <- tidyr::pivot_longer(check$by_cluster, cols = dplyr::all_of(c("Recall", "Precision")),
     names_to = "Metric", values_to = "Proportion")
-  plot <- ggplot2::ggplot(df_Plot, ggplot2::aes(x = factor(.data$Cluster), y = .data$Proportion, fill = .data$Metric)) +
+  plot <- ggplot2::ggplot(df_Plot, ggplot2::aes(x = factor(.data$Cluster), y = .data$Proportion, fill = .data$Metric,
+    text = FormatPlotTooltip(Cluster = .data$Cluster, Metric = .data$Metric,
+      Proportion = scales::percent(.data$Proportion, accuracy = 0.1)))) +
     ggplot2::geom_col(position = "dodge", na.rm = TRUE) +
     ggplot2::geom_hline(yintercept = check$threshold, linetype = "dashed") +
     .SciDataFillScale() + ggplot2::theme_bw() +
@@ -373,6 +380,11 @@ PlotClusterDiagnostic <- function(individual, value, title = NULL,
 #'   columns, overlaid as crosses.
 #' @param title,xlab,ylab Plot annotations.
 #' @param noise_label Cluster value treated as noise, or `NULL` to disable.
+#' @section Interactive visualization:
+#' Pass the finished ggplot to `MakeInteractive(p)`.
+#' For a list, extract one plot first.
+#' For supported tile layers, ggiraph keeps labels aligned with cells. Other layouts use Plotly.
+#'
 #' @return A `ggplot` object.
 #' @export
 #' @seealso [Cluster_PlotComposition()],
@@ -390,7 +402,8 @@ Cluster_PlotMap <- function(data, x, y, ClusterVar = "Cluster",
   plot <- ggplot2::ggplot(
     df_Plot,
     ggplot2::aes(
-      x = .data[[x]], y = .data[[y]], color = .data$.ClusterDisplay)) +
+      x = .data[[x]], y = .data[[y]], color = .data$.ClusterDisplay,
+      text = FormatPlotTooltip(Cluster = .data$.ClusterDisplay, X = .data[[x]], Y = .data[[y]]))) +
     ggplot2::geom_point(alpha = 0.75) +
     .ClusterColourScale(df_Plot$.ClusterDisplay) +
     ggplot2::theme_bw() +
@@ -468,6 +481,11 @@ Cluster_PlotMap <- function(data, x, y, ClusterVar = "Cluster",
 #'   distinct probabilities exist; near-constant values are shown as points.
 #' @param observation_unit Label for the observations represented by bars;
 #'   defaults to `"Participant"`. Use `"SOM node"` for node clustering.
+#' @section Interactive visualization:
+#' Pass the finished ggplot to `MakeInteractive(p)`.
+#' For a list, extract one plot first.
+#' Plotly supports zooming and inspection of the displayed values.
+#'
 #' @return A `ggplot` object, or `NULL` when silhouette widths are unavailable.
 #' @export
 #' @seealso [Cluster_PlotComposition()],
@@ -491,7 +509,8 @@ Cluster_PlotSilhouette <- function(silhouette, title = "Silhouette profile",
       MeanWidth = mean(.data$sil_width), n = dplyr::n(), .groups = "drop")
   ggplot2::ggplot(
     df_Silhouette,
-    ggplot2::aes(x = .data$Order, y = .data$sil_width, fill = .data$Cluster)) +
+    ggplot2::aes(x = .data$Order, y = .data$sil_width, fill = .data$Cluster,
+      text = FormatPlotTooltip(Cluster = .data$Cluster, Silhouette = .data$sil_width))) +
     ggplot2::geom_col(width = 1) +
     .ClusterFillScale(df_Silhouette$Cluster) +
     ggplot2::geom_hline(
@@ -580,6 +599,11 @@ Cluster_PlotSilhouette <- function(silhouette, title = "Silhouette profile",
 #' @param cluster_rows,cluster_columns Use hierarchical clustering to place
 #'   groups or measurements with similar profiles next to each other. This changes
 #'   the order of the rows or columns and keeps all groups separate.
+#' @section Interactive visualization:
+#' Pass the finished ggplot to `MakeInteractive(p)`.
+#' For a list, extract one plot first.
+#' For supported tile layers, ggiraph keeps labels aligned with cells. Other layouts use Plotly.
+#'
 #' @return A ggplot, or NULL for empty input.
 #' @examples
 #' data(SampleData)
@@ -622,7 +646,9 @@ PlotGroupHeatmap <- function(data, variable_labels = NULL,
   if (limit == 0) limit <- 1
   plot <- ggplot2::ggplot(
     df_Long,
-    ggplot2::aes(x = .data$VariableOrder, y = .data$GroupOrder, fill = .data$Value)) +
+    ggplot2::aes(x = .data$VariableOrder, y = .data$GroupOrder, fill = .data$Value,
+      text = FormatPlotTooltip(Group = .data$GroupOrder, Variable = .data$VariableOrder,
+        Value = .data$Value))) +
     ggplot2::geom_tile() +
     ggplot2::scale_fill_gradient2(
       low = "#1864AB", mid = "white", high = "#C92A2A", midpoint = 0,
@@ -683,6 +709,11 @@ PlotGroupProfiles <- function(data, variable_labels = NULL,
 #'   attribute retains Variable, Label, Value, Cluster, N, PresentN and Prevalence.
 #'   Enrichment colours show percentage-point differences from the cohort;
 #'   text shows within-cluster percentages. Noise 0 remains a numbered label.
+#' @section Interactive visualization:
+#' Pass the finished ggplot to `MakeInteractive(p)`.
+#' For a list, extract one plot first.
+#' Plotly supports zooming and inspection of the displayed values.
+#'
 #' @return A `ggplot` object, or `NULL` when no categorical variables are given.
 #' @export
 #' @seealso [Cluster_PlotMap()],
@@ -830,6 +861,11 @@ Cluster_PlotComposition <- function(data, variables, cluster,
 #' to the SOM nodes, so the sample size in BIC is the number of nodes in the
 #' mixture, not the number of participants. Compare them across candidates on
 #' the same map, never across grid sizes.
+#' @section Interactive visualization:
+#' Pass the finished ggplot to `MakeInteractive(p)`.
+#' For a list, extract one plot first.
+#' Plotly supports zooming and inspection of the displayed values.
+#'
 #' @return A `ggplot` object.
 #' @export
 #' @seealso [Cluster_ModelSelectionTable()],

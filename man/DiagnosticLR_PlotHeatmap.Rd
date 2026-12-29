@@ -59,6 +59,14 @@ recomputing statistics. Tile fill is log2(LR), so reciprocal evidence is
 equally distant from LR 1. Multi-outcome input can return a compact screening
 overview alongside outcome-specific diagnostic panels.
 }
+\section{Interactive visualization}{
+
+For a single returned ggplot named \code{p}, use \code{SciDataReportR::MakeInteractive(p)}
+to inspect test results, strata and likelihood ratios or cell counts.
+Supported tile maps use ggiraph to keep cell labels aligned.
+For direct Plotly conversion use \code{plotly::ggplotly(p, tooltip = "text")}.
+}
+
 \section{Reading the plot}{
 
 \itemize{

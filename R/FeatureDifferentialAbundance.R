@@ -411,7 +411,9 @@ plot.feature_differential_abundance <- function(
   df_plot$NegLog10P <- -log10(df_plot$PValue)
   df_plot$Label <- dplyr::coalesce(as.character(df_plot[[label_by]]), df_plot$Variable)
   .data <- rlang::.data
-  plot <- ggplot2::ggplot(df_plot, ggplot2::aes(x = .data$Effect, y = .data$NegLog10P, color = .data$Status)) +
+  plot <- ggplot2::ggplot(df_plot, ggplot2::aes(x = .data$Effect, y = .data$NegLog10P, color = .data$Status,
+    text = FormatPlotTooltip(Feature = .data$Label, Contrast = .data$Contrast,
+      Effect = .data$Effect, p = .data$PValue, FDR = .data$FDR, Status = .data$Status))) +
     ggplot2::geom_vline(xintercept = 0, color = "grey70") +
     ggplot2::geom_point(alpha = 0.75) +
     ggplot2::scale_color_manual(

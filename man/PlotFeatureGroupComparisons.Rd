@@ -25,6 +25,13 @@ shows one feature and each point represents one observation.
 Features with the same label stay in separate panels. If labels repeat,
 check the variable names in the warning and update the codebook.
 }
+\section{Interactive visualization}{
+
+Pass the finished ggplot to \code{MakeInteractive(p)}.
+For a list, extract one plot first.
+Plotly supports zooming and inspection of the displayed values.
+}
+
 \examples{
 data(SampleData)
 data(SampleVariableTypes)

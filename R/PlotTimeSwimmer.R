@@ -63,6 +63,11 @@
 #'   `0.9`.
 #' @param base_size Base font size for the plot theme. Default is `13`.
 #'
+#' @section Interactive visualization:
+#' Pass the finished ggplot to `MakeInteractive(p)`.
+#' For a list, extract one plot first.
+#' Plotly supports zooming and inspection of the displayed values.
+#'
 #' @return A `ggplot` object.
 #'
 #' @section Visit order and event timing:
@@ -471,7 +476,16 @@ PlotTimeSwimmer <- function(data,
 
   # Build plot
 
-  p <- ggplot2::ggplot()
+  plot_data$.VisitHover <- FormatPlotTooltip(Participant = plot_data$.IDPlot,
+    Time = plot_data$.TimePlot, State = if (!is.null(State)) plot_data[[State]],
+    Event = if (!is.null(Event)) plot_data[[Event]],
+    Type = if (!is.null(EventType)) plot_data[[EventType]])
+  if (StateInterval == "forward" && Format %in% c("state_path", "minimal")) {
+    interval_data$.VisitHover <- FormatPlotTooltip(Participant = interval_data$.IDPlot,
+      Start = interval_data$.Start, End = interval_data$.End,
+      State = if (!is.null(State)) interval_data[[State]])
+  }
+  p <- ggplot2::ggplot(mapping = ggplot2::aes(text = .data$.VisitHover))
 
   # Add swimmer intervals
 

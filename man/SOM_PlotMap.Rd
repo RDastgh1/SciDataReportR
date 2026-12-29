@@ -114,6 +114,13 @@ is density-method noise. The map is a grid display, not a distance-preserving
 projection of people. There are no
 subtitles or captions.
 }
+\section{Interactive visualization}{
+
+Pass the finished ggplot to \code{MakeInteractive(p)}.
+For a list, extract one plot first.
+For supported tile layers, ggiraph keeps labels aligned with cells. Other layouts use Plotly.
+}
+
 \seealso{
 \code{\link[=SOM_CheckResiduals]{SOM_CheckResiduals()}},
 \code{\link[=SOM_ExplainAssignment]{SOM_ExplainAssignment()}},

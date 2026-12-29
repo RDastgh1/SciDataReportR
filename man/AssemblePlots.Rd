@@ -129,6 +129,13 @@ Supports:
 \item Suggested figure dimensions
 }
 }
+\section{Interactive visualization}{
+
+Pass the finished ggplot to \code{MakeInteractive(p)}.
+For a list, extract one plot first.
+Plotly rebuilds the panel grid from the individual plots. Shared legends and spacing can differ.
+}
+
 \examples{
 data(SampleData)
 data(SampleVariableTypes)

@@ -45,6 +45,11 @@
 #' The plot omits rows without a finite value for the selected axis or
 #' p-value. Look in `Results` and `Metadata$Failed` for unavailable tests.
 #' `Metadata$Adjustment` gives the original correction and family sizes.
+#' @section Interactive visualization:
+#' Pass the finished ggplot to `MakeInteractive(p)`.
+#' For a list, extract one plot first.
+#' Plotly supports zooming and inspection of the displayed values.
+#'
 #' @return A ggplot. Use `p$Results` for raw and BH-adjusted p-values,
 #'   `p$Metadata` for analysis settings and `p$ComparisonTable` for the
 #'   underlying table when comparisons were run.
@@ -283,9 +288,13 @@ PlotPValueComparisons <- function(data,
 
   # Generate the plot
   if (is.null(VariableCategories)) {
-    p <- pvaltable %>% ggplot(aes(y = Variable, x = .data$xvar, shape = Sig))
+    p <- pvaltable %>% ggplot(aes(y = Variable, x = .data$xvar,
+      text = FormatPlotTooltip(Variable = .data$VarLabel, Method = .data$ES_Method,
+        Effect = .data$effect_size, p = .data$p.value, FDR = .data$p.adj), shape = Sig))
   } else {
-    p <- pvaltable %>% ggplot(aes(y = Variable, x = .data$xvar, color = Category, shape = Sig))
+    p <- pvaltable %>% ggplot(aes(y = Variable, x = .data$xvar,
+      text = FormatPlotTooltip(Variable = .data$VarLabel, Method = .data$ES_Method,
+        Effect = .data$effect_size, p = .data$p.value, FDR = .data$p.adj), color = Category, shape = Sig))
   }
 
   if (signed) p <- p + ggplot2::geom_vline(xintercept = 0, colour = "grey60")

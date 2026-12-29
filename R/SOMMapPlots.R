@@ -238,6 +238,11 @@
 #'   prototypes differ most; when they line up with cluster borders, the
 #'   clusters follow natural gaps in the data rather than cutting a continuum
 #'   (see `ModelInfo_SOM$diagnostics$border_alignment`).
+#' @section Interactive visualization:
+#' Pass the finished ggplot to `MakeInteractive(p)`.
+#' For a list, extract one plot first.
+#' For supported tile layers, ggiraph keeps labels aligned with cells. Other layouts use Plotly.
+#'
 #' @return A `ggplot` object.
 #' @details Grey boundary-map nodes have no mapped training people. Cluster 0
 #'   is density-method noise. The map is a grid display, not a distance-preserving
@@ -328,7 +333,9 @@ SOM_PlotMap <- function(object, fill = "Cluster", borders = TRUE,
   df_Shapes$Value <- values[df_Shapes$NodeID]
 
   plot <- ggplot2::ggplot(df_Shapes, ggplot2::aes(
-      x = .data$x, y = .data$y, group = .data$NodeID, fill = .data$Value)) +
+      x = .data$x, y = .data$y, group = .data$NodeID, fill = .data$Value,
+      text = FormatPlotTooltip(Node = .data$NodeID,
+        Value = .data$Value))) +
     ggplot2::geom_polygon(colour = "white", linewidth = 0.3) +
     fill_scale
   if (isTRUE(borders)) {

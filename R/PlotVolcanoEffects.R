@@ -160,6 +160,11 @@
 #'   zooms to both plots. `ylim` uses the displayed negative log10 scale. When
 #'   report controls are requested, zero p-values are displayed at
 #'   `-log10(.Machine$double.xmin)` without changing the stored statistics.
+#' @section Interactive visualization:
+#' For a single returned ggplot named `p`, use `SciDataReportR::MakeInteractive(p)`
+#' to inspect effect size, significance and sample size.
+#' Plotly supports zooming and inspection of individual marks.
+#' For direct Plotly conversion use `plotly::ggplotly(p, tooltip = "text")`.
 #' @export
 #' @inheritParams inference-results
 #' @section Statistical results and provenance:
@@ -842,15 +847,16 @@ PlotVolcanoEffects <- function(data,
       ),
       SignificanceTier = ifelse(.data$Significant, selected_label, "Not significant"),
       Tooltip = paste0(
-        "<b>", .data$Label, "</b>",
-        "<br>Variable: ", .data$Variable,
-        "<br>Outcome: ", outcome_label,
+        "<b>", ScidrHoverEscape(.data$Label), "</b>",
+        ScidrHoverField("Outcome", outcome_label),
         "<br>Effect type: ", .data$EffectType,
         "<br>Effect: ", round(.data$Effect, 3),
         tooltip_extra,
-        "<br>P: ", signif(.data$PValue, 3),
-        "<br>FDR (BH): ", signif(.data$FDR, 3),
-        "<br>Selected method (", adjust_method, "): ", signif(.data$AdjustedPValue, 3),
+        ScidrHoverField("p", .data$PValue, TRUE),
+        ScidrHoverField("FDR (BH)", .data$FDR, TRUE),
+        if (!adjust_method %in% c("BH", "fdr", "none")) {
+          ScidrHoverField(paste0("Adjusted p (", adjust_method, ")"), .data$AdjustedPValue, TRUE)
+        } else "",
         "<br>N: ", .data$N,
         tooltip_suffix
       )

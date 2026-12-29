@@ -142,6 +142,11 @@
 #' )
 #' }
 #' @param IncludeTrendSymbol Logical; add a plus sign for `0.05 < p <= 0.10`.
+#' @section Interactive visualization:
+#' For a single returned ggplot named `p`, use `SciDataReportR::MakeInteractive(p)`
+#' to inspect predictor, outcome, estimates, uncertainty and sample size.
+#' Supported tile maps use ggiraph to keep cell labels aligned.
+#' For direct Plotly conversion use `plotly::ggplotly(p, tooltip = "text")`.
 #' @export
 #' @inheritParams inference-results
 #' @section Statistical results and provenance:
@@ -2465,21 +2470,19 @@ ScidrRegressionMulticollinearity <- function(Data, model_terms) {
 
 ScidrRegressionHoverText <- function(tbl) {
   importance_label <- ifelse(is.na(tbl$VariableImportanceType), "Variable Importance", tbl$VariableImportanceType)
-  contrast_text <- if ("Contrast" %in% names(tbl)) paste0("<b>Contrast:</b> ", tbl$Contrast, "<br>") else ""
-  reference_text <- if ("ReferenceLevel" %in% names(tbl)) paste0("<b>Reference:</b> ", tbl$ReferenceLevel, "<br>") else ""
   paste0(
-    "<b>Outcome:</b> ", tbl$OutcomeLabel, "<br>",
-    contrast_text,
-    reference_text,
-    "<b>Predictor:</b> ", tbl$PredictorLabel, "<br>",
-    "<b>Estimate:</b> ", signif(tbl$Estimate, 3), "<br>",
-    "<b>Effect:</b> ", signif(tbl$Effect, 3), " (", tbl$EffectType, ")<br>",
-    "<b>Standardized Beta:</b> ", signif(tbl$StandardizedBeta, 3), "<br>",
-    "<b>95% CI:</b> ", signif(tbl$LowerCI, 3), " to ", signif(tbl$UpperCI, 3), "<br>",
-    "<b>P-value:</b> ", signif(tbl$PValue, 3), "<br>",
-    "<b>FDR:</b> ", signif(tbl$FDR, 3), "<br>",
-    "<b>", importance_label, ":</b> ", signif(tbl$VariableImportance, 3), "<br>",
-    "<b>Sample size:</b> ", tbl$SampleSize
+    "<b>Outcome:</b> ", ScidrHoverEscape(tbl$OutcomeLabel),
+    ScidrHoverField("Contrast", tbl[["Contrast"]]),
+    ScidrHoverField("Reference", tbl[["ReferenceLevel"]]),
+    "<br><b>Predictor:</b> ", ScidrHoverEscape(tbl$PredictorLabel),
+    ScidrHoverField("Estimate", tbl$Estimate),
+    ScidrHoverField(paste0("Effect (", tbl$EffectType, ")"), tbl$Effect),
+    ScidrHoverField("Standardized beta", tbl$StandardizedBeta),
+    ScidrHoverInterval(tbl$LowerCI, tbl$UpperCI),
+    ScidrHoverField("p", tbl$PValue, TRUE),
+    ScidrHoverField("FDR", tbl$FDR, TRUE),
+    ScidrHoverField(importance_label, tbl$VariableImportance),
+    ScidrHoverField("Sample size", tbl$SampleSize)
   )
 }
 

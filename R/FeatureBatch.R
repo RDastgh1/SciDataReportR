@@ -7,6 +7,11 @@
 #' @param feature_var,term_var,type_var Names of feature, term and evidence type columns.
 #' @param codebook Optional feature codebook with Variable and Label.
 #' @param variables Optional ordered subset of feature names.
+#' @section Interactive visualization:
+#' Pass the finished ggplot to `MakeInteractive(p)`.
+#' For a list, extract one plot first.
+#' Plotly supports zooming and inspection of the displayed values.
+#'
 #' @return A list containing Plot, Links, Summary and Unmatched. No evidence
 #' weights or biological significance thresholds are assigned.
 #' @export
@@ -36,5 +41,7 @@ PlotFeatureEvidence <- function(data,feature_var,term_var,type_var,codebook=NULL
     ggplot2::geom_text(data=df_links[!duplicated(df_links$Term),],ggplot2::aes(x=1.02,y=.data$j,label=.data$Term),hjust=0,size=3) +
     ggplot2::coord_cartesian(xlim=c(-.58,2.7),clip="off") + ggplot2::theme_void() +
     ggplot2::theme(legend.position="bottom") + ggplot2::labs(color=NULL)
+  plot$layers[[1]]$mapping$text <- ggplot2::aes(text = FormatPlotTooltip(
+    Feature = .data$Label, Term = .data$Term, Evidence = .data$Type))$text
   list(Plot=plot,Links=df_links,Summary=table(df_links$Feature,df_links$Type),Unmatched=setdiff(variables,vars_used))
 }

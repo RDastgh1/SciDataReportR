@@ -27,6 +27,13 @@ down represents an event. A tick marks a time with one or more censored
 observations. Check \code{fit$Results$AtRisk} before interpreting a late drop.
 A Cox forest plot shows the hazard ratio and its 95\% confidence interval.
 }
+\section{Interactive visualization}{
+
+Pass the finished ggplot to \code{MakeInteractive(p)}.
+For a list, extract one plot first.
+Plotly supports zooming and inspection of the displayed values.
+}
+
 \examples{
 df_Lung <- survival::lung
 df_Lung$event <- df_Lung$status == 2

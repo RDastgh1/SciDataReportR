@@ -52,6 +52,13 @@ attribute retains Variable, Label, Value, Cluster, N, PresentN and Prevalence.
 Enrichment colours show percentage-point differences from the cohort;
 text shows within-cluster percentages. Noise 0 remains a numbered label.
 }
+\section{Interactive visualization}{
+
+Pass the finished ggplot to \code{MakeInteractive(p)}.
+For a list, extract one plot first.
+Plotly supports zooming and inspection of the displayed values.
+}
+
 \seealso{
 \code{\link[=Cluster_PlotMap]{Cluster_PlotMap()}},
 \code{\link[=Cluster_PlotSilhouette]{Cluster_PlotSilhouette()}},

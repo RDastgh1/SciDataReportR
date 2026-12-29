@@ -121,6 +121,13 @@ columns are accepted; more than 10 observed categories warn and continue.
 Entirely missing columns produce unavailable statistical requests; unsupported types error. Caller data are unchanged,
 and existing restrictions on the required number of groups still apply.
 }
+\section{Interactive visualization}{
+
+Pass the finished ggplot to \code{MakeInteractive(p)}.
+For a list, extract one plot first.
+Plotly uses the displayed distribution and available summaries. Some custom layers may be omitted.
+}
+
 \section{Statistical results and provenance}{
 
 See \link{inference-results} for the columns in \code{Results} and the model settings in \code{Metadata}.

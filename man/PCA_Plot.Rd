@@ -90,6 +90,11 @@ more than 10 observed categories warn and continue. In automatic categorical
 mode, numeric codes must be finite whole numbers with at most 10 observed
 values, or must be explicitly prepared as factors.
 }
+\section{Interactive visualization}{
+
+This view already produces an interactive Plotly widget. Use the widget directly.
+}
+
 \examples{
 \donttest{
 data(SampleData)

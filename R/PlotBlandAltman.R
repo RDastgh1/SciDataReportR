@@ -16,6 +16,11 @@
 #' @param Variable1 The name of the first variable (as a string) to compare.
 #' @param Variable2 The name of the second variable (as a string) to compare.
 #'
+#' @section Interactive visualization:
+#' Pass the finished ggplot to `MakeInteractive(p)`.
+#' For a list, extract one plot first.
+#' Plotly supports zooming and inspection of the displayed values.
+#'
 #' @return A list containing:
 #'   \item{plot}{A ggplot2 object of the Bland-Altman plot.}
 #'   \item{Results}{Bias and both limits of agreement, their 95 percent confidence
@@ -118,7 +123,11 @@ PlotBlandAltman <- function(data,
   )
 
   # Generate Bland-Altman plot
-  p_BA <- ggplot2::ggplot(df, ggplot2::aes(x = Average, y = Diffs)) +
+  p_BA <- ggplot2::ggplot(df, ggplot2::aes(x = Average, y = Diffs,
+      text = FormatPlotTooltip(Average = .data$Average,
+        Difference = .data$Diffs,
+        Lower = .data$lowerlimit,
+        Upper = .data$upperlimit))) +
     ggplot2::annotate("rect", xmin = -Inf, xmax = Inf,
       ymin = BAstats$CI.lines[c(1, 3, 5)], ymax = BAstats$CI.lines[c(2, 4, 6)],
       fill = "grey60", alpha = 0.3) +

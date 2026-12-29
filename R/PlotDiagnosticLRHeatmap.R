@@ -39,6 +39,11 @@
 #' plots <- DiagnosticLR_PlotHeatmap(lr)
 #' plots$DiagnosticLR
 #' plots$DiagnosticMatrices
+#' @section Interactive visualization:
+#' For a single returned ggplot named `p`, use `SciDataReportR::MakeInteractive(p)`
+#' to inspect test results, strata and likelihood ratios or cell counts.
+#' Supported tile maps use ggiraph to keep cell labels aligned.
+#' For direct Plotly conversion use `plotly::ggplotly(p, tooltip = "text")`.
 #' @export
 #'
 #' @section Reading the plot:
@@ -148,8 +153,8 @@ ScidrDiagnosticPrepareHeatmapData <- function(data, show_ci_marker) {
       paste0(.data$ValueLabel, "*"), .data$ValueLabel) else .data$ValueLabel
   )
   data$HoverText <- paste0(
-    "Predictor: ", data$PredictorLabel, "<br>Result: ", data$ResultLevel,
-    "<br>Outcome: ", data$OutcomeLabel, "<br>Stratum: ", data$Stratum,
+    "<b>Predictor: ", ScidrHoverEscape(data$PredictorLabel), "</b>", ScidrHoverField("Result", data$ResultLevel),
+    ScidrHoverField("Outcome", data$OutcomeLabel), ScidrHoverField("Stratum", data$Stratum),
     "<br>LR: ", vapply(seq_len(nrow(data)), function(index) {
       ScidrDiagnosticFormatLR(data$LikelihoodRatio[[index]], data$LRLowerCI[[index]], data$LRUpperCI[[index]])
     }, character(1)), "<br>N: ", data$N, " (cases: ", data$NCase,
@@ -190,8 +195,8 @@ ScidrDiagnosticMatrixData <- function(results) {
     MatrixRow = paste0(.data$Predictor, "\r", .data$ResultLevel),
     MatrixRowLabel = .data$ResultLevel,
     HoverText = paste0(
-      "Predictor: ", .data$PredictorLabel, "<br>Result: ", .data$ResultLevel,
-      "<br>Outcome: ", .data$OutcomeLabel, "<br>Stratum: ", .data$Stratum,
+      "<b>Predictor: ", ScidrHoverEscape(.data$PredictorLabel), "</b>", ScidrHoverField("Result", .data$ResultLevel),
+      ScidrHoverField("Outcome", .data$OutcomeLabel), ScidrHoverField("Stratum", .data$Stratum),
       "<br>", .data$OutcomeCondition, ": ", .data$CellLabel
     )
   )

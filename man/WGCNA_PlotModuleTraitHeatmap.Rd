@@ -19,6 +19,13 @@ Compare module associations across traits using an existing table of
 effect estimates and adjusted p-values. Fit the models before calling
 this function.
 }
+\section{Interactive visualization}{
+
+Pass the finished ggplot to \code{MakeInteractive(p)}.
+For a list, extract one plot first.
+For supported tile layers, ggiraph keeps labels aligned with cells. Other layouts use Plotly.
+}
+
 \section{Reading the plot}{
 
 \itemize{

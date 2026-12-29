@@ -17,6 +17,11 @@
 #' The two versions of the same variable are never compared with each other.
 #' @param Parametric Use parametric tests.
 #'
+#' @section Interactive visualization:
+#' Pass the finished ggplot to `MakeInteractive(p)`.
+#' For a list, extract one plot first.
+#' For supported tile layers, ggiraph keeps labels aligned with cells. Other layouts use Plotly.
+#'
 #' @return `screen$Unadjusted$plot` contains the plot, including when `PVar =
 #' "PValueFDR"`. Inspect `screen$Unadjusted$PvalTable` for raw and BH values and
 #' `screen$Unadjusted$Missing` for requested pairs without finite p-values.
@@ -417,7 +422,13 @@ PlotMiningMatrix <- function(data,
   results$stars <- ScidrMatrixBands(results$stars)
   results$size_val <- ScidrMatrixSizes[as.character(results$stars)]
 
-  p <- ggplot2::ggplot(results, ggplot2::aes(x = XLabel, y = YLabel)) +
+  p <- ggplot2::ggplot(results, ggplot2::aes(x = XLabel, y = YLabel,
+      text = FormatPlotTooltip(Predictor = .data$XLabel,
+        Outcome = .data$YLabel,
+        Test = .data$Test,
+        Effect = .data$EffectSize,
+        p = .data$p,
+        FDR = .data$p_adj))) +
     ggplot2::geom_point(
       ggplot2::aes(colour = EffectSizeAbs, size = stars, shape = stars),
       stroke = 1, show.legend = TRUE

@@ -15,6 +15,11 @@
 #' @param PVar P-value column used to filter significance. Defaults to raw
 #'   `"PValue"`; use `"PValueFDR"` for BH-adjusted selection.
 #' @param Pthresh The significance threshold (default is 0.05).
+#' @section Interactive visualization:
+#' Pass the finished ggplot to `MakeInteractive(p)`.
+#' For a list, extract one plot first.
+#' Plotly supports zooming and inspection of the displayed values.
+#'
 #' @return A list of group comparison plots. Use `plots[[1]]` to view the
 #'   first plot when at least one comparison meets the threshold.
 #' @importFrom dplyr filter

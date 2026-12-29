@@ -111,6 +111,14 @@ a 0-1 share in returned data. Returned grid columns are Margin and Entropy;
 settings uses Margin, Entropy and BoundaryShare.
 }
 
+\section{Interactive visualization}{
+
+For a single returned ggplot named \code{p}, use \code{SciDataReportR::MakeInteractive(p)}
+to inspect cluster scores, margin and entropy on the margin plot.
+ggiraph preserves the boxed margin and entropy cutoffs that Plotly drops.
+For direct Plotly conversion use \code{plotly::ggplotly(p, tooltip = "text")}.
+}
+
 \seealso{
 \code{\link[=SOM_PlotMap]{SOM_PlotMap()}},
 \code{\link[=SOM_PlotMap3D]{SOM_PlotMap3D()}}

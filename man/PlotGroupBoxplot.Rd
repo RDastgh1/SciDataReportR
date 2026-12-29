@@ -129,6 +129,13 @@ columns are accepted; more than 10 observed categories warn and continue.
 Entirely missing or unsupported columns error. Caller data are unchanged,
 and existing restrictions on the required number of groups still apply.
 }
+\section{Interactive visualization}{
+
+Pass the finished ggplot to \code{MakeInteractive(p)}.
+For a list, extract one plot first.
+Plotly uses the displayed distribution and available summaries. Some custom layers may be omitted.
+}
+
 \examples{
 data(SampleData)
 data(SampleVariableTypes)

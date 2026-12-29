@@ -47,6 +47,11 @@
 #' @param star_color,star_size Appearance of p-value stars.
 #' @param IncludeTrendSymbol Logical; add a plus sign for `0.05 < p <= 0.10`.
 #'
+#' @section Interactive visualization:
+#' Pass the finished ggplot to `MakeInteractive(p)`.
+#' For a list, extract one plot first.
+#' For supported tile layers, ggiraph keeps labels aligned with cells. Other layouts use Plotly.
+#'
 #' @return Use `$Plot` for the heatmap and `$Results` for individual contrasts.
 #' `AnalysisDifference` is in analysis units and `Estimate` is in referent units.
 #' Check `$ScalingParameters`, `$Diagnostics` when enabled, and `$Warnings` for
@@ -382,7 +387,12 @@ MakePairwiseHeatmap <- function(data,
     ggplot2::aes(
       x = .data$ColumnLabel,
       y = .data$RowLabel,
-      fill = .data$EstimatedMeanDifference
+      fill = .data$EstimatedMeanDifference,
+      text = FormatPlotTooltip(Outcome = .data$RowLabel,
+        Group = .data$ColumnLabel,
+        `Mean difference` = .data$EstimatedMeanDifference,
+        p = .data$PValue,
+        `Adjusted p` = .data$AdjustedPValue)
     )
   ) +
     ggplot2::geom_tile(color = "white", linewidth = 0.25) +

@@ -50,6 +50,13 @@ Supply one row per group, or specify a grouping variable to calculate
 means or medians from individual observations. Use measures on a comparable
 scale. The heatmap uses the original measurement scale.
 }
+\section{Interactive visualization}{
+
+Pass the finished ggplot to \code{MakeInteractive(p)}.
+For a list, extract one plot first.
+For supported tile layers, ggiraph keeps labels aligned with cells. Other layouts use Plotly.
+}
+
 \section{Reading the plot}{
 
 \itemize{

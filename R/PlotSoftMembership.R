@@ -77,6 +77,11 @@
 #' helping assess sensitivity to moving the two thresholds. BoundaryPct remains
 #' a 0-1 share in returned data. Returned grid columns are Margin and Entropy;
 #' settings uses Margin, Entropy and BoundaryShare.
+#' @section Interactive visualization:
+#' For a single returned ggplot named `p`, use `SciDataReportR::MakeInteractive(p)`
+#' to inspect cluster scores, margin and entropy on the margin plot.
+#' ggiraph preserves the boxed margin and entropy cutoffs that Plotly drops.
+#' For direct Plotly conversion use `plotly::ggplotly(p, tooltip = "text")`.
 #' @export
 #' @seealso [SOM_PlotMap()],
 #'   [SOM_PlotMap3D()]
@@ -272,7 +277,7 @@ SOM_PlotSoftMembership <- function(object, clusters = NULL, color_by = "Cluster"
     top_two[i, ] <- c(numbers[o[1]], p[o[1]], numbers[o[2]], p[o[2]])
   }
   df_People$HoverText <- paste0(
-    "ID: ", person_id, "<br>Row: ", row_id,
+    "<b>ID: ", ScidrHoverEscape(person_id), "</b><br>Row: ", row_id,
     "<br>Cluster: ", df_People$Cluster,
     "<br>Top cluster ", top_two[, 1], ": ", sprintf("%.2f", top_two[, 2]),
     "<br>Second cluster ", top_two[, 3], ": ", sprintf("%.2f", top_two[, 4]),

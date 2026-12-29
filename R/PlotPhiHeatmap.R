@@ -55,6 +55,11 @@
 #' fit$BinaryMapping
 #' fit$FDRCorrected$plot
 #' @param IncludeTrendSymbol Logical; add a plus sign for `0.05 < p <= 0.10`.
+#' @section Interactive visualization:
+#' For a single returned ggplot named `p`, use `SciDataReportR::MakeInteractive(p)`
+#' to inspect binary coding, phi or partial correlation, paired count and p-values.
+#' Supported tile maps use ggiraph to keep cell labels aligned.
+#' For direct Plotly conversion use `plotly::ggplotly(p, tooltip = "text")`.
 #' @export
 #' @inheritParams inference-results
 #' @section Statistical results and provenance:
@@ -298,15 +303,17 @@ PlotPhiHeatmap <- function(data,
   stat.test$YOrder <- factor(stat.test$YVar, levels = rev(AxisOrder$rows))
 
   # tooltip
-  PlotText <- paste0(
-    "</br>X Label: ", stat.test$XLabel,
-    "</br>X Var: ",   stat.test$XVar,
-    "</br>Y Label: ", stat.test$YLabel,
-    "</br>Y Var: ",   stat.test$YVar,
-    "</br> ", if (length(covariates)) "Partial correlation: " else "Phi: ",      signif(stat.test$Phi, 3),
-    "</br> P-Value: ", signif(stat.test$p_value, 3), " ", stat.test$`p<.05`,
-    "</br> FDR P: ",   signif(stat.test$p.adj, 3),   " ", stat.test$p.adj.signif,
-    "</br> nPairs: ",  stat.test$nPairs
+  stat.test_display$PlotText <- paste0(
+    ScidrPairHover(
+      stat.test_display$XLabel, stat.test_display$YLabel,
+      stat.test_display$p_value, stat.test_display$p.adj,
+      if (length(covariates)) "Partial correlation" else "Phi",
+      stat.test_display$Phi, stat.test_display$nPairs
+    ),
+    ScidrHoverField(paste(stat.test_display$XLabel, "coded 1"),
+                    binary_map$PositiveLevel[match(stat.test_display$XVar, binary_map$Variable)]),
+    ScidrHoverField(paste(stat.test_display$YLabel, "coded 1"),
+                    binary_map$PositiveLevel[match(stat.test_display$YVar, binary_map$Variable)])
   )
   stat.test_display$XOrder <- factor(
     stat.test_display$XVar,
@@ -316,9 +323,6 @@ PlotPhiHeatmap <- function(data,
     stat.test_display$YVar,
     levels = rev(AxisOrder$rows)
   )
-  stat.test_display$PlotText <- PlotText[
-    match(rownames(stat.test_display), rownames(stat.test))
-  ]
 
   # ---- plots ---------------------------------------------------------------
   p <- ggplot2::ggplot(

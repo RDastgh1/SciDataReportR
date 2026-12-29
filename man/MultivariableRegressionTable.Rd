@@ -154,6 +154,14 @@ the age coefficient compares people with the same diagnosis.
 models unless you explicitly include one as a covariate. Set \code{standardize}
 explicitly in both calls when comparing coefficients.
 }
+\section{Interactive visualization}{
+
+For a single returned ggplot named \code{p}, use \code{SciDataReportR::MakeInteractive(p)}
+to inspect predictor, outcome, estimates, uncertainty and sample size.
+Supported tile maps use ggiraph to keep cell labels aligned.
+For direct Plotly conversion use \code{plotly::ggplotly(p, tooltip = "text")}.
+}
+
 \section{Statistical results and provenance}{
 
 See \link{inference-results} for the columns in \code{Results} and the model settings in \code{Metadata}.

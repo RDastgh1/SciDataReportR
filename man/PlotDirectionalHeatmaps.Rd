@@ -111,6 +111,13 @@ automatically excluded before computing any tiles.
 The analysis covers continuous and binary variables. Multi-level categorical
 variables (more than two levels) are not placed on the heatmap.
 }
+\section{Interactive visualization}{
+
+Pass the finished ggplot to \code{MakeInteractive(p)}.
+For a list, extract one plot first.
+For supported tile layers, ggiraph keeps labels aligned with cells. Other layouts use Plotly.
+}
+
 \section{Statistical results and provenance}{
 
 See \link{inference-results} for the columns in \code{Results} and the model settings in \code{Metadata}.

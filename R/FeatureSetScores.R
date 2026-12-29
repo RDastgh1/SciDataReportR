@@ -391,7 +391,8 @@ ApplyFeatureScores <- function(obj, data, ReturnCombinedData) {
 FeatureScorePlots <- function(obj) {
   sets <- obj$Metadata$plot_sets
   cb <- obj$Codebook
-  plots <- list(Coverage = ggplot2::ggplot(obj$Coverage, ggplot2::aes(.data$Coverage, .data$Label)) +
+  plots <- list(Coverage = ggplot2::ggplot(obj$Coverage, ggplot2::aes(.data$Coverage, .data$Label,
+    text = FormatPlotTooltip(Set = .data$Label, Coverage = .data$Coverage))) +
     ggplot2::geom_col() +
     ggplot2::theme_bw())
   if (!nrow(obj$Scores) || !length(obj$Preprocessing)) {
@@ -404,7 +405,8 @@ FeatureScorePlots <- function(obj) {
   df_x <- obj$Scores[, cb$Variable, drop = FALSE]
   names(df_x) <- make.unique(cb$Label)
   df_long <- utils::stack(df_x)
-  plots$Completeness <- ggplot2::ggplot(data.frame(Label = names(df_x), Fraction = colMeans(!is.na(df_x))), ggplot2::aes(.data$Fraction, .data$Label)) +
+  plots$Completeness <- ggplot2::ggplot(data.frame(Label = names(df_x), Fraction = colMeans(!is.na(df_x))), ggplot2::aes(.data$Fraction, .data$Label,
+    text = FormatPlotTooltip(Feature = .data$Label, Completeness = .data$Fraction))) +
     ggplot2::geom_col() +
     ggplot2::theme_bw()
   plots$Distributions <- ggplot2::ggplot(df_long, ggplot2::aes(.data$values, .data$ind)) +
@@ -413,7 +415,8 @@ FeatureScorePlots <- function(obj) {
     ggplot2::theme_bw()
   df_cor <- as.data.frame(as.table(suppressWarnings(stats::cor(df_x, use = "pairwise.complete.obs"))))
   names(df_cor) <- c("First", "Second", "Correlation")
-  plots$Correlation <- ggplot2::ggplot(df_cor, ggplot2::aes(.data$First, .data$Second, fill = .data$Correlation)) +
+  plots$Correlation <- ggplot2::ggplot(df_cor, ggplot2::aes(.data$First, .data$Second, fill = .data$Correlation,
+    text = FormatPlotTooltip(Row = .data$First, Column = .data$Second, Correlation = .data$Correlation))) +
     ggplot2::geom_tile() +
     ggplot2::scale_fill_gradient2(limits = c(-1, 1)) +
     ggplot2::theme_bw() +
@@ -428,10 +431,12 @@ FeatureScorePlots <- function(obj) {
   if (!is.null(obj$ExplainedVariance)) {
     for (key in c("Loadings", "ExplainedVariance")) obj[[key]]$FeatureSet <- obj$Coverage$Label[match(obj[[key]]$FeatureSet, obj$Coverage$FeatureSet)]
     sets <- obj$Coverage$Label[match(sets, obj$Coverage$FeatureSet)]
-    plots$ExplainedVariance <- ggplot2::ggplot(obj$ExplainedVariance, ggplot2::aes(.data$Variance, .data$FeatureSet)) +
+    plots$ExplainedVariance <- ggplot2::ggplot(obj$ExplainedVariance, ggplot2::aes(.data$Variance, .data$FeatureSet,
+      text = FormatPlotTooltip(Set = .data$FeatureSet, Variance = .data$Variance))) +
       ggplot2::geom_col() +
       ggplot2::theme_bw()
-    plots$Loadings <- ggplot2::ggplot(obj$Loadings[obj$Loadings$FeatureSet %in% sets, ], ggplot2::aes(.data$Loading, .data$Label, colour = .data$FeatureSet)) +
+    plots$Loadings <- ggplot2::ggplot(obj$Loadings[obj$Loadings$FeatureSet %in% sets, ], ggplot2::aes(.data$Loading, .data$Label, colour = .data$FeatureSet,
+      text = FormatPlotTooltip(Set = .data$FeatureSet, Feature = .data$Label, Loading = .data$Loading))) +
       ggplot2::geom_point() +
       ggplot2::theme_bw()
   }

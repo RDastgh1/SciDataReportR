@@ -26,6 +26,9 @@
 #'   stream is restored afterwards.
 #' @param show_grid Draw the light grey lines joining adjacent grid nodes
 #'   (default TRUE). Set FALSE to see links without the grid.
+#' @section Interactive visualization:
+#' This view already produces an interactive widget. Use the widget directly.
+#'
 #' @return A titled plotly htmlwidget with grid edges, cluster-coloured nodes
 #'   sized by the displayed cohort's occupancy, and smaller translucent people.
 #'   Node hover text reports node number, people and cluster; person hover text

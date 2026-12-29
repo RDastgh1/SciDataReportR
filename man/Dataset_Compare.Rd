@@ -86,6 +86,14 @@ Check \code{Checks} for duplicate keys and changes in records and variables.
 \code{SummaryText} give the overall counts.
 }
 
+\section{Interactive visualization}{
+
+For a single returned ggplot named \code{p}, use \code{SciDataReportR::MakeInteractive(p)}
+to inspect comparison checks, changes and examples.
+Plotly supports zooming and inspection of individual marks.
+For direct Plotly conversion use \code{plotly::ggplotly(p, tooltip = "text")}.
+}
+
 \examples{
 df_Old <- data.frame(id = 1:3, Ab_42 = c(12, 11, 9))
 df_New <- data.frame(id = 2:4, Ab_42 = c(11, 10, 13))

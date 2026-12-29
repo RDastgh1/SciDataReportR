@@ -85,6 +85,11 @@
 #' columns are accepted; more than 10 observed categories warn and continue.
 #' Entirely missing columns produce unavailable statistical requests; unsupported types error. Caller data are unchanged,
 #' and existing restrictions on the required number of groups still apply.
+#' @section Interactive visualization:
+#' For a single returned ggplot named `p`, use `SciDataReportR::MakeInteractive(p)`
+#' to inspect group means, standard errors and p-values.
+#' Plotly supports zooming and inspection of individual marks.
+#' For direct Plotly conversion use `plotly::ggplotly(p, tooltip = "text")`.
 #' @export
 #' @inheritParams inference-results
 #' @section Statistical results and provenance:
@@ -234,15 +239,16 @@ PlotZScore <- function(data,
   pvaldata$pvalline <- ifelse(pvaldata$p < Pthresh, SigP_YCoord, NA_real_)
   pvaldata$FDRline <- ifelse(pvaldata$p.adj < Pthresh, SigFDR_YCoord, NA_real_)
   pvaldata$Text <- paste0(
-    "<b>", pvaldata$Label, "</b><br>Category: ", pvaldata$Category,
-    "<br>p-value: ", format.pval(pvaldata$p, digits = 3, eps = 0.001),
-    "<br>FDR (BH): ", format.pval(pvaldata$p.adj, digits = 3, eps = 0.001)
+    "<b>", ScidrHoverEscape(pvaldata$Label), "</b>",
+    ScidrHoverField("Category", pvaldata$Category),
+    ScidrHoverField("p", pvaldata$p, TRUE),
+    ScidrHoverField("FDR (BH)", pvaldata$p.adj, TRUE)
   )
   GroupMeans$Text <- paste0(
     pvaldata$Text[match(GroupMeans$variable, pvaldata$variable)],
-    "<br>Group: ", GroupMeans$Group, "<br>N: ", GroupMeans$n,
+    ScidrHoverField("Group", GroupMeans$Group), "<br>N: ", GroupMeans$n,
     "<br>Mean Z-score: ", signif(GroupMeans$mean, 3),
-    "<br>SE: ", signif(GroupMeans$stderror, 3)
+    ScidrHoverField("SE", GroupMeans$stderror)
   )
   pZ <- GroupMeans %>% ggplot(aes(x = Label, text = Text)) +
     geom_point(aes(y = mean, shape = Group, color = Category), na.rm = TRUE) +

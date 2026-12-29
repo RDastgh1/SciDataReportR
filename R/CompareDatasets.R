@@ -121,6 +121,11 @@
 #' }
 #'
 #' @param Keys \strong{Deprecated} (since 19.15.0). Use \code{keys} instead.
+#' @section Interactive visualization:
+#' For a single returned ggplot named `p`, use `SciDataReportR::MakeInteractive(p)`
+#' to inspect comparison checks, changes and examples.
+#' Plotly supports zooming and inspection of individual marks.
+#' For direct Plotly conversion use `plotly::ggplotly(p, tooltip = "text")`.
 #' @export
 #' @seealso [Dataset_ExploreComparison()]
 Dataset_Compare <- function(OldData,

@@ -102,7 +102,8 @@ SetDisplays <- function(out, sets, effect, overlap, top_n, combined) {
       )
     }
   }
-  out$Plots$Coverage <- ggplot2::ggplot(out$Coverage, ggplot2::aes(.data$OriginalSize, .data$Size, color = .data$Source)) +
+  out$Plots$Coverage <- ggplot2::ggplot(out$Coverage, ggplot2::aes(.data$OriginalSize, .data$Size, color = .data$Source,
+    text = FormatPlotTooltip(Source = .data$Source, Original = .data$OriginalSize, Retained = .data$Size))) +
     ggplot2::geom_point(alpha = .5) +
     ggplot2::theme_bw()
   keys <- if (identical(overlap, "significant")) unique(out$Significant$Key) else if (identical(overlap, "all")) unique(df_all$Key) else if (identical(overlap, "top")) utils::head(unique(df_all$Key), top_n) else overlap

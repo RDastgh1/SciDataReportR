@@ -85,6 +85,13 @@ group codes to factors. Without a label, the plot uses the column name.
 For two categorical variables, missing values are included as a separate
 level when present. The continuous and mixed plots use complete pairs.
 }
+\section{Interactive visualization}{
+
+Pass the finished ggplot to \code{MakeInteractive(p)}.
+For a list, extract one plot first.
+Plotly supports zooming and inspection of the displayed values.
+}
+
 \section{Statistical results and provenance}{
 
 See \link{inference-results} for the columns in \code{Results} and the model settings in \code{Metadata}.

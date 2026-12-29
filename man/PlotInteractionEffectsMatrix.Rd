@@ -168,6 +168,13 @@ for compatibility and is distinct from the new plotted limits.
 Simple-slope BH corrections form a separate family from interaction tests,
 using the same \code{fdr_scope}. \code{Metadata$PooledScaling} records each model's SDs.
 }
+\section{Interactive visualization}{
+
+Pass the finished ggplot to \code{MakeInteractive(p)}.
+For a list, extract one plot first.
+For supported tile layers, ggiraph keeps labels aligned with cells. Other layouts use Plotly.
+}
+
 \section{Statistical results and provenance}{
 
 See \link{inference-results} for the columns in \code{Results} and the model settings in \code{Metadata}.

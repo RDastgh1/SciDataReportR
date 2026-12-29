@@ -219,7 +219,9 @@
   df_Values$Visit <- factor(df_Values$Visit, levels = later)
   df_Values$Index <- stats::ave(df_Values$RCI, df_Values$Visit, FUN = function(x) rank(x, ties.method = "first"))
   colors <- stats::setNames(c("#b35806", "grey70", "#1f4e79"), classes)
-  base <- ggplot2::ggplot(df_Values, ggplot2::aes(color = .data$Classification)) +
+  base <- ggplot2::ggplot(df_Values, ggplot2::aes(color = .data$Classification,
+    text = FormatPlotTooltip(Classification = .data$Classification,
+      Baseline = .data$Baseline, Followup = .data$Followup, RCI = .data$RCI))) +
     ggplot2::scale_color_manual(values = colors) + ggplot2::theme_bw()
   if (length(later) > 1L) base <- base + ggplot2::facet_wrap(~ Visit, scales = "free_x")
   trajectory <- base +

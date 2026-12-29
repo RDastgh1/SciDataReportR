@@ -12,6 +12,11 @@
 #' @param covariates A character vector of covariate names for adjustment. Defaults to NULL.
 #' @param Relabel Logical indicating whether to use labelled names from the data (using sjlabelled::get_label). Defaults to TRUE.
 #'
+#' @section Interactive visualization:
+#' Pass the finished ggplot to `MakeInteractive(p)`.
+#' For a list, extract one plot first.
+#' Plotly supports zooming and inspection of the displayed values.
+#'
 #' @return A list containing:
 #' \item{plot}{A ggplot2 object representing the partial regression plot.}
 #' \item{method}{The correlation method (as provided).}
@@ -153,6 +158,11 @@ PlotPartialRegressionScatter <- function(data,
          y = yLabel,
          caption = capText) +
     theme_minimal()
+
+  plotObj$layers[[1]]$mapping <- ggplot2::aes(text = FormatPlotTooltip(
+    `Predictor residual` = .data[[paste0(IndepVar, "_resid")]],
+    `Outcome residual` = .data[[paste0(DepVar, "_resid")]],
+    `R squared` = r2, p = p_val, N = n))
 
   # Return a list with the plot and key parameters.
   return(list(

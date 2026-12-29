@@ -76,6 +76,11 @@
 #' columns are accepted; more than 10 observed categories warn and continue.
 #' Entirely missing columns produce unavailable statistical requests; unsupported types error. Caller data are unchanged,
 #' and existing restrictions on the required number of groups still apply.
+#' @section Interactive visualization:
+#' For a single returned ggplot named `p`, use `SciDataReportR::MakeInteractive(p)`
+#' to inspect stratum, correlation, complete pairs and test status.
+#' Plotly supports zooming and inspection of individual marks.
+#' For direct Plotly conversion use `plotly::ggplotly(p, tooltip = "text")`.
 #' @export
 #' @inheritParams inference-results
 #' @section Statistical results and provenance:
@@ -238,18 +243,16 @@ PlotSplitCorrelationHeatmap <- function(
     x <- gsub(">", "&gt;", x, fixed = TRUE)
     x
   }
-  FormatValue <- function(x) {
-    ifelse(is.finite(x), formatC(x, digits = 3, format = "g"), "Unavailable")
-  }
   split_label <- attr(data[[split_var]], "label", exact = TRUE)
   if (!isTRUE(Relabel) || is.null(split_label) || !nzchar(split_label)) split_label <- split_var
   df_Results$Tooltip <- paste0(
     "<b>", EscapeHtml(split_label), ":</b> ", EscapeHtml(df_Results$Split),
     "<br><b>Predictor:</b> ", EscapeHtml(df_Results$XLabel),
     "<br><b>Outcome:</b> ", EscapeHtml(df_Results$YLabel),
-    "<br><b>Correlation:</b> ", FormatValue(df_Results$R),
-    "<br><b>p-value:</b> ", FormatValue(df_Results$P),
-    "<br><b>FDR p-value:</b> ", FormatValue(df_Results$P_adj),
+    ScidrHoverField("Method", method),
+    ScidrHoverField("Correlation", df_Results$R),
+    ScidrHoverField("p-value", df_Results$P, TRUE),
+    ScidrHoverField("FDR p-value", df_Results$P_adj, TRUE),
     "<br><b>Complete pairs:</b> ", df_Results$nPairs,
     "<br><b>Status:</b> ", df_Results$Status
   )
@@ -278,7 +281,7 @@ PlotSplitCorrelationHeatmap <- function(
     )
   }
   BuildPlot <- function(star_column) {
-    ggplot2::ggplot(df_Polygons, ggplot2::aes(x = .data$x, y = .data$y)) +
+    ggplot2::ggplot(df_Polygons, ggplot2::aes(x = .data$x, y = .data$y, text = .data$Tooltip)) +
       ggplot2::geom_polygon(
         ggplot2::aes(fill = .data$R, group = .data$PolygonId),
         colour = "grey85", linewidth = 0.2
@@ -354,7 +357,7 @@ PlotSplitCorrelationHeatmap <- function(
       )
       polygon_layer$mapping$text <- ggplot2::aes(text = .data$Tooltip)$text
       plot$layers[[1]] <- polygon_layer
-      widget <- plotly::ggplotly(plot, tooltip = "text")
+      widget <- MakeInteractive(plot, engine = "plotly")
       plotly::layout(widget, margin = list(b = 100, l = 100))
     }
     out$Interactive <- list(Plotly = list(

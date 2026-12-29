@@ -45,6 +45,11 @@
 #' )
 #' @param DataFrame \strong{Deprecated} (since 19.15.0). Use \code{data} instead.
 #' @param Variables \strong{Deprecated} (since 19.15.0). Use \code{variables} instead.
+#' @section Interactive visualization:
+#' For a single returned ggplot named `p`, use `SciDataReportR::MakeInteractive(p)`
+#' to inspect missingness status and requested row details.
+#' Supported tile maps use ggiraph to keep cell labels aligned.
+#' For direct Plotly conversion use `plotly::ggplotly(p, tooltip = "text")`.
 #' @export
 #'
 #' @section Reading the plot:
@@ -171,22 +176,16 @@ PlotMissingData <- function(data,
 
   if (!is.null(HoverVars)) {
 
-    hover_text <- apply(
-      DataFrame[, HoverVars, drop = FALSE],
-      1,
-      function(x) {
-
-        paste(
-          paste(
-            HoverVars,
-            as.character(x),
-            sep = ": "
-          ),
-          collapse = "<br>"
-        )
-
-      }
-    )
+    hover_labels <- if (Relabel) {
+      sjlabelled::get_label(DataFrame[HoverVars], def.value = HoverVars)
+    } else HoverVars
+    hover_text <- vapply(seq_len(nrow(DataFrame)), function(i) {
+      values <- vapply(HoverVars, function(v) as.character(DataFrame[[v]][i]), character(1))
+      keep <- !is.na(values) & nzchar(values)
+      if (!any(keep)) return("")
+      paste0(ScidrHoverEscape(hover_labels[keep]), ": ", ScidrHoverEscape(values[keep]),
+             collapse = "<br>")
+    }, character(1))
 
   } else {
 
@@ -300,9 +299,8 @@ PlotMissingData <- function(data,
   # Build hover field
 
   plot_data$hover_display <- paste0(
-    plot_data$hover_text,
-    "<br>Variable: ",
-    as.character(plot_data$.variable_display),
+    "<b>", ScidrHoverEscape(plot_data$.variable_display), "</b>",
+    ifelse(nzchar(plot_data$hover_text), paste0("<br>", plot_data$hover_text), ""),
     "<br>Status: ",
     ifelse(
       plot_data$is_missing,

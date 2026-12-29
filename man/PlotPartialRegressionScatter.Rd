@@ -55,6 +55,13 @@ while adjusting for covariates. In addition to the figure, key parameters such a
 the correlation method, whether relabeling was used, the covariates, R-squared, p-value, and sample size
 are returned.
 }
+\section{Interactive visualization}{
+
+Pass the finished ggplot to \code{MakeInteractive(p)}.
+For a list, extract one plot first.
+Plotly supports zooming and inspection of the displayed values.
+}
+
 \section{Statistical results and provenance}{
 
 See \link{inference-results} for the columns in \code{Results} and the model settings in \code{Metadata}.

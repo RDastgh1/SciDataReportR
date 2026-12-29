@@ -39,6 +39,13 @@ space is frozen at training time and reused for projection so training and
 projected cases are directly comparable. It is a display space only and does
 not affect the clustering itself.
 }
+\section{Interactive visualization}{
+
+Pass the finished ggplot to \code{MakeInteractive(p)}.
+For a list, extract one plot first.
+For supported tile layers, ggiraph keeps labels aligned with cells. Other layouts use Plotly.
+}
+
 \seealso{
 \code{\link[=Cluster_PlotComposition]{Cluster_PlotComposition()}},
 \code{\link[=Cluster_PlotSilhouette]{Cluster_PlotSilhouette()}},

@@ -34,6 +34,11 @@
 #'   exact `"p_value"`, or `"both"`.
 #' @param ... Additional arguments reserved for future extensions.
 #'
+#' @section Interactive visualization:
+#' Pass the finished ggplot to `MakeInteractive(p)`.
+#' For a list, extract one plot first.
+#' Plotly uses the displayed distribution and available summaries. Some custom layers may be omitted.
+#'
 #' @return A ggplot2 object. The exact test result is available from
 #'   `attr(plot, "comparison")`.
 #'

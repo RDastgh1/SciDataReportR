@@ -137,6 +137,14 @@ based on their earliest observed date.
 When \code{interactive = TRUE}, the function returns a \code{plotly} object and
 uses the internally prepared tooltip text for hover labels.
 }
+\section{Interactive visualization}{
+
+For a single returned ggplot named \code{p}, use \code{SciDataReportR::MakeInteractive(p)}
+to inspect visit timing, status and transitions.
+Plotly supports zooming and inspection of individual marks.
+For direct Plotly conversion use \code{plotly::ggplotly(p, tooltip = "text")}.
+}
+
 \examples{
 \donttest{
 # Build a swimmer-shaped dataset from the survival::colon data: each subject

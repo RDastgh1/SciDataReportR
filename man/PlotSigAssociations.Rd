@@ -39,6 +39,13 @@ from a new comparison of the observed values by group. If the matrix
 included covariates or a multiple-comparison correction, use the matrix
 results for the adjusted p-values.
 }
+\section{Interactive visualization}{
+
+Pass the finished ggplot to \code{MakeInteractive(p)}.
+For a list, extract one plot first.
+Plotly supports zooming and inspection of the displayed values.
+}
+
 \section{Statistical results and provenance}{
 
 See \link{inference-results} for the columns in \code{Results} and the model settings in \code{Metadata}.

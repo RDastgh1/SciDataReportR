@@ -16,6 +16,13 @@ A ggplot object.
 Compare network fit and connectivity across candidate powers to help
 choose the soft threshold for WGCNA.
 }
+\section{Interactive visualization}{
+
+Pass the finished ggplot to \code{MakeInteractive(p)}.
+For a list, extract one plot first.
+Plotly supports zooming and inspection of the displayed values.
+}
+
 \examples{
 \donttest{
 set.seed(12)

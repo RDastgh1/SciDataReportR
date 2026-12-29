@@ -35,6 +35,13 @@ A trajectory ggplot or a list of sampling and density plots.
 Plot individual measurements over time. Use \code{PlotSamplingSchedule()} to
 check when each participant contributed samples.
 }
+\section{Interactive visualization}{
+
+Pass the finished ggplot to \code{MakeInteractive(p)}.
+For a list, extract one plot first.
+Plotly supports zooming and inspection of the displayed values.
+}
+
 \examples{
 df_Visits <- expand.grid(ID = 1:12, Visit = 0:3)
 # Simulate different starting values, trends and visit-to-visit variation.

@@ -101,6 +101,11 @@
 #'   Sort = "within_category_pvalue"
 #' )
 #' categorized$Plot
+#' @section Interactive visualization:
+#' For a single returned ggplot named `p`, use `SciDataReportR::MakeInteractive(p)`
+#' to inspect standardized beta, interval and significance.
+#' Plotly supports zooming and inspection of individual marks.
+#' For direct Plotly conversion use `plotly::ggplotly(p, tooltip = "text")`.
 #' @export
 #' @inheritParams inference-results
 #' @section Statistical results and provenance:
@@ -358,22 +363,23 @@ PlotBetaProfile <- function(data,
       dplyr::arrange(.data$.CategoryOrder, dplyr::desc(abs(.data$Beta)), .data$.OriginalOrder)
   }
 
-  covariate_text <- if (length(covariates) == 0) "None" else paste(covariates, collapse = ", ")
+  covariate_text <- if (length(covariates) == 0) "None" else paste(ScidrDisplayLabels(data, covariates), collapse = ", ")
   results <- results %>%
     dplyr::mutate(
       Tooltip = paste0(
-        "<b>", .data$Label, "</b>",
-        "<br>Variable: ", .data$Variable,
+        "<b>", ScidrHoverEscape(.data$Label), "</b>",
         "<br>Standardized beta: ", signif(.data$Beta, 3),
-        "<br>95% CI: ", signif(.data$CILow, 3), " to ", signif(.data$CIHigh, 3),
-        "<br>p-value: ", format.pval(.data$PValue, digits = 3, eps = 0.001),
-        "<br>FDR (BH): ", format.pval(.data$FDR, digits = 3, eps = 0.001),
-        "<br>Selected p (", adjust_method, "): ", format.pval(.data$AdjustedPValue, digits = 3, eps = 0.001),
-        "<br>R: ", signif(.data$R, 3),
+        ScidrHoverInterval(.data$CILow, .data$CIHigh),
+        ScidrHoverField("p", .data$PValue, TRUE),
+        ScidrHoverField("FDR (BH)", .data$FDR, TRUE),
+        if (!adjust_method %in% c("BH", "fdr", "none")) {
+          ScidrHoverField(paste0("Adjusted p (", adjust_method, ")"), .data$AdjustedPValue, TRUE)
+        } else "",
+        ScidrHoverField("R", .data$R),
         ifelse(is.na(.data$AdjustedR), "", paste0("<br>Adjusted R: ", signif(.data$AdjustedR, 3))),
         "<br>N: ", .data$N,
         ifelse(is.na(.data$Category), "", paste0("<br>Category: ", .data$Category)),
-        "<br>Covariates: ", covariate_text
+        ScidrHoverField("Covariates", covariate_text)
       )
     )
 

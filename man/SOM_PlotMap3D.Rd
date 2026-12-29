@@ -82,6 +82,11 @@ Parameter-only projections retain the frozen training PCA basis and omit
 the training cloud. Masked projections cannot display unmeasured full
 coordinates. A shareable fit cannot display its removed training people.
 }
+\section{Interactive visualization}{
+
+This view already produces an interactive widget. Use the widget directly.
+}
+
 \references{
 The interactive map uses \code{plotly::plot_ly()}.
 

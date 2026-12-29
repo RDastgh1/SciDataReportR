@@ -30,6 +30,13 @@ weights or biological significance thresholds are assigned.
 Show which pathways, modules or other terms are linked to each feature. A
 line indicates membership in a set.
 }
+\section{Interactive visualization}{
+
+Pass the finished ggplot to \code{MakeInteractive(p)}.
+For a list, extract one plot first.
+Plotly supports zooming and inspection of the displayed values.
+}
+
 \examples{
 df_Links <- data.frame(Variable = c("IL6", "CRP", "IL6"),
   Term = c("Inflammation", "Inflammation", "Module 1"),

@@ -65,6 +65,14 @@ columns are accepted; more than 10 observed categories warn and continue.
 Entirely missing or unsupported columns error. Caller data are unchanged,
 and existing restrictions on the required number of groups still apply.
 }
+\section{Interactive visualization}{
+
+For a single returned ggplot named \code{p}, use \code{SciDataReportR::MakeInteractive(p)}
+to inspect level, count and percentage.
+Plotly supports zooming and inspection of individual marks.
+For direct Plotly conversion use \code{plotly::ggplotly(p, tooltip = "text")}.
+}
+
 \examples{
 data(SampleData)
 data(SampleVariableTypes)

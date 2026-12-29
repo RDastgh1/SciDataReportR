@@ -60,6 +60,14 @@ describe the observations in each group. A point beyond a whisker can be
 inside the overall limits. Missing measurements are ignored. When the IQR
 is zero, values different from the common quartile are flagged.
 }
+\section{Interactive visualization}{
+
+For a single returned ggplot named \code{p}, use \code{SciDataReportR::MakeInteractive(p)}
+to inspect observed value, group and outlier flag.
+Plotly supports zooming and inspection of individual marks.
+For direct Plotly conversion use \code{plotly::ggplotly(p, tooltip = "text")}.
+}
+
 \examples{
 data(SampleData)
 data(SampleVariableTypes)

@@ -83,6 +83,13 @@ tables or regression outputs is bound using list names as Group labels.
 Facet labels wrap at 25 characters.
 }
 
+\section{Interactive visualization}{
+
+Pass the finished ggplot to \code{MakeInteractive(p)}.
+For a list, extract one plot first.
+Plotly supports zooming and inspection of the displayed values.
+}
+
 \examples{
 \donttest{
 data(SampleData)

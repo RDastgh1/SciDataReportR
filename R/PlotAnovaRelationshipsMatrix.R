@@ -87,6 +87,11 @@
 #' columns are accepted; more than 10 observed categories warn and continue.
 #' Entirely missing columns produce unavailable statistical requests; unsupported types error. Caller data are unchanged,
 #' and existing restrictions on the required number of groups still apply.
+#' @section Interactive visualization:
+#' For a single returned ggplot named `p`, use `SciDataReportR::MakeInteractive(p)`
+#' to inspect tested pair, test method, available effect size and p-values.
+#' Plotly supports zooming and inspection of individual marks.
+#' For direct Plotly conversion use `plotly::ggplotly(p, tooltip = "text")`.
 #' @export
 #' @inheritParams inference-results
 #' @section Statistical results and provenance:
@@ -323,9 +328,6 @@ PlotAnovaRelationshipsMatrix <- function(data,
     stat.test <- dplyr::rename(stat.test, p = p.value)
   }
 
-  raw_stars <- ScidrPValueStars(
-    stat.test$p, ns_label = "ns", IncludeTrendSymbol = IncludeTrendSymbol, Pthresh = Pthresh
-  )
   # Outcomes are the continuous variables (ContVars) for "per_outcome".
   stat.test$p.adj <- ApplyFDRCorrection(
     stat.test$p,
@@ -384,15 +386,11 @@ PlotAnovaRelationshipsMatrix <- function(data,
     stat.test$YLabel <- factor(stat.test$YLabel, levels = ContVars)
   }
 
-  stat.test$PlotText <- paste(
-    "</br>Cat Var Label:", stat.test$XLabel,
-    "</br>Cat Var:", stat.test$CategoricalVariable,
-    "</br>Cont Var Label:", stat.test$YLabel,
-    "</br>Cont Var:", stat.test$ContinuousVariable,
-    "</br>P-Value:", stat.test$p, raw_stars,
-    "</br>FDR P:", stat.test$p.adj, stat.test$p.adj.signif,
-    if ("ges" %in% names(stat.test)) paste0("</br>GES:", stat.test$ges) else ""
+  stat.test$PlotText <- ScidrPairHover(
+    stat.test$XLabel, stat.test$YLabel, stat.test$p, stat.test$p.adj,
+    "Generalized eta squared", stat.test[["ges"]]
   )
+  stat.test$PlotText <- paste0(stat.test$PlotText, ScidrHoverField("Test", method))
 
   stat.test <- stat.test %>%
     dplyr::mutate(Test = method) %>%

@@ -59,6 +59,11 @@
 #' @param OutlierSize Numeric size of outlier points. Default is `0.8`.
 #' @param base_size Base font size for the plot theme. Default is `14`.
 #'
+#' @section Interactive visualization:
+#' Pass the finished ggplot to `MakeInteractive(p)`.
+#' For a list, extract one plot first.
+#' Plotly uses the displayed distribution and available summaries. Some custom layers may be omitted.
+#'
 #' @return A `ggplot` object.
 #'
 #' @examples

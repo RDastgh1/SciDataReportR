@@ -42,6 +42,11 @@
 #' fit$BinaryMapping
 #' fit$FDRCorrected$plot
 #' @param IncludeTrendSymbol Logical; add a plus sign for `0.05 < p <= 0.10`.
+#' @section Interactive visualization:
+#' For a single returned ggplot named `p`, use `SciDataReportR::MakeInteractive(p)`
+#' to inspect binary coding, point-biserial correlation, paired count and p-values.
+#' Supported tile maps use ggiraph to keep cell labels aligned.
+#' For direct Plotly conversion use `plotly::ggplotly(p, tooltip = "text")`.
 #' @export
 #' @inheritParams inference-results
 #' @section Statistical results and provenance:
@@ -232,14 +237,17 @@ PlotPointCorrelationsHeatmap <- function(data,
   stat.test$YOrder <- factor(stat.test$ContinuousVariable, levels = rev(AxisOrder$rows))
 
   # tooltip
-  PlotText <- paste0(
-    "</br>Cat Var Label: ", stat.test$XLabel,
-    "</br> Cat Var: ",      stat.test$CategoricalVariable,
-    "</br> Cont Var Label: ", stat.test$YLabel,
-    "</br> Cont Var: ",       stat.test$ContinuousVariable,
-    "</br> P-Value: ", signif(stat.test$p_value, 3), " ", stat.test$`p<.05`,
-    "</br> FDR-corrected P: ", signif(stat.test$p.adj, 3), " ", stat.test$p.adj.signif,
-    "</br> nPairs: ", stat.test$nPairs
+  stat.test$PlotText <- ScidrPairHover(
+    stat.test$XLabel, stat.test$YLabel, stat.test$p_value, stat.test$p.adj,
+    if (length(Covariates)) "Partial point-biserial r" else "Point-biserial r",
+    stat.test$correlation, stat.test$nPairs
+  )
+
+  stat.test$PlotText <- paste0(
+    stat.test$PlotText,
+    ScidrHoverField("Level coded 1", binary_map$PositiveLevel[
+      match(stat.test$CategoricalVariable, binary_map$Variable)
+    ])
   )
 
   # ---- plots ----

@@ -80,6 +80,14 @@ Computes pairwise phi coefficients between binary categorical variables
 with explicit 0/1 coding (1 == PositiveLevel from \code{CreateBinaryMapping()}),
 then renders heatmap-style plots with raw and FDR-adjusted significance.
 }
+\section{Interactive visualization}{
+
+For a single returned ggplot named \code{p}, use \code{SciDataReportR::MakeInteractive(p)}
+to inspect binary coding, phi or partial correlation, paired count and p-values.
+Supported tile maps use ggiraph to keep cell labels aligned.
+For direct Plotly conversion use \code{plotly::ggplotly(p, tooltip = "text")}.
+}
+
 \section{Statistical results and provenance}{
 
 See \link{inference-results} for the columns in \code{Results} and the model settings in \code{Metadata}.

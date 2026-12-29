@@ -37,6 +37,13 @@ Convert numeric group codes to factors before fitting the embedding.
 The UMAP and t-SNE helpers return two coordinates. For an interactive
 plot of three fitted PCA components, see \code{\link[=PCA_Plot]{PCA_Plot()}}.
 }
+\section{Interactive visualization}{
+
+Pass the finished ggplot to \code{MakeInteractive(p)}.
+For a list, extract one plot first.
+Plotly supports zooming and inspection of the displayed values.
+}
+
 \examples{
 \donttest{
 data(SampleData)

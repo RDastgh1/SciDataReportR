@@ -46,6 +46,9 @@
 #'   Default is `TRUE`.
 #' @param title Optional plot title. Default is `NULL`, which produces no title.
 #'
+#' @section Interactive visualization:
+#' This view already produces an interactive Plotly widget. Use the widget directly.
+#'
 #' @return A Plotly htmlwidget.
 #'
 #' @references

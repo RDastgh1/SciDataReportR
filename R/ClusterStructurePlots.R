@@ -35,6 +35,10 @@
   df_Edges$x <- df_Nodes$x[first]; df_Edges$y <- df_Nodes$y[first]
   df_Edges$xend <- df_Nodes$x[second]; df_Edges$yend <- df_Nodes$y[second]
   df_Edges$Pair <- paste(df_Nodes$Label[first], df_Nodes$Label[second], sep = " \u2013 ")
+  df_Edges$HoverText <- FormatPlotTooltip(Pair = df_Edges$Pair,
+    Reference = df_Edges$PcorA, Comparison = df_Edges$PcorB,
+    Difference = df_Edges$PcorDiff, `Holm-adjusted p` = df_Edges$P_Holm)
+  df_Nodes$HoverText <- FormatPlotTooltip(Variable = df_Nodes$Label, Group = df_Nodes[["Group"]])
   list(edges = df_Edges, nodes = df_Nodes, labels = labels,
        alpha = x$policy$alpha %||% 0.05, delta = (res$no_shift %||% x$no_shift)$delta %||% 0,
        grouped = !is.null(variable_groups), edge_threshold = edge_threshold, title = title)
@@ -46,7 +50,7 @@
   df_Edges$Var2 <- ctx$nodes$Label[match(df_Edges$Var2, ctx$nodes$Variable)]
   df_Edges$Mark <- ifelse(df_Edges$Meaningful %in% TRUE, "*", ifelse(df_Edges$P_Holm < ctx$alpha, ".", ""))
   df_Reverse <- df_Edges; df_Reverse$Var1 <- df_Edges$Var2; df_Reverse$Var2 <- df_Edges$Var1
-  ggplot2::ggplot(rbind(df_Edges, df_Reverse), ggplot2::aes(.data$Var1, .data$Var2, fill = .data$PcorDiff)) +
+  ggplot2::ggplot(rbind(df_Edges, df_Reverse), ggplot2::aes(.data$Var1, .data$Var2, fill = .data$PcorDiff, text = .data$HoverText)) +
     ggplot2::geom_tile(colour = "white") + ggplot2::geom_text(ggplot2::aes(label = .data$Mark), size = 5) +
     ggplot2::scale_fill_gradient2(low = "#2166AC", mid = "white", high = "#B2182B", midpoint = 0,
       limits = c(-1, 1), oob = scales::squish) +
@@ -72,7 +76,7 @@
   df_Edges$Highlighted <- df_Edges$Meaningful %in% TRUE
   vals <- c(df_Edges$PcorA, df_Edges$PcorB)
   lim <- max(abs(vals[is.finite(vals)]), 0.01)
-  ggplot2::ggplot(df_Edges, ggplot2::aes(.data$PcorA, .data$PcorB)) +
+  ggplot2::ggplot(df_Edges, ggplot2::aes(.data$PcorA, .data$PcorB, text = .data$HoverText)) +
     ggplot2::geom_abline(slope = 1, intercept = 0, linetype = 2) +
     ggplot2::geom_point(ggplot2::aes(colour = .data$Highlighted, size = .data$Highlighted), na.rm = TRUE) +
     .StructurePairLabels(df_Edges[df_Edges$Highlighted, , drop = FALSE]) +
@@ -96,7 +100,7 @@
     df_Edges$Value <- df_Edges$PcorDiff
     df_Edges <- df_Edges[df_Edges$Meaningful %in% TRUE & is.finite(df_Edges$Value), , drop = FALSE]
   }
-  p <- ggplot2::ggplot() +
+  p <- ggplot2::ggplot(mapping = ggplot2::aes(text = .data$HoverText)) +
     ggplot2::geom_segment(data = df_Edges, ggplot2::aes(x = .data$x, y = .data$y, xend = .data$xend, yend = .data$yend,
       colour = .data$Value, linewidth = abs(.data$Value))) +
     ggplot2::scale_colour_gradient2(low = "#2166AC", mid = "white", high = "#B2182B", midpoint = 0,
@@ -120,7 +124,7 @@
   df_Edges <- ctx$edges
   df_Edges$Highlighted <- df_Edges$Meaningful %in% TRUE
   df_Edges$LogP <- -log10(pmax(df_Edges$P_Holm, .Machine$double.xmin))
-  ggplot2::ggplot(df_Edges, ggplot2::aes(.data$PcorDiff, .data$LogP)) +
+  ggplot2::ggplot(df_Edges, ggplot2::aes(.data$PcorDiff, .data$LogP, text = .data$HoverText)) +
     ggplot2::geom_vline(xintercept = c(-ctx$delta, ctx$delta), linetype = 2) +
     ggplot2::geom_hline(yintercept = -log10(ctx$alpha), linetype = 2) +
     ggplot2::geom_point(ggplot2::aes(colour = .data$Highlighted, size = .data$Highlighted), na.rm = TRUE) +

@@ -38,6 +38,11 @@
 #'   groups. `FALSE` excludes them and cannot be used if either variable is ordered.
 #' @param TreatOrdinalAs Use `"Categorical"` for ordered groups (default) or
 #'   `"Continuous"` for their level ranks. Supply only one ordinal option.
+#' @section Interactive visualization:
+#' Pass the finished ggplot to `MakeInteractive(p)`.
+#' For a list, extract one plot first.
+#' Plotly supports zooming and inspection of the displayed values.
+#'
 #' @return A ggplot. Use `plot$Results` to extract the statistical result
 #'   and `plot$Metadata` to review the analysis settings. For two categorical
 #'   variables, `Test` identifies the overall test, `MinExpected` is the smallest
@@ -174,6 +179,17 @@ PlotAssociations <- function(data,
     ))
   }
   if (is.null(p)) p <- ggplot2::ggplot() + ggplot2::theme_void()
+  if (type != "CatCat" && all(c(Var1, Var2) %in% names(p$data))) {
+    for (i in seq_along(p$layers)) {
+      layer <- p$layers[[i]]
+      if (inherits(layer$geom, "GeomPoint") && inherits(layer$stat, "StatIdentity") &&
+          inherits(layer$data, "waiver")) {
+        layer$mapping$text <- ggplot2::aes(text = FormatPlotTooltip(
+          Variable = !!labels[[Var1]], Value = .data[[Var1]],
+          Comparison = !!labels[[Var2]], Measurement = .data[[Var2]]))$text
+      }
+    }
+  }
   if (isTRUE(IncludeTrendSymbol)) {
     trend_p <- if (type == "CatCat") test$p else tryCatch(
       ggstatsplot::extract_stats(p)$subtitle_data$p.value[[1]],

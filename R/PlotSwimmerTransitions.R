@@ -342,19 +342,18 @@
       ),
       .status_label = factor(.status_label, levels = c("Absent", "Present", "Missing")),
       .tooltip_label = paste0(
-        "ID: ", .plot_id,
-        "\nVisit: ", .plot_time,
-        ifelse(!is.na(.plot_date), paste0("\nDate: ", .plot_date), ""),
-        ifelse(!is.na(.baseline_date), paste0("\nBaseline date: ", .baseline_date), ""),
-        ifelse(!is.na(.time_from_baseline_days), paste0("\nDays from baseline: ", round(.time_from_baseline_days, 1)), ""),
-        ifelse(!is.na(.time_from_baseline_months), paste0("\nMonths from baseline: ", round(.time_from_baseline_months, 2)), ""),
-        ifelse(!is.na(.time_from_baseline_years), paste0("\nYears from baseline: ", round(.time_from_baseline_years, 2)), ""),
-        "\nStatus: ", as.character(.status_label),
-        ifelse(!is.na(.transition), paste0("\nTransition: ", .transition), ""),
-        "\nN observed visits: ", n_visits,
-        "\nN positive visits: ", n_positive,
-        "\nPct positive: ",
-        ifelse(is.na(pct_positive), "NA", paste0(round(100 * pct_positive, 1), "%"))
+        "<b>ID: ", ScidrHoverEscape(.plot_id), "</b>",
+        "<br>Visit: ", .plot_time,
+        ifelse(!is.na(.plot_date), paste0("<br>Date: ", .plot_date), ""),
+        ifelse(!is.na(.baseline_date), paste0("<br>Baseline date: ", .baseline_date), ""),
+        ifelse(!is.na(.time_from_baseline_days), paste0("<br>Days from baseline: ", round(.time_from_baseline_days, 1)), ""),
+        ifelse(!is.na(.time_from_baseline_months), paste0("<br>Months from baseline: ", round(.time_from_baseline_months, 2)), ""),
+        ifelse(!is.na(.time_from_baseline_years), paste0("<br>Years from baseline: ", round(.time_from_baseline_years, 2)), ""),
+        "<br>Status: ", as.character(.status_label),
+        ifelse(!is.na(.transition), paste0("<br>Transition: ", .transition), ""),
+        "<br>N observed visits: ", n_visits,
+        "<br>N positive visits: ", n_positive,
+        ScidrHoverField("Positive visits", scales::percent(pct_positive, accuracy = 0.1))
       )
     )
 
@@ -513,6 +512,11 @@
 #' }
 #' }
 #' @param make_interactive \strong{Deprecated} (since 19.15.0). Use \code{interactive} instead.
+#' @section Interactive visualization:
+#' For a single returned ggplot named `p`, use `SciDataReportR::MakeInteractive(p)`
+#' to inspect visit timing, status and transitions.
+#' Plotly supports zooming and inspection of individual marks.
+#' For direct Plotly conversion use `plotly::ggplotly(p, tooltip = "text")`.
 #' @export
 #' @seealso [PlotTimeSwimmer()],
 #'   [SummarizeTransitions()],
@@ -621,72 +625,23 @@ PlotSwimmerTransitions <- function(data,
     )
   }
 
+  base_mapping$text <- ggplot2::aes(text = .tooltip_label)$text
   p <- ggplot2::ggplot(plot_data, base_mapping)
-
   if (show_lines) {
-    if (make_interactive) {
-      p <- p +
-        ggplot2::geom_line(
-          ggplot2::aes(group = .plot_id, text = .tooltip_label),
-          alpha = 0.25,
-          linewidth = 0.3,
-          na.rm = TRUE
-        )
-    } else {
-      p <- p +
-        ggplot2::geom_line(
-          ggplot2::aes(group = .plot_id),
-          alpha = 0.25,
-          linewidth = 0.3,
-          na.rm = TRUE
-        )
-    }
+    p <- p + ggplot2::geom_line(
+      ggplot2::aes(group = .plot_id), alpha = 0.25, linewidth = 0.3, na.rm = TRUE
+    )
   }
-
-  if (make_interactive) {
-    p <- p +
-      ggplot2::geom_point(
-        ggplot2::aes(color = .status_label, text = .tooltip_label),
-        size = 2.4,
-        na.rm = TRUE
-      )
-  } else {
-    p <- p +
-      ggplot2::geom_point(
-        ggplot2::aes(color = .status_label),
-        size = 2.4,
-        na.rm = TRUE
-      )
-  }
-
+  p <- p + ggplot2::geom_point(
+    ggplot2::aes(color = .status_label), size = 2.4, na.rm = TRUE
+  )
   if (show_transition_points) {
-    transition_data <- plot_data %>%
-      dplyr::filter(!is.na(.transition))
-
+    transition_data <- plot_data %>% dplyr::filter(!is.na(.transition))
     if (nrow(transition_data) > 0) {
-      if (make_interactive) {
-        p <- p +
-          ggplot2::geom_point(
-            data = transition_data,
-            ggplot2::aes(shape = .transition, text = .tooltip_label),
-            size = 4,
-            stroke = 1.1,
-            colour = "black",
-            fill = "white",
-            na.rm = TRUE
-          )
-      } else {
-        p <- p +
-          ggplot2::geom_point(
-            data = transition_data,
-            ggplot2::aes(shape = .transition),
-            size = 4,
-            stroke = 1.1,
-            colour = "black",
-            fill = "white",
-            na.rm = TRUE
-          )
-      }
+      p <- p + ggplot2::geom_point(
+        data = transition_data, ggplot2::aes(shape = .transition),
+        size = 4, stroke = 1.1, colour = "black", fill = "white", na.rm = TRUE
+      )
     }
   }
 
@@ -728,7 +683,7 @@ PlotSwimmerTransitions <- function(data,
   }
 
   if (make_interactive) {
-    p <- plotly::ggplotly(p, tooltip = "text")
+    p <- MakeInteractive(p, engine = "plotly")
   }
 
   # Return result

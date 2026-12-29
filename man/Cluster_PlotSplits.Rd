@@ -64,6 +64,13 @@ To compare your own assignments, supply a data frame with one column
 per solution and one row per participant, as in the first example.
 }
 
+\section{Interactive visualization}{
+
+Pass the finished ggplot to \code{MakeInteractive(p)}.
+For a list, extract one plot first.
+Plotly displays the existing path counts as parallel categories by model.
+}
+
 \references{
 \code{ggalluvial} draws the flows between cluster assignments.
 

@@ -52,6 +52,11 @@
 #'   instead.
 #' @param yVars \strong{Deprecated} (since 19.15.0). Use \code{outcome_vars}
 #'   instead.
+#' @section Interactive visualization:
+#' Pass the finished ggplot to `MakeInteractive(p)`.
+#' For a list, extract one plot first.
+#' For supported tile layers, ggiraph keeps labels aligned with cells. Other layouts use Plotly.
+#'
 #' @return list(Unadjusted, FDRCorrected, Relabel, BinaryMapping, Excluded)
 #' @note
 #' The analysis covers continuous and binary variables. Multi-level categorical
@@ -599,7 +604,14 @@ PlotDirectionalHeatmaps <- function(data,
   df_Combined_plot_display$YOrder <- factor(df_Combined_plot_display$YVar, levels = rev(AxisOrder$rows))
 
   # ---- 5) Build layered heatmap ------------------------------------------
-  p <- ggplot2::ggplot()
+  df_Hover <- df_Combined_plot_display
+  df_Combined_plot_display$HoverText <- FormatPlotTooltip(
+    Row = df_Hover$YLabel, Column = df_Hover$XLabel, Test = df_Hover$test,
+    Correlation = df_Hover$correlation, Pairs = df_Hover[["nPairs"]],
+    p = if ("P" %in% names(df_Hover)) df_Hover$P else df_Hover[["p_value"]],
+    FDR = if ("P_adj" %in% names(df_Hover)) df_Hover$P_adj else df_Hover[["p.adj"]]
+  )
+  p <- ggplot2::ggplot(mapping = ggplot2::aes(text = .data$HoverText))
 
   if (nrow(dplyr::filter(df_Combined_plot_display, test == "pearson")) > 0) {
     p <- p +

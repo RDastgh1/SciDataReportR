@@ -36,6 +36,11 @@
 #' The null value is 0 for regression coefficients and 1 for odds ratios
 #' and hazard ratios. Keep `EffectType` when combining model results.
 #'
+#' @section Interactive visualization:
+#' Pass the finished ggplot to `MakeInteractive(p)`.
+#' For a list, extract one plot first.
+#' Plotly supports zooming and inspection of the displayed values.
+#'
 #' @return A ggplot object representing the forest plot.
 #' @examples
 #' \donttest{
@@ -117,7 +122,9 @@ PlotForestFromTable <- function(UnivariateRegressionTables, p_size = 2, Flip = F
     df_results$Label <- vapply(as.character(df_results$Variable), FeatureDisplayLabel,
       character(1), data = list(), codebook = codebook)
     return(ggplot2::ggplot(df_results, ggplot2::aes(y = stats::reorder(.data$Label, .data$Estimate),
-      x = .data$Estimate, xmin = .data$ConfLow, xmax = .data$ConfHigh)) +
+      x = .data$Estimate, xmin = .data$ConfLow, xmax = .data$ConfHigh,
+      text = FormatPlotTooltip(Feature = .data$Label, Estimate = .data$Estimate,
+        Lower = .data$ConfLow, Upper = .data$ConfHigh))) +
       ggplot2::geom_vline(xintercept = 0, linetype = 2) + ggplot2::geom_errorbar(orientation = "y") +
       ggplot2::geom_point(size = pSize) + ggplot2::theme_bw() + ggplot2::labs(x = "Effect estimate", y = NULL) +
       ggplot2::coord_cartesian(xlim = xlim))
@@ -203,9 +210,14 @@ PlotForestFromTable <- function(UnivariateRegressionTables, p_size = 2, Flip = F
   }
 
   if ("EffectScale" %in% names(df_Combined) && length(unique(df_Combined$EffectScale)) == 1 && (!"ExplicitScale" %in% names(df_Combined) || any(df_Combined$ExplicitScale))) x_label <- df_Combined$EffectScale[1]
+  df_Combined$HoverText <- FormatPlotTooltip(
+    Term = df_Combined$TermLabel, Outcome = df_Combined$OutcomeLabel, Group = df_Combined[["Group"]],
+    Estimate = df_Combined$Estimate, Lower = df_Combined$ConfLow, Upper = df_Combined$ConfHigh,
+    p = df_Combined[["PValue"]], FDR = df_Combined[["PValueFDR"]], N = df_Combined[["N"]]
+  )
   # Create the forest plot
   p <- df_Combined %>%
-    ggplot(aes(x = Estimate, y = PlotRow, color = Significant)) +
+    ggplot(aes(x = Estimate, y = PlotRow, text = .data$HoverText, color = Significant)) +
     geom_point(size = pSize) +  # Plot the point for the estimate
     geom_errorbar(aes(xmin = ConfLow, xmax = ConfHigh), orientation = "y", width = 0.2) +  # Add the error bars
     facet_wrap(~PlotFacet, nrow = 1, scales = facet_scales, labeller = ggplot2::label_wrap_gen(width = 25)) +  # Facet by outcome or term
@@ -229,7 +241,7 @@ PlotForestFromTable <- function(UnivariateRegressionTables, p_size = 2, Flip = F
 
   if (grouped) {
     dodge <- ggplot2::position_dodge(width = 0.65, orientation = "y")
-    p$mapping <- ggplot2::aes(x = Estimate, y = PlotRow, colour = Group, group = Group, alpha = Significant)
+    p$mapping <- ggplot2::aes(x = Estimate, y = PlotRow, text = .data$HoverText, colour = Group, group = Group, alpha = Significant)
     p$layers[[1]]$position <- dodge
     p$layers[[2]]$position <- dodge
     p <- suppressMessages(p + ggplot2::scale_colour_manual(values = stats::setNames(

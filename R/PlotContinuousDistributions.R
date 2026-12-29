@@ -18,6 +18,12 @@
 #' meaningful for this plot and errors.
 #' @param Ordinal TRUE uses `TreatOrdinalAs = "Continuous"`. FALSE excludes ordered factors.
 #'
+#' @section Interactive visualization:
+#' Pass the finished ggplot to `MakeInteractive(p)`.
+#' For a list, extract one plot first.
+#' For raincloud plots, ggiraph keeps the violin and boxplot while showing
+#' the observed value and variable mean on each point.
+#'
 #' @return A ggplot object.
 #' @param DataFrame \strong{Deprecated} (since 19.15.0). Use \code{data} instead.
 #' @param Variables \strong{Deprecated} (since 19.15.0). Use \code{variables} instead.
@@ -162,6 +168,15 @@ PlotContinuousDistributions <- function(data,
     ggplot2::coord_flip() +
     ggplot2::facet_wrap(~ name, scales = "free", ncol = ncol) +
     ggplot2::theme(axis.title.y = ggplot2::element_blank())
+
+  for (i in seq_along(p$layers)) {
+    if (inherits(p$layers[[i]]$geom, c("GeomPoint", "GeomPointSorted"))) {
+      if (is.null(p$layers[[i]]$mapping)) p$layers[[i]]$mapping <- ggplot2::aes()
+      p$layers[[i]]$mapping$text <- ggplot2::aes(text = FormatPlotTooltip(
+        Variable = .data$name, Group = if (legend) .data[[fill_var]],
+        Value = .data$value, Mean = .data$Mean))$text
+    }
+  }
 
   # Legend handling. With no grouping there is a single series, which keeps its
   # own fixed colour; with a Fill grouping the groups take the package palette.

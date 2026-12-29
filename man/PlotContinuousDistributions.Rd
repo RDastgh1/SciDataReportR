@@ -63,6 +63,14 @@ columns are accepted; more than 10 observed categories warn and continue.
 Entirely missing or unsupported columns error. Caller data are unchanged,
 and existing restrictions on the required number of groups still apply.
 }
+\section{Interactive visualization}{
+
+Pass the finished ggplot to \code{MakeInteractive(p)}.
+For a list, extract one plot first.
+For raincloud plots, ggiraph keeps the violin and boxplot while showing
+the observed value and variable mean on each point.
+}
+
 \examples{
 data(SampleData)
 data(SampleVariableTypes)

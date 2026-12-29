@@ -94,6 +94,13 @@ Marker sizes are fixed across plots: circle 2, plus 2.7, triangle 3.5,
 square 4, and diamond 6. The legend includes all enabled bands at these sizes.
 \code{Unadjusted$Missing} lists requested non-self pairs without a finite p-value.
 }
+\section{Interactive visualization}{
+
+Pass the finished ggplot to \code{MakeInteractive(p)}.
+For a list, extract one plot first.
+For supported tile layers, ggiraph keeps labels aligned with cells. Other layouts use Plotly.
+}
+
 \section{Statistical results and provenance}{
 
 See \link{inference-results} for the columns in \code{Results} and the model settings in \code{Metadata}.

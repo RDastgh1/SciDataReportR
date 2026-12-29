@@ -97,6 +97,13 @@ refer to the joint test. See \code{plot$Results} for slopes and intervals.
 
 Variable labels are used if available in the data frame.
 }
+\section{Interactive visualization}{
+
+Pass the finished ggplot to \code{MakeInteractive(p)}.
+For a list, extract one plot first.
+Plotly supports zooming and inspection of the displayed values.
+}
+
 \section{Statistical results and provenance}{
 
 See \link{inference-results} for the columns in \code{Results} and the model settings in \code{Metadata}.

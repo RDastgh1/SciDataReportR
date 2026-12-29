@@ -12,6 +12,11 @@
 #' @param alpha Transparency level for points (default: 0.6)
 #' @param point_size Size of points (default: 2)
 #'
+#' @section Interactive visualization:
+#' Pass the finished ggplot to `MakeInteractive(p)`.
+#' For a list, extract one plot first.
+#' Plotly supports zooming and inspection of the displayed values.
+#'
 #' @return A ggplot object showing the interaction effect
 #'
 #' @details
@@ -240,7 +245,8 @@ PlotInteractionEffectsContinuous <- function(data,
   })
   df_Curves <- dplyr::bind_rows(curves)
   palette <- stats::setNames(.SciDataColorValues(length(group_labels)), group_labels)
-  p <- ggplot2::ggplot(df_Points, ggplot2::aes(x = predictor, y = outcome))
+  p <- ggplot2::ggplot(df_Points, ggplot2::aes(x = predictor, y = outcome,
+    text = FormatPlotTooltip(Predictor = predictor, Moderator = moderator, Outcome = outcome)))
   if (continuous) {
     mod_anchors <- c(mod_mean - mod_sd, mod_mean, mod_mean + mod_sd)
     colour_scale <- ggplot2::scale_colour_gradientn(
@@ -272,6 +278,8 @@ PlotInteractionEffectsContinuous <- function(data,
       ggplot2::scale_colour_manual(values = palette, name = labels[[interVar]]) +
       ggplot2::scale_fill_manual(values = palette, name = labels[[interVar]])
   }
+  p$layers[[3]]$mapping$text <- ggplot2::aes(text = FormatPlotTooltip(
+    Group = Group, Predictor = predictor, Fit = fit, Lower = lower, Upper = upper))$text
   df_Interaction <- if (is.null(interaction_results)) {
     inference$Results[inference$Results$Term == "Interaction", ]
   } else {
