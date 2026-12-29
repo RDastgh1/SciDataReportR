@@ -74,5 +74,5 @@ result <- Anomaly_Detect(df_Example, "Visit", id_var = "ID", methods = "dates")
 if (requireNamespace("DT", quietly = TRUE)) {
   Anomaly_SaveExplorer(result, file.path(tempdir(), "AnomalyExplorer.html"))
 }
-#> Wrote explorer: /tmp/RtmpxGyCw6/AnomalyExplorer.html
+#> Wrote explorer: /tmp/Rtmp2wEIDD/AnomalyExplorer.html
 ```

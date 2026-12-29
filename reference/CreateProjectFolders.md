@@ -45,7 +45,7 @@ dir.create(path_Project)
 CreateProjectFolders(path_Project)
 #> Project folders created successfully!
 list.dirs(path_Project, recursive = FALSE)
-#> [1] "/tmp/RtmpxGyCw6/file2a0a2aae63a6/Data"   
-#> [2] "/tmp/RtmpxGyCw6/file2a0a2aae63a6/Reports"
-#> [3] "/tmp/RtmpxGyCw6/file2a0a2aae63a6/Scripts"
+#> [1] "/tmp/Rtmp2wEIDD/file31ef2c29b937/Data"   
+#> [2] "/tmp/Rtmp2wEIDD/file31ef2c29b937/Reports"
+#> [3] "/tmp/Rtmp2wEIDD/file31ef2c29b937/Scripts"
 ```

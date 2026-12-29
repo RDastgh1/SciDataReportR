@@ -165,8 +165,8 @@ if (all(vapply(c("DT", "htmltools", "openxlsx", "jsonlite"),
   head(review$Queue$Issues)
   names(review$Results)
 }
-#> Wrote explorer: /tmp/RtmpxGyCw6/file2a0a12370b73.html
-#> Wrote workbook: /tmp/RtmpxGyCw6/file2a0a12370b73.xlsx
+#> Wrote explorer: /tmp/Rtmp2wEIDD/file31ef4e1ed2bb.html
+#> Wrote workbook: /tmp/Rtmp2wEIDD/file31ef4e1ed2bb.xlsx
 #> 1 issue(s) for review. Flags are review candidates, not confirmed errors.
 #> [1] "Cross-sectional"
 # }

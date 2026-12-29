@@ -73,7 +73,7 @@ finds.
 fn_Data <- tempfile(fileext = ".csv")
 utils::write.csv(head(iris), fn_Data, row.names = FALSE)
 InspectFile(fn_Data, preview_rows = 3)
-#> File inspection: file2a0a6c626def.csv
+#> File inspection: file31ef14a9862e.csv
 #> Type: .csv | Size: 0 MB
 #> No obvious import issues detected.
 unlink(fn_Data)
