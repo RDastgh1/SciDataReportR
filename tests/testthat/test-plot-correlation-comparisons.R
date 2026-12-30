@@ -116,3 +116,46 @@ test_that("PlotCorrelationComparisons provides Plotly and ggiraph widgets", {
   expect_s3_class(out$Interactive$Girafe$FDRCorrected, "girafe")
   expect_no_error(plotly::plotly_build(out$Interactive$Plotly$FDRCorrected))
 })
+test_that("comparison plots distinguish zero, self-comparisons and signed differences", {
+  df_Test <- data.frame(group = factor(mtcars$am), mtcars)
+  vars_Test <- c("wt", "mpg", "hp")
+  out <- PlotCorrelationComparisons(df_Test, vars_Test, group_var = "group")
+  expect_identical(out$Metadata$ReversalStyle, "none")
+  expect_equal(out$Metadata$ColorLimits, c(-0.6, 0.6))
+  for (plot in list(out$Unadjusted$plot, out$FDRCorrected$plot)) {
+    built <- ggplot2::ggplot_build(plot)
+    fill <- built$plot$scales$get_scales("fill")
+    expect_equal(fill$map(seq(-0.6, 0.6, by = 0.3)),
+                 c("#FF9500", "#B74905", "#101014", "#007996", "#00DFFF"))
+    expect_true(all(built$data[[1]]$colour == "#45454B"))
+    df_Diagonal <- built$data[[2]]
+    expect_true(all(df_Diagonal$fill == "#35353B"))
+    expect_equal(as.numeric(df_Diagonal$x + df_Diagonal$y), rep(4, 3))
+  }
+
+  custom <- PlotCorrelationComparisons(
+    df_Test, vars_Test, group_var = "group", low_color = "red",
+    mid_color = "white", high_color = "blue", color_limits = c(-1, 2)
+  )
+  fill <- custom$Unadjusted$plot$scales$get_scales("fill")
+  expect_equal(fill$map(c(-1, 0, 2)), c("#FF0000", "#FFFFFF", "#0000FF"))
+  expect_equal(custom$Unadjusted$delta_r, out$Unadjusted$delta_r)
+})
+
+test_that("large reversals expand the scale and keep white stars on both plots", {
+  set.seed(92)
+  df_Test <- data.frame(group = rep(c("A", "B"), each = 30), x = rnorm(60))
+  df_Test$y <- df_Test$x * rep(c(-1, 1), each = 30) + rnorm(60, sd = 0.2)
+  out <- PlotCorrelationComparisons(df_Test, "x", "y", "group")
+  limit <- abs(out$Results$DeltaR)
+  expect_gt(limit, 0.6)
+  expect_equal(out$Metadata$ColorLimits, c(-limit, limit))
+  for (plot in list(out$Unadjusted$plot, out$FDRCorrected$plot)) {
+    layers <- ggplot2::ggplot_build(plot)$data
+    expect_identical(layers[[length(layers)]]$colour, "white")
+    expect_identical(layers[[length(layers)]]$label, "***")
+  }
+  expect_length(add_delta_r_and_stars(out)$layers, 3)
+  outlined <- PlotCorrelationComparisons(df_Test, "x", "y", "group", reversal_style = "outline")
+  expect_identical(ggplot2::ggplot_build(outlined$Unadjusted$plot)$data[[2]]$colour, "white")
+})

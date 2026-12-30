@@ -7,7 +7,10 @@
 #'   a Plotly widget for other ggplots, or the original widget if already interactive.
 #' @details Add scales, titles and layers before conversion. For tile maps with
 #'   mapped text and optional labels, ggiraph keeps the grid and annotations
-#'   aligned. It also preserves boxed annotations on point plots. Supported
+#'   aligned. For PlotDirectionalHeatmaps(), use auto or girafe to preserve
+#'   the separate fill scales and hover over cells, including significance stars.
+#'   Plotly cannot render these multiple fill scales.
+#'   ggiraph also preserves boxed annotations on point plots. Supported
 #'   node-link graphs and rainclouds use ggiraph so that edges and distribution
 #'   layers stay visible while points show their values.
 #'   Metabolite treemaps use native Plotly tiles with the original counts.
@@ -64,6 +67,25 @@ MakeInteractive <- function(p, engine = c("auto", "plotly", "girafe")) {
     spider$original_theme <- NULL
     spider$layer_count <- NULL
     return(do.call(ScidrSpiderWidget, c(list(p = p), spider)))
+  }
+  df_Cells <- attr(p, "scidr_directional_cells", exact = TRUE)
+  if (!is.null(df_Cells)) {
+    if (engine == "plotly") {
+      stop("Plotly drops directional heatmap tiles. Use auto or girafe.", call. = FALSE)
+    }
+    if (!requireNamespace("ggiraph", quietly = TRUE) ||
+        !requireNamespace("htmlwidgets", quietly = TRUE)) {
+      stop("Install ggiraph and htmlwidgets for directional heatmaps.", call. = FALSE)
+    }
+    # Leave ggnewscale's layers intact. A final overlay covers the stars too.
+    p <- p + ggiraph::geom_tile_interactive(
+      data = df_Cells, inherit.aes = FALSE, show.legend = FALSE,
+      mapping = ggplot2::aes(x = .data$XOrder, y = .data$YOrder, tooltip = .data$HoverText),
+      fill = "transparent", colour = NA
+    )
+    # SVG renders transparent tiles as unpainted rectangles.
+    return(htmlwidgets::onRender(ggiraph::girafe(ggobj = p),
+      "function(el){el.querySelectorAll('rect[title]').forEach(r=>r.style.pointerEvents='all')}"))
   }
   geoms <- vapply(p$layers, function(layer) class(layer$geom)[1], character(1))
   if ("GeomTreemap" %in% geoms && engine != "girafe" &&

@@ -3,10 +3,24 @@
 #' Compare the same correlation in two independent groups. `DeltaR` is the
 #' comparison group correlation minus the reference group correlation. A positive
 #' value means the correlation is more positive in the comparison group. Check
-#' `TestAvailable` and `ComparisonStatus` before reporting a p-value. Stripes mark
+#' `TestAvailable` and `ComparisonStatus` before reporting a p-value. Optional outlines or stripes mark
 #' a change of sign.
 #'
 #' @details
+#' The orange-charcoal-cyan palette distinguishes differences in correlations
+#' from the individual correlations shown by [PlotCorrelationsHeatmap()].
+#' Orange means a more negative correlation in the comparison group and
+#' cyan means a more positive one. Near-black marks zero difference. Gray
+#' diagonal cells mark self-comparisons and light gray marks missing estimates.
+#' White stars indicate significance for the difference between groups.
+#'
+#' Both `Unadjusted$plot` and `FDRCorrected$plot` are ggplots. Set
+#' `low_color`, `mid_color`, and `high_color` for a custom three-color gradient
+#' or replace the tile fill scale on either plot with
+#' [ggplot2::scale_fill_gradient2()] or [ggplot2::scale_fill_gradientn()].
+#' Keep zero at the midpoint and use common limits when comparing figures.
+#' Replacing a ggplot scale leaves the results and existing widgets unchanged.
+#'
 #' Pearson correlations without covariates use the usual independent-samples
 #' Fisher-z comparison. Spearman and residualized partial-correlation
 #' comparisons use an approximate Fisher-z calculation; inspect
@@ -43,8 +57,8 @@
 #' @param fdr_scope Scope for FDR correction of correlation-comparison tests.
 #'   One of `"matrix"`, `"per_outcome"`, or `"per_predictor"`.
 #' @param reversal_style How correlations with opposite signs should be shown.
-#'   One of `"outline"` (default), `"stripe"`, or `"none"`. Stripes are a
-#'   static-only display option and require `ggpattern`.
+#'   One of `"none"` (default), `"outline"`, or `"stripe"`. Stripes are a
+#'   static-only display option and require `ggpattern`. Widgets use outlines for stripes.
 #' @param interactive Optional interactive output. One of `"none"` (default),
 #'   `"plotly"`, `"girafe"`, or `"both"`. Static ggplots are always retained
 #'   in `Unadjusted$plot` and `FDRCorrected$plot`; requested widgets are added
@@ -52,8 +66,9 @@
 #' @param low_color Color representing negative DeltaR values.
 #' @param mid_color Color representing DeltaR = 0.
 #' @param high_color Color representing positive DeltaR values.
-#' @param color_limits Limits for the DeltaR color scale. The theoretical
-#'   range is -2 to 2.
+#' @param color_limits Optional limits within -2 to 2. By default the scale
+#'   spans -0.6 to 0.6 and expands symmetrically to include larger differences.
+#'   Values outside explicit limits use the nearest endpoint color.
 #' @param triangle Display "full" (default), "upper", or "lower" half of a
 #'   symmetric comparison matrix. This affects plots only; returned matrices
 #'   and Results remain complete.
@@ -103,6 +118,10 @@
 #'   reference_group = "Control", comparison_group = "Impaired"
 #' )
 #' fit$FDRCorrected$plot
+#' fit$FDRCorrected$plot + ggplot2::scale_fill_gradient2(
+#'   name = "Delta r (Impaired - Control)", low = "#9E4381", mid = "#101014",
+#'   high = "#27BDA5", midpoint = 0, limits = c(-2, 2), na.value = "grey90"
+#' )
 #' fit$Results %>%
 #'   dplyr::select(Predictor, Outcome, DeltaR, PValue, TestAvailable, ComparisonStatus) %>%
 #'   head()
@@ -172,12 +191,12 @@ PlotCorrelationComparisons <- function(
     min_n = 4,
     eps = 1e-12,
     fdr_scope = c("matrix", "per_outcome", "per_predictor"),
-    reversal_style = c("outline", "stripe", "none"),
+    reversal_style = c("none", "outline", "stripe"),
     interactive = c("none", "plotly", "girafe", "both"),
-    low_color = "#B2182B",
-    mid_color = "white",
-    high_color = "#2166AC",
-    color_limits = c(-2, 2),
+    low_color = "#FF9500",
+    mid_color = "#101014",
+    high_color = "#00DFFF",
+    color_limits = NULL,
     cluster_rows = FALSE,
     cluster_columns = FALSE,
     triangle = c("full", "upper", "lower"),
@@ -227,6 +246,8 @@ PlotCorrelationComparisons <- function(
   interactive <- match.arg(interactive)
   triangle <- match.arg(triangle)
 
+  auto_limits <- is.null(color_limits)
+  if (auto_limits) color_limits <- c(-0.6, 0.6)
   if (
     length(color_limits) != 2 ||
     !all(is.finite(color_limits)) ||
@@ -794,7 +815,7 @@ PlotCorrelationComparisons <- function(
 
   triangle_display <- .ResolveHeatmapTriangle(
     data = results, row_id = "Predictor", column_id = "Outcome", value = "DeltaR",
-    row_order = predictor_vars, column_order = outcome_vars,
+    row_order = predictor_names, column_order = outcome_names,
     cluster_rows = cluster_rows, cluster_columns = cluster_columns,
     triangle = triangle
   )
@@ -812,6 +833,25 @@ PlotCorrelationComparisons <- function(
   results_display$OutcomeOrder <- factor(results_display$Outcome, levels = AxisOrder$columns)
 
   # Build plots
+  if (auto_limits) {
+    color_limits <- c(-1, 1) * max(0.6, abs(results$DeltaR), na.rm = TRUE)
+  }
+  palette_colors <- c(low_color, mid_color, high_color)
+  stops <- c(color_limits[1], 0, color_limits[2])
+  if (identical(palette_colors, c("#FF9500", "#101014", "#00DFFF"))) {
+    palette_colors <- c(low_color, "#B74905", mid_color, "#007996", high_color)
+    stops <- sort(c(stops, color_limits / 2))
+  }
+
+  # Match self-comparisons by variable, even when axes are reordered.
+  if (AxisOrder$is_symmetric) {
+    df_Diagonal <- data.frame(
+      OutcomeOrder = factor(AxisOrder$rows, levels = AxisOrder$columns),
+      PredictorOrder = factor(AxisOrder$rows, levels = rev(AxisOrder$rows))
+    )
+  }
+  border_color <- "#45454B"
+
 
   build_comparison_heatmap <- function(
       plot_data,
@@ -837,20 +877,20 @@ PlotCorrelationComparisons <- function(
       p <- p +
         ggiraph::geom_tile_interactive(
           ggplot2::aes(tooltip = HoverText, data_id = CellId),
-          colour = "white",
-          linewidth = 0.25
+          colour = border_color,
+          linewidth = 0.32
         )
     } else if (style == "stripe") {
       p <- p +
         ggpattern::geom_tile_pattern(
           ggplot2::aes(pattern = ReversalPattern),
           pattern_fill = NA,
-          pattern_colour = "black",
+          pattern_colour = "white",
           pattern_density = 0.08,
           pattern_spacing = 0.04,
           pattern_angle = 45,
-          colour = "white",
-          linewidth = 0.25
+          colour = border_color,
+          linewidth = 0.32
         ) +
         ggpattern::scale_pattern_manual(
           values = c("Same sign" = "none", "Opposite signs" = "stripe"),
@@ -861,42 +901,57 @@ PlotCorrelationComparisons <- function(
         suppressWarnings(
           ggplot2::geom_tile(
             ggplot2::aes(text = HoverText),
-            colour = "white",
-            linewidth = 0.25
+            colour = border_color,
+            linewidth = 0.32
           )
         )
     } else {
-      p <- p + ggplot2::geom_tile(colour = "white", linewidth = 0.25)
+      p <- p + ggplot2::geom_tile(colour = border_color, linewidth = 0.32)
+    }
+
+    if (AxisOrder$is_symmetric) {
+      p <- p + ggplot2::geom_tile(
+        data = df_Diagonal, inherit.aes = FALSE,
+        ggplot2::aes(x = OutcomeOrder, y = PredictorOrder),
+        fill = "#35353B", colour = border_color, linewidth = 0.32
+      )
     }
 
     if (style == "outline" && any(plot_data$DirectionReversal, na.rm = TRUE)) {
       p <- p +
         ggplot2::geom_tile(
           data = plot_data %>% dplyr::filter(DirectionReversal),
-          colour = "black",
+          colour = "white",
           fill = NA,
           linewidth = 0.7
         )
     }
 
-    p +
+    # A thin dark edge keeps white stars legible on bright tiles.
+    df_Stars <- plot_data[!is.na(plot_data[[star_column]]) & plot_data[[star_column]] != "", ]
+    StarLayer <- function(color, dx = 0, dy = 0) {
       ggplot2::geom_text(
-        ggplot2::aes(label = .data[[star_column]]),
-        size = 5,
-        colour = "black",
-        na.rm = TRUE
-      ) +
-      .GetHeatmapColorScale(
-        low_color = low_color,
-        mid_color = mid_color,
-        high_color = high_color,
-        fill_midpoint = 0,
-        fill_limits = color_limits,
-        fill_oob = scales::squish,
+        data = df_Stars, ggplot2::aes(label = .data[[star_column]]),
+        size = 6, fontface = "bold", colour = color,
+        nudge_x = dx, nudge_y = dy - 0.058, na.rm = TRUE
+      )
+    }
+    if (nrow(df_Stars) > 0) {
+      for (angle in (0:7) * pi / 4) {
+        p <- p + StarLayer("#172131", 0.012 * cos(angle), 0.012 * sin(angle))
+      }
+      p <- p + StarLayer("white")
+    }
+
+    p +
+      ggplot2::scale_fill_gradientn(
+        colours = palette_colors,
+        values = scales::rescale(stops, from = color_limits),
+        limits = color_limits, oob = scales::squish, na.value = "grey90",
         name = paste0("Delta r\n", comparison_group, " - ", reference_group)
       ) +
-      ggplot2::scale_x_discrete(labels = outcome_axis_labels) +
-      ggplot2::scale_y_discrete(labels = predictor_axis_labels) +
+      ggplot2::scale_x_discrete(limits = AxisOrder$columns, labels = outcome_axis_labels, expand = c(0, 0.5)) +
+      ggplot2::scale_y_discrete(limits = rev(AxisOrder$rows), labels = predictor_axis_labels, expand = c(0, 0.5)) +
       ggplot2::labs(x = NULL, y = NULL,
         subtitle = if (star_column == "stars" && .scidr_inference$PVar != "PValueFDR") "Significance: raw p-values (no multiple-comparison correction)" else ScidrAdjustedSignificanceSubtitle(fdr_scope)) +
       ggplot2::coord_fixed() +
@@ -972,11 +1027,11 @@ PlotCorrelationComparisons <- function(
     }
     out$Interactive$Plotly <- list(
       Unadjusted = MakeInteractive(
-        build_comparison_heatmap(results_display, "stars", backend = "plotly", style = "outline"),
+        build_comparison_heatmap(results_display, "stars", backend = "plotly"),
         engine = "plotly"
       ),
       FDRCorrected = MakeInteractive(
-        build_comparison_heatmap(results_display, "stars_FDR", backend = "plotly", style = "outline"),
+        build_comparison_heatmap(results_display, "stars_FDR", backend = "plotly"),
         engine = "plotly"
       )
     )
@@ -988,11 +1043,11 @@ PlotCorrelationComparisons <- function(
     }
     out$Interactive$Girafe <- list(
       Unadjusted = MakeInteractive(
-        build_comparison_heatmap(results_display, "stars", backend = "girafe", style = "outline"),
+        build_comparison_heatmap(results_display, "stars", backend = "girafe"),
         engine = "girafe"
       ),
       FDRCorrected = MakeInteractive(
-        build_comparison_heatmap(results_display, "stars_FDR", backend = "girafe", style = "outline"),
+        build_comparison_heatmap(results_display, "stars_FDR", backend = "girafe"),
         engine = "girafe"
       )
     )
@@ -1013,8 +1068,8 @@ add_delta_r_and_stars <- function(
     delta_digits = 2,
     delta_size = 3,
     star_size = 5,
-    delta_color = "black",
-    star_color = "black",
+    delta_color = "white",
+    star_color = "white",
     delta_nudge_y = -0.18,
     star_nudge_y = 0.20,
     remove_existing_stars = TRUE,

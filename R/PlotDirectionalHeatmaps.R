@@ -605,11 +605,17 @@ PlotDirectionalHeatmaps <- function(data,
 
   # ---- 5) Build layered heatmap ------------------------------------------
   df_Hover <- df_Combined_plot_display
+  # Mixed matrices bind rows from tests with different probability columns.
+  HoverProbability <- function(primary, alternate) {
+    if (is.null(primary)) return(alternate)
+    if (is.null(alternate)) return(primary)
+    dplyr::coalesce(primary, alternate)
+  }
   df_Combined_plot_display$HoverText <- FormatPlotTooltip(
     Row = df_Hover$YLabel, Column = df_Hover$XLabel, Test = df_Hover$test,
     Correlation = df_Hover$correlation, Pairs = df_Hover[["nPairs"]],
-    p = if ("P" %in% names(df_Hover)) df_Hover$P else df_Hover[["p_value"]],
-    FDR = if ("P_adj" %in% names(df_Hover)) df_Hover$P_adj else df_Hover[["p.adj"]]
+    p = HoverProbability(df_Hover[["P"]], df_Hover[["p_value"]]),
+    FDR = HoverProbability(df_Hover[["P_adj"]], df_Hover[["p.adj"]])
   )
   p <- ggplot2::ggplot(mapping = ggplot2::aes(text = .data$HoverText))
 
@@ -693,6 +699,10 @@ PlotDirectionalHeatmaps <- function(data,
   p_raw <- p_raw + ggplot2::labs(subtitle = "Significance: raw p-values (no multiple-comparison correction)")
   p_FDR <- p_FDR + ggplot2::labs(subtitle = ScidrAdjustedSignificanceSubtitle(fdr_scope, family = "separately within each test type"))
 
+  # Keep the displayed cells, including triangle selection and clustered order.
+  df_Cells <- df_Combined_plot_display[c("XOrder", "YOrder", "HoverText")]
+  attr(p_raw, "scidr_directional_cells") <- df_Cells
+  attr(p_FDR, "scidr_directional_cells") <- df_Cells
   Unadjusted   <- list(Relabel = Relabel, data = df_Combined_plot, plot = p_raw)
   FDRCorrected <- list(Relabel = Relabel, data = df_Combined_plot, plot = p_FDR)
 

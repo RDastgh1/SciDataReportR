@@ -18,12 +18,12 @@ PlotCorrelationComparisons(
   min_n = 4,
   eps = 1e-12,
   fdr_scope = c("matrix", "per_outcome", "per_predictor"),
-  reversal_style = c("outline", "stripe", "none"),
+  reversal_style = c("none", "outline", "stripe"),
   interactive = c("none", "plotly", "girafe", "both"),
-  low_color = "#B2182B",
-  mid_color = "white",
-  high_color = "#2166AC",
-  color_limits = c(-2, 2),
+  low_color = "#FF9500",
+  mid_color = "#101014",
+  high_color = "#00DFFF",
+  color_limits = NULL,
   cluster_rows = FALSE,
   cluster_columns = FALSE,
   triangle = c("full", "upper", "lower"),
@@ -69,8 +69,8 @@ individual correlation.}
 One of \code{"matrix"}, \code{"per_outcome"}, or \code{"per_predictor"}.}
 
 \item{reversal_style}{How correlations with opposite signs should be shown.
-One of \code{"outline"} (default), \code{"stripe"}, or \code{"none"}. Stripes are a
-static-only display option and require \code{ggpattern}.}
+One of \code{"none"} (default), \code{"outline"}, or \code{"stripe"}. Stripes are a
+static-only display option and require \code{ggpattern}. Widgets use outlines for stripes.}
 
 \item{interactive}{Optional interactive output. One of \code{"none"} (default),
 \code{"plotly"}, \code{"girafe"}, or \code{"both"}. Static ggplots are always retained
@@ -83,8 +83,9 @@ under \code{Interactive}.}
 
 \item{high_color}{Color representing positive DeltaR values.}
 
-\item{color_limits}{Limits for the DeltaR color scale. The theoretical
-range is -2 to 2.}
+\item{color_limits}{Optional limits within -2 to 2. By default the scale
+spans -0.6 to 0.6 and expands symmetrically to include larger differences.
+Values outside explicit limits use the nearest endpoint color.}
 
 \item{cluster_rows, cluster_columns}{Logical; cluster heatmap rows and columns.}
 
@@ -120,10 +121,24 @@ inferential approximation used.}
 Compare the same correlation in two independent groups. \code{DeltaR} is the
 comparison group correlation minus the reference group correlation. A positive
 value means the correlation is more positive in the comparison group. Check
-\code{TestAvailable} and \code{ComparisonStatus} before reporting a p-value. Stripes mark
+\code{TestAvailable} and \code{ComparisonStatus} before reporting a p-value. Optional outlines or stripes mark
 a change of sign.
 }
 \details{
+The orange-charcoal-cyan palette distinguishes differences in correlations
+from the individual correlations shown by \code{\link[=PlotCorrelationsHeatmap]{PlotCorrelationsHeatmap()}}.
+Orange means a more negative correlation in the comparison group and
+cyan means a more positive one. Near-black marks zero difference. Gray
+diagonal cells mark self-comparisons and light gray marks missing estimates.
+White stars indicate significance for the difference between groups.
+
+Both \code{Unadjusted$plot} and \code{FDRCorrected$plot} are ggplots. Set
+\code{low_color}, \code{mid_color}, and \code{high_color} for a custom three-color gradient
+or replace the tile fill scale on either plot with
+\code{\link[ggplot2:scale_fill_gradient2]{ggplot2::scale_fill_gradient2()}} or \code{\link[ggplot2:scale_fill_gradientn]{ggplot2::scale_fill_gradientn()}}.
+Keep zero at the midpoint and use common limits when comparing figures.
+Replacing a ggplot scale leaves the results and existing widgets unchanged.
+
 Pearson correlations without covariates use the usual independent-samples
 Fisher-z comparison. Spearman and residualized partial-correlation
 comparisons use an approximate Fisher-z calculation; inspect
@@ -191,6 +206,10 @@ fit <- PlotCorrelationComparisons(
   reference_group = "Control", comparison_group = "Impaired"
 )
 fit$FDRCorrected$plot
+fit$FDRCorrected$plot + ggplot2::scale_fill_gradient2(
+  name = "Delta r (Impaired - Control)", low = "#9E4381", mid = "#101014",
+  high = "#27BDA5", midpoint = 0, limits = c(-2, 2), na.value = "grey90"
+)
 fit$Results \%>\%
   dplyr::select(Predictor, Outcome, DeltaR, PValue, TestAvailable, ComparisonStatus) \%>\%
   head()

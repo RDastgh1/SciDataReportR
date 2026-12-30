@@ -22,7 +22,10 @@ Convert a finished ggplot to an interactive widget
 \details{
 Add scales, titles and layers before conversion. For tile maps with
 mapped text and optional labels, ggiraph keeps the grid and annotations
-aligned. It also preserves boxed annotations on point plots. Supported
+aligned. For PlotDirectionalHeatmaps(), use auto or girafe to preserve
+the separate fill scales and hover over cells, including significance stars.
+Plotly cannot render these multiple fill scales.
+ggiraph also preserves boxed annotations on point plots. Supported
 node-link graphs and rainclouds use ggiraph so that edges and distribution
 layers stay visible while points show their values.
 Metabolite treemaps use native Plotly tiles with the original counts.
